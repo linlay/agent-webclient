@@ -11,6 +11,7 @@ import {
   type RealtimeTransportErrorCode,
 } from "@/features/transport/contracts/realtimeTransportErrors";
 import { dataEndpoints } from "@/shared/data/api/endpoints";
+import { gatewaySessionPauseError } from "@/shared/data/auth/gatewaySession";
 
 export const TERMINAL_WS_PROTOCOL_VERSION = 1;
 
@@ -430,6 +431,10 @@ export class TerminalSocketTransport implements TerminalTransport {
           socket.close();
           return;
         }
+        if (gatewaySessionPauseError()) {
+          socket.close();
+          return;
+        }
         const deviceId = normalizeText(this.options.getDeviceId?.());
         const openPayload: Record<string, unknown> = {
           protocolVersion: TERMINAL_WS_PROTOCOL_VERSION,
@@ -652,12 +657,16 @@ export class TerminalSocketTransport implements TerminalTransport {
       write: async (data: string) => {
         if (!data) return;
         const socket = await waitForReadySocket();
+        const pauseError = gatewaySessionPauseError();
+        if (pauseError) throw pauseError;
         socket.send(encodeFrame(TERMINAL_WS_OP.INPUT, encoder.encode(data)));
       },
       resize: async (cols: number, rows: number) => {
         latestCols = Math.max(1, cols || 1);
         latestRows = Math.max(1, rows || 1);
         const socket = await waitForReadySocket();
+        const pauseError = gatewaySessionPauseError();
+        if (pauseError) throw pauseError;
         socket.send(encodeResizeFrame(latestCols, latestRows));
       },
       detach,

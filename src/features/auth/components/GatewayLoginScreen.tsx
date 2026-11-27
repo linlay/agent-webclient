@@ -8,7 +8,7 @@ import {
 import { useI18n } from "@/shared/i18n";
 import styles from "./GatewayLoginScreen.module.css";
 
-export const GatewayLoginScreen: React.FC<{ returnTo: string }> = ({ returnTo }) => {
+export const GatewayLoginScreen: React.FC<{ returnTo: string; ssoFailed?: boolean }> = ({ returnTo, ssoFailed }) => {
   const { t } = useI18n();
   const { error, session, startSSO, submit, submitting } = useGatewayLoginRuntime(returnTo);
   return (
@@ -21,7 +21,7 @@ export const GatewayLoginScreen: React.FC<{ returnTo: string }> = ({ returnTo })
           </Typography.Title>
           <Typography.Text type="secondary" className={libraryPresentation.typography}>{t("auth.login.subtitle")}</Typography.Text>
         </div>
-        {error ? <Alert type="error" showIcon message={error} /> : null}
+        {error || ssoFailed ? <Alert type="error" showIcon message={error || t("auth.login.ssoFailed")} /> : null}
         {session?.auth.mode === "local" ? (
           <Form<GatewayLoginFields> layout="vertical" requiredMark={false} onFinish={submit}>
             <Form.Item
@@ -43,7 +43,9 @@ export const GatewayLoginScreen: React.FC<{ returnTo: string }> = ({ returnTo })
             </Button>
           </Form>
         ) : (
-          <Button type="primary" block onClick={startSSO}>{t("auth.login.sso")}</Button>
+          <Button type="primary" block onClick={startSSO}>
+            {t(session?.features.officialWebSession ? "auth.login.zenmind" : "auth.login.sso")}
+          </Button>
         )}
       </Card>
     </main>

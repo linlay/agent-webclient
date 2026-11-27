@@ -1,4 +1,5 @@
 import type { VoiceCapabilities } from "@/shared/data/api/dto/voice";
+import { gatewaySessionPauseError } from "@/shared/data/auth/gatewaySession";
 import type { VoiceChatState } from "./voiceState";
 import { VoiceAudioCapture } from "./voiceAudioCapture";
 import { VoiceAudioPlayer } from "./voiceAudioPlayer";
@@ -53,6 +54,8 @@ export class VoiceSession {
 
   connect(token: string): void {
     if (this.closed) return;
+    const pauseError = gatewaySessionPauseError();
+    if (pauseError) { this.fail(pauseError.message); return; }
     const { capabilities, agentKey, chatId, newChat, primary, voice } = this.options;
     const url = new URL(capabilities.websocketPath, window.location.href);
     if (url.origin !== window.location.origin || url.pathname !== "/api/voice/ws" || url.search || url.hash) {
@@ -91,17 +94,22 @@ export class VoiceSession {
   }
 
   private send(message: Record<string, unknown>): void {
+    const pauseError = gatewaySessionPauseError();
+    if (pauseError) { this.fail(pauseError.message); return; }
     if (!this.closed && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
   private sendPCM(pcm: Uint8Array): void {
     if (!this.listening || this.aborting || this.closed || this.socket?.readyState !== WebSocket.OPEN) return;
+    const pauseError = gatewaySessionPauseError();
+    if (pauseError) { this.fail(pauseError.message); return; }
     if (this.socket.bufferedAmount > 64000) { this.fail("Microphone send buffer exceeded"); return; }
     this.socket.send(pcm);
   }
 
   listen(): void {
     if (!this.ready || this.closed || this.aborting || this.recognizing || this.awaiting || this.receivingAudio || this.player.playing) return;
+    if (gatewaySessionPauseError()) return;
     if (this.preparingCapture) return;
     if (!this.capture.ready) {
       const preparation = {};

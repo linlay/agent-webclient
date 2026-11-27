@@ -5,6 +5,7 @@ import { createCompactId } from "@/shared/utils/compactId";
 import { getClientDeviceId } from "@/shared/data/clientDeviceId";
 import { getClientSurfaceId } from "@/shared/data/clientSurfaceId";
 import { usesGatewaySession } from "@/shared/config/authMode";
+import { gatewaySessionPauseError, requestGatewaySessionRecheck } from "@/shared/data/auth/gatewaySession";
 import {
 	handleFinalUnauthorized,
 	isWsAuthenticationRequired,
@@ -1037,6 +1038,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 
 		this.setStatus("error");
 		this.failPlatformFrames(createDisconnectErrorFromClose(event));
+		if (usesGatewaySession() && Number(event?.code) === 1006) requestGatewaySessionRecheck();
 		this.scheduleReconnect(this.shouldRefreshTokenForClose(event));
 	};
 
@@ -1166,6 +1168,8 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 		if (!this.socket || this.socket.readyState !== WS_SOCKET_OPEN) {
 			throw new WsClientDisconnectedError("WebSocket transport is not connected");
 		}
+		const pauseError = gatewaySessionPauseError();
+		if (pauseError) throw pauseError;
 		this.socket.send(JSON.stringify(frame));
 	}
 

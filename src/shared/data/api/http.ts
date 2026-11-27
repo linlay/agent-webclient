@@ -8,7 +8,9 @@ import {
   usesGatewaySession,
 } from "@/shared/config/authMode";
 import {
+  gatewaySessionPauseError,
   getGatewaySession,
+  requestGatewaySessionRecheck,
 } from "@/shared/data/auth/gatewaySession";
 import {
   isAppMode,
@@ -292,6 +294,10 @@ export async function requestWithAuth(
     }
   })();
   if (isEmbedMode() && includePlatformAuth && !sameOrigin) throw new ApiError("Cross-origin authenticated requests are disabled in embed mode");
+  if (gatewayMode && sameOrigin && includePlatformAuth) {
+    const pauseError = gatewaySessionPauseError();
+    if (pauseError) throw pauseError;
+  }
   const buildRequestOptions = (): RequestInit => ({
     ...requestOptions,
     method,
@@ -318,6 +324,13 @@ export async function requestWithAuth(
 
   if (includePlatformAuth && gatewayMode && !suppressAuthRedirect && response.status === 401) {
     handleFinalUnauthorized(authFailureSource);
+  }
+  if (includePlatformAuth && gatewayMode && sameOrigin && getGatewaySession()?.features.officialWebSession &&
+      (response.status === 403 || response.status === 503)) {
+    const body: unknown = await response.clone().json().catch(() => null);
+    if (isObjectRecord(body) && (body.error === "invalid_csrf" || body.error === "web_session_unavailable")) {
+      requestGatewaySessionRecheck();
+    }
   }
 
   if (isEmbedMode() && response.status === 401) emitEmbedEvent("auth.required");

@@ -41,7 +41,11 @@ export function currentRelativeRoute(): string {
 		`${window.location.pathname}${window.location.search}${window.location.hash}`,
 		window.location.origin,
 	);
-	return route.startsWith("/login") ? "/" : route;
+	return isGatewayLoginRoute() ? "/" : route;
+}
+
+export function isGatewayLoginRoute(): boolean {
+	return typeof window !== "undefined" && /^\/login\/?$/.test(window.location.pathname);
 }
 
 export function buildGatewayLoginUrl(
@@ -77,13 +81,13 @@ export function isWsAuthenticationRequired(input: {
 
 export function handleFinalUnauthorized(source: AuthFailureSource): boolean {
   if (isEmbedMode()) { emitEmbedEvent("auth.required", { source }); return true; }
-	if (!usesGatewaySession() || navigationStarted) {
+	if (!usesGatewaySession() || navigationStarted || isGatewayLoginRoute()) {
 		return false;
 	}
 	navigationStarted = true;
 	const session = getGatewaySession();
 	const destination = buildGatewayLoginUrl(
-		session?.auth.loginUrl || "/auth/login",
+		session?.features.officialWebSession ? "/login" : session?.auth.loginUrl || "/auth/login",
 	);
 	if (typeof window !== "undefined" && typeof CustomEvent === "function") {
 		window.dispatchEvent(

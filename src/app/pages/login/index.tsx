@@ -9,5 +9,6 @@ export const LoginPage: React.FC = () => {
     () => sanitizeRelativeReturnTo(new URLSearchParams(location.search).get("return_to") || "/"),
     [location.search],
   );
-  return <GatewayLoginScreen returnTo={returnTo} />;
+  const ssoFailed = new URLSearchParams(location.search).get("error") === "gateway_login_failed";
+  return <GatewayLoginScreen returnTo={returnTo} ssoFailed={ssoFailed} />;
 };
