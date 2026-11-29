@@ -29,7 +29,10 @@ export type PlatformRequestOptions = {
   detail?: EventDetailLevel;
 };
 
+type ObservationReceipt = { chatId: string; runId: string; streamId: string };
+
 export type PlatformStreamOptions = {
+  onObserving?: (receipt: ObservationReceipt) => void;
   type: string;
   payload: unknown;
   signal?: AbortSignal;
@@ -54,6 +57,8 @@ type PendingRequest = {
 };
 
 type ActiveStream = {
+  expectsReceipt: boolean;
+  receipt?: ObservationReceipt;
   options: PlatformStreamOptions;
   abortHandler?: () => void;
 };
@@ -162,7 +167,11 @@ export abstract class PlatformFrameClient {
     });
   }
 
-  stream(options: PlatformStreamOptions): { requestId: string; abort: () => void } {
+  protected requestsObservationReceipt(_options: PlatformStreamOptions): boolean {
+    return false;
+  }
+
+  stream(options: PlatformStreamOptions): { requestId: string; abort: () => void; observationRequested?: Promise<boolean> } {
     const id = options.requestId || createPlatformFrameId("stream");
     let aborted = false;
     const abort = () => {
@@ -179,22 +188,30 @@ export abstract class PlatformFrameClient {
       return { requestId: id, abort };
     }
     options.signal?.addEventListener("abort", abortHandler, { once: true });
-    this.streams.set(id, { options, abortHandler });
-		void this.connect(options.signal)
+    const stream: ActiveStream = { options, abortHandler, expectsReceipt: false };
+    this.streams.set(id, stream);
+    const observationRequested = this.connect(options.signal)
       .then(() => {
-        if (aborted || !this.streams.has(id)) return;
+        if (aborted || this.streams.get(id) !== stream) return false;
+        // Negotiate on this physical connection, including the first request after a reconnect.
+        stream.expectsReceipt = this.requestsObservationReceipt(options);
         this.sendRequestFrame({
           frame: "request",
           type: options.type,
           id,
+          ...(stream.expectsReceipt ? { observeReceipt: true } : {}),
           payload: options.payload,
         });
+        return stream.expectsReceipt;
       })
       .catch((error) => {
-        this.cleanupStream(id);
-        options.onError?.(error instanceof Error ? error : new Error(String(error)));
+        if (this.streams.get(id) === stream) {
+          this.cleanupStream(id);
+          options.onError?.(error instanceof Error ? error : new Error(String(error)));
+        }
+        return false;
       });
-    return { requestId: id, abort };
+    return { requestId: id, abort, observationRequested };
   }
 
   attachRun(
@@ -220,8 +237,36 @@ export abstract class PlatformFrameClient {
 
   protected dispatchPlatformFrame(frame: PlatformInboundFrame, raw = JSON.stringify(frame)): void {
     if (frame.frame === "response") {
-      const pending = frame.id ? this.pending.get(frame.id) : null;
-      if (!pending) return;
+      if (!frame.id) return;
+      const pending = this.pending.get(frame.id);
+      if (!pending) {
+        const stream = this.streams.get(frame.id);
+        if (!stream || !stream.expectsReceipt) return;
+        try {
+          const { data } = decodePlatformApiResponse<Partial<ObservationReceipt> & { status?: string }>(frame);
+          const { chatId, runId, streamId } = data ?? {};
+          const requested = stream.options.payload as Partial<ObservationReceipt> | undefined;
+          if (frame.type !== stream.options.type || data?.status !== "observing" ||
+              typeof chatId !== "string" || !chatId.trim() || typeof runId !== "string" || !runId.trim() ||
+              typeof streamId !== "string" || !streamId.trim() ||
+              (requested?.chatId && requested.chatId !== chatId) || (requested?.runId && requested.runId !== runId)) {
+            throw new Error("Invalid observation receipt");
+          }
+          if (stream.receipt) {
+            if (stream.receipt.chatId !== chatId || stream.receipt.runId !== runId || stream.receipt.streamId !== streamId) {
+              throw new Error("Conflicting observation receipt");
+            }
+            return;
+          }
+          stream.receipt = { chatId, runId, streamId };
+          stream.options.onFrame?.(raw);
+          stream.options.onObserving?.(stream.receipt);
+        } catch (error) {
+          this.cleanupStream(frame.id);
+          stream.options.onError?.(error instanceof Error ? error : new Error(String(error)));
+        }
+        return;
+      }
       try {
         pending.resolve(decodePlatformApiResponse(frame));
       } catch (error) {
@@ -234,6 +279,11 @@ export abstract class PlatformFrameClient {
     if (frame.frame === "stream") {
       const stream = frame.id ? this.streams.get(frame.id) : null;
       if (!stream || !frame.id) return;
+      if (stream.receipt && frame.streamId !== stream.receipt.streamId) {
+        this.cleanupStream(frame.id);
+        stream.options.onError?.(new Error("Stream ID does not match observation receipt"));
+        return;
+      }
       stream.options.onFrame?.(raw);
       if (frame.event) {
         const event = decodePlatformAgentEvent(frame.event);

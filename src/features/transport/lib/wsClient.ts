@@ -177,6 +177,7 @@ const MAX_PLATFORM_HEARTBEAT_INTERVAL_MS = 120_000;
 const MAX_PLATFORM_SILENCE_TIMEOUT_MS = 600_000;
 
 type PlatformWsHandshake = {
+	observeReceipt: boolean;
 	sessionId: string;
 	heartbeatIntervalMs: number;
 	silenceTimeoutMs: number;
@@ -212,7 +213,7 @@ function parsePlatformWsHandshake(raw: unknown): PlatformWsHandshake {
 	) {
 		throw new Error("Agent Platform protocol-v2 liveness policy is invalid");
 	}
-	return { sessionId, heartbeatIntervalMs, silenceTimeoutMs };
+	return { sessionId, heartbeatIntervalMs, silenceTimeoutMs, observeReceipt: payload.observeReceipt === true };
 }
 export class WsClientDisconnectedError extends Error {
 	code: string;
@@ -434,6 +435,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 	private heartbeatTimeoutMs: number;
 	private readonly configuredHeartbeatTimeoutMs?: number;
 	private platformSessionId = "";
+	private supportsObservationReceipt = false;
 	private lastHeartbeatSequence = 0;
 	private readonly reconnectBaseDelayMs: number;
 	private readonly reconnectMaxDelayMs: number;
@@ -784,6 +786,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 				}
 				cleanupBeforeOpen();
 				this.platformSessionId = handshake.sessionId;
+				this.supportsObservationReceipt = handshake.observeReceipt;
 				this.lastHeartbeatSequence = 0;
 				if (this.configuredHeartbeatTimeoutMs === undefined) {
 					this.heartbeatTimeoutMs = handshake.silenceTimeoutMs;
@@ -1159,6 +1162,11 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 		const response = await super.request<T>(options);
 		if (!targetDeviceId && options.type !== "/api/agents") return response;
 		return { ...response, data: linkResponse(options.type, response.data, targetDeviceId) as T };
+	}
+
+	protected override requestsObservationReceipt(options: PlatformStreamOptions): boolean {
+		return this.supportsObservationReceipt && (options.type === "/api/query" || options.type === "/api/attach") &&
+			isPlatformBackendMode() && !linkRequest(options.payload).targetDeviceId;
 	}
 
 	override stream(options: PlatformStreamOptions) {

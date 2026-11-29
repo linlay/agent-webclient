@@ -207,6 +207,13 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
           type: endpoint,
           payload,
           requestId: createWsFrameId("wsstream"),
+          onObserving: ({ chatId, runId }) => {
+            if (detached || completionSettled || generation !== launchGeneration) return;
+            resolvedChatId = chatId;
+            resolvedRunId = runId;
+            settleIdentity();
+            finalizeSurfaceRelease();
+          },
           onEvent: deliverEvent,
           onDone: (reason, finalSeq) => {
             if (generation !== launchGeneration) return;
@@ -238,8 +245,12 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
         });
         streamAbort = stream.abort;
         if (acceptOnStart) {
-          settleIdentity();
-          finalizeSurfaceRelease();
+          // An older peer can attach at the live cursor and stay silent indefinitely.
+          void Promise.resolve(stream.observationRequested).then(requested => {
+            if (requested || completionSettled || generation !== launchGeneration) return;
+            settleIdentity();
+            finalizeSurfaceRelease();
+          });
         }
       })
       .catch((error) => {

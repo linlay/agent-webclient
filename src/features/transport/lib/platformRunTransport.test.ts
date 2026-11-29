@@ -15,6 +15,29 @@ describe("PlatformRunTransport", () => {
     jest.clearAllMocks();
   });
 
+  it.each(["query", "attach"])("settles %s identity on the receipt before any event", async kind => {
+    let options!: import("./platformFrameClient").PlatformStreamOptions;
+    const client = { stream: (input: typeof options) => {
+      options = input;
+      return { requestId: input.requestId, abort: jest.fn(), observationRequested: Promise.resolve(true) };
+    }};
+    const { PlatformRunTransport } = await import("./platformRunTransport");
+    const transport = new PlatformRunTransport(async () => client as any);
+    const input = { requestId: "query-id", chatId: "chat", runId: "run", message: "hello",
+      owner: { kind: "agent" as const, agentKey: "agent" }, lastSeq: 3, onEvent: jest.fn() };
+    const execution = kind === "query" ? transport.startQuery(input) : transport.subscribe(input);
+    const accepted = jest.fn();
+    void execution.identity.then(accepted);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(accepted).not.toHaveBeenCalled();
+    options.onObserving?.({ chatId: "chat", runId: "run", streamId: "s1" });
+    await expect(execution.identity).resolves.toMatchObject({ chatId: "chat", runId: "run", requestId: "query-id" });
+    expect(input.onEvent).not.toHaveBeenCalled();
+    options.onDone?.("done", 6);
+    await expect(execution.completion).resolves.toEqual({ reason: "done", lastSeq: 6 });
+  });
+
   it("buffers pre-identity events and flushes them after canonical Run identity is known", async () => {
     let streamOptions: any;
     const abort = jest.fn();

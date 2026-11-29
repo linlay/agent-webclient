@@ -67,7 +67,7 @@ class MockWebSocket {
 		this.emit("close", { code: code ?? 1000, reason: reason ?? "", wasClean: true });
 	}
 
-	open(sendHandshake = true): void {
+	open(sendHandshake = true, observeReceipt = false): void {
 		this.readyState = MockWebSocket.OPEN;
 		this.emit("open");
 		if (sendHandshake) {
@@ -76,6 +76,7 @@ class MockWebSocket {
 				type: "connected",
 				data: {
 					protocolVersion: 2,
+					...(observeReceipt ? { observeReceipt } : {}),
 					sessionId: "ws-test-session",
 					serverTime: 1_786_890_000_000,
 					liveness: { heartbeatIntervalMs: 30_000, silenceTimeoutMs: 100_000 },
@@ -622,6 +623,46 @@ describe("WsClient", () => {
 		expect(error).toMatchObject({ code: "WS_DISCONNECTED" });
 		expect(error.message).toContain("surface_unavailable");
 		expect(error.message).not.toMatch(/access token|令牌/i);
+	});
+
+	it("accepts a silent attach on an older Platform without waiting for a receipt", async () => {
+		const { PlatformRunTransport } = await import("./platformRunTransport");
+		const client = createClient();
+		const transport = new PlatformRunTransport(async () => client);
+		const execution = transport.subscribe({ runId: "run", chatId: "chat", lastSeq: 42,
+			owner: { kind: "agent", agentKey: "agent" }, onEvent: jest.fn() });
+		await waitForSocketCount(1);
+		const socket = MockWebSocket.instances[0];
+		socket.open();
+		const frame = JSON.parse(await waitForSentFrame(socket));
+		expect(frame).not.toHaveProperty("observeReceipt");
+		await expect(execution.identity).resolves.toMatchObject({ runId: "run", chatId: "chat", lastSeq: 42 });
+		socket.message(JSON.stringify({ frame: "stream", id: frame.id, reason: "done", lastSeq: 42 }));
+		await expect(execution.completion).resolves.toEqual({ reason: "done", lastSeq: 42 });
+	});
+
+	it.each(["/api/query", "/api/attach"])("binds %s once before stream events and terminal", async (type) => {
+		const client = createClient();
+		const received: string[] = [];
+		const receipt = { chatId: "chat", runId: "run", streamId: "s1" };
+		client.stream({
+			type, payload: type === "/api/attach" ? { runId: "run" } : { message: "hello" },
+			onObserving: data => { expect(data).toEqual(receipt); received.push("observing"); },
+			onEvent: event => received.push(event.type),
+			onDone: reason => received.push(reason),
+		});
+		const socket = MockWebSocket.instances[0];
+		socket.open(true, true);
+		const { id, observeReceipt } = JSON.parse(await waitForSentFrame(socket));
+		expect(observeReceipt).toBe(true);
+		const ack = JSON.stringify({ frame: "response", type, id, code: 0, data: { status: "observing", ...receipt } });
+		socket.message(ack);
+		socket.message(ack);
+		expect(received).toEqual(["observing"]);
+		socket.message(JSON.stringify({ frame: "stream", id, streamId: "s1", event: { type: "run.start", timestamp: 1710000000006 } }));
+		socket.message(JSON.stringify({ frame: "stream", id, streamId: "s1", reason: "done" }));
+		socket.message(ack);
+		expect(received).toEqual(["observing", "run.start", "done"]);
 	});
 
 	it("routes stream frames and completes on done", async () => {
