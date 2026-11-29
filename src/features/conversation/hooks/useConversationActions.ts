@@ -1,5 +1,5 @@
 import { normalizeEventDetailLevel, type EventDetailLevel } from "@/shared/data/eventDetailLevel";
-import { queryReferences } from "@/shared/contracts/references";
+import { hasUrlReference, queryReferences } from "@/shared/contracts/references";
 import { resolveChatModel } from "@/features/runs/lib/modelSelection";
 import { useCallback, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
@@ -67,6 +67,7 @@ export interface StartNewConversationDetail {
   preserveWorkerContext: unknown;
   focusComposerOnComplete: unknown;
   composerDraft?: unknown;
+  literalComposerDraft?: unknown;
   references?: unknown;
 }
 
@@ -77,6 +78,7 @@ export function normalizeStartNewConversationDetail(
   preserveWorkerContext: boolean;
   focusComposerOnComplete: boolean;
   composerDraft?: string;
+  literalComposerDraft?: true;
   references?: unknown[];
 } | null {
   if (!isObjectRecord(detail)) return null;
@@ -97,6 +99,7 @@ export function normalizeStartNewConversationDetail(
     ...(Object.prototype.hasOwnProperty.call(detail, "composerDraft")
       ? { composerDraft: String(detail.composerDraft || "").trim() }
       : {}),
+    ...(detail.literalComposerDraft === true ? { literalComposerDraft: true as const } : {}),
     ...(Object.prototype.hasOwnProperty.call(detail, "references")
       ? { references: queryReferences(detail.references) }
       : {}),
@@ -471,7 +474,10 @@ export function useConversationActions() {
         focusComposerOnComplete: detail.focusComposerOnComplete,
       });
       if (detail.composerDraft !== undefined) {
-        dispatch({ type: "SET_COMPOSER_DRAFT", draft: detail.composerDraft });
+        dispatch({
+          type: "SET_COMPOSER_DRAFT", draft: detail.composerDraft,
+          literal: detail.literalComposerDraft === true || hasUrlReference(detail.references ?? []),
+        });
       }
       if (detail.references !== undefined) {
         window.dispatchEvent(new CustomEvent("agent:clear-composer-attachments"));

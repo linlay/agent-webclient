@@ -1,4 +1,5 @@
 import type { AIUsageEstimatedCost, AIUsageSnapshotEvent, AIUsageStats } from "@/shared/contracts/agentEvents";
+import { isChatCompactEvent } from "./compactHistory";
 import type { AppState } from "@/app/state/AppContext";
 
 export interface UsageMetricPercent {
@@ -227,7 +228,7 @@ export function buildUsageMetrics(
 export function resolveLatestCompactUsage(events: AppState["events"]): AIUsageStats | null {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index] as Record<string, unknown>;
-    if (event.type !== "context.compact.complete") continue;
+    if (event.type !== "compact.complete") continue;
     const usage = event.compactionUsage;
     return usage && typeof usage === "object" ? usage as AIUsageStats : null;
   }
@@ -241,9 +242,13 @@ export function resolveLatestCompactUsage(events: AppState["events"]): AIUsageSt
 export function hasUsageControlContent(input: {
   usageSnapshot?: AIUsageSnapshotEvent | null;
   compactUsage?: AIUsageStats | null;
+  chatId?: string;
+  events?: AppState["events"];
   running?: boolean;
 }): boolean {
-  return Boolean(input.usageSnapshot) || Boolean(input.compactUsage) || Boolean(input.running);
+  const chatId = input.chatId || "";
+  return Boolean(input.usageSnapshot || input.compactUsage || input.running
+    || input.events?.some(event => isChatCompactEvent(event, chatId)));
 }
 
 export function resolveContextPercent(snapshot: AIUsageSnapshotEvent | null): UsageContextPercent | null {

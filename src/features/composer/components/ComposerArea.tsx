@@ -1,3 +1,4 @@
+import { hasUrlReference } from "@/shared/contracts/references";
 import { useEmbedComposer } from "../hooks/useEmbedComposer";
 import { usesMailboxSend } from "@/features/composer/lib/messageEntry";
 import { locateSelectedTextReference } from "@/shared/data/desktop/selectedTextLocate";
@@ -100,7 +101,7 @@ import { useAgentInteraction } from "@/features/composer/hooks/useAgentInteracti
 import { isInteractionPending } from "@/shared/contracts/interaction";
 import { resolveEditingModeSync, shouldClearPlanningMode } from "@/features/composer/lib/editingModeSync";
 import { resolveSkillDisplayName } from "@/features/skills/lib/skillDisplayName";
-import { selectedTextFragmentFromAttachment } from "@/features/selection/lib/selectedTextReference";
+import { mergeSelectedTextFragments, mergeSelectionItems, selectedTextFragmentFromAttachment } from "@/features/selection/lib/selectedTextReference";
 
 import { FileDropOverlay, useFileDropTarget, useConversationFileDropReceiver, useFileDropSurfaceHost } from "@/shared/ui/ConversationFileDrop";
 import { useAgentAvailability } from "@/features/composer/hooks/useAgentAvailability";
@@ -147,6 +148,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const { message } = AntdApp.useApp();
   const composerRef = useRef<HTMLDivElement>(null);
   const composerPillRef = useRef<HTMLDivElement>(null);
+  const composerStackRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<TextAreaRef>(null);
   const isComposingRef = useRef(false);
   const deferredSendRequestedRef = useRef(false);
@@ -250,6 +252,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     },
     state,
   });
+  const includesUrlReference = hasUrlReference(sendReferences);
+  const literalDraft = includesUrlReference || (!state.chatId && state.literalNewChatDraft);
   const fileDropReceiver = { enabled: fileDropAllowed, resetKey: `${state.chatId}:${state.workerSelectionKey}`, onDrop: handleFileDrop };
   const stageFileDragActive = useConversationFileDropReceiver(fileDropReceiver);
   const fileDrop = useFileDropTarget(fileDropReceiver);
@@ -280,7 +284,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     })),
     [attachments],
   );
-  const kbaseTargetAgentKey = parseLeadingAgentMention(inputValue, resolveMentionCandidatesFromState(state)).mentionAgentKey || currentAgentKey;
+  const kbaseTargetAgentKey = (!literalDraft && parseLeadingAgentMention(inputValue, resolveMentionCandidatesFromState(state)).mentionAgentKey) || currentAgentKey;
   const kbaseCatalog = useKBaseOptions(kbaseTargetAgentKey, kbaseSelection.length > 0 || kbaseTargetAgentKey !== currentAgentKey);
   const updateKbaseReferences = (libraries: import("@/features/kbases/lib/kbasesState").SelectedKBase[]) => setContextReferences("kbase", libraries.map(item => ({type:"kbase", id:item.id, name:item.name})));
   const invalidKbaseIds = unavailableKbaseIds(kbaseCatalog.data, kbaseSelection.map(item => item.id));
@@ -484,13 +488,13 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     if (previousReferencesSignature.current !== selectionReferencesSignature) dispatch({ type: "TOUCH_COMPOSER" });
     previousReferencesSignature.current = selectionReferencesSignature;
   }, [selectionReferencesSignature, dispatch]);
-  const selectedFragments = useMemo(() => [
+  const selectedFragments = useMemo(() => mergeSelectedTextFragments([
     ...sendAttachmentMeta.flatMap((attachment) => {
       const fragment = selectedTextFragmentFromAttachment(attachment);
       return fragment ? [fragment] : [];
     }),
     ...selectedText.fragments,
-  ], [sendAttachmentMeta, selectedText.fragments]);
+  ], selectedText.fragments), [sendAttachmentMeta, selectedText.fragments]);
   const visibleAttachments = attachments.filter(attachment => {
     if (attachment.type === "selection") return false;
     if (attachment.type !== "skill") return true;
@@ -518,19 +522,28 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
       }),
     });
   };
+  // 批注编辑器确认后会卸载并把焦点落到 body：等这一帧提交完再把光标交还输入框。
+  const focusComposerAfterAnnotation = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      textareaRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
   const combinedSendReferences = useMemo(
-    () => [...sendReferences, ...selectedText.references],
+    () => mergeSelectionItems([...sendReferences, ...selectedText.references], selectedText.references),
     [selectedText.references, sendReferences],
   );
   useEffect(() => { dispatch({type:"SET_COMPOSER_REFERENCES",references:[...forcedSkills.map(skill => ({type:"skill",id:skill.id})),...combinedSendReferences]}); }, [dispatch,forcedSkills,combinedSendReferences]);
   const combinedSendAttachmentMeta = useMemo(
-    () => [
+    () => mergeSelectionItems([
       ...sendAttachmentMeta,
       ...selectedText.attachments.map((attachment) => ({
         ...attachment,
         size: attachment.size ?? 0,
       })),
-    ],
+    ], selectedText.attachments.map((attachment) => ({
+      ...attachment,
+      size: attachment.size ?? 0,
+    }))),
     [selectedText.attachments, sendAttachmentMeta],
   );
   const selectionActions = useDesktopSelectionActions({
@@ -554,6 +567,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     slashItems,
     slashDismissed,
     slashPaletteRef,
+    slashPopoverMaxHeight,
     slashPopoverWidth,
     slashSkillError,
     slashSkillStatus,
@@ -563,7 +577,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     commandOverlayOpen: isAnyOverlayOpen,
     composerPillRef,
     composerRef,
-    inputValue,
+    composerStackRef,
+    inputValue: literalDraft ? "" : inputValue,
     isAwaitingActive,
     isFrontendActive,
     isVoiceMode,
@@ -707,7 +722,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   function resolveHasCompactUsage(events: typeof state.events): boolean {
     for (let i = events.length - 1; i >= 0; i -= 1) {
       const event = events[i] as Record<string, unknown>;
-      if (event.type !== "context.compact.complete") continue;
+      if (event.type !== "compact.complete") continue;
       return Boolean(event.compactionUsage);
     }
     return false;
@@ -965,6 +980,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     nativeShare.busy || nativeShare.blocked ||
     hasInvalidSelectedSkills ||
     chatTransitionBlocking ||
+    (includesUrlReference && Boolean(state.chatId || isMainChatRunning || !inputValue.trim())) ||
     // Only a BOT Chat accepts a new message while a question or tool waits.
     (!usesMailboxSend(currentWorker?.type === "agent" ? currentWorker.raw?.mode : undefined) && (isFrontendActive || isAwaitingActive)) ||
     hasUploadingAttachments ||
@@ -987,7 +1003,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     isComposingRef,
     isVoiceMode,
     mentionActiveIndex: state.mentionActiveIndex,
-    mentionOpen: state.mentionOpen,
+    mentionOpen: !literalDraft && state.mentionOpen,
     mentionSuggestionsLength: state.mentionSuggestions.length,
     selectMentionByIndex,
     selectSlashItem,
@@ -1049,7 +1065,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
 
   const withSelectionSurfaces = (content: React.ReactNode) => (
     <>
-      <SelectionAnnotations fragments={selectedFragments} onAnnotationChange={updateSelectedAnnotation} onRemove={removeSelectedFragment} />
+      <SelectionAnnotations fragments={selectedFragments} onAnnotationChange={updateSelectedAnnotation} onRemove={removeSelectedFragment} onCommit={focusComposerAfterAnnotation} />
       <BrowserSelectionToolbar
         enabled={!isDesktopAppMode() && !conversationBlocking}
         scopeElement={selectionScope}
@@ -1127,7 +1143,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
           hidden
           onChange={handleFileSelection}
         />
-        {state.mentionOpen && <MentionSuggest />}
+        {!literalDraft && state.mentionOpen && <MentionSuggest />}
         {shouldShowSteerBar && (
           <SteerBar
             pendingSteers={
@@ -1150,6 +1166,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                 content: (
                   <SlashPaletteContent
                     slashPaletteRef={slashPaletteRef}
+                    maxHeight={slashPopoverMaxHeight}
                     slashCommands={slashCommands}
                     slashSkills={slashSkills}
                     slashSkillStatus={slashSkillStatus}
@@ -1169,7 +1186,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
               },
             ]}
           >
-            <div className={COMPOSER_STACK_CLASS}>
+            <div ref={composerStackRef} className={COMPOSER_STACK_CLASS}>
               {enableNewChatContext && isBlankConversation && !conversationBlocking && !isFrontendActive && (
                 <ComposerContextBar
                   agents={state.agents}
@@ -1259,13 +1276,14 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                     setInputValue(next);
                     setSlashDismissed(false);
                     if (
+                      literalDraft ||
                       slashItems.length > 0 ||
                       next.startsWith("/") ||
                       next.startsWith("#")
                     ) {
                       closeMention();
                     }
-                    if (!next.startsWith("/") && !next.startsWith("#")) {
+                    if (!literalDraft && !next.startsWith("/") && !next.startsWith("#")) {
                       updateMentionSuggestions(next);
                     }
                   }}

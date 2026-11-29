@@ -16,7 +16,7 @@
 
 `GET /api/agent?agentKey=...` 的 `AgentDetailResponse` 保留 `greetings?: string[]` 并新增 `introductions?: string[]`：分别供新会话主标题和输入框 placeholder 随机展示。两个字段不进入 `/api/agents` 列表摘要，管理台通过现有详情和保存接口读写同名配置数组。
 
-`AgentDetailResponse` 的 tools、skills、connectors 都是 string[]，不携带 toolBindings 或技能展示对象。tools/skills 反映已发布的运行时，connectors 反映已保存的非预置挂载；活动 Run 延后生效时不回滚开关。AdminAgentDetailResponse 和 AdminAgentSaveResponse 独立保留 toolBindings，管理表单继续使用 definition。Composer 的 skills 展示名与 description 读取 `/api/skills`；连接器目录返回本地 readiness、MCP 同步快照和 Agent 范围的 reloadPending，不复制认证详情。
+`AgentDetailResponse` 的 tools、skills、connectors 都是 string[]，不携带 toolBindings 或技能展示对象。tools/skills 反映已发布的运行时，connectors 反映已保存的非预置挂载，活动 Run 延后生效时不回滚开关。AdminAgentDetailResponse 和 AdminAgentSaveResponse 独立保留 toolBindings，管理表单继续使用 definition。Composer 的 skills 展示名与 description 读取 `/api/skills`。连接器目录返回本地 `availability`、MCP 同步快照和 Agent 范围的 `active`（逐项实际生效状态）及 `reloadPending`，不复制认证详情。
 
 Agent 顺序有两条 HTTP-only 数据边界：普通客户端通过 `GET/PUT /api/agents/order` 读取和提交全部有效 runtime Agent 的 catalog 顺序；Agent 管理台从 `/api/admin/agents` 的列表顺序初始化，并通过 `PUT /api/admin/agents/order` 提交包含 invalid Agent 的完整 admin 顺序。两者复用 `AgentOrderResponse { version, order, updatedAt? }`，其中未生成顺序文件时 `updatedAt` 可以省略；前端不把 public endpoint 注册为 WebSocket route，也不把管理台切到 public mutation。
 
@@ -88,18 +88,6 @@ Git 快照增加可选 `revision`，仅有效分支/游离 HEAD 返回。`projec
 技能包可选 `icon` 字段指向 `GET /api/skill-packages/icon?id=<package>`，由 `fetchSkillIcon` 带鉴权读取。管理列表、包概览、Composer 选择树与已选包标签共用图标组件，缺失或加载失败回退文件夹。包图标读取包根 `icon.svg` / `icon.png`，SVG 优先；独立技能和包成员仍使用各自 `assets/`。
 
 管理目录生命周期由 `features/skills/hooks/useAdminSkillCatalog` 负责，初次进入、身份或语言变化、显式刷新和目录 mutation 后读取管理聚合接口；窗口聚焦不自动刷新，较早列表结果和写入前的旧置顶结果不覆盖新状态。失败保留已显示目录和顺序，身份变化隔离数据。使用端置顶 hook 归 Composer，管理页不调用 `/api/skills`，也不初始化或订阅业务 WS；显式启动资源助手属于对话链路。Platform 保留旧包列表 GET 供 Desktop 技能市场，WebClient 不再注册和调用。对象响应与 Platform 配套发布，不兼容旧数组形状，需协调升级与回滚。
-
-## WebApp owner 管理
-
-Platform 模式新增 `/webapps` 页面：单 ZIP 上传审阅后安装，首次 stopped，详情提供静态启停、打开、配置与授权、卸载（默认保留数据）。Desktop/Gateway 不使用此页面。请求与 DTO 在 shared/data 注册，features/webapps 负责界面状态；不跨 feature 依赖，不增加业务 WebSocket。
-
-打开使用一次性票据表单 POST，禁止将凭证放入 URL、持久存储或 opener。先支持 `127.0.0.1` 独立本地端口；远程服务器须转发对应端口，独立域名与 DNS/TLS 后续实施。mutation 不自动重放；旧身份或旧选择的延迟响应不能恢复私有详情或安装审阅。运行中保存权限会撤销旧代次并重建应用；Node 配置保存同样通过重启生效。Node/完整 SDK 尚在后续批次，不由 staticAvailable 推断。
-
-Node 应用启动受理后显示 starting，通过管理轮询更新健康和错误状态；已运行后端继续低频刷新状态，不建立业务 WS。日志页读取 stdout/stderr 有界尾部，由 owner 手动刷新，输出只作文本显示。静态应用不展示后端日志入口。
-
-
-安装与生命周期返回 202 operationId，界面轮询受理结果，再刷新应用状态；取消仅停止等待，已受理操作仍由服务处理。保存运行中 Node 配置或权限会创建新 generation，旧会话失效。运行中更新失败恢复旧代码，页面展示错误并读取回退后的实际状态；不自动重放安装或启停。
-
 
 ## 上传与执行
 

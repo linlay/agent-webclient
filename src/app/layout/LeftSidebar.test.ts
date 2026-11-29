@@ -17,6 +17,7 @@ import type { AppState } from "@/app/state/AppContext";
 import type { Chat } from "@/features/chats/lib/chatState";
 import type { WorkerRow } from "@/features/workers/lib/workerState";
 import { I18nProvider } from "@/shared/i18n";
+import { ClientNavigationContext } from "@/shared/ui/ClientNavigationContext";
 
 const antdButtonProps: Array<Record<string, unknown>> = [];
 const antdDrawerProps: Array<Record<string, unknown>> = [];
@@ -669,6 +670,42 @@ describe("LeftSidebar", () => {
     expect(sheet?.title).toBeUndefined();
   });
 
+  it("records a page opened from the settings menu before navigating", () => {
+    globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
+      SETTINGS_MENU_ENABLED: "true"
+    };
+    const order: string[] = [];
+    const navigatePage = jest.fn(() => {
+      order.push("navigate");
+    });
+    const onSettingsPageOpen = jest.fn(() => {
+      order.push("mark");
+    });
+
+    renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: "zh-CN", fallbackLocale: "zh-CN", persistLocale: false },
+        React.createElement(
+          ClientNavigationContext.Provider,
+          { value: navigatePage },
+          React.createElement(LeftSidebar, { onSettingsPageOpen }),
+        ),
+      ),
+    );
+
+    const agentsButton = uiButtonProps.find((props) =>
+      props.text.includes("智能体"),
+    );
+    expect(agentsButton).toBeTruthy();
+    (agentsButton?.onClick as () => void)();
+
+    // 先记下来源页面，再跳转；壳层据此在页面抽屉关闭后恢复设置菜单。
+    expect(order).toEqual(["mark", "navigate"]);
+    expect(navigatePage).toHaveBeenCalledWith("/agents");
+    expect(globalWithWindow.window?.open).not.toHaveBeenCalled();
+  });
+
   it("opens registry config in a new page from the settings menu", () => {
     globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
     SETTINGS_MENU_ENABLED: "true"
@@ -822,6 +859,33 @@ describe("LeftSidebar", () => {
     expect(button).toBeTruthy();
     (button?.onClick as () => void)();
     expect(mockOpenMemory).toHaveBeenCalled();
+  });
+
+  it("marks a quick action panel as opened from the navigation drawer", () => {
+    globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { QUICK_ACTIONS_ENABLED: "true" };
+    const order: string[] = [];
+    const onQuickActionOpen = jest.fn(() => {
+      order.push("mark");
+    });
+    mockOpenMemory.mockReset();
+    mockOpenMemory.mockImplementation(() => {
+      order.push("open");
+    });
+
+    renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: "zh-CN", fallbackLocale: "zh-CN", persistLocale: false },
+        React.createElement(LeftSidebar, { onQuickActionOpen }),
+      ),
+    );
+
+    const button = uiButtonProps.find((props) => props.text === "记忆");
+    expect(button).toBeTruthy();
+    (button?.onClick as () => void)();
+
+    // 先记下来源，再打开面板；壳层据此在面板收起后回到导航抽屉。
+    expect(order).toEqual(["mark", "open"]);
   });
 
   it("opens the agent console from Settings", () => {

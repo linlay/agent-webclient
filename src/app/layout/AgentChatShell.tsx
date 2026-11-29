@@ -39,6 +39,7 @@ import {
   prepareDesktopNewChat,
 } from "@/shared/data/desktop/desktopNewChat";
 import { initializeDesktopWorkspaceArrowKeys } from "@/shared/data/desktop/desktopWorkspaceArrowKeys";
+import { readReferenceUrl } from "@/shared/contracts/references";
 const presentationClasses = bindCssModuleClasses({ ...appPresentation });
 
 
@@ -50,25 +51,30 @@ export function parseNewChatTimestamp(rawValue: unknown): string {
 export type ComposerPrefillPayload = {
   draft: string;
   skillId?: string;
+  url?: string;
 };
 
 export function parseComposerPrefillPayload(
   searchParams: URLSearchParams,
+  desktopLink = false,
 ): ComposerPrefillPayload | null {
   if (searchParams.getAll("composerDraft").length !== 1) return null;
   const rawDraft = String(searchParams.get("composerDraft") || "");
   const draft = rawDraft.trim();
   const skillId = String(searchParams.get("composerSkill") || "").trim();
+  const url = readReferenceUrl(searchParams.get("composerUrl"));
   if (
     (rawDraft !== "" && !draft) ||
     draft.length > 2048 ||
     searchParams.getAll("composerSkill").length > 1 ||
+    searchParams.getAll("composerUrl").length > 1 ||
+    (searchParams.has("composerUrl") && (!url || (!desktopLink && searchParams.has("composerSkill")))) ||
     (searchParams.has("composerSkill") &&
-      (!draft || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$/u.test(skillId)))
+      ((!draft && !desktopLink) || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$/u.test(skillId)))
   ) {
     return null;
   }
-  return { draft, ...(skillId ? { skillId } : {}) };
+  return { draft, ...(skillId ? { skillId } : {}), ...(url ? { url } : {}) };
 }
 
 let lastCreatedNewChatTimestamp = 0;
@@ -359,10 +365,14 @@ const AgentChatShellContent: React.FC = () => {
     [searchParams],
   );
   const desktopNewChat = !chatId && Boolean(routeNewChatTimestamp) && isDesktopAppMode();
-  const composerPrefillPayload = useMemo(
-    () => parseComposerPrefillPayload(searchParams),
-    [searchParams],
-  );
+  const trustedDesktopPrefill = desktopNewChat && searchParams.getAll("newChat").length === 1;
+  const desktopLink = trustedDesktopPrefill &&
+    searchParams.getAll("composerDesktopLink").length === 1 && searchParams.get("composerDesktopLink") === "true";
+  const composerPrefillPayload = useMemo(() => {
+    if ((searchParams.has("composerUrl") && !trustedDesktopPrefill) ||
+        (searchParams.has("composerDesktopLink") && !desktopLink)) return null;
+    return parseComposerPrefillPayload(searchParams, desktopLink);
+  }, [desktopLink, trustedDesktopPrefill, searchParams]);
   const routeAgent = useMemo(
     () =>
       state.currentAgent?.key === agentKey ? state.currentAgent : undefined,
@@ -803,12 +813,11 @@ const AgentChatShellContent: React.FC = () => {
       ...(composerPrefillPayload
         ? {
             composerDraft: composerPrefillPayload.draft,
-            references: composerPrefillPayload.skillId
-              ? [{
-                  id: composerPrefillPayload.skillId,
-                  type: "skill",
-                }]
-              : [],
+            ...(desktopLink ? { literalComposerDraft: true } : {}),
+            references: [
+              ...(composerPrefillPayload.url ? [{ type: "url", url: composerPrefillPayload.url }] : []),
+              ...(composerPrefillPayload.skillId ? [{ id: composerPrefillPayload.skillId, type: "skill" }] : []),
+            ],
           }
         : {}),
     };
@@ -823,6 +832,8 @@ const AgentChatShellContent: React.FC = () => {
       const nextSearchParams = new URLSearchParams(searchParams);
       nextSearchParams.delete("composerDraft");
       nextSearchParams.delete("composerSkill");
+      nextSearchParams.delete("composerUrl");
+      nextSearchParams.delete("composerDesktopLink");
       const nextRoute = createExplicitNewChatRoute(
         agentKey,
         nextSearchParams,
@@ -837,6 +848,7 @@ const AgentChatShellContent: React.FC = () => {
     agentKey,
     chatId,
     composerPrefillPayload,
+    desktopLink,
     dispatch,
     navigate,
     routeAgentHydrated,

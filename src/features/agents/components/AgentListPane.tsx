@@ -1,5 +1,5 @@
 import { CreateMenuButton } from "@/shared/ui/CreateMenuButton";
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   closestCenter,
   DndContext,
@@ -22,6 +22,8 @@ import { AgentIcon } from "@/shared/icons/agent";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { RowMoreMenu } from "@/shared/ui/RowMoreMenu";
+import { BottomSheet } from "@/shared/ui/BottomSheet";
+import { useLongPress } from "@/shared/ui/hooks/useLongPress";
 
 export interface AgentListSummary {
   mode: string;
@@ -50,6 +52,8 @@ export interface AgentListPaneProps {
   onMove: (sourceKey: string, targetKey: string) => void | Promise<void>;
   onEditConversation?: (agent: Agent) => void;
   onDelete?: (agent: Agent) => void;
+  /** 移动端：行内「更多」改用 BottomSheet 动作面板。 */
+  mobile?: boolean;
 }
 
 const MODE_LABEL: Record<string, string> = {
@@ -91,6 +95,7 @@ const SortableAgentListItem: React.FC<{
   onSelect: (agentKey: string) => void;
   onEditConversation?: (agent: Agent) => void;
   onDelete?: (agent: Agent) => void;
+  onRequestActions?: () => void;
 }> = ({
   agent,
   agentKey,
@@ -106,6 +111,7 @@ const SortableAgentListItem: React.FC<{
   onSelect,
   onEditConversation,
   onDelete,
+  onRequestActions,
 }) => {
   const {
     attributes,
@@ -117,6 +123,9 @@ const SortableAgentListItem: React.FC<{
   } = useSortable({
     id: sortableId,
     disabled: disabled || !agentKey,
+  });
+  const { longPressProps, consumeClick } = useLongPress(onRequestActions, {
+    ignoreTarget: (target) => Boolean(target.closest(".is-drag-handle")),
   });
   const moreLabel = t("leftSidebar.moreActions");
   const menuItems: MenuProps["items"] = [
@@ -161,13 +170,18 @@ const SortableAgentListItem: React.FC<{
       className="agent-console-list-item-wrap"
       rowRef={setNodeRef}
       rowStyle={{ transform: CSS.Transform.toString(transform), transition }}
+      onMoreClick={onRequestActions}
     >
       <div
         data-agent-identity=""
         role="button"
         tabIndex={0}
         className={`agent-console-list-item ${active ? "is-active" : ""} ${dragging ? "is-dragging" : ""} ${invalid ? "is-invalid" : ""}`}
-        onClick={() => onSelect(agentKey)}
+        onClick={() => {
+          if (consumeClick()) return;
+          onSelect(agentKey);
+        }}
+        {...longPressProps}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return;
           if (event.key === "Enter" || event.key === " ") {
@@ -228,6 +242,22 @@ const SortableAgentListItem: React.FC<{
 };
 
 export const AgentListPane: React.FC<AgentListPaneProps> = (props) => {
+  const [actionsAgent, setActionsAgent] = useState<Agent | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const openActions = (agent: Agent) => {
+    setActionsAgent(agent);
+    setActionsOpen(true);
+  };
+  const runAction = (action: "edit" | "delete") => {
+    const agent = actionsAgent;
+    setActionsOpen(false);
+    if (!agent) return;
+    if (action === "edit") props.onEditConversation?.(agent);
+    else props.onDelete?.(agent);
+  };
+  const actionsName = actionsAgent
+    ? String(actionsAgent.name || "").trim() || String(actionsAgent.key || "")
+    : "";
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -333,6 +363,12 @@ export const AgentListPane: React.FC<AgentListPaneProps> = (props) => {
                         onSelect={props.onSelect}
                         onEditConversation={props.onEditConversation}
                         onDelete={props.onDelete}
+                        onRequestActions={
+                          props.mobile &&
+                          (props.onEditConversation || props.onDelete)
+                            ? () => openActions(agent)
+                            : undefined
+                        }
                       />
                     );
                   })}
@@ -342,6 +378,40 @@ export const AgentListPane: React.FC<AgentListPaneProps> = (props) => {
           )}
         </Spin>
       </div>
+      {props.mobile ? (
+        <BottomSheet
+          open={actionsOpen}
+          onClose={() => setActionsOpen(false)}
+          ariaLabel={props.t("leftSidebar.moreActions")}
+          getContainer=".layout-mobile"
+        >
+          <div className="agent-console-actions-sheet">
+            <div className="agent-console-actions-sheet-title">{actionsName}</div>
+            {props.onEditConversation ? (
+              <button
+                type="button"
+                className="agent-console-actions-row"
+                disabled={props.savingOrder}
+                onClick={() => runAction("edit")}
+              >
+                <MaterialIcon name="question_answer" />
+                <span>{props.t("resourceAssistant.conversationEdit")}</span>
+              </button>
+            ) : null}
+            {props.onDelete ? (
+              <button
+                type="button"
+                className="agent-console-actions-row is-danger"
+                disabled={props.savingOrder}
+                onClick={() => runAction("delete")}
+              >
+                <MaterialIcon name="delete" />
+                <span>{props.t("agentConsole.action.delete")}</span>
+              </button>
+            ) : null}
+          </div>
+        </BottomSheet>
+      ) : null}
     </div>
   );
 };

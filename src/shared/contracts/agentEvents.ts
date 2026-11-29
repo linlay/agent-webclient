@@ -24,9 +24,9 @@ export enum AIUsageEventTypeEnum {
 }
 
 export enum AIContextEventTypeEnum {
-  CompactComplete = "context.compact.complete",
-  CompactFailed = "context.compact.failed",
-  CompactStart = "context.compact.start",
+  CompactComplete = "compact.complete",
+  CompactFailed = "compact.failed",
+  CompactStart = "compact.start",
 }
 
 export enum AIContentEventTypeEnum {
@@ -70,7 +70,6 @@ export enum AIToolEventTypeEnum {
   End = "tool.end",
   Output = "tool.output",
   Wait = "tool.wait",
-  WaitUpdate = "tool.wait.update",
   Result = "tool.result",
 }
 
@@ -510,12 +509,8 @@ export interface AIContextCompactEvent extends AIBaseEvent {
   summarySource?: string;
   toolsCleared?: number;
   toolsKept?: number;
-  tokensFreed?: number;
-  preCompactEstimatedTokens?: number;
-  postCompactEstimatedTokens?: number;
-  compressionRatio?: number;
-  remainingRatio?: number;
-  releasedRatio?: number;
+  estimatedTokens?: number;
+  currentTokens?: number;
   compactionUsage?: AIUsageStats;
 }
 
