@@ -21,6 +21,7 @@ import { dataEndpoints } from "@/shared/data/api/endpoints";
 import { createCompactId } from "@/shared/utils/compactId";
 
 export type PlatformRequestOptions = {
+  targetDeviceId?: string;
   type: string;
   payload?: unknown;
   signal?: AbortSignal;
@@ -150,6 +151,7 @@ export abstract class PlatformFrameClient {
           frame: "request",
           type: options.type,
           id,
+          ...(options.targetDeviceId ? { targetDeviceId: options.targetDeviceId } : {}),
           ...(options.detail ? { detail: options.detail } : {}),
           ...(options.payload === undefined ? {} : { payload: options.payload }),
         });

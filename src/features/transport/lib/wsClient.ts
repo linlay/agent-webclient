@@ -1,3 +1,5 @@
+import { isPlatformBackendMode } from "@/shared/config/backendMode";
+import { listLinkedChats, isGlobalChatFilter } from "./linkedChatList";
 import { linkRequest, linkResponse, linkIdentities } from "@/shared/data/api/linkIdentity";
 import type { PlatformRequestOptions, PlatformStreamOptions } from "./platformFrameClient";
 import type { ApiResponse } from "@/shared/data/api/dto/common";
@@ -1150,6 +1152,10 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 
 	override async request<T>(options: PlatformRequestOptions): Promise<ApiResponse<T>> {
 		const { targetDeviceId } = linkRequest(options.payload);
+		if (options.type === "/api/chats" && isPlatformBackendMode() && isGlobalChatFilter(options.payload)) {
+			const result = await listLinkedChats(options.payload ?? {}, opts => super.request({ ...opts, signal: options.signal }));
+			return result as ApiResponse<T>;
+		}
 		const response = await super.request<T>(options);
 		if (!targetDeviceId && options.type !== "/api/agents") return response;
 		return { ...response, data: linkResponse(options.type, response.data, targetDeviceId) as T };

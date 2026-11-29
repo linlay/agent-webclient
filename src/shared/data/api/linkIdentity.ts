@@ -1,7 +1,7 @@
 // Device-qualified UI identities survive navigation and keep equal remote and local
 // keys distinct in the selection state and caches. Only native IDs go on the wire.
 const remoteId = /^~([1-9a-z][0-9a-z]{0,31})~(.+)$/;
-const identityFields = ["agentKey", "firstAgentKey", "chatId", "runId", "lastRunId", "mailId"] as const;
+const identityFields = ["agentKey", "firstAgentKey", "openedBy", "chatId", "runId", "lastRunId", "mailId"] as const;
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -39,7 +39,7 @@ export function linkResponse(type: string, data: unknown, device?: string): unkn
       ? { ...row, key: `~${row.deviceId}~${row.key}` } : row);
   }
   if (!device) return data;
-  if (Array.isArray(data)) return data.map(row => linkIdentities(row, device));
+  if (Array.isArray(data)) return data.map(row => linkResponse(type, row, device));
   if (!record(data)) return data;
   const result = linkIdentities(data, device);
   if (type === "/api/agent" && typeof result.key === "string") {
@@ -48,6 +48,9 @@ export function linkResponse(type: string, data: unknown, device?: string): unkn
   if (type === "/api/agent" && record(result.interactionConfig)) {
     // Device Link supports model and access-level settings, but no connector management.
     result.interactionConfig = { ...result.interactionConfig, connectors: false };
+  }
+  if (record(result.read) && typeof result.read.readRunId === "string" && result.read.readRunId) {
+    result.read = { ...result.read, readRunId: `~${device}~${result.read.readRunId}` };
   }
   if (type === "/api/chat") {
     for (const field of ["events", "runs"]) {

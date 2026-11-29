@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import React, {
   useCallback,
   useEffect,
@@ -139,7 +140,7 @@ export const HistoryModal: React.FC<{
   const agentNameByKey = useMemo(() => {
     const map = new Map<string, string>();
     agents.forEach((agent) => {
-      if (agent?.key) map.set(String(agent.key), agent.name || agent.key);
+      if (agent?.key) map.set(String(agent.key), agentDisplayName(agent.name || agent.key, agent));
     });
     return map;
   }, [agents]);
