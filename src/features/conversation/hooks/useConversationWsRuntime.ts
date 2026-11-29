@@ -823,6 +823,9 @@ export function createConversationPushHandler(
 ): (frame: WsPushFrame) => void {
 	return (frame) => {
 		const wireType = readPushWireType(frame);
+		if (wireType === "chat.awaiting") {
+			return;
+		}
 		const liveEvent = toPushEvent(frame);
 
 		if (!hasValidRequiredPushTime(wireType, liveEvent, frame)) {
@@ -844,7 +847,7 @@ export function createConversationPushHandler(
 		const currentChatId = String(options.stateRef.current.chatId || "").trim();
 		const eventChatId = String(liveEvent.chatId || "").trim();
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function" &&
-        ["run.start", "run.complete", "run.cancel", "run.error", "chat.updated", "chat.awaiting"].includes(type) && eventChatId) {
+        ["run.start", "run.complete", "run.cancel", "run.error", "chat.updated"].includes(type) && eventChatId) {
       window.dispatchEvent(new CustomEvent("agent:chat-runtime-updated", {detail: {chatId: eventChatId}}));
     }
 

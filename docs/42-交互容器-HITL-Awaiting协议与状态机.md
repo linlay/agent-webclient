@@ -4,6 +4,8 @@
 
 HITL 由 awaiting ask/answer 事件驱动，前端支持 question、approval、form、plan 四种 mode。活动态保存在 `state.activeAwaiting`，归一化逻辑集中在 `awaitingRuntime.ts`，提交去重和终态处理由专门工具维护。实时流中的 `awaiting.ask` 可以立即激活交互；历史回放完成后则必须再由 `/api/chat.awaiting` 校准，历史 ask 本身不是可提交凭据。
 
+Platform 的语音答题草稿可从鉴权后的 `GET /api/chat` 的 `awaiting.questionDraft` 读取。WebClient 读取详情来校准当前等待项，表单目前不使用草稿预填。草稿更新不触发全局 Push。
+
 ## 核心职责
 
 - 解析 awaiting ask 事件并创建对应 ActiveAwaiting。

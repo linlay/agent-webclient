@@ -563,6 +563,36 @@ describe("createConversationPushHandler", () => {
 		expect(handleEvent).not.toHaveBeenCalled();
 	});
 
+	it("ignores the former voice question draft push", () => {
+		const { mockWindow } = setupMockWindow();
+		const dispatchEvent = jest.spyOn(mockWindow, "dispatchEvent");
+		const requestAwaitingReconcile = jest.fn();
+		const onPush = createConversationPushHandler({
+			dispatch,
+			stateRef: { current: createState({ chatId: "chat_active" }) },
+			handleEvent,
+			requestAwaitingReconcile,
+		});
+
+		onPush({
+			frame: "push",
+			type: "chat.awaiting",
+			data: {
+				chatId: "chat_active",
+				runId: "run_1",
+				awaitingId: "await_1",
+				mode: "question",
+				questionDraftChanged: true,
+				updatedAt: EPOCH_MS,
+			},
+		});
+
+		expect(dispatchEvent).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+		expect(handleEvent).not.toHaveBeenCalled();
+		expect(requestAwaitingReconcile).not.toHaveBeenCalled();
+	});
+
 	it("upserts awaiting.asking for another chat and keeps it out of the active timeline", async () => {
 		const state = createState({ accessToken: "token_local", chatId: "chat_active" });
 
