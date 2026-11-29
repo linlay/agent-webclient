@@ -1,10 +1,11 @@
 import { getClientStorage } from "@/shared/utils/clientStorage";
 import type { QueryAccessLevel } from "@/shared/data";
+import type { RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
 
 export interface ComposerAccessState {
   accessLevelByChatId: Record<string, QueryAccessLevel>;
   newChatAccessLevelByAgentKey: Record<string, QueryAccessLevel>;
-  runtimeAccessLevelByChatId?: Record<string, QueryAccessLevel>;
+  runtimeAccessLevelByRun?: Record<string, RunAccessLevelSnapshot>;
 }
 
 export interface ComposerAccessTarget {

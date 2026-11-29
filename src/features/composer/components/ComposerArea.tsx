@@ -6,7 +6,8 @@ import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
 import { FailedSubmissions } from "./FailedSubmissions";
 import { readComposerModel } from "../lib/composerModelSelection";
-import { composerAccessKey, readComposerAccessLevel, readComposerAccessOverride, resolveComposerAccessScope } from "../lib/composerAccessLevel";
+import { mergeRunAccessLevel, resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
+import { readComposerAccessLevel, readComposerAccessOverride, resolveComposerAccessScope } from "../lib/composerAccessLevel";
 import { SkillIcon } from "@/features/skills/components/SkillIcon";
 import { skillDisplayName, skillPackageDisplayName } from "@/shared/utils/skillDisplayName";
 import { AgentConfigurationLink } from "@/features/composer/components/AgentConfigurationLink";
@@ -305,11 +306,14 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const rawDefaultAccessLevel = currentWorker?.raw?.defaultAccessLevel;
   const defaultAccessLevel: QueryAccessLevel = rawDefaultAccessLevel === "auto_approve" || rawDefaultAccessLevel === "full_access" ? rawDefaultAccessLevel : "ask_for_approval";
   const accessOverride = readComposerAccessOverride(state, accessTarget);
-  const observedAccessLevel = state.runtimeAccessLevelByChatId?.[composerAccessKey(accessTarget)];
-  const activeAccess = state.currentChatActiveRun?.chatId === state.chatId ? state.currentChatActiveRun?.accessLevel : undefined;
-  const normalizedActiveAccess: QueryAccessLevel | undefined = activeAccess === "ask_for_approval" || activeAccess === "auto_approve" || activeAccess === "full_access" ? activeAccess : undefined;
-  const accessLevel: QueryAccessLevel = normalizedActiveAccess ||
-    ((isMainChatRunning || Boolean(state.activeAwaiting)) ? observedAccessLevel : undefined) || readComposerAccessLevel(state, accessTarget, defaultAccessLevel);
+  const observedAccess = state.runtimeAccessLevelByRun?.[JSON.stringify([accessScope, state.chatId, activeRunId])];
+  const activeSummary = state.currentChatActiveRun?.chatId === state.chatId ? state.currentChatActiveRun : null;
+  const activeAccess = activeSummary && resolveRunAccessLevel({
+    chatId: state.chatId, runId: activeRunId, activeRun: activeSummary, events: [],
+  });
+  const confirmedAccess = activeAccess ? mergeRunAccessLevel(observedAccess, activeAccess) : observedAccess;
+  const accessLevel = ((isMainChatRunning || state.activeAwaiting || activeSummary) && confirmedAccess?.accessLevel) ||
+    readComposerAccessLevel(state, accessTarget, defaultAccessLevel);
   const setAccessLevel = useCallback((value: QueryAccessLevel | undefined) => {
     dispatch({ type: "SET_COMPOSER_ACCESS_LEVEL", target: accessTarget, value });
   }, [dispatch, accessTarget]);
@@ -939,15 +943,16 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     Boolean(state.currentChatActiveRun?.runId) &&
     state.currentChatActiveRun?.chatId === state.chatId;
 
-  const handleAccessLevelChange = useRuntimeAccessLevel({
-    accessScopeKey: JSON.stringify([Boolean(state.chatId), composerAccessKey(accessTarget)]),
+  const { change: handleAccessLevelChange, pending: accessPending } = useRuntimeAccessLevel({
+    scope: accessScope,
+    chatId: state.chatId,
     accessLevel,
     activeRunId,
     activeRunOwner,
     isRunActive:
       isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun,
     setAccessLevel,
-    restoreAccessLevel: () => setAccessLevel(accessOverride),
+    onConfirmed: snapshot => dispatch({ type: "SYNC_COMPOSER_ACCESS_LEVEL", scope: accessScope, chatId: state.chatId, snapshot }),
     messageApi: message,
     t,
   });
@@ -1301,6 +1306,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   interactionConfig={interactionConfig}
                   accessLevel={accessLevel}
                   defaultAccessLevel={defaultAccessLevel}
+                  accessPending={accessPending}
+                  accessDisabled={(isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun) && (!activeRunId || !activeRunOwner || !state.chatId)}
                   isFrontendActive={isFrontendActive}
                   isVoiceMode={isVoiceMode}
                   isStreaming={isMainChatRunning}

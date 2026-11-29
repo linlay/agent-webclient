@@ -29,6 +29,7 @@ export interface BTWInterruptResponse {
 export type QueryAccessLevel = "default" | "ask_for_approval" | "auto_approve" | "full_access";
 
 export interface AccessLevelUpdateParams {
+  chatId: string;
   requestId: string;
   runId: string;
   owner: RunOwner;

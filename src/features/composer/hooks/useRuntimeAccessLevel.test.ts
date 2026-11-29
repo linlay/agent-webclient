@@ -2,7 +2,9 @@ import {
   applyRuntimeAccessLevelChange,
 } from "@/features/composer/hooks/useRuntimeAccessLevel";
 import { enUSMessages } from "@/shared/i18n/locales/en-US";
-import type { QueryAccessLevel } from "@/shared/data";
+import { getChat, type QueryAccessLevel } from "@/shared/data";
+
+jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), getChat: jest.fn() }));
 
 describe("applyRuntimeAccessLevelChange", () => {
   const t = (key: string, params: Record<string, unknown> = {}) =>
@@ -10,7 +12,7 @@ describe("applyRuntimeAccessLevelChange", () => {
       String(params[name] ?? ""),
     );
 
-  it("rolls back and warns when the active run rejects the access level", async () => {
+  it("keeps the preference and warns when the active run rejects the access level", async () => {
     const setAccessLevel = jest.fn();
     const messageApi = {
       warning: jest.fn(),
@@ -31,6 +33,8 @@ describe("applyRuntimeAccessLevelChange", () => {
     await applyRuntimeAccessLevelChange({
       previousAccessLevel: "default",
       nextAccessLevel: "full_access",
+      chatId: "chat_1",
+      onConfirmed: jest.fn(),
       activeRunId: "run_1",
       activeRunOwner: { kind: "agent", agentKey: "agent_a" },
       isRunActive: true,
@@ -41,22 +45,22 @@ describe("applyRuntimeAccessLevelChange", () => {
       updateAccessLevel,
     });
 
-    expect(setAccessLevel).toHaveBeenNthCalledWith(1, "full_access");
-    expect(setAccessLevel).toHaveBeenNthCalledWith(2, "default");
+    expect(setAccessLevel).not.toHaveBeenCalled();
     expect(updateAccessLevel).toHaveBeenCalledWith({
       requestId: "access_1",
+      chatId: "chat_1",
       runId: "run_1",
       owner: { kind: "agent", agentKey: "agent_a" },
       accessLevel: "full_access",
       reason: "user toggled permission",
     });
     expect(messageApi.warning).toHaveBeenCalledWith(
-      "The current run did not accept the access change (not supported by this run). Reverted to the previous value.",
+      "The current run did not accept the access change (not supported by this run).",
     );
     expect(messageApi.error).not.toHaveBeenCalled();
   });
 
-  it("rolls back and shows an English error when the request fails", async () => {
+  it("keeps the preference and shows an English error when the request fails", async () => {
     const setAccessLevel = jest.fn();
     const messageApi = {
       warning: jest.fn(),
@@ -66,6 +70,8 @@ describe("applyRuntimeAccessLevelChange", () => {
     await applyRuntimeAccessLevelChange({
       previousAccessLevel: "auto_approve",
       nextAccessLevel: "full_access",
+      chatId: "chat_1",
+      onConfirmed: jest.fn(),
       activeRunId: "run_1",
       activeRunOwner: { kind: "agent", agentKey: "agent_a" },
       isRunActive: true,
@@ -76,11 +82,32 @@ describe("applyRuntimeAccessLevelChange", () => {
       updateAccessLevel: jest.fn().mockRejectedValue(new Error("network down")),
     });
 
-    expect(setAccessLevel).toHaveBeenNthCalledWith(1, "full_access");
-    expect(setAccessLevel).toHaveBeenNthCalledWith(2, "auto_approve");
+    expect(setAccessLevel).not.toHaveBeenCalled();
     expect(messageApi.error).toHaveBeenCalledWith(
       "Access level update failed: network down",
     );
+  });
+
+  it("confirms a lost reply from the matching active Run without resending", async () => {
+    const updateAccessLevel = jest.fn().mockRejectedValue(new Error("reply lost"));
+    const onConfirmed = jest.fn();
+    const setAccessLevel = jest.fn();
+    const messageApi = { error: jest.fn(), warning: jest.fn() };
+    jest.mocked(getChat).mockResolvedValueOnce({
+      status: 200, code: 0, msg: "success", data: { chatId: "chat_1", activeRun: {
+        runId: "run_1", accessLevel: "auto_approve", accessLevelVersion: 3,
+      } },
+    });
+    const confirmed = await applyRuntimeAccessLevelChange({
+      previousAccessLevel: "ask_for_approval", nextAccessLevel: "auto_approve", chatId: "chat_1",
+      activeRunId: "run_1", activeRunOwner: { kind: "agent", agentKey: "agent_a" }, isRunActive: true,
+      setAccessLevel, onConfirmed, updateAccessLevel, messageApi, t,
+    });
+    expect(confirmed).toBe(true);
+    expect(onConfirmed).toHaveBeenCalledWith({ runId: "run_1", accessLevel: "auto_approve", version: 3 });
+    expect(updateAccessLevel).toHaveBeenCalledTimes(1);
+    expect(setAccessLevel).not.toHaveBeenCalled();
+    expect(messageApi.error).not.toHaveBeenCalled();
   });
 
   it("only updates local state before a run starts", async () => {
@@ -91,9 +118,11 @@ describe("applyRuntimeAccessLevelChange", () => {
     await applyRuntimeAccessLevelChange({
       previousAccessLevel: "default",
       nextAccessLevel,
+      chatId: "chat_1",
+      onConfirmed: jest.fn(),
       activeRunId: "",
       activeRunOwner: null,
-      isRunActive: true,
+      isRunActive: false,
       setAccessLevel,
       messageApi: {
         warning: jest.fn(),
@@ -118,6 +147,8 @@ describe("applyRuntimeAccessLevelChange", () => {
     await applyRuntimeAccessLevelChange({
       previousAccessLevel: "default",
       nextAccessLevel: "full_access",
+      chatId: "chat_1",
+      onConfirmed: jest.fn(),
       activeRunId: "run_stale",
       activeRunOwner: { kind: "agent", agentKey: "agent_a" },
       isRunActive: false,

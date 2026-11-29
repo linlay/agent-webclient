@@ -161,6 +161,7 @@ describe("PlatformRunTransport", () => {
     });
     await transport.updateAccessLevel({
       requestId: "req-access",
+      chatId: "chat-1",
       runId: "run-team-1",
       owner,
     accessLevel: "auto_approve"
@@ -211,6 +212,7 @@ describe("PlatformRunTransport", () => {
         type: dataEndpoints.accessLevelUpdate.path,
         payload: {
           requestId: "req-access",
+          chatId: "chat-1",
           runId: "run-team-1",
         agentKey: "team-1",
         accessLevel: "auto_approve"

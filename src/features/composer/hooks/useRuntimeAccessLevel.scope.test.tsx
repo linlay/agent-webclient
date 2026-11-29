@@ -2,7 +2,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { useRuntimeAccessLevel } from "./useRuntimeAccessLevel";
-import { readComposerAccessLevel, updateComposerAccessLevel, type ComposerAccessState } from "../lib/composerAccessLevel";
 import type { QueryAccessLevel } from "@/shared/data";
 
 const mockUpdate = jest.fn();
@@ -10,43 +9,37 @@ const mockRuns = { updateAccessLevel: mockUpdate };
 jest.mock("@/features/transport/hooks/useRealtimeTransport", () => ({ useRunTransport: () => mockRuns }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-it("rolls back the original Chat after navigation, and ignores older requests in the same Chat", async () => {
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const rejections: Array<() => void> = [];
-  mockUpdate.mockImplementation(() => new Promise(resolve => rejections.push(() => resolve({ data: { accepted: false } }))));
-  let state: ComposerAccessState = { accessLevelByChatId: {}, newChatAccessLevelByAgentKey: {} };
-  let change!: (value: QueryAccessLevel) => void;
-  const address = (chatId: string) => ({ scope: "user", chatId, agentKey: "agent" });
+it("keeps a late receipt on its original Chat and Run without changing draft preferences", async () => {
+  const root = createRoot(document.createElement("div"));
+  const receipts: Array<() => void> = [];
+  mockUpdate.mockImplementation(({ runId }) => new Promise(resolve => receipts.push(() => resolve({
+    code: 0, data: { accepted: true, runId, version: 2, accessLevel: "auto_approve" },
+  }))));
+  const confirmed = jest.fn();
+  const setAccessLevel = jest.fn();
+  let change!: (value: QueryAccessLevel) => Promise<boolean>;
   function Harness({ chatId }: { chatId: string }) {
-    const target = address(chatId);
-    change = useRuntimeAccessLevel({
-      accessScopeKey: chatId,
-      accessLevel: readComposerAccessLevel(state, target),
-      activeRunId: `run-${chatId}`, activeRunOwner: { kind: "agent", agentKey: "agent" },
-      isRunActive: true,
-      setAccessLevel: value => { state = updateComposerAccessLevel(state, target, value); },
+    ({ change } = useRuntimeAccessLevel({
+      scope: "user", chatId, accessLevel: "ask_for_approval", activeRunId: `run-${chatId}`,
+      activeRunOwner: { kind: "agent", agentKey: "agent" }, isRunActive: true,
+      setAccessLevel, onConfirmed: snapshot => confirmed(chatId, snapshot),
       messageApi: { warning: jest.fn(), error: jest.fn() }, t: key => key,
-    });
+    }));
     return null;
   }
   const show = (chatId: string) => act(() => root.render(<Harness chatId={chatId} />));
   try {
     show("a");
-    act(() => { change("full_access"); });
+    act(() => { void change("full_access"); });
     show("b");
-    act(() => { change("auto_approve"); });
-    await act(async () => rejections[0]());
-    expect(readComposerAccessLevel(state, address("a"))).toBe("ask_for_approval");
-    expect(readComposerAccessLevel(state, address("b"))).toBe("auto_approve");
-    show("a");
-    act(() => { change("auto_approve"); });
-    show("a");
-    act(() => { change("full_access"); });
-    await act(async () => rejections[2]());
-    expect(readComposerAccessLevel(state, address("a"))).toBe("full_access");
-    await act(async () => rejections[3]());
-    expect(readComposerAccessLevel(state, address("a"))).toBe("auto_approve");
+    act(() => { void change("full_access"); });
+    expect(confirmed).not.toHaveBeenCalled();
+    await act(async () => receipts[1]());
+    await act(async () => receipts[0]());
+    expect(confirmed.mock.calls).toEqual(["b", "a"].map(id => [id, {
+      runId: `run-${id}`, accessLevel: "auto_approve", version: 2,
+    }]));
+    expect(setAccessLevel).not.toHaveBeenCalled();
   } finally {
     act(() => root.unmount());
   }

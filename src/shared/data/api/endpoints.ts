@@ -59,6 +59,7 @@ export function buildRunControlPayload(options: QueryLikeParams & { references?:
 
 export function buildAccessLevelPayload(options: AccessLevelUpdateParams): Record<string, unknown> {
   return compactPayload({
+    chatId: options.chatId,
     requestId: options.requestId,
     runId: options.runId,
     ...runOwnerPayload(options.owner),

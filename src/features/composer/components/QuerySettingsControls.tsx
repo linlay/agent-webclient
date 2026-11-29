@@ -47,6 +47,8 @@ const presentationClasses = bindCssModuleClasses({ ...modelPresentation });
 interface QuerySettingsControlsProps {
   accessLevel: QueryAccessLevel;
   defaultAccessLevel?: QueryAccessLevel;
+  accessDisabled?: boolean;
+  accessPending?: boolean;
   compact?: boolean;
   disabled?: boolean;
   modelOverride: QueryModelOverride;
@@ -390,6 +392,8 @@ export function currentAgentFromModelConfig(
 export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   accessLevel: requestedAccessLevel,
   defaultAccessLevel = "ask_for_approval",
+  accessPending = false,
+  accessDisabled = false,
   compact = false,
   disabled = false,
   modelOverride,
@@ -827,7 +831,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   return (
     <div className={QUERY_SETTINGS_CONTROLS_CLASS}>
       {(interactionConfig?.accessLevel ?? true) && <Dropdown
-        open={accessMenuOpen}
+        disabled={accessDisabled || accessPending}
+        open={accessMenuOpen && !accessDisabled && !accessPending}
         onOpenChange={setAccessMenuOpen}
         menu={{
           className: presentationClasses("query-settings-menu"),
@@ -843,6 +848,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
           variant="ghost"
           size="sm"
           iconOnly={compact}
+          disabled={accessDisabled || accessPending}
+          loading={accessPending}
           title={accessButtonTitle}
           aria-label={compact ? accessButtonTitle : undefined}
           onClick={(event) => event.preventDefault()}

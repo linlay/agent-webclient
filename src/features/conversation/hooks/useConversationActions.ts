@@ -884,8 +884,7 @@ export function useConversationActions() {
               dispatch({
                 type: "SYNC_COMPOSER_ACCESS_LEVEL",
                 chatId,
-                value: runAccessLevel.accessLevel,
-                initializeOnly: !currentChatActiveRun,
+                snapshot: runAccessLevel,
               });
             }
             dispatch({

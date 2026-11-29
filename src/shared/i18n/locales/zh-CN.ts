@@ -1444,12 +1444,13 @@ export const zhCNMessages = {
   "composer.actions.voiceInputDisabled.frontendActive":
     "前端工具处理中，暂时不能语音输入。",
   "composer.actions.voiceUnavailable": "语音输入不可用",
+  "composer.accessLevel.invalidReceipt": "服务端返回的档位回执无效",
   "composer.accessLevel.failed": "权限切换请求失败",
   "composer.accessLevel.failedWithDetail": "权限切换请求失败：{detail}",
   "composer.accessLevel.rejected":
-    "当前运行不支持动态切换权限，已恢复为原权限。",
+    "当前运行未接受权限变更。",
   "composer.accessLevel.rejectedWithDetail":
-    "当前运行不支持动态切换权限（{detail}），已恢复为原权限。",
+    "当前运行未接受权限变更（{detail}）。",
   "composer.attachments.removeFile": "移除文件 {name}",
   "selection.fragment.annotations": "{count} 条批注",
   "selection.fragment.segments": "{count} 个已选文本片段",

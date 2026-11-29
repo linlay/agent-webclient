@@ -1662,7 +1662,7 @@ describe('replayEvent tool migration', () => {
     } });
     await actions.loadChat('started-chat');
     expect(readComposerAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
-    expect(stateRef.current.runtimeAccessLevelByChatId?.[JSON.stringify([scope, 'started-chat'])]).toBe('auto_approve');
+    expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([scope, 'started-chat', 'started-run'])]?.accessLevel).toBe('auto_approve');
     expect(readComposerAccessLevel(stateRef.current, { scope, chatId: '', agentKey: 'cutej' })).toBe('full_access');
   });
 

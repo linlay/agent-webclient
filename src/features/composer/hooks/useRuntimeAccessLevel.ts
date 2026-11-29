@@ -1,6 +1,7 @@
-import { useCallback, useRef } from "react";
+import { useState } from "react";
 import {
   createRequestId,
+  getChat,
   type AccessLevelUpdateParams,
   type AccessLevelUpdateResponse,
   type ApiResponse,
@@ -9,6 +10,7 @@ import {
 import type { TranslateParams } from "@/shared/i18n";
 import type { RunOwner } from "@/shared/data/runOwner";
 import { useRunTransport } from "@/features/transport/hooks/useRealtimeTransport";
+import { resolveRunAccessLevel, type RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
 
 type SetAccessLevel = (value: QueryAccessLevel) => void;
 type Translate = (key: string, params?: TranslateParams) => string;
@@ -20,22 +22,18 @@ type RuntimeAccessMessageApi = {
 interface ApplyRuntimeAccessLevelChangeOptions {
   previousAccessLevel: QueryAccessLevel;
   nextAccessLevel: QueryAccessLevel;
+  chatId: string;
   activeRunId: string;
   activeRunOwner: RunOwner | null;
-  isRunActive?: boolean;
+  isRunActive: boolean;
   setAccessLevel: SetAccessLevel;
-  restoreAccessLevel?: () => void;
+  onConfirmed: (snapshot: RunAccessLevelSnapshot) => void;
   messageApi: RuntimeAccessMessageApi;
   t: Translate;
-  isLatestRequest?: () => boolean;
   requestIdFactory?: () => string;
   updateAccessLevel: (
     params: AccessLevelUpdateParams,
   ) => Promise<ApiResponse<AccessLevelUpdateResponse>>;
-}
-
-function shouldApplyResult(isLatestRequest?: () => boolean): boolean {
-  return !isLatestRequest || isLatestRequest();
 }
 
 function formatRejectedMessage(
@@ -64,105 +62,75 @@ export async function applyRuntimeAccessLevelChange({
   activeRunOwner,
   isRunActive,
   setAccessLevel,
-  restoreAccessLevel,
+  chatId,
+  onConfirmed,
   messageApi,
   t,
-  isLatestRequest,
   requestIdFactory = () => createRequestId("access"),
   updateAccessLevel,
 }: ApplyRuntimeAccessLevelChangeOptions): Promise<boolean> {
-  if (nextAccessLevel === previousAccessLevel) {
+  if (!isRunActive) {
     setAccessLevel(nextAccessLevel);
     return true;
   }
-
-  setAccessLevel(nextAccessLevel);
-  if (!isRunActive || !activeRunId || !activeRunOwner) {
-    return true;
-  }
+  if (!chatId || !activeRunId || !activeRunOwner) return false;
+  if (nextAccessLevel === previousAccessLevel) return true;
 
   try {
     const response = await updateAccessLevel({
-      requestId: requestIdFactory(),
-      runId: activeRunId,
-      owner: activeRunOwner,
-      accessLevel: nextAccessLevel,
-      reason: "user toggled permission",
+      requestId: requestIdFactory(), chatId, runId: activeRunId,
+      owner: activeRunOwner, accessLevel: nextAccessLevel, reason: "user toggled permission",
     });
-    if (!shouldApplyResult(isLatestRequest)) {
-      return false;
-    }
-    if (response.data?.accepted === false) {
-      if (restoreAccessLevel) restoreAccessLevel(); else setAccessLevel(previousAccessLevel);
+    const ack = response.data;
+    if (ack?.accepted === false) {
       void messageApi.warning(formatRejectedMessage(t, response));
       return false;
     }
+    if (response.code !== 0 || ack?.accepted !== true || ack.runId !== activeRunId ||
+        !Number.isSafeInteger(ack.version) || ack.version < 1 ||
+        (ack.accessLevel !== "ask_for_approval" && ack.accessLevel !== "auto_approve" && ack.accessLevel !== "full_access")) {
+      throw new Error(t("composer.accessLevel.invalidReceipt"));
+    }
+    onConfirmed({ runId: ack.runId, accessLevel: ack.accessLevel, version: ack.version });
     return true;
   } catch (error) {
-    if (!shouldApplyResult(isLatestRequest)) {
-      return false;
-    }
-    if (restoreAccessLevel) restoreAccessLevel(); else setAccessLevel(previousAccessLevel);
+    // A lost reply can follow a committed update. Reconcile without replaying the mutation.
+    try {
+      const { data } = await getChat(chatId);
+      if (data?.activeRun?.runId === activeRunId) {
+        const snapshot = resolveRunAccessLevel({ chatId, runId: activeRunId, activeRun: data.activeRun, events: [] });
+        if (snapshot) {
+          onConfirmed(snapshot);
+          if (snapshot.accessLevel === nextAccessLevel) return true;
+        }
+      }
+    } catch { /* The live event stream can still confirm the state. */ }
     void messageApi.error(formatFailedMessage(t, error));
     return false;
   }
 }
 
-interface UseRuntimeAccessLevelInput {
-  accessScopeKey?: string;
+interface UseRuntimeAccessLevelInput extends Omit<ApplyRuntimeAccessLevelChangeOptions,
+  "previousAccessLevel" | "nextAccessLevel" | "requestIdFactory" | "updateAccessLevel"> {
+  scope: string;
   accessLevel: QueryAccessLevel;
-  activeRunId: string;
-  activeRunOwner: RunOwner | null;
-  isRunActive: boolean;
-  setAccessLevel: SetAccessLevel;
-  restoreAccessLevel?: () => void;
-  messageApi: RuntimeAccessMessageApi;
-  t: Translate;
 }
 
-export function useRuntimeAccessLevel({
-  accessScopeKey = "",
-  accessLevel,
-  activeRunId,
-  activeRunOwner,
-  isRunActive,
-  setAccessLevel,
-  restoreAccessLevel,
-  messageApi,
-  t,
-}: UseRuntimeAccessLevelInput): (nextAccessLevel: QueryAccessLevel) => Promise<boolean> {
-  const requestSeqRef = useRef(new Map<string, number>());
+export function useRuntimeAccessLevel({ scope, accessLevel, ...options }: UseRuntimeAccessLevelInput) {
   const runs = useRunTransport();
-
-  return useCallback(
-    (nextAccessLevel: QueryAccessLevel) => {
-      const requestSeq = (requestSeqRef.current.get(accessScopeKey) || 0) + 1;
-      requestSeqRef.current.set(accessScopeKey, requestSeq);
-      return applyRuntimeAccessLevelChange({
-        previousAccessLevel: accessLevel,
-        nextAccessLevel,
-        activeRunId,
-        activeRunOwner,
-        isRunActive,
-        setAccessLevel,
-        restoreAccessLevel,
-        messageApi,
-        t,
-        updateAccessLevel: runs.updateAccessLevel,
-        isLatestRequest: () => requestSeqRef.current.get(accessScopeKey) === requestSeq,
+  const [pending, setPending] = useState<{ key: string } | null>(null);
+  const key = JSON.stringify([scope, options.chatId, options.activeRunId]);
+  const change = async (nextAccessLevel: QueryAccessLevel) => {
+    if (pending?.key === key) return false;
+    const request = { key };
+    if (options.isRunActive) setPending(request);
+    try {
+      return await applyRuntimeAccessLevelChange({
+        ...options, previousAccessLevel: accessLevel, nextAccessLevel, updateAccessLevel: runs.updateAccessLevel,
       });
-    },
-    [
-      accessScopeKey,
-      accessLevel,
-      activeRunOwner,
-      activeRunId,
-      isRunActive,
-      messageApi,
-      runs,
-      setAccessLevel,
-      restoreAccessLevel,
-      t,
-    ],
-  );
+    } finally {
+      if (options.isRunActive) setPending(current => current === request ? null : current);
+    }
+  };
+  return { change, pending: pending?.key === key };
 }

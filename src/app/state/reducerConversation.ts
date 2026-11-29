@@ -8,6 +8,7 @@ import {
 } from "@/features/composer/lib/composerState";
 import { reduceComposerSteerState } from "@/features/composer/lib/pendingSteers";
 import { MAX_DEBUG_LINES, MAX_EVENTS } from "@/app/state/constants";
+import { mergeRunAccessLevel } from "@/features/runs/lib/accessLevel";
 import { bindRunAgentKey } from "@/features/runs/lib/runAgentIdentity";
 import { appendVisibleDebugEvent } from "@/features/events/lib/debugEventDisplay";
 import {
@@ -297,9 +298,15 @@ export function reduceConversationState(
 			return updateComposerModel(state, action.target, action.value, action.initializeOnly);
 		case "SET_COMPOSER_ACCESS_LEVEL":
 			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value, action.initializeOnly) };
-		case "SYNC_COMPOSER_ACCESS_LEVEL":
-			return { ...state, runtimeAccessLevelByChatId: { ...state.runtimeAccessLevelByChatId,
-                [JSON.stringify([resolveComposerAccessScope(state.accessToken), action.chatId])]: action.value } };
+		case "SYNC_COMPOSER_ACCESS_LEVEL": {
+			const scope = resolveComposerAccessScope(state.accessToken);
+			if (action.scope !== undefined && action.scope !== scope) return state;
+			const key = JSON.stringify([scope, action.chatId, action.snapshot.runId]);
+			const previous = state.runtimeAccessLevelByRun?.[key];
+			const snapshot = mergeRunAccessLevel(previous, action.snapshot);
+			if (snapshot === previous) return state;
+			return { ...state, runtimeAccessLevelByRun: { ...state.runtimeAccessLevelByRun, [key]: snapshot } };
+		}
 		case "SET_COMPOSER_DRAFT": {
 			return {
 				...state,

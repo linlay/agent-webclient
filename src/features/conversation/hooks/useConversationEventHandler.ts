@@ -362,7 +362,7 @@ export function useConversationEventHandler(): {
           dispatch({
             type: "SYNC_COMPOSER_ACCESS_LEVEL",
             chatId: eventChatId,
-            value: nextAccessLevel.accessLevel,
+            snapshot: nextAccessLevel,
           });
           const activeRun = state.currentChatActiveRun;
           if (toText(activeRun?.runId) === nextAccessLevel.runId && activeRun?.chatId === eventChatId) {

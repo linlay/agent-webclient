@@ -85,6 +85,8 @@ interface ComposerActionsProps extends Omit<
 > {
   accessLevel: QueryAccessLevel;
   defaultAccessLevel?: QueryAccessLevel;
+  accessDisabled?: boolean;
+  accessPending?: boolean;
   isFrontendActive: boolean;
   isVoiceMode: boolean;
   isStreaming: boolean;
@@ -134,6 +136,8 @@ const ComposerActionsPure: React.FC<
   interactionConfig,
   accessLevel,
   defaultAccessLevel,
+  accessDisabled,
+  accessPending,
   isFrontendActive,
   isVoiceMode,
   isStreaming,
@@ -491,6 +495,8 @@ const ComposerActionsPure: React.FC<
               interactionConfig={interactionConfig}
               accessLevel={accessLevel}
               defaultAccessLevel={defaultAccessLevel}
+              accessDisabled={accessDisabled}
+              accessPending={accessPending}
               disabled={true}
               compact={compact}
               modelOverride={modelOverride}
@@ -525,6 +531,8 @@ const ComposerActionsPure: React.FC<
               interactionConfig={interactionConfig}
               accessLevel={accessLevel}
               defaultAccessLevel={defaultAccessLevel}
+              accessDisabled={accessDisabled}
+              accessPending={accessPending}
               disabled={interactionDisabled || isFrontendActive}
               compact={compact}
               modelOverride={modelOverride}
