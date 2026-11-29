@@ -115,7 +115,7 @@ interface ComposerActionsProps extends Omit<
 
 export const ComposerActions: React.FC<ComposerActionsProps> = (props) => {
   const hasAppContext = Boolean(useOptionalAppContext());
-  if (isEmbedMode() || !props.currentAgentKey || !hasAppContext) {
+  if (isEmbedMode() || !props.currentAgentKey || !hasAppContext || props.interactionConfig?.connectors === false) {
     return <ComposerActionsPure {...props} />;
   }
   return (

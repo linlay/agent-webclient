@@ -357,7 +357,7 @@ export const AgentListPane: React.FC<AgentListPaneProps> = (props) => {
                         active={agentKey === props.selectedAgentKey}
                         dragging={agentKey === props.draggingAgentKey}
                         invalid={props.isInvalid(agent)}
-                        name={agentDisplayName(String(agent.name || "").trim() || agentKey, agent.deviceName)}
+                        name={agentDisplayName(String(agent.name || "").trim() || agentKey, agent)}
                         sortableId={sortableId}
                         summary={props.getSummary(agent)}
                         t={props.t}

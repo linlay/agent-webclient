@@ -45,7 +45,7 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
       </button>
     </div>}
     {(props.collapsed || props.pinnedOnly || expanded) && <SidebarSortableList items={rowOrder.sort(rows, row => row.agent.key)} getId={row => row.agent.key} onMove={rowOrder.move} renderItem={({ agent, chat }, drag) => {
-      const displayName = agentDisplayName(agent.name, agent.deviceName);
+      const displayName = agentDisplayName(agent.name, agent);
       const active = Boolean(chat && state.chatId === chat.chatId);
       const awaiting = chat?.hasPendingAwaiting === true;
       const running = isChatActiveRun(chat);

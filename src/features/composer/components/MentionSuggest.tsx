@@ -48,7 +48,7 @@ export const MentionSuggest: React.FC = () => {
 						}}
 					>
 						<span className={MENTION_NAME_CLASS}>
-							{agentDisplayName(agent.name || agent.key, agent.deviceName)}
+							{agentDisplayName(agent.name || agent.key, agent)}
 						</span>
 					</UiButton>
 				))}

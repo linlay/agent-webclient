@@ -1,3 +1,6 @@
+import { linkRequest, linkResponse, linkIdentities } from "@/shared/data/api/linkIdentity";
+import type { PlatformRequestOptions, PlatformStreamOptions } from "./platformFrameClient";
+import type { ApiResponse } from "@/shared/data/api/dto/common";
 import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import { t } from "@/shared/i18n";
 import { getI18nRuntimeConfig } from "@/shared/i18n/runtime";
@@ -1145,9 +1148,23 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 		}
 	}
 
+	override async request<T>(options: PlatformRequestOptions): Promise<ApiResponse<T>> {
+		const { targetDeviceId } = linkRequest(options.payload);
+		const response = await super.request<T>(options);
+		if (!targetDeviceId && options.type !== "/api/agents") return response;
+		return { ...response, data: linkResponse(options.type, response.data, targetDeviceId) as T };
+	}
+
+	override stream(options: PlatformStreamOptions) {
+		const { targetDeviceId } = linkRequest(options.payload);
+		if (!targetDeviceId) return super.stream(options);
+		return super.stream({ ...options, onEvent: event => options.onEvent(linkIdentities(event, targetDeviceId)) });
+	}
+
 	protected sendRequestFrame(frame: AgentPlatformRequestFrame): void {
 		// Omitted detail follows the Agent's Platform-resolved display default.
-		this.sendOutboundFrame(frame);
+		const route = linkRequest(frame.payload);
+		this.sendOutboundFrame(route.targetDeviceId ? { ...frame, ...route } : frame);
 	}
 
 	private trySendOutboundFrame(frame: WsOutboundFrame): boolean {

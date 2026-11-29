@@ -77,7 +77,7 @@ export function SidebarAgentNavigation(props: {
     return <WorkerChatPreviewItem key={chat.chatId} chat={chat}
       isActive={state.chatId === chat.chatId} loading={props.getChatLoading(chat.chatId)}
       onClick={() => props.onSelectChat(chat.chatId)}
-      ownerLabel={showOwner ? agentDisplayName(agent?.name || chat.agentKey || "", agent?.deviceName) : undefined}
+      ownerLabel={showOwner ? agentDisplayName(agent?.name || chat.agentKey || "", agent) : undefined}
       ownerType={showOwner && agent ? "agent" : undefined} ownerIcon={agent?.icon}
       ownerPosition="before" dragProps={drag} />;
   };

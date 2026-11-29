@@ -45,7 +45,7 @@ export function PinnedChatSection({
     const agent = state.agents.find((item) => item.key === agentKey);
     return {
       chat: toWorkerConversationRow(chat),
-      ownerLabel: agentDisplayName(agent?.name || chat.firstAgentName || agentKey || "", agent?.deviceName),
+      ownerLabel: agentDisplayName(agent?.name || chat.firstAgentName || agentKey || "", agent),
       ownerType: agent ? ("agent" as const) : undefined,
       ownerIcon: agent?.icon || (agent?.mode ? effectiveAgentIcon(undefined, agent.mode) : undefined),
     };

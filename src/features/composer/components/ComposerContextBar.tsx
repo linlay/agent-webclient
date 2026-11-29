@@ -35,8 +35,8 @@ export function ComposerContextBar({
   const currentAgent = definition?.key === currentAgentKey ? definition : null;
   const summary = agents.find(agent => agent.key === currentAgentKey);
   const displayName = currentAgent?.name
-    ? agentDisplayName(currentAgent.name, summary?.deviceName)
-    : currentWorkerName || (summary && agentDisplayName(summary.name, summary.deviceName)) || currentAgentKey || t("composer.context.selectAgent");
+    ? agentDisplayName(currentAgent.name, summary)
+    : currentWorkerName || (summary && agentDisplayName(summary.name, summary)) || currentAgentKey || t("composer.context.selectAgent");
   const currentWorker = currentAgentKey ? {
     type: "agent" as const, sourceId: currentAgentKey, displayName,
     role: currentAgent?.role || "",

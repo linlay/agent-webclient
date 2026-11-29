@@ -10,6 +10,7 @@ export interface WorkerRow {
   agentType?: "agent" | "coder" | "kbase";
   sourceId: string;
   deviceName?: string;
+  deviceId?: string;
   displayName: string;
   role: string;
   workspaceDir?: string;

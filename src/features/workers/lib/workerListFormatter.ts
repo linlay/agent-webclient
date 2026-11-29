@@ -45,7 +45,7 @@ function createAgentNameMap(agents: Agent[]): Map<string, string> {
   for (const agent of Array.isArray(agents) ? agents : []) {
     const key = toText(agent?.key);
     if (!key) continue;
-    nameByKey.set(key, agentDisplayName(toDisplayName(agent?.name, key), agent?.deviceName));
+    nameByKey.set(key, agentDisplayName(toDisplayName(agent?.name, key), agent));
   }
   return nameByKey;
 }
@@ -86,7 +86,8 @@ function createBaseWorkerMap(agents: Agent[]): Map<string, Omit<WorkerRow, 'late
       agentType: normalizeAgentType(agent?.type, agent?.mode),
       sourceId: agentKey,
       deviceName: agent?.deviceName,
-      displayName: agentDisplayName(toDisplayName(agent?.name, agentKey), agent?.deviceName),
+      deviceId: agent?.deviceId,
+      displayName: agentDisplayName(toDisplayName(agent?.name, agentKey), agent),
       role: toText(agent?.role),
       workspaceDir: normalizeWorkspaceDir(agent?.workspaceDir),
       workspaceName: toText(agent?.workspaceName) || undefined,

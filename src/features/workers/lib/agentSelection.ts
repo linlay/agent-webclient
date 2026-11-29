@@ -120,7 +120,7 @@ export function buildTimelineAgentOptions(input: {
       const agentKey = String(agent?.key || "").trim();
       pushUniqueTimelineAgentOption(options, {
         key: agent?.key,
-        name: agentDisplayName(agent?.name || agentKey, agent?.deviceName),
+        name: agentDisplayName(agent?.name || agentKey, agent),
         role: agent?.role || "",
         hideRole:
           agent?.type === "coder" ||
