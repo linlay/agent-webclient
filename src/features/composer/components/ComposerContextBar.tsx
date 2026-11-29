@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import type { Agent } from "@/features/agents/lib/agentState";
 import { MaterialIcon } from "@/shared/icons/material";
 import { useI18n } from "@/shared/i18n";
@@ -32,7 +33,10 @@ export function ComposerContextBar({
 }: ComposerContextBarProps) {
   const { t } = useI18n();
   const currentAgent = definition?.key === currentAgentKey ? definition : null;
-  const displayName = currentAgent?.name || currentWorkerName || currentAgentKey || t("composer.context.selectAgent");
+  const summary = agents.find(agent => agent.key === currentAgentKey);
+  const displayName = currentAgent?.name
+    ? agentDisplayName(currentAgent.name, summary?.deviceName)
+    : currentWorkerName || (summary && agentDisplayName(summary.name, summary.deviceName)) || currentAgentKey || t("composer.context.selectAgent");
   const currentWorker = currentAgentKey ? {
     type: "agent" as const, sourceId: currentAgentKey, displayName,
     role: currentAgent?.role || "",

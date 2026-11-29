@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
 import libraryPresentation from "@/shared/ui/Presentation.module.css";
 import React, { useMemo, useState } from "react";
@@ -44,7 +45,7 @@ export function PinnedChatSection({
     const agent = state.agents.find((item) => item.key === agentKey);
     return {
       chat: toWorkerConversationRow(chat),
-      ownerLabel: agent?.name || chat.firstAgentName || agentKey || "",
+      ownerLabel: agentDisplayName(agent?.name || chat.firstAgentName || agentKey || "", agent?.deviceName),
       ownerType: agent ? ("agent" as const) : undefined,
       ownerIcon: agent?.icon || (agent?.mode ? effectiveAgentIcon(undefined, agent.mode) : undefined),
     };

@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { WorkerRow } from "./workerState";
@@ -119,7 +120,7 @@ export function buildTimelineAgentOptions(input: {
       const agentKey = String(agent?.key || "").trim();
       pushUniqueTimelineAgentOption(options, {
         key: agent?.key,
-        name: agent?.name,
+        name: agentDisplayName(agent?.name || agentKey, agent?.deviceName),
         role: agent?.role || "",
         hideRole:
           agent?.type === "coder" ||

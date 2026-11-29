@@ -113,6 +113,7 @@ export interface AdminAgentDiagnostic {
 }
 
 export interface AdminAgentSummary {
+  deviceName?: string;
   key: string;
   name: string;
   type?: "agent" | "coder";

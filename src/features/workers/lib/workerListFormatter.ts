@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { Chat } from "@/features/chats/lib/chatState";
 import type { WorkerRow } from "@/features/workers/lib/workerState";
@@ -44,7 +45,7 @@ function createAgentNameMap(agents: Agent[]): Map<string, string> {
   for (const agent of Array.isArray(agents) ? agents : []) {
     const key = toText(agent?.key);
     if (!key) continue;
-    nameByKey.set(key, toDisplayName(agent?.name, key));
+    nameByKey.set(key, agentDisplayName(toDisplayName(agent?.name, key), agent?.deviceName));
   }
   return nameByKey;
 }
@@ -84,7 +85,8 @@ function createBaseWorkerMap(agents: Agent[]): Map<string, Omit<WorkerRow, 'late
       type: 'agent',
       agentType: normalizeAgentType(agent?.type, agent?.mode),
       sourceId: agentKey,
-      displayName: toDisplayName(agent?.name, agentKey),
+      deviceName: agent?.deviceName,
+      displayName: agentDisplayName(toDisplayName(agent?.name, agentKey), agent?.deviceName),
       role: toText(agent?.role),
       workspaceDir: normalizeWorkspaceDir(agent?.workspaceDir),
       workspaceName: toText(agent?.workspaceName) || undefined,

@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import React, { useMemo, useState } from "react";
 import { Dropdown } from "antd";
 import { useAppContext } from "@/app/state/AppContext";
@@ -44,6 +45,7 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
       </button>
     </div>}
     {(props.collapsed || props.pinnedOnly || expanded) && <SidebarSortableList items={rowOrder.sort(rows, row => row.agent.key)} getId={row => row.agent.key} onMove={rowOrder.move} renderItem={({ agent, chat }, drag) => {
+      const displayName = agentDisplayName(agent.name, agent.deviceName);
       const active = Boolean(chat && state.chatId === chat.chatId);
       const awaiting = chat?.hasPendingAwaiting === true;
       const running = isChatActiveRun(chat);
@@ -55,15 +57,15 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
         <button data-agent-pointer-idle="" data-agent-identity="" type="button"
           className={`${styles.item} ${active ? styles.active : ""}`}
           aria-current={active ? "page" : undefined}
-          title={`${agent.name}\n${preview}${status ? ` · ${status}` : ""}`}
-          aria-label={`${agent.name}, ${preview}${status ? `, ${status}` : ""}`}
+          title={`${displayName}\n${preview}${status ? ` · ${status}` : ""}`}
+          aria-label={`${displayName}, ${preview}${status ? `, ${status}` : ""}`}
           onClick={() => chat ? props.onSelectChat(chat.chatId) : props.onStartPrimary(`agent:${agent.key}`)}>
           <span className={styles.icon}><AgentIcon type="agent" icon={effectiveAgentIcon(agent.icon, agent.mode)}
             props={{ icon: { width: 36, height: 36 }, avatar: { size: 36 } }} />
             {agent.workspaceDir && <span className={styles.workspace} title={agent.workspaceDir}><MaterialIcon name="folder" /></span>}
           </span>
           {!props.collapsed && <span className={styles.body}>
-            <SidebarOverflowText className={styles.name} text={agent.name} />
+            <SidebarOverflowText className={styles.name} text={displayName} />
             <SidebarOverflowText className={styles.preview} text={preview} />
           </span>}
           {(awaiting || running || loading || unread) && <span className={styles.status}>
@@ -87,7 +89,7 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
           },
         }}>
           <UiButton size="mini" variant="ghost" iconOnly className={styles.history}
-            title={t("leftSidebar.moreActions")} aria-label={`${agent.name}: ${t("leftSidebar.moreActions")}`}>
+            title={t("leftSidebar.moreActions")} aria-label={`${displayName}: ${t("leftSidebar.moreActions")}`}>
             <MaterialIcon name="more_horiz" />
           </UiButton>
         </Dropdown>

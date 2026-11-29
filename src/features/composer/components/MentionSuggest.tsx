@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
 import React from "react";
@@ -47,7 +48,7 @@ export const MentionSuggest: React.FC = () => {
 						}}
 					>
 						<span className={MENTION_NAME_CLASS}>
-							{agent.name || agent.key}
+							{agentDisplayName(agent.name || agent.key, agent.deviceName)}
 						</span>
 					</UiButton>
 				))}

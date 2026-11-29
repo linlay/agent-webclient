@@ -21,6 +21,8 @@ export interface AgentControl {
 }
 
 export interface Agent {
+  deviceName?: string;
+  deviceId?: string;
   defaultAccessLevel?: "ask_for_approval" | "auto_approve" | "full_access";
   teamConfig?: { members: string[]; maxParallel?: number };
   key: string;
@@ -57,7 +59,7 @@ export interface Agent {
 
 /** /api/agents navigation data. It cannot carry Composer execution metadata. */
 export type AgentSummary = Pick<Agent,
-  "key" | "name" | "kind" | "type" | "mode" | "workspaceDir" | "workspaceName" |
+  "key" | "name" | "deviceName" | "deviceId" | "kind" | "type" | "mode" | "workspaceDir" | "workspaceName" |
   "agentConfigDir" | "source" | "role" | "icon" | "stats" | "chats" | "primaryChat" |
   "defaultAccessLevel" | "modelConfig" | "modelOptions">;
 

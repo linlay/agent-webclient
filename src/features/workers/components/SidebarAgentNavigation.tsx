@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
 import React, { useEffect, useMemo, useState } from "react";
 import { Dropdown, Tooltip } from "antd";
@@ -76,7 +77,7 @@ export function SidebarAgentNavigation(props: {
     return <WorkerChatPreviewItem key={chat.chatId} chat={chat}
       isActive={state.chatId === chat.chatId} loading={props.getChatLoading(chat.chatId)}
       onClick={() => props.onSelectChat(chat.chatId)}
-      ownerLabel={showOwner ? agent?.name || chat.agentKey : undefined}
+      ownerLabel={showOwner ? agentDisplayName(agent?.name || chat.agentKey || "", agent?.deviceName) : undefined}
       ownerType={showOwner && agent ? "agent" : undefined} ownerIcon={agent?.icon}
       ownerPosition="before" dragProps={drag} />;
   };

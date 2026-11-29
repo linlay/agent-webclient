@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { CreateMenuButton } from "@/shared/ui/CreateMenuButton";
 import React, { useMemo, useState } from "react";
 import {
@@ -356,7 +357,7 @@ export const AgentListPane: React.FC<AgentListPaneProps> = (props) => {
                         active={agentKey === props.selectedAgentKey}
                         dragging={agentKey === props.draggingAgentKey}
                         invalid={props.isInvalid(agent)}
-                        name={String(agent.name || "").trim() || agentKey}
+                        name={agentDisplayName(String(agent.name || "").trim() || agentKey, agent.deviceName)}
                         sortableId={sortableId}
                         summary={props.getSummary(agent)}
                         t={props.t}

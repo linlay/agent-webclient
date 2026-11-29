@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { AppState } from "@/app/state/AppContext";
 import type { Chat } from "@/features/chats/lib/chatState";
@@ -50,7 +51,8 @@ function createFallbackWorkerRow(
       key: workerKey,
       type: 'agent',
       sourceId: agentKey,
-      displayName: toDisplayName(agent?.name, agentKey),
+      deviceName: agent?.deviceName,
+      displayName: agentDisplayName(toDisplayName(agent?.name, agentKey), agent?.deviceName),
       role: toText(agent?.role) || '--',
       teamAgentLabels: [],
       latestChatId: '',
@@ -141,7 +143,7 @@ export function resolveCurrentWorkerSummary(
     key: row.key,
     type: row.type,
     sourceId: row.sourceId,
-    displayName: toDisplayName(raw?.name, row.displayName),
+    displayName: toText(raw?.name) ? agentDisplayName(toText(raw?.name), row.deviceName) : row.displayName,
     role: toText(raw?.role || row.role) || '--',
     raw,
     row,

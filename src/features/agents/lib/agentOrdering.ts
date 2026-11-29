@@ -2,7 +2,7 @@ import type { Agent } from "@/features/agents/lib/agentState";
 import { toText } from '@/shared/utils/eventUtils';
 
 export function buildAgentOrderSearchText(agent: Agent): string {
-  return [agent.key, agent.name, agent.role, agent.description, ...(Array.isArray(agent.wonders) ? agent.wonders : [])]
+  return [agent.key, agent.name, agent.deviceName, agent.role, agent.description, ...(Array.isArray(agent.wonders) ? agent.wonders : [])]
     .map((item) => toText(item).toLowerCase())
     .join(' ');
 }
