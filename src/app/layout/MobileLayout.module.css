@@ -11,10 +11,12 @@
   color: var(--text-main);
 }
 .conversation { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; }
-/* 顶栏兼作锚点：搜索浮层铺满并盖在它上面。 */
-.conversation > :global(.top-nav) { position: relative; flex: none; height: auto; min-height: 52px; padding: env(safe-area-inset-top, 0px) 8px 0; background: var(--shell-page-bg); }
+/* 顶栏兼作锚点：搜索浮层铺满并盖在它上面。
+   横向留白取 10px：按钮 40px、图标 20px，图标在按钮内各内缩 10px，于是
+   “图标之间”（10 + 0 + 10）与“图标到屏幕边缘”（10 + 10）都等于 20px。 */
+.conversation > :global(.top-nav) { position: relative; flex: none; height: auto; min-height: 52px; padding: env(safe-area-inset-top, 0px) 10px 0; background: var(--shell-page-bg); }
 .conversation :global(.top-nav-inner) { min-height: 52px; gap: 4px; }
-.conversation :global(.nav-left) { display: flex; flex: none; align-items: center; width: 92px; height: 44px; }
+.conversation :global(.nav-left) { display: flex; flex: none; align-items: center; width: 80px; height: 44px; }
 .conversation :global(.nav-center) { flex: 1; min-width: 0; justify-content: center; padding: 0; }
 .conversation :global(.current-worker-card) { min-width: 0; max-width: 100%; gap: 3px; justify-content: center; padding: 0; }
 .conversation :global(.current-worker-name) { max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
@@ -23,9 +25,9 @@
 .conversation :global(.mobile-status-dot.is-running) { background: var(--accent-electric); animation: status-pulse 1s ease-in-out infinite; }
 .conversation :global(.mobile-status-dot.is-error) { background: var(--accent-danger); }
 .conversation :global(.usage-trigger.ui-btn.ui-btn-sm) { height: 44px; min-height: 44px; font-size: 14px; }
-/* 用量入口与打开导航共用左侧位置：入口收在 92px 槽内，避免挤压标题区。 */
-.conversation :global(.nav-left) :global(.usage-trigger.ui-btn.ui-btn-sm) { max-width: 92px; padding: 0 4px; font-size: 13px; }
-.conversation :global(.nav-left) :global(.usage-trigger) :global(.ui-btn-label) { min-width: 0; overflow: hidden; white-space: nowrap; }
+/* 用量入口在标题卡片内、状态点右侧：限制自身宽度并压缩标签，不把标题顶出槽位。 */
+.conversation :global(.current-worker-card) :global(.usage-trigger.ui-btn.ui-btn-sm) { max-width: 84px; padding: 0 4px; font-size: 13px; }
+.conversation :global(.current-worker-card) :global(.usage-trigger) :global(.ui-btn-label) { min-width: 0; overflow: hidden; white-space: nowrap; }
 .conversation :global(.conversation-stage) { flex: 1; min-width: 0; min-height: 0; }
 .conversation :global(.messages-scroll) { padding: 12px 10px; }
 .conversation[data-new-chat]::before, .conversation[data-new-chat]::after { content: ""; flex: 1 1 0; min-height: 8px; }
@@ -81,7 +83,7 @@
 .conversation :global(.floating-plan):global(.is-expanded) :global(.plan-list) { max-height: min(200px, 25dvh); }
 .conversation :global(.frontend-tool-frame) { max-height: 45dvh; }
 .root :global(.ui-btn):global(.is-icon-only), .drawer :global(.ui-btn):global(.is-icon-only) { min-width: 40px; min-height: 40px; }
-.conversation :global(.mobile-header-action.ui-btn) { display: inline-flex; flex: 0 0 44px; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 8px; }
+.conversation :global(.mobile-header-action.ui-btn) { display: inline-flex; flex: 0 0 40px; align-items: center; justify-content: center; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 8px; }
 .conversation :global(.mobile-header-action) :global(.ui-btn-label) { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 1; }
 .conversation :global(.mobile-header-action) :global(.material-icon), .conversation :global(.mobile-header-action) :global(.material-icon-svg) { width: 20px; height: 20px; font-size: 20px; vertical-align: 0; }
 .root textarea { font-size: 16px; }
@@ -133,62 +135,10 @@
 .root :global(.command-modal-card):global(.is-automation-console) { height: 100%; max-height: none; min-height: 0; }
 .root :global(.mobile-terminal) { position: absolute; inset: 0; height: 100%; z-index: 45; background: var(--bg-base); padding-top: env(safe-area-inset-top, 0px); }
 
-/* 顶栏左右两个槽位同宽（左侧是导航／用量槽），标题才会落在整条栏的几何中心。 */
-.conversation :global(.mobile-topbar-actions) { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 2px; width: 92px; }
+/* 顶栏左右两个槽位同宽（左侧是导航槽），标题才会落在整条栏的几何中心；
+   右侧槽宽正好是两个 40px 按钮，按钮挨着排，图标之间与到边缘的留白同为 20px。 */
+.conversation :global(.mobile-topbar-actions) { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 0; width: 80px; }
 
-/* These popups are portaled. Their named roots scope the mobile treatment. */
-/* 更多操作卡片沿用 iOS 操作表的分组行样式：大圆角、行内图标加文案、行间细分隔线。 */
-:global(.mobile-topbar-menu-popover) :global(.ant-popover-inner) {
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--line-soft) 88%, transparent);
-  border-radius: 18px;
-  overflow: hidden;
-  background: var(--control-popover-bg);
-  box-shadow: var(--shadow-strong);
-}
-:global(.mobile-topbar-menu) {
-  display: flex;
-  flex-direction: column;
-  width: max-content;
-  min-width: 216px;
-  max-width: calc(100vw - 24px);
-}
-:global(.mobile-topbar-menu-row) {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 0 18px;
-  border: 0;
-  background: transparent;
-  color: var(--text-main);
-  font: inherit;
-  font-size: 16px;
-  line-height: 1.3;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-:global(.mobile-topbar-menu-row)::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 18px;
-  right: 18px;
-  height: 1px;
-  background: var(--line-soft);
-}
-:global(.mobile-topbar-menu-row):first-child::before { display: none; }
-:global(.mobile-topbar-menu-row):active { background: var(--bg-hover); }
-:global(.mobile-topbar-menu-row):disabled { color: var(--text-muted); cursor: default; }
-:global(.mobile-topbar-menu-icon) { flex: 0 0 auto; width: 22px; height: 22px; font-size: 22px; color: var(--ink-1); }
-:global(.mobile-topbar-menu-label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-:global(.mobile-topbar-menu-row)[data-active="true"],
-:global(.mobile-topbar-menu-row)[data-active="true"] :global(.mobile-topbar-menu-icon) { color: var(--accent-electric-strong); }
-:global(.mobile-topbar-menu-row):disabled :global(.mobile-topbar-menu-icon) { color: var(--text-muted); }
 /* 搜索浮层铺满顶栏并盖在它上面：底边止于顶栏下沿，`.conversation-stage` 不被遮挡。 */
 :global(.mobile-topbar-search) {
   position: absolute;
@@ -253,10 +203,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   :global(.mobile-topbar-search) { animation: none; }
-}
-@media (hover: hover) {
-  :global(.mobile-topbar-menu-row:hover) { background: var(--bg-hover); }
-  :global(.mobile-topbar-menu-row:disabled:hover) { background: transparent; }
 }
 @media (max-height: 500px) {
   .conversation :global(.bottom-dock) { max-height: 75%; }

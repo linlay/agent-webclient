@@ -4,7 +4,6 @@ import { createInitialState } from "@/app/state/AppContext";
 import { TopNav } from "@/app/layout/TopNav";
 
 const mockUseTerminalAgentStatuses = jest.fn(() => new Map());
-let mockMobileMenuOpen = false;
 let mockTextSearch: Record<string, unknown> | null = null;
 
 jest.mock("@/features/terminal/hooks/useActiveTerminalAgents", () => ({
@@ -42,15 +41,14 @@ jest.mock("antd", () => {
 	const actual = jest.requireActual("antd");
 	return {
 		...actual,
-    Popover: ({ open, children, content, classNames, }: {
+    Popover: ({ open, children, content, classNames }: {
 			open?: boolean;
-			children: React.ReactNode;
+			children?: React.ReactNode;
 			content?: React.ReactNode;
         classNames?: {
             root?: string;
         };
-    }) => React.createElement("div", { className: classNames?.root }, children,
-      open || mockMobileMenuOpen && React.isValidElement(content) && (content.props as { className?: string }).className === "mobile-topbar-menu" ? content : null)
+    }) => React.createElement("div", { className: classNames?.root }, children, open ? content : null)
 	};
 });
 
@@ -103,7 +101,6 @@ describe("TopNav", () => {
   });
 
 	beforeEach(() => {
-    mockMobileMenuOpen = false;
     mockTextSearch = null;
 		globalWithStorage.localStorage = {
 			getItem: jest.fn(() => null),
@@ -159,7 +156,7 @@ describe("TopNav", () => {
     expect(errorHtml).not.toContain(">运行异常<");
   });
 
-  it("swaps the mobile navigation button for the usage control when usage is available", () => {
+  it("keeps the mobile navigation button and puts the usage control in the title card", () => {
     const state = createInitialState();
     state.workerSelectionKey = "agent:demo";
     state.currentAgent = { key: "demo", name: "Demo", mode: "GENERAL" };
@@ -179,15 +176,18 @@ describe("TopNav", () => {
       },
     });
     const usageHtml = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
-    expect(usageHtml).not.toContain('aria-label="打开导航"');
-    expect(usageHtml).toContain('aria-label="打开用量统计"');
     expect(usageHtml.match(/aria-label="打开用量统计"/g)).toHaveLength(1);
-    // 用量入口占据左侧槽位，中间只保留名称与状态点。
+    // 左侧槽位始终是打开导航，用量入口不占用它。
+    expect(usageHtml).toContain('aria-label="打开导航"');
+    const cardIndex = usageHtml.indexOf("current-worker-card");
+    expect(usageHtml.indexOf('aria-label="打开导航"')).toBeLessThan(cardIndex);
+    // 用量入口在标题卡片内，排在名称与状态点之后。
+    expect(usageHtml.indexOf('aria-label="打开用量统计"')).toBeGreaterThan(cardIndex);
     expect(usageHtml.indexOf('aria-label="打开用量统计"'))
-      .toBeLessThan(usageHtml.indexOf("current-worker-card"));
+      .toBeGreaterThan(usageHtml.indexOf("mobile-status-dot"));
   });
 
-  it.each(["GENERAL", "BOT"])("mobile keeps the start-new-conversation action beside the more button (%s)", mode => {
+  it.each(["GENERAL", "BOT"])("mobile keeps the start-new-conversation action beside the right sidebar button (%s)", mode => {
     const state = createInitialState();
     state.chatId = "chat_demo";
     state.workerSelectionKey = "agent:demo";
@@ -195,12 +195,15 @@ describe("TopNav", () => {
     useAppState.mockReturnValue(state);
     const html = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
     expect(html).toContain('aria-label="打开导航"');
+    // 移动端不再提供“更多操作”入口。
+    expect(html).not.toContain('aria-label="更多操作"');
+    expect(html).not.toContain("more_horiz");
     if (mode === "BOT") expect(html).not.toContain('aria-label="开始新对话"');
     else {
       expect(html).toContain('aria-label="开始新对话"');
-      // 新对话是顶栏直接动作，不依赖菜单展开，并排在“更多”左侧。
+      // 新对话是顶栏直接动作，并排在右侧栏按钮左侧。
       expect(html.indexOf('aria-label="开始新对话"'))
-        .toBeLessThan(html.indexOf('aria-label="更多操作"'));
+        .toBeLessThan(html.indexOf('aria-label="打开右侧栏"'));
     }
   });
 
@@ -211,32 +214,43 @@ describe("TopNav", () => {
     useAppState.mockReturnValue(state);
     expect(state.chatId).toBe("");
     const html = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
-    expect(html).toContain('aria-label="更多操作"');
+    expect(html).toContain('aria-label="打开右侧栏"');
     expect(html).not.toContain('aria-label="开始新对话"');
+    expect(html).not.toContain('aria-label="更多操作"');
   });
 
-  it("keeps the mobile right sidebar behind the more menu", () => {
+  it("keeps only the new-conversation and right-sidebar actions in the mobile top bar", () => {
     const state = createInitialState();
     state.chatId = "chat_demo";
     state.workerSelectionKey = "agent:demo";
-    state.currentAgent = { key: "demo", name: "Demo", mode: "GENERAL" };
+    state.currentAgent = { key: "demo", name: "Demo", mode: "GENERAL", workspaceDir: "/work/demo" };
+    state.agents = [{ key: "demo", name: "Demo", mode: "GENERAL" }];
+    state.agentAvailability = { demo: "available" };
+    state.currentAgent.interactionConfig = { showTerminal: true };
     useAppState.mockReturnValue(state);
-    const menuClosedHtml = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
+    globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
+      DEBUG_PANEL_ENABLED: "true",
+      VOICE_ENABLED: "true",
+    };
 
-    expect(menuClosedHtml).toContain('aria-label="更多操作"');
-    expect(menuClosedHtml).not.toContain('aria-label="打开右侧栏"');
+    const html = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
 
-    mockMobileMenuOpen = true;
-    const menuOpenHtml = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
+    expect(html).not.toContain("mobile-topbar-menu");
+    expect(html).not.toContain('aria-label="更多操作"');
 
-    expect(menuOpenHtml).toContain('aria-label="打开右侧栏"');
-    expect(menuOpenHtml).toContain('aria-expanded="false"');
-    expect(menuOpenHtml).toContain("mobile-topbar-menu-row");
-    expect(menuOpenHtml).toContain('aria-label="开始新对话"');
-    expect(menuOpenHtml).toContain("桌面版");
-    expect(menuOpenHtml.indexOf('aria-label="更多操作"'))
-      .toBeLessThan(menuOpenHtml.indexOf('aria-label="打开右侧栏"'));
-    expect(menuOpenHtml.match(/mobile-header-action/g)).toHaveLength(3);
+    const actionsHtml = html.slice(
+      html.indexOf('class="mobile-topbar-actions"'),
+      html.indexOf("</nav>"),
+    );
+    // 顶栏操作槽只有新对话与右侧栏两个按钮，桌面端的项目、终端、语音与调试都不再出现。
+    expect(actionsHtml.match(/mobile-header-action/g)).toHaveLength(2);
+    expect(actionsHtml.indexOf('aria-label="开始新对话"'))
+      .toBeLessThan(actionsHtml.indexOf('aria-label="打开右侧栏"'));
+    expect(actionsHtml).toContain('aria-expanded="false"');
+    expect(html).not.toContain('aria-label="打开项目文件"');
+    expect(html).not.toContain('data-material-icon="terminal"');
+    expect(html).not.toContain("bug_report");
+    expect(html).not.toContain("volume_up");
   });
 
   it("opens the mobile conversation search as a full-width layer over the header", () => {
@@ -244,16 +258,9 @@ describe("TopNav", () => {
     const closedHtml = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
     expect(closedHtml).not.toContain("mobile-topbar-search");
     expect(closedHtml).not.toContain("data-mobile-search-open");
+    // 顶栏不再提供搜索入口，搜索浮层只由 ⌘F / Ctrl+F 打开。
+    expect(closedHtml).not.toContain('aria-label="搜索对话"');
 
-    // 菜单里只留一行入口，不再把搜索框塞进菜单卡片。
-    mockMobileMenuOpen = true;
-    const menuHtml = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
-    expect(menuHtml).toContain('aria-label="搜索对话"');
-    expect(menuHtml).not.toContain("mobile-topbar-menu-search");
-    expect(menuHtml).not.toContain("mobile-topbar-search");
-
-    // 点击后菜单收起，搜索条整宽盖在顶栏上，不压住正文区域。
-    mockMobileMenuOpen = false;
     mockTextSearch = createMockTextSearch({ open: true });
     const openHtml = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
     expect(openHtml).toContain('class="mobile-topbar-search"');
@@ -263,14 +270,6 @@ describe("TopNav", () => {
     expect(openHtml).toContain('aria-label="搜索对话"');
     expect(openHtml.indexOf("mobile-topbar-search"))
       .toBeGreaterThan(openHtml.indexOf("mobile-topbar-actions"));
-  });
-
-  it("hides the mobile search row when the chat has no searchable content", () => {
-    mockMobileMenuOpen = true;
-    mockTextSearch = createMockTextSearch({ open: false, searchable: false });
-    const html = renderToStaticMarkup(React.createElement(TopNav, { mobile: true }));
-    expect(html).not.toContain('aria-label="搜索对话"');
-    expect(html).not.toContain("mobile-topbar-search");
   });
 
   it("keeps the mobile search layer out of the desktop header", () => {
@@ -283,7 +282,6 @@ describe("TopNav", () => {
   });
 
   it("reflects an open mobile panel even when the active panel is debug", () => {
-    mockMobileMenuOpen = true;
     const state = createInitialState();
     state.rightSidebarOpen = true;
     state.rightSidebarOpenTab = "debug";
@@ -435,14 +433,13 @@ describe("TopNav", () => {
 		expect(mockUseTerminalAgentStatuses).toHaveBeenLastCalledWith(true);
 	});
 
-  it.each([false, true])("updates the project action only for the selected Agent's available Workspace (mobile=%s)", mobile => {
-    mockMobileMenuOpen = mobile;
+  it("updates the project action only for the selected Agent's available Workspace", () => {
     const state = createInitialState();
     state.agents = [{ key: "next", name: "Next", mode: "CODER", workspaceDir: "/stale/summary" }];
     state.workerSelectionKey = "agent:next";
     state.currentAgent = { key: "previous", name: "Previous", workspaceDir: "/work/previous" };
     useAppState.mockReturnValue(state);
-    const html = () => renderToStaticMarkup(React.createElement(TopNav, { mobile }));
+    const html = () => renderToStaticMarkup(React.createElement(TopNav));
     const projectAction = 'aria-label="打开项目文件"';
 
     expect(html()).not.toContain(projectAction);

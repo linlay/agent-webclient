@@ -11,7 +11,6 @@ export const enUSMessages = {
   "mobile.sort": "Reorder items",
   "mobile.moveUp": "Move up",
   "mobile.moveDown": "Move down",
-  "mobile.desktop": "Desktop view",
   "mobile.mobile": "Mobile view",
 
   "agentConsole.mode.bot.label": "Bot",

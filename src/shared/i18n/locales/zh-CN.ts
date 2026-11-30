@@ -11,7 +11,6 @@ export const zhCNMessages = {
   "mobile.sort": "整理顺序",
   "mobile.moveUp": "上移",
   "mobile.moveDown": "下移",
-  "mobile.desktop": "桌面版",
   "mobile.mobile": "手机版",
 
   "agentConsole.mode.bot.label": "机器人",

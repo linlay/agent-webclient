@@ -237,7 +237,7 @@ export function resolveLatestCompactUsage(events: AppState["events"]): AIUsageSt
 
 /**
  * 头部用量入口只在有内容可展示时出现（用量快照、压缩用量或运行中）。
- * 桌面端据此决定是否在标题区渲染入口，手机端据此决定左侧位置显示用量还是导航。
+ * 桌面与手机端都把入口渲染在标题区，由 `UsageContextControl` 用本函数自行隐藏。
  */
 export function hasUsageControlContent(input: {
   usageSnapshot?: AIUsageSnapshotEvent | null;
