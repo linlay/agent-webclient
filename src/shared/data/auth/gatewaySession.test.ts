@@ -22,7 +22,7 @@ describe("gatewaySession", () => {
 		delete runtime.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
 	});
 
-	it("parses display-only tenant data and local login metadata", () => {
+	it("parses Bot Gateway SSO and display-only tenant data", () => {
 		const session = parseGatewaySession({
 			code: 0,
 			data: {
@@ -34,11 +34,11 @@ describe("gatewaySession", () => {
 				},
 				csrfToken: "csrf-1",
 				auth: {
-					mode: "local",
-					loginUrl: "/login",
+					mode: "sso",
+					loginUrl: "/auth/zenmind/start",
 					logoutUrl: "/api/gateway/logout",
 				},
-				features: { upload: true, ignored: "yes" },
+				features: { officialWebSession: true, ignored: "yes" },
 			},
 		});
 
@@ -48,11 +48,10 @@ describe("gatewaySession", () => {
 			tenant: { displayName: "ZenMind", logoUrl: "/logo.svg" },
 			csrfToken: "csrf-1",
 			auth: {
-				mode: "local",
-				loginUrl: "/login",
+				loginUrl: "/auth/zenmind/start",
 				logoutUrl: "/api/gateway/logout",
 			},
-			features: { upload: true },
+			features: { officialWebSession: true },
 		});
 		expect(session.tenant).not.toHaveProperty("tenantId");
 	});
@@ -68,7 +67,7 @@ describe("gatewaySession", () => {
 						user: null,
 						tenant: { displayName: "Public" },
 						csrfToken: "csrf-anon",
-						auth: { mode: "sso", loginUrl: "/auth/login" },
+						auth: { mode: "sso", loginUrl: "/auth/zenmind/start" },
 						features: {},
 					},
 				}),

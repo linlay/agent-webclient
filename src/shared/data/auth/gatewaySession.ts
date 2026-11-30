@@ -1,6 +1,6 @@
 import { isGatewayBackendMode } from "@/shared/config/backendMode";
 
-export type GatewayLoginMode = "local" | "sso";
+export const DEFAULT_GATEWAY_LOGIN_PATH = "/auth/zenmind/start";
 
 export interface GatewaySessionUser {
 	subject: string;
@@ -18,7 +18,6 @@ export interface GatewaySession {
 	};
 	csrfToken: string;
 	auth: {
-		mode: GatewayLoginMode;
 		loginUrl: string;
 		logoutUrl: string;
 	};
@@ -55,12 +54,6 @@ function stringList(value: unknown): string[] {
 		: [];
 }
 
-function normalizeLoginMode(value: unknown): GatewayLoginMode {
-	return String(value || "").trim().toLowerCase() === "local"
-		? "local"
-		: "sso";
-}
-
 export function parseGatewaySession(input: unknown): GatewaySession {
 	const envelope = objectValue(input);
 	const payload = objectValue("data" in envelope ? envelope.data : envelope);
@@ -69,8 +62,8 @@ export function parseGatewaySession(input: unknown): GatewaySession {
 	const user = objectValue(payload.user);
 	const features = objectValue(payload.features);
 	const authenticated = payload.authenticated === true;
-	const loginUrl = String(auth.loginUrl || payload.loginUrl || "/auth/login").trim();
-	const logoutUrl = String(auth.logoutUrl || payload.logoutUrl || "/auth/logout").trim();
+	const loginUrl = String(auth.loginUrl || payload.loginUrl || DEFAULT_GATEWAY_LOGIN_PATH).trim();
+	const logoutUrl = String(auth.logoutUrl || payload.logoutUrl || "/api/gateway/logout").trim();
 	const normalizedFeatures: Record<string, boolean> = {};
 	for (const [key, value] of Object.entries(features)) {
 		if (typeof value === "boolean") {
@@ -96,9 +89,8 @@ export function parseGatewaySession(input: unknown): GatewaySession {
 		},
 		csrfToken: String(payload.csrfToken || "").trim(),
 		auth: {
-			mode: normalizeLoginMode(auth.mode),
-			loginUrl: loginUrl || "/auth/login",
-			logoutUrl: logoutUrl || "/auth/logout",
+			loginUrl: loginUrl || DEFAULT_GATEWAY_LOGIN_PATH,
+			logoutUrl: logoutUrl || "/api/gateway/logout",
 		},
 		features: normalizedFeatures,
 	};
@@ -145,30 +137,6 @@ async function requestSession(): Promise<GatewaySession> {
 	return parseGatewaySession(body);
 }
 
-function publishSession(session: GatewaySession): GatewaySession {
-	const previousIdentity = currentSession?.authenticated
-		? currentSession.user?.subject || "authenticated"
-		: currentSession
-			? "anonymous"
-			: "";
-	const nextIdentity = session.authenticated
-		? session.user?.subject || "authenticated"
-		: "anonymous";
-	currentSession = session;
-	if (
-		previousIdentity &&
-		previousIdentity !== nextIdentity &&
-		typeof window !== "undefined"
-	) {
-		window.dispatchEvent(
-			new CustomEvent("agent:gateway-identity-transition", {
-				detail: { previousIdentity, nextIdentity },
-			}),
-		);
-	}
-	return session;
-}
-
 export function getGatewaySession(): GatewaySession | null {
 	return currentSession;
 }
@@ -182,49 +150,15 @@ export async function initializeGatewaySession(): Promise<GatewaySession | null>
 	}
 	if (!bootstrapPromise) {
 		bootstrapPromise = requestSession()
-			.then(publishSession)
+			.then((session) => {
+				currentSession = session;
+				return session;
+			})
 			.finally(() => {
 				bootstrapPromise = null;
 			});
 	}
 	return bootstrapPromise;
-}
-
-export async function refreshGatewaySession(): Promise<GatewaySession> {
-	if (!isGatewayBackendMode()) {
-		throw new GatewaySessionError("Gateway session is unavailable in platform mode");
-	}
-	return publishSession(await requestSession());
-}
-
-export async function loginWithGatewayCredentials(input: {
-	username: string;
-	password: string;
-}): Promise<GatewaySession> {
-	const session = currentSession || (await initializeGatewaySession());
-	if (!session) {
-		throw new GatewaySessionError("Gateway session is unavailable");
-	}
-	const response = await fetch("/api/gateway/login", {
-		method: "POST",
-		credentials: "same-origin",
-		headers: {
-			Accept: "application/json",
-			"Content-Type": "application/json",
-			"X-CSRF-Token": session.csrfToken,
-		},
-		body: JSON.stringify(input),
-	});
-	const body = await readResponse(response);
-	if (!response.ok) {
-		const details = errorDetails(body);
-		throw new GatewaySessionError(
-			details.message || "Invalid username or password",
-			response.status,
-			details.code,
-		);
-	}
-	return refreshGatewaySession();
 }
 
 export function resetGatewaySessionForTests(): void {

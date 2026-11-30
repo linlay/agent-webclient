@@ -29,7 +29,6 @@ it("never uses a navigation record as the current execution definition", () => {
   const loaded = appReducer(state, { type: "SET_CURRENT_AGENT", agent: detail });
   expect(resolveCurrentWorkerSummary(loaded)).toMatchObject({ displayName: "Current", raw: detail });
   expect(appReducer(loaded, { type: "RESET_ACTIVE_CONVERSATION" }).currentAgent).toBe(detail);
-  expect(appReducer(loaded, { type: "CLEAR_GATEWAY_IDENTITY_STATE" }).currentAgent).toBeNull();
 });
 
 it("preserves the project directory and execution root as separate detail fields", () => {

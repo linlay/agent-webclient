@@ -20,12 +20,7 @@ import { setAccessToken } from "@/shared/data";
 import { isAppMode } from "@/shared/utils/routing";
 import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { persistComposerDrafts } from "@/shared/data/auth/composerDraftPersistence";
-import { dataQueryCache } from "@/shared/data/query/serverState";
-import { destroyStandaloneWsClient } from "@/features/transport/lib/standaloneWsClient";
-import {
-	clearConversationScrollBookmarks,
-	deleteConversationScrollBookmarks,
-} from "@/features/timeline/lib/conversationScrollBookmark";
+import { deleteConversationScrollBookmarks } from "@/features/timeline/lib/conversationScrollBookmark";
 
 export interface ConversationViewportHandle {
 	captureCurrent(): void;
@@ -200,28 +195,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 				composerDraftByChatId: stateRef.current.composerDraftByChatId,
 			});
 		};
-		const clearIdentityState = () => {
-			persistCurrentDraft();
-			clearConversationScrollBookmarks();
-			dataQueryCache.clear();
-			destroyStandaloneWsClient();
-			window.dispatchEvent(new CustomEvent("agent:reset-event-cache"));
-			window.dispatchEvent(new CustomEvent("agent:refresh-worker-data"));
-			dispatch({ type: "CLEAR_GATEWAY_IDENTITY_STATE" });
-		};
 		window.addEventListener("agent:auth-required", persistCurrentDraft);
-		window.addEventListener(
-			"agent:gateway-identity-transition",
-			clearIdentityState,
-		);
 		return () => {
 			window.removeEventListener("agent:auth-required", persistCurrentDraft);
-			window.removeEventListener(
-				"agent:gateway-identity-transition",
-				clearIdentityState,
-			);
 		};
-	}, [dispatch]);
+	}, []);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };

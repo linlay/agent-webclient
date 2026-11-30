@@ -2,7 +2,6 @@ import { isEmbedMode } from "@/shared/config/embed";
 import { ensureAccessToken, getCurrentAccessToken } from "@/shared/data/api/http";
 import { usesGatewaySession } from "@/shared/config/authMode";
 import {
-	destroyWsClient,
 	getWsClient,
 	initWsClient,
 	updateCurrentWsClientOptions,
@@ -39,5 +38,3 @@ export async function ensureStandaloneWsClient(): Promise<WsClient> {
   }
   return initWsClient(options);
 }
-
-export const destroyStandaloneWsClient = destroyWsClient;

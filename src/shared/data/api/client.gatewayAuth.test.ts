@@ -46,10 +46,11 @@ describe("API client backend authentication modes", () => {
 				jsonResponse({
 					code: 0,
 					data: {
-						authenticated: false,
+						authenticated: true,
+						user: { subject: "account-1", name: "User" },
 						tenant: { displayName: "Gateway" },
 						csrfToken: "csrf-upload",
-						auth: { mode: "local", loginUrl: "/login" },
+						auth: { mode: "sso", loginUrl: "/auth/zenmind/start" },
 						features: { upload: true },
 					},
 				}),

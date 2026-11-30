@@ -1,7 +1,7 @@
 import { isEmbedMode } from "@/shared/config/embed";
 import { emitEmbedEvent } from "@/shared/data/embed/embedSession";
 import { usesGatewaySession } from "@/shared/config/authMode";
-import { getGatewaySession } from "@/shared/data/auth/gatewaySession";
+import { DEFAULT_GATEWAY_LOGIN_PATH, getGatewaySession } from "@/shared/data/auth/gatewaySession";
 
 export type AuthFailureSource = "json" | "sse" | "ws" | "download";
 
@@ -37,11 +37,10 @@ export function sanitizeRelativeReturnTo(value: string, origin = currentOrigin()
 
 export function currentRelativeRoute(): string {
 	if (typeof window === "undefined") return "/";
-	const route = sanitizeRelativeReturnTo(
+	return sanitizeRelativeReturnTo(
 		`${window.location.pathname}${window.location.search}${window.location.hash}`,
 		window.location.origin,
 	);
-	return route.startsWith("/login") ? "/" : route;
 }
 
 export function buildGatewayLoginUrl(
@@ -49,15 +48,14 @@ export function buildGatewayLoginUrl(
 	returnTo = currentRelativeRoute(),
 ): string {
 	const origin = currentOrigin();
-	const fallback = "/auth/login";
 	let parsed: URL;
 	try {
-		parsed = new URL(loginUrl || fallback, origin);
+		parsed = new URL(loginUrl || DEFAULT_GATEWAY_LOGIN_PATH, origin);
 		if (parsed.origin !== new URL(origin).origin) {
-			parsed = new URL(fallback, origin);
+			parsed = new URL(DEFAULT_GATEWAY_LOGIN_PATH, origin);
 		}
 	} catch {
-		parsed = new URL(fallback, origin);
+		parsed = new URL(DEFAULT_GATEWAY_LOGIN_PATH, origin);
 	}
 	parsed.searchParams.set("return_to", sanitizeRelativeReturnTo(returnTo, origin));
 	return `${parsed.pathname}${parsed.search}${parsed.hash}`;
@@ -83,7 +81,7 @@ export function handleFinalUnauthorized(source: AuthFailureSource): boolean {
 	navigationStarted = true;
 	const session = getGatewaySession();
 	const destination = buildGatewayLoginUrl(
-		session?.auth.loginUrl || "/auth/login",
+		session?.auth.loginUrl || DEFAULT_GATEWAY_LOGIN_PATH,
 	);
 	if (typeof window !== "undefined" && typeof CustomEvent === "function") {
 		window.dispatchEvent(

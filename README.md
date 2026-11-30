@@ -12,7 +12,7 @@ Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 
 
 ## 这个项目是什么
 
-`agent-webclient` 是 AGW / AGENT 协议的 Web 客户端。它不包含智能体后端，也不定义模型、工具、调度、记忆或权限的最终语义；它消费上游 `/api/*` 与 `/ws` 能力，为智能体平台提供统一前端。
+`agent-webclient` 是 AGENT 协议的 Web 客户端。它不包含智能体后端，也不定义模型、工具、调度、记忆或权限的最终语义；它消费上游 `/api/*` 与 `/ws` 能力，为智能体平台提供统一前端。
 
 公开对话分享不由本项目运行或代理。Desktop 向 Tunnel 一次提交 `ConversationSnapshotV1` 和已发布的 HTML 附件；Tunnel 保存冻结副本，并在公开 `/share/{shareId}` 使用当前分享渲染包生成 HTML。
 
@@ -115,7 +115,7 @@ Composer 连接器目录、挂载状态和开关写入统一经请求路由：Pl
 - Node.js 18+
 - npm 9+
 - GNU Make
-- 可访问的 AGW / AGENT API 服务
+- 可访问的 AGENT API 服务
 
 ### 1. 初始化配置
 
@@ -130,8 +130,8 @@ BASE_URL=http://localhost:11949
 ```
 
 - `PORT`：可选。本地开发端口，未设置时默认使用 `11948`；也可由 CLI args、环境变量或 Desktop 宿主注入。
-- `BASE_URL`：AGW / AGENT 后端地址，前端会把 `/api/*` 和 `/ws` 代理到这里。
-- `BACKEND_MODE`：默认 `platform`，保留 Bearer Token；设置为 `gateway` 时使用同源 Session Cookie，并在最终 401 后进入 Gateway 配置的登录流程。
+- `BASE_URL`：Platform 或 Bot Gateway地址，前端会把 `/api/*` 和 `/ws` 代理到这里。
+- `BACKEND_MODE`：默认 `platform`，保留 Bearer Token；官网 Bot 部署设置为 `gateway`，使用 Bot Gateway 的同源 Session Cookie，并在最终 401 后进入 SSO 登录流程。
 
 ### 2. 安装依赖并启动
 
@@ -196,9 +196,9 @@ Program Bundle 包含 `manifest.json`、`.env.example`、`frontend/dist/` 和 De
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
 | `PORT` | 否 | 本地开发端口；Program Bundle 运行时由 Desktop 宿主注入 |
-| `BASE_URL` | 是 | AGW / AGENT 后端 HTTP API 与主 `/ws` 基地址 |
+| `BASE_URL` | 是 | Platform 或 Bot Gateway HTTP API 与主 `/ws` 基地址 |
 | `VOICE_ENABLED` | 否 | 部署语音入口开关，默认 false；仍须 Platform capabilities.enabled；只支持 Platform 模式 |
-| `BACKEND_MODE` | 否 | `platform`（默认）保留 Token 认证；`gateway` 使用 Session Cookie、CSRF 与登录回跳 |
+| `BACKEND_MODE` | 否 | `platform`（默认）保留 Token 认证；`gateway` 使用 Bot Gateway 的 Session Cookie、CSRF 与 SSO 回跳 |
 | `DEBUG_PANEL_ENABLED` | 否 | 是否显示调试面板入口 |
 | `SETTINGS_MENU_ENABLED` | 否 | 是否显示设置入口 |
 | `QUICK_ACTIONS_ENABLED` | 否 | 是否启用快捷操作，默认关闭 |
@@ -226,7 +226,7 @@ AGW Web Client 需要一个可访问的上游智能体服务。常用入口包�
 - `GET /api/resource`
 - `GET /ws`
 
-前端统一按 `ApiResponse` 结构读取数据，并把错误包装为可展示的前端错误态。具体协议语义以后端 AGW / AGENT 服务为事实源。
+前端统一按 `ApiResponse` 结构读取数据，并把错误包装为可展示的前端错误态。具体协议语义以后端 AGENT 服务为事实源。
 
 ## 项目结构
 
@@ -338,7 +338,7 @@ make dev
 - 本仓库只提供 Web 客户端，不包含智能体后端。
 - 前端不定义后端协议的最终语义，只消费和展示后端事件。
 - 模型、工具、权限、记忆、任务调度和资源存储以后端服务为事实源。
-- 脱离可访问的 AGW / AGENT API 服务，无法完成核心联调。
+- 脱离可访问的 AGENT API 服务，无法完成核心联调。
 - 依赖方向固定为 `app/pages、app/layout → features/<domain> → shared`；页面不发数据请求，`shared` 不反向依赖应用层或领域层。
 - `npm run check:boundaries` 同时检查目录边界、Transport/Event 纯度和 feature 循环；构建与测试都会先执行该检查。
 

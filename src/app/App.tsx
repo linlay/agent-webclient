@@ -32,7 +32,6 @@ import { useDesktopRouteChange } from "@/shared/hooks/useDesktopRouteChange";
 import { BtwProvider } from "@/features/btw/components/BtwProvider";
 import { SURFACE_ROUTE_PATHS } from "@/features/surfaces/lib/surfaceRoutes";
 import { GatewayAuthBoundary } from "@/features/auth/components/GatewayAuthBoundary";
-import { LoginPage } from "./pages/login";
 import { useStandaloneDesktopActionRuntime } from "@/features/conversation/hooks/useStandaloneWorkPanelActionRuntime";
 import { initializeDesktopContextMenuBridge } from "@/shared/data/desktop/desktopContextMenu";
 import { RealtimeTransportProvider } from "@/features/transport/components/RealtimeTransportProvider";
@@ -433,14 +432,6 @@ const router = createBrowserRouter(
       element: <WebClientRenderErrorBoundary><BaseShell /></WebClientRenderErrorBoundary>,
       errorElement: <WebClientRouteErrorPage />,
       children: [
-        {
-          path: "/login",
-          element: (
-            <DocumentTitleRoute titleKey="route.title.login">
-              <LoginPage />
-            </DocumentTitleRoute>
-          ),
-        },
         {
           path: "/",
           element: (
