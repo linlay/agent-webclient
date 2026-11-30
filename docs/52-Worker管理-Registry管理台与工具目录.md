@@ -31,7 +31,7 @@ Registry 管理台由 `/registries` 路由进入，管理 providers、models 和
 - `../src/shared/ui/SearchFilterBar.tsx`
 - `../src/shared/ui/UiTag.tsx`
 
-旧 `viewport-servers` 不再提供分类、新建或编辑入口，后端若仍返回该兼容类别，列表加载和过滤会排除它。视图统一在 [连接器](53-Worker管理-连接器.md) 的 VIEW 组件中管理；旧 viewport 渲染协议只用于历史兼容。
+视图模板在 [连接器](53-Worker管理-连接器.md) 的 VIEW 组件中管理。
 
 ## 对话辅助入口
 

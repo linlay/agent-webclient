@@ -58,7 +58,7 @@ Drawer 不改变页面 URL、Desktop 外层路由、主 Chat 或已读状态，�
 - `../src/shared/data/api/http.ts`
 - `../src/shared/data/api/routedClient.ts`
 - `../src/shared/data/api/endpoints.ts`
-- `../src/shared/data/api/client.test.ts`
+- `../src/shared/data/api/requests/automations.test.ts`
 
 ## 移动端列表抽屉
 

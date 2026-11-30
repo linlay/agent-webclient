@@ -9,9 +9,11 @@
 - `tool.result.view` 展示原始 result；`awaiting.ask(mode=form).view` 决定模板。`viewError` 表示服务端冻结失败，不重试成另一个版本；保留原结果和表单拒绝入口。
 - hash 是服务端在发事件前保存的 Chat 快照。回放和归档继续使用同一 hash，不能把它换成当前模板；客户端不发起无 hash 的连接器请求。
 
+VIEW 引用定位展示模板，Artifact 引用定位文件内容。Gateway 读取连接器模板时还需对应的 Chat 或 Run 路由上下文。
+
 ## 展示协议
 
-`ViewEmbed` 发送 `{type:"view_init" | "view_update",data:{view,payload}}`。没有执行或提交消息处理器。`viewDocumentHTML` 只内联声明资源并注入 CSP；所有新 VIEW 使用 `sandbox="allow-scripts"`，不授予同源或宿主桥接权限。应安装可信模板包。
+`ViewEmbed` 发送 `{type:"view_init" | "view_update",data:{view,payload}}`。展示模板通过本专题的查询和操作桥与宿主交互。`viewDocumentHTML` 内联声明资源并注入 CSP，HTML VIEW 使用 `sandbox="allow-scripts"`。
 
 display 文档在 head 最前注入宿主适配脚本 `window.viewHost`（不属于快照；内置与外部连接器的 VIEW 共用同一接口，查询来源 native/cli/mcp 对模板透明）：
 
@@ -42,15 +44,13 @@ display 文档在 head 最前注入宿主适配脚本 `window.viewHost`（不属
 
 连接器 CLI 拦截审阅也走这套协议：Agent 直接调用 `view.json` 中 `intercept: true` 的命令时，`form.data` 为 `{action, params}`，模板回复 `data: {params}`，平台校验后按模板重建命令执行。form 用途的快照不含 queries 和 actions，模板不能自行写入。契约见 Platform 的 `docs/VIEW连接器.md#cli-拦截审阅`。
 
-只接受当前 iframe、宿主正在收集且 id 属于当前表单的响应。宿主固定路由，通过原 `/api/submit` 提交；拒绝同样先向模板收集当前数据，模板未响应或视图加载失败时宿主直接提交不带数据的拒绝，模板不能自行批准。加载失败不转成默认批准。
-
-Team 外层仍使用汇总 HITL，成员 VIEW 位于 `forms[i].form.view`。宿主为当前成员创建隔离的 frame 数据，只向它发送自己的 forms；收集结果包装到外层对应的 `form.params`，保留其他成员路由。
+宿主只在收集期间接受当前 iframe 的响应，按当前 Run 和等待项通过 `/api/submit` 发出单个 `param`。拒绝会先尝试收集当前数据，加载失败或超时时可提交无数据的拒绝。详见 [HITL Form](45-交互容器-HITL-Form表单HTML交互.md)。
 
 ## 实现与限制
 
 主要实现：`shared/contracts/view.ts`、`shared/data/api/requests/views.ts`、`shared/utils/viewDocument.ts`、`timeline/components/ViewEmbed.tsx`、`tools/lib/viewFrame.ts` 与 `tools/hooks/useAwaitingFrameDocument.ts`。
 
-QLC 当前提供 JSON 展示和 JSON 表单兜底，尚未解释专有控件。资源应预打包，暂不支持 CSS @import、JS 模块依赖解析或远端 CDN。在线回放支持 VIEW，独立会话 HTML 导出不内联模板。旧 `/api/viewport` 与旧 viewport fence 已移除。builtin 来源使用 native 或 HTML；Desktop 与 ACP bridge 同步携带统一 view 引用。
+QLC 当前提供 JSON 展示和 JSON 表单兜底，尚未解释专有控件。资源应预打包，暂不支持 CSS @import、JS 模块依赖解析或远端 CDN。在线回放支持 VIEW，独立会话 HTML 导出不内联模板。builtin 来源使用 native 或 HTML，Desktop 与 ACP bridge 同步携带统一 view 引用。历史旧 Viewport 块按普通 Markdown 展示。
 
 包结构、远端模板协议、凭据、错误码和迁移步骤以相邻 Platform 的 `docs/VIEW连接器.md` 为完整契约。
 

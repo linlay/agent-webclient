@@ -14,11 +14,7 @@ Artifact 是运行中后端通过 `artifact.publish` 事件发布的资源文件
 ## 核心流程
 Timeline tool processor 识别 `artifact.publish`，调用 `normalizePublishedArtifacts` 生成命令，reducer 写入 artifacts。UI 层由 `ArtifactPanel`、`OverviewTab`、`AttachmentCard` 和 `ContentViewerPanel` 渲染列表、内容与下载动作。
 
-Artifact、Reference 与普通附件先归一为 `ResourceViewerTarget`；Workspace File 归一为 `FileViewerTarget`。两者组成判别联合 `ViewerTarget`，再归一成包含语义来源和权威内容类型的 DocumentTarget。Sidebar 以来源 stable identity 管理 tab，`ContentViewerPanel` 只选择 `/api/resource` 或 `/api/file` 数据链路，不再自己推导保存语义。
-
-Artifact 与 Reference 的 Standalone 独立 Viewer 统一使用 `/resource-viewer/:agentKey?chatId=...&file=...`，`file` 来自各自 `resourceTarget.url`，并复用同一 `ContentViewerPanel` 与路由注入的 ChatScope。没有可用资源 URL 时不输出独立链接；旧 `/artifact-view/:agentKey`、`/reference-view/:agentKey` 不保留兼容重定向。Workspace File 继续使用 `/file-viewer/:agentKey?path=...&line=...`，不请求 `/api/chat`，并保留行号定位。
-
-Desktop 的展示所有权按权威内容类型分流：Main Chat、Project、Artifact 与 Reference 统一调用 v6 `openDocument`，只提交语义来源。HTML 与图片由 Desktop 原生 WorkPanel Surface 承载，WebClient 不创建重复 WebView；宿主明确返回 `unsupported_native_type` 时才打开 WebClient Document Surface。授权失败、资源缺失、身份或路径不匹配不得回退。旧 bridge 继续兼容历史 Viewer；Standalone 始终使用 WebClient。
+Artifact、Reference 与普通附件归一为 `ResourceViewerTarget`，由 `ContentViewerPanel` 读取鉴权资源。统一的打开、路由、Native 分流与保存规则见 [Document Surface](34-运行时间线-统一DocumentSurface.md)。
 
 Artifact、Reference、普通附件和回答 Markdown 中的文件链接都以 Viewer 为唯一左键入口。`@chat/...` 打开 Resource Viewer；`@workspace/...[:line]` 与主机绝对路径打开 File Viewer，绝对路径先由 Platform 解析为 Workspace 相对路径再打开，解析失败明确提示原因。没有 `@chat/` 或 `@workspace/` 的相对路径不再猜测来源，渲染为不可跳转文字并在悬停和点击时说明需要显式根；网页、页内锚点与 `mailto:`/`tel:` 不受文件分类影响。行位置写作 `路径:行号`，`:行号:列号` 只取行号。原链接、卡片、Viewer 根节点和 Viewer Tab 暴露右键下载 capability，Viewer 内不显示下载工具栏。左键打开失败、内容加载失败或文件类型不受支持时都不得自动触发下载。
 
@@ -32,7 +28,7 @@ Artifact、普通附件和回答 Markdown 中的受保护图片、PDF、音视�
 
 Desktop 内容区右键语义只把资源名称、媒体类型和固定 open/download capability 返回宿主，不返回上述 object URL、资源 API URL 或鉴权信息。执行时重新定位当前 AttachmentCard、Markdown 链接或 Viewer，并复用左键的 `ViewerTarget` 构造或统一鉴权下载路径。WorkPanel 的 Artifact/Reference 外层 tab 另通过共享契约的版本化 `workPanel.resource.downloadCurrent` host action 请求下载；只有当前 Resource Viewer 注册处理器并复用同一 `downloadViewerTarget`，其他页面静默忽略，动作本身不携带 route、资源 URL、路径或凭据。
 
-Desktop 原生图片稳定后，WebClient 的 preview-review 只保留 HTML Resource Viewer 分支。HTML 仍位于不带 `allow-same-origin` 的 sandbox iframe，通过只接受当前 frame source 与运行期 token 的窄 postMessage 桥同步编辑状态、选择元素和重绘 XPath 编号框。PNG、JPEG、WebP 的批注、临时 PNG 合成和 Composer staged attachment 均由 Desktop 原生图片编辑器负责；PDF、音视频、文本与不支持格式不声明批注能力。
+Desktop 原生图片 Surface 负责区域批注、PNG 合成和 Composer 暂存附件。HTML 与文本批注的行为见 [Document Surface](34-运行时间线-统一DocumentSurface.md#内容能力)。
 
 ## Markdown 内嵌媒体路径
 

@@ -45,7 +45,7 @@ BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；机器人
 
 BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回主聊天按钮或分身历史入口。BOT 所有聊天隐藏规划和终端入口，主聊天另隐藏模型及编辑开关；其余 mode 仍使用后端 interactionConfig。重新开始会先显示严重影响提示：旧分身结果仍在旧聊天，不会转投新主聊天，排队工作可能取消；确认后归档旧主聊天，再以 /api/send 开新主聊天。主聊天运行或待确认时不允许重新开始。
 
-只有 BOT 聊天的主 lane 输入走 /api/send，由 Platform 为主聊天排队或交给分身；GENERAL、CODER、KBASE、TEAM、EXECUTOR 保持原 query/steer 体验：客户端按自己看到的 Run 状态，空闲时发 /api/query，运行中进入本地待发送区并经 /api/steer 提交，等待项期间不允许发送。Platform 内部同样经 mailbox 中转，但 query 遇到忙碌会话返回冲突，steer 只插入指定 Run 并沿用客户端 steerId。入口只按 Agent mode 判定（`features/composer/lib/messageEntry.ts`），不按后端模式另分规则。BTW/explain、等待项作答、空白继续、规划批准与语音协议本轮不改；Gateway 独立部署没有 /api/send，保留原 Query/steer 路径。BOT 的语音/WebApp 支持、进行中筛选与跨 Run 最终结果关联仍待讨论，不标记为已交付。
+Platform 与 Desktop 的 BOT 主 lane 输入走 `/api/send`，由 Platform 排队或交给分身。其他 mode 与 Gateway 继续使用 query/steer。空闲时客户端发 `/api/query`，运行中进入本地待发送区并经 `/api/steer` 提交，等待项期间禁用普通发送。query 遇到忙碌会话返回冲突，steer 插入指定 Run 并沿用客户端 steerId。入口判定见 `features/composer/lib/messageEntry.ts`。BTW/explain、等待项作答、空白继续、规划批准与语音协议本轮不改。BOT 的语音/WebApp 支持、进行中筛选与跨 Run 最终结果关联仍待讨论，不标记为已交付。
 
 ![智能体对话工作台](docs/images/screenshots/main-workspace.png)
 
@@ -79,11 +79,11 @@ BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回�
 
 ### 业务视图容器
 
-支持 VIEW 连接器的 HTML/QLC 结果展示与 HITL 表单，管理页并列展示 MCP / CLI / VIEW。新 VIEW 使用隔离 iframe 和 Chat 快照；旧 Viewport HTML 和 Frontend Tool 容器保持兼容。接入契约见 [VIEW连接器](docs/46-交互容器-VIEW连接器.md)。后端可以把业务页面、工具界面或表单视图交给前端展示，前端负责加载、初始化、通信、提交和关闭。Artifact 面板支持图片、PDF、HTML、文本、音频、视频、Office 等文件预览。
+VIEW 连接器使用 Chat 快照和隔离 iframe 展示 HTML，QLC 提供 JSON 兜底。HITL 表单由宿主收集和提交。Frontend Tool 保留独立容器。Artifact 面板提供常见文件预览，支持的 Office 格式可通过在线服务预览。接入细节见 [VIEW 连接器](docs/46-交互容器-VIEW连接器.md)。
 
-Chat 图片与 Artifact 使用后端返回的不含 `chatId` 的 ChatScope `<relativePath>` URL。前端统一分类：ChatScope 在内部加当前 chatId 后转为 `GET /api/resource?file=...`，普通 Agent 的 Workspace POSIX 绝对路径与 `/tmp/...` 转为带 `chatId` 的鉴权请求，TEAM 使用自己的 Workspace 和临时根判权；HTTP(S)、`data:`、`blob:` 原样使用。真实 `/api/resource`、`file://`、`<currentChatId>/<relativePath>` 和 traversal 都不是 Markdown 地址，不发起请求；历史 endpoint Markdown 不迁移且不再预览。
+Markdown 内的 Chat 资源使用 `@chat/...`，Workspace 文件使用 `@workspace/...` 或由 Platform 校验的主机绝对路径。资源读取、预览和下载规则见 [Artifact 与资源预览](docs/33-运行时间线-Artifact发布与资源预览.md)。
 
-![业务视图容器](docs/images/screenshots/business-viewport.png)
+![HTML 表单示意](docs/images/screenshots/business-viewport.png)
 
 ### 侧边栏与管理入口
 
@@ -250,7 +250,6 @@ scripts/                Program Bundle、协议同步和构建辅助脚本
 ### 01 应用基础
 
 - [01-应用基础-应用入口路由与布局壳层](docs/01-应用基础-应用入口路由与布局壳层.md)
-- [02-应用基础-全局状态与Reducer](docs/02-应用基础-全局状态与Reducer.md)
 - [03-应用基础-运行时配置与功能开关](docs/03-应用基础-运行时配置与功能开关.md)
 
 ### 10 协议数据
@@ -271,20 +270,15 @@ scripts/                Program Bundle、协议同步和构建辅助脚本
 ### 30 运行时间线
 
 - [30-运行时间线-时间线事件处理与渲染](docs/30-运行时间线-时间线事件处理与渲染.md)
-- [31-运行时间线-Reasoning与Planning节点](docs/31-运行时间线-Reasoning与Planning节点.md)
 - [32-运行时间线-计划事件与任务视图](docs/32-运行时间线-计划事件与任务视图.md)
 - [33-运行时间线-Artifact发布与资源预览](docs/33-运行时间线-Artifact发布与资源预览.md)
 - [34-运行时间线-统一DocumentSurface](docs/34-运行时间线-统一DocumentSurface.md)
 
 ### 40 交互容器
 
-- [40-交互容器-Viewport视图容器](docs/40-交互容器-Viewport视图容器.md)
 - [41-交互容器-FrontendTool容器协议](docs/41-交互容器-FrontendTool容器协议.md)
 - [42-交互容器-HITL-Awaiting协议与状态机](docs/42-交互容器-HITL-Awaiting协议与状态机.md)
-- [43-交互容器-HITL-Question问题交互](docs/43-交互容器-HITL-Question问题交互.md)
-- [44-交互容器-HITL-Approval审批交互](docs/44-交互容器-HITL-Approval审批交互.md)
 - [45-交互容器-HITL-Form表单HTML交互](docs/45-交互容器-HITL-Form表单HTML交互.md)
-- [46-交互容器-HITL-Plan计划决策](docs/46-交互容器-HITL-Plan计划决策.md)
 - [46-交互容器-VIEW连接器](docs/46-交互容器-VIEW连接器.md)
 
 ### 50 Worker管理
@@ -299,6 +293,7 @@ scripts/                Program Bundle、协议同步和构建辅助脚本
 - [60-页面能力-Memory页面](docs/60-页面能力-Memory页面.md)
 - [61-页面能力-Archive归档页面](docs/61-页面能力-Archive归档页面.md)
 - [62-页面能力-Automation页面](docs/62-页面能力-Automation页面.md)
+- [62-页面能力-知识库中心](docs/62-页面能力-知识库中心.md)
 - [63-页面能力-Project文件浏览器](docs/63-页面能力-Project文件浏览器.md)
 
 ### 70+ 周边能力与交付
@@ -307,7 +302,8 @@ scripts/                Program Bundle、协议同步和构建辅助脚本
 - [80-界面基础-样式主题基础UI与国际化](docs/80-界面基础-样式主题基础UI与国际化.md)
 - [81-宿主集成-Desktop宿主桥接](docs/81-宿主集成-Desktop宿主桥接.md)
 - [82-界面基础-皮肤与背景协作](docs/82-界面基础-皮肤与背景协作.md)
-- [90-交付运维-开发代理与Desktop托管](docs/90-交付运维-开发代理与生产反向代理.md)
+- [83-宿主集成-Web嵌入](docs/83-宿主集成-Web嵌入.md)
+- [90-交付运维-开发代理与Desktop托管](docs/90-交付运维-开发代理与Desktop托管.md)
 - [91-交付运维-版本化打包与部署](docs/91-交付运维-版本化打包与部署.md)
 - [92-质量验证-手工测试用例](docs/92-质量验证-手工测试用例.md)
 

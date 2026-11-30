@@ -4,7 +4,7 @@ Settings 不再提供记忆入口；记忆统一从 Quick Actions 的 Mem 打开
 
 编辑状态局限在挂载页面；切换文件、关闭弹窗或路由离开时提示未保存修改。HTTP GET/PUT/DELETE `/api/memory/file` 使用固定 kind/date 和 revision；409 保留草稿，重新加载后由用户合并。日期与当天值由 Platform 时区计算；日期列表和文字检索按游标加载。知识索引由 KBX 承担。
 
-旧 records、scope、context preview、数据库 DTO、全局记忆 reducer、/remember 和 /learn 命令已退役。Desktop 只提供侧栏入口和页面承载，不直接读写文件。
+Desktop 提供侧栏入口和页面承载。文件读写统一经 Platform。
 
 用户可以编辑、预览、保存和删除三类 Markdown；删除记忆不自动删除原始 Chat 历史。保存后后续 Run 读取新版内容，活动 Run 的上下文快照保持稳定。
 

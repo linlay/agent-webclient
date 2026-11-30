@@ -46,7 +46,7 @@ Document Surface 的 Markdown 预览与聊天消息使用同一链接分类，�
 
 Markdown 的 Chat 产物链接只从当前 Chat 的权威产物投影恢复来源身份。同一规范路径重复发布时，按发布时间选择最新产物；时间相同时使用投影中后出现的记录，不能因存在多个历史 artifactId 而改走另一套 Viewer。没有匹配记录时保留普通资源打开方式；路径规范化与 owner Chat 校验保持不变。
 
-`/file-viewer` 和 `/resource-viewer` 保留为历史入口，但内部都归一到 Document Surface。WorkPanel item 的稳定身份由来源决定，不因 Desktop native/WebClient renderer 变化而产生重复 Tab。
+`/file-viewer/:agentKey?path=...&line=...` 读取 Workspace 文件并支持行号定位。`/resource-viewer/:agentKey?chatId=...&file=...` 读取当前 Chat 的 Artifact 或 Reference。两者都使用 Document Surface，WorkPanel tab 按来源保持稳定身份。
 
 File descriptor 标题固定使用“显式 title > path basename > `file`”。basename 同时识别 POSIX、Windows 和 UNC 分隔符，但不对路径做 URL decode；标题仍通过既有空白、控制字符和长度清理。
 

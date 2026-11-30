@@ -30,6 +30,24 @@ Submit 收到 `awaiting_expired`、`unknown_awaiting`、`awaiting_interrupted`�
 
 跨重启恢复的 question/plan 采用“先恢复观察、再允许提交”的对称模型：只有 `/api/chat.awaiting` 与同一 `runId` 的 `activeRun(state:"WAITING_SUBMIT")` 同时存在时，前端既恢复交互卡，又在 submit 前主动 attach。`activeRun.lastSeq` 是 replay 覆盖边界；submit 的 `continued:true` 不会触发补 attach。Platform 在同一 EventBus 继续发布时，前端按 `submitId` 去重 submit/answer，并沿原 observer 接收后续输出。timeout、interrupt、cancel 或 planning approve 关闭旧 run 后，统一清除 awaiting、streaming 与 `currentChatActiveRun`；planning approve 的新 execution run 仍通过正常 `run.started` 流程另行 attach。
 
+## Question 问题交互
+
+`awaitingRuntime` 归一化 `questions` 并登记元数据。Composer 的 `confirm-dialog` 支持文本、单选、多选和自由输入，提交时用 `runId`、`awaitingId` 和问题 ID 关联答案。点击取消或按 Esc 发送空 `params: []`，取消整批问题。时间线从 answer 事件显示脱敏摘要。
+
+## Approval 审批交互
+
+`approval-dialog` 按服务端选项展示 `approve`、`reject`、`approve_rule_run` 等决策。卡片显示工具用途与命令，展开审批原因时优先读取 `policy` 中需要人工确认的叶节点，也支持外层 `requirements`。`reasonCode` 与 `subject` 用于本地化，未知原因保留原文。
+
+客户端按审批项 ID 构造 `params`。时间线从登记的审批元数据补齐 `command` 与 `ruleKey`。审批策略、规则持久化和权限由 Platform 负责。
+
+## Plan 计划决策
+
+wire `mode: "planning"` 映射为前端 `plan`。`plan-dialog` 显示标题与本地化批准、拒绝选项。提交时发送单个 `param`，包含 `decision`，可附拒绝原因 `reason`，批准时可附 `executionAccessLevel`。计划与等待项身份由 Run 和 awaiting 路由关联，按钮文案由决策码决定。结构化任务进度见 [计划事件与任务视图](32-运行时间线-计划事件与任务视图.md)。
+
+## Form 表单
+
+HTML/QLC 的加载、单表单收集与提交见 [HITL Form](45-交互容器-HITL-Form表单HTML交互.md)。
+
 ## 边界与非目标
 
 - HITL 是前端交互协议消费，不定义后端审批规则。
@@ -41,8 +59,9 @@ Submit 收到 `awaiting_expired`、`unknown_awaiting`、`awaiting_interrupted`�
 
 - `../src/features/tools/lib/awaitingRuntime.ts`
 - `../src/features/tools/lib/awaitingSubmitTracker.ts`
-- `../src/features/tools/lib/awaitingQuestionMeta.ts`
-- `../src/features/tools/lib/awaitingAnswerError.ts`
+- `../src/features/events/lib/awaitingQuestionMeta.ts`
+- `../src/features/events/lib/awaitingAnswerError.ts`
+- `../src/features/tools/lib/protocol.ts`
 - `../src/features/events/lib/processors/eventProcessorAwaiting.ts`
 - `../src/features/composer/hooks/useComposerAwaiting.ts`
 - `../src/features/conversation/lib/conversationReplay.ts`

@@ -23,7 +23,9 @@ Standalone 不提供详细解释，不配置解释 transport；即使调用者�
 
 ## Standalone 生命周期
 
-`RealtimeTransportProvider` 每个 guest 生命周期只创建一个 `StandaloneRealtimeTransport`。Provider mount 本身不会打开 Run 或 Terminal stream；首个 data request、push、inbound、Run 或 Terminal 消费者按需初始化 singleton。Standalone 的 `StandaloneSocketDriver` 创建真实 WebSocket，只有收到并校验 Platform WS v2 `connected` 后才进入 connected；它按握手协商的 heartbeat/silence 参数探活，任意合法业务帧同样刷新入站时间。GET data request 仍应用 endpoint cache 与 dedupe，同一 payload 的并发读取只产生一个 WS request。
+`RealtimeTransportProvider` 每个 guest 生命周期只创建一个 `StandaloneRealtimeTransport`。首个 data request、push、inbound 或 Run 消费者按需初始化主 WebSocket。`StandaloneSocketDriver` 校验 Platform WS v2 `connected` 后进入 connected，并按握手协商的 heartbeat/silence 参数探活。任意合法业务帧刷新入站时间。GET 仍应用 endpoint cache 和 dedupe。
+
+Standalone 和 Desktop 的终端会话均由 `TerminalSocketTransport` 通过同源 `/api/terminal/ws` 传输二进制帧。Desktop 由宿主代理该路径，主 `/ws` 仍由 Frame Port 承接。Standalone 的全局终端状态订阅经主连接发送 `/api/terminal/status`。
 
 `transport: "auto"` 必须声明 `wsBackends`。当前 backend 在能力表中时只发送 Platform request frame；不在能力表时直接使用 HTTP client，这属于请求前的静态路由选择，不是传输故障后的 fallback。Desktop 命中该能力时复用当前 `DesktopFramePortDriver` 登记的 `PlatformFrameClient`；Frame Port client 未初始化时直接报 `DESKTOP_FRAME_PORT_CLOSED`，绝不创建 guest 直连。
 
@@ -49,7 +51,7 @@ Standalone 根路由分别注册七个 `desktop.workpanel.*`：`getState/openTab
 
 Desktop 收到 `reconnecting` 时保留已接受 stream 和原订阅者，不 reject Promise。物理恢复和 `attach(lastSeq)` 由 Desktop Broker 完成，恢复帧继续进入原 stream。重连期间新的一次性请求以可重试 `PLATFORM_CONNECTION_UNAVAILABLE` 失败。Frame Port 逻辑 Session close 以 `DESKTOP_FRAME_PORT_CLOSED` 终止该 Session 的待处理操作；若 reason 为 `surface_inactive`，或宿主明确发送可重试的 closed state，该错误带 `retryable: true`，界面显示“正在重新连接”而不是原始关闭文案；同一 Driver 在下一个宏任务中自动新建一次逻辑 Session，宿主重新激活 surface（Page Visibility 或 surface lifecycle）以及后续重试或新操作也会按需新建，均不重放旧请求和 Run。自动新建只在 Session 达到 connected 后重新可用：未连接就再次关闭的替换 Session 不会被自动重建，只等待用户操作或 surface 激活，因此不会形成循环。当前 Desktop 只为 connecting/reconnecting 标记可重试，closed state 只来自应用退出或协议不兼容，可重试 closed 分支属于契约防御；`identity_invalidated` 目前也不会由 Desktop 发送。新 Session 连接后沿用既有重连恢复：首个连接前已失败过的尝试同样视为中断，刷新导航与 Agent/技能数据，重新加载加载失败的 Chat，或在仍有 Run/awaiting 时重新读取 `/api/chat` 并按服务端游标 attach。订阅者与登记的 client 引用保持稳定，旧 Session 的迟到事件不得进入新 generation。身份失效、协议不兼容、应用退出或 dispose 后禁止重建，不循环重试、不回退 HTTP。`WS_DISCONNECTED` 仅属于 Standalone 真实 WebSocket。
 
-新 Chat query 不预造 chatId/runId，继续 Chat 只携带 chatId。页面仅在相关 stream identity 就绪后把 `?newChat=` replace 为稳定 `?chatId=`；`chat.created` push 不参与 query 归属判断。Desktop 宿主通过独立 surface lifecycle 信号同步 Main Chat 页面离开、Copilot 关闭和 Kanban Chat 页面退出；guest inactive 且存在 stream 时永久释放本次 observer 并幂等 detach，identity 未就绪则等 bootstrap 后 detach。进入页面不复用旧 execution，而是先强制读取 `/api/chat` replay，以服务端 `activeRun` 判断是否仍需观察，仅在 active 时从服务端 `lastSeq` 新建 attach。左侧 Nav 只切换页面并展示 push 投影的状态，不读取 `activeRun`，也不生成 query/attach/detach。独立 Overview/Debug 在 Desktop WorkPanel 中保持 replay-only；独立 BTW 可使用 `startBtw`，Terminal 仍明确 unsupported。
+新 Chat query 不预造 chatId/runId，继续 Chat 只携带 chatId。页面仅在相关 stream identity 就绪后把 `?newChat=` replace 为稳定 `?chatId=`；`chat.created` push 不参与 query 归属判断。Desktop 宿主通过独立 surface lifecycle 信号同步 Main Chat 页面离开、Copilot 关闭和 Kanban Chat 页面退出；guest inactive 且存在 stream 时永久释放本次 observer 并幂等 detach，identity 未就绪则等 bootstrap 后 detach。进入页面不复用旧 execution，而是先强制读取 `/api/chat` replay，以服务端 `activeRun` 判断是否仍需观察，仅在 active 时从服务端 `lastSeq` 新建 attach。左侧 Nav 只切换页面并展示 push 投影的状态，不读取 `activeRun`，也不生成 query/attach/detach。独立 Overview/Debug 在 Desktop WorkPanel 中保持 replay-only；独立 BTW 可使用 `startBtw`。
 
 ## 相关文件
 
@@ -60,7 +62,8 @@ Desktop 收到 `reconnecting` 时保留已接受 stream 和原订阅者，不 re
 - `../src/features/transport/lib/platformRunTransport.ts`
 - `../src/features/transport/lib/platformPushTransport.ts`
 - `../src/features/transport/lib/standaloneInboundRequestTransport.ts`
-- `../src/features/transport/lib/standaloneTerminalTransport.ts`
+- `../src/features/transport/lib/terminalSocketTransport.ts`
+- `../src/features/transport/lib/terminalStatusSubscriber.ts`
 - `../src/features/transport/lib/desktopRealtimeTransport.ts`
 - `../src/features/transport/lib/platformFrameClient.ts`
 - `../src/features/transport/lib/desktopSelectionExplainClient.ts`

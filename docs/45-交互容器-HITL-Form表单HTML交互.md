@@ -4,16 +4,16 @@
 Form awaiting 使用后端 view 引用渲染交互表单。HTML/QLC 通过统一 `/api/view` 获取，iframe 内部通过 postMessage 与宿主通信，提交 form payload。
 
 ## 核心职责
-- 归一化 forms，维护当前 form index 和 form meta。
+- 归一化单个协议表单，保留当前表单的元数据。
 - 加载 `/api/view` HTML 并注入 iframe。
 - 向 iframe 发送 init/update/collect 消息。
-- 仅在宿主主动 collect 后接收当前 iframe 的 submit，校验表单 ID，并构造 awaiting submit payload。
+- 仅在宿主主动 collect 后接收当前 iframe 的 submit，由宿主关联正在处理的 Run 和等待项。
 
 ## 核心流程
-`reduceActiveAwaiting` 进入 form 模式后保存 view、forms 和 runtime state。`AwaitingHtmlContainer` 拉取 HTML，等当前 iframe 的 load 事件后发送初始化消息，再启用「同意」、快捷键 `1` 和表单切换。用户提交时，宿主向当前 iframe 发出一次 collect 请求，校验该 iframe 的回复后调用 awaiting submit。
+`reduceActiveAwaiting` 接收 `awaiting.ask.form`，将表单投影为容器内部的单项列表。`AwaitingHtmlContainer` 加载 VIEW，等待 iframe 就绪后发送 `awaiting_init`，其中的 `form` 包含可选标题和 `data`。用户操作后宿主发送 `awaiting_collect`，仅接受当前 iframe 的 `frontend_awaiting_submit.param`，再通过 `RunTransport.submitAwaiting` 发送单个 `param`。
 
 ## 边界与非目标
-- 普通 Form 使用 HTML/QLC；Team 的 builtin/team-hitl 由宿主渲染成员组件并汇总提交。
+- Form 使用 HTML 或 QLC 的 JSON 兜底。
 - iframe 内容必须 sandbox；跨 frame 消息只接受当前 iframe source。
 - HTML 表单具体字段和验证规则由 view 内容与后端协议决定。
 
@@ -27,7 +27,7 @@ Form awaiting 使用后端 view 引用渲染交互表单。HTML/QLC 通过统一
 
 ## 平台内置审阅表单
 
-Platform 控制操作通过 `awaiting.ask(mode: form, view: {source: builtin, key: platform_control_review, renderer: html})` 复用容器。HTML 随 Platform 内置，业务内容全部位于 `forms[].form`，WebClient 不解释资源类型、版本或前后文本；通用 approval 不包含 review/fingerprint 扩展。
+Platform 控制操作通过 `awaiting.ask(mode: form, view: {source: builtin, key: platform_control_review, renderer: html})` 复用容器。Platform 内置 HTML 读取 `form.data` 中的业务内容，WebClient 负责收集和提交。
 
 所有 HTML form iframe 统一使用 `sandbox="allow-scripts"`，宿主通过 init/update 附带 locale 与 colorScheme。模板只响应宿主 collect；主动 submit/close、重复响应、未知或重复表单 ID 均不能提交。表单就绪时拒绝会先收集已编辑的数据，表单尚未就绪或收集超时时可由宿主直接拒绝。倒计时只更新 UI，由后端结束等待，不自动批准。旧模板需要实现 awaiting_collect，不能依赖同源访问或自行提交。
 
