@@ -76,7 +76,8 @@
 .root[data-keyboard-open] .conversation :global(.bottom-dock) { padding-bottom: 4px; }
 .conversation :global(.bottom-dock-inner) { max-width: none; }
 .conversation :global(.bottom-dock-stack), .conversation :global(.composer-area), .conversation :global(.composer-layout) { height: auto; }
-.conversation :global(.composer-stack), .conversation :global(.composer-layout) { gap: 6px; }
+/* gap 同时以变量暴露：上下文半框会用它抵消自身与输入框之间的空隙，让半框底边贴在输入框上边缘。 */
+.conversation :global(.composer-stack), .conversation :global(.composer-layout) { --composer-stack-gap: 6px; gap: var(--composer-stack-gap); }
 .conversation :global(.composer-pill) { margin-bottom: 0; border-radius: 12px; }
 .conversation :global(.composer-actions) { flex-wrap: wrap; gap: 4px; }
 .conversation :global(.composer-wonders-grid) { grid-template-columns: minmax(0, 1fr); gap: 6px; }

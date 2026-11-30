@@ -85,7 +85,7 @@ Composer 的“+”菜单提供“连接器”，按当前 Agent 加载已安装
 
 ## New Chat 项目上下文与 Git 分支
 
-仅主界面 New Chat 的 `ComposerContextBar` 显示上方半框；已有会话及 Copilot（含新会话）不显示。智能体菜单复用 `AgentSwitcherPopover`，当前不显示环境标识；系统大类图标与智能体自定义图标独立，上框图标保持 16×16 并跟随主题。
+仅主界面 New Chat 的 `ComposerContextBar` 显示上方半框；已有会话及 Copilot（含新会话）不显示。半框上下内边距保持一致（各 2px），底边直接贴在输入框上边缘：布局容器 `.composer-stack` 的 `gap`（移动端 6px、Copilot 8px，桌面为 0）以 `--composer-stack-gap` 暴露，半框用等量负下外边距抵消这段空隙，不再依赖“把底边压进输入框”的固定负外边距，因此半框可见高度不随布局变化。智能体菜单复用 `AgentSwitcherPopover`，当前不显示环境标识；系统大类图标与智能体自定义图标独立，上框图标保持 16×16 并跟随主题。
 
 `useProjectGit` 在半框挂载后先检查有效 `workspaceDir`（空值和 `@chat` 不请求），再通过独立 `/api/project/git` 异步读取；Platform 使用 WebSocket，Gateway 保留 HTTP GET，不阻塞 `/api/agents` 或 `/api/agent`。是否有 Git 仓库由 Platform 按实际 Workspace 判定，不按 CODER/KBASE 筛选，也不使用 `projectConfig.git.expectedBranch` 作为当前分支。
 

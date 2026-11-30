@@ -79,7 +79,8 @@
 }
 
 :global(.layout-copilot) :global(.composer-stack) {
-    gap: 8px;
+    --composer-stack-gap: 8px;
+    gap: var(--composer-stack-gap);
 }
 
 :global(.layout-copilot) :global(.composer-layout) {
