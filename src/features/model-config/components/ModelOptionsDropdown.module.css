@@ -12,4 +12,6 @@
 .menu :global(.query-model-menu-copy) { flex-direction: column; align-items: flex-start; gap: 2px; }
 .menu :global(.query-model-menu-name) { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
 .menu :global(.query-model-menu-provider) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.menu :global(.query-model-settings-label) { font-size: 15px; }
+.menu :global(.query-model-settings-value) { font-size: 13px; }
 .label > :global(.query-settings-menu-item) { font-size: inherit; }

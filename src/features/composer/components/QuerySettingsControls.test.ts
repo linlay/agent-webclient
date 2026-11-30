@@ -75,18 +75,38 @@ const { getModelOptions, updateAgentModelConfig } = jest.requireMock(
 
 type TestMenuItem = {
   key: string;
+  type?: string;
   children?: TestMenuItem[];
   label?: React.ReactNode;
+  extra?: React.ReactNode;
+  popupClassName?: string;
 };
 
+function getSettingsItem(
+  items: TestMenuItem[],
+  key: string,
+): TestMenuItem | undefined {
+  return getModelMenuChildren(items).find(
+    (item) => item.key === key && Array.isArray(item.children),
+  );
+}
+
+function getModelItems(items: TestMenuItem[]): TestMenuItem[] {
+  return getModelMenuChildren(items).filter((item) =>
+    String(item.key).startsWith("model:") || String(item.key).startsWith("model-status:"),
+  );
+}
+
+function getModelGroup(items: TestMenuItem[]): TestMenuItem | undefined {
+  return items.find((item) => item.key === "models");
+}
+
 function getModelMenuChildren(items: TestMenuItem[]): TestMenuItem[] {
-  const modelSubmenu = items.find((item) => item.key === "model-submenu");
-  return modelSubmenu?.children?.[0]?.children || [];
+  return getModelGroup(items)?.children || [];
 }
 
 function getModelGroupLabel(items: TestMenuItem[]): React.ReactNode {
-  const modelSubmenu = items.find((item) => item.key === "model-submenu");
-  return modelSubmenu?.children?.[0]?.label;
+  return getModelGroup(items)?.label;
 }
 
 function modelMenuT(key: string): string {
@@ -128,7 +148,6 @@ function buildTestModelMenu({
     reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
     modelOverride: { key: "babelark-qwen3_5-plus", reasoningEffort: "HIGH" },
     selectedModelKey: "babelark-qwen3_5-plus",
-    selectedModelLabel: "Qwen Coder Plus",
     selectedReasoningEffort: "HIGH",
     modelListAction,
     t: modelMenuT,
@@ -523,7 +542,6 @@ describe("QuerySettingsControls", () => {
         { key: "FLEX", label: "Flex" },
       ],
       modelOverride: { key: "gpt-5.3", reasoningEffort: "MEDIUM", serviceTier: "FLEX" },
-      selectedModelLabel: "GPT-5.3",
       selectedModelKey: "gpt-5.3",
       selectedReasoningEffort: "MEDIUM",
       selectedServiceTier: "FLEX",
@@ -540,7 +558,7 @@ describe("QuerySettingsControls", () => {
       },
     }) as TestMenuItem[];
 
-    const serviceTierGroup = items.find((item) => item.key === "service-tier");
+    const serviceTierGroup = getSettingsItem(items, "service-tier");
     expect(serviceTierGroup?.children?.map((item) => item.key)).toEqual([
       "serviceTier:STANDARD",
       "serviceTier:FLEX",
@@ -565,7 +583,7 @@ describe("QuerySettingsControls", () => {
       modelOverride: { key: model.key, reasoningEffort: "HIGH" },
       t: (key) => key,
     }) as TestMenuItem[];
-    const reasoningGroup = items.find((item) => item.key === "reasoning");
+    const reasoningGroup = getSettingsItem(items, "reasoning");
     expect(reasoningGroup?.children?.[0]?.label).toMatchObject({
       props: { children: "高" },
     });
@@ -643,25 +661,33 @@ describe("QuerySettingsControls", () => {
       reasoningEfforts: [{ key: "MEDIUM", label: "MEDIUM" }],
       modelOverride: {},
       selectedModelKey: "",
-      selectedModelLabel: "正在加载模型...",
       t: (key) => {
         const messages: Record<string, string> = {
           "composer.query.model.group": "模型",
           "composer.query.reasoning.group": "思考深度",
+          "composer.query.serviceTier.group": "速度模式",
         };
         return messages[key] || key;
       },
-    }) as Array<{ key: string; label?: React.ReactNode }>;
-    const modelSubmenu = items.find((item) => item.key === "model-submenu");
-    const modelSubmenuHtml = renderToStaticMarkup(
-      React.createElement(React.Fragment, null, modelSubmenu?.label),
+    }) as TestMenuItem[];
+
+    const [modelItem] = getModelItems(items);
+    const settingsHtml = renderNode(
+      React.createElement(
+        React.Fragment,
+        null,
+        getSettingsItem(items, "reasoning")?.label,
+        getSettingsItem(items, "service-tier")?.label,
+      ),
     );
 
-    expect(modelSubmenuHtml).toContain("正在加载模型");
-    expect(modelSubmenuHtml).not.toContain("DeepSeek V4 Pro");
+    // 未同步的默认模型不会在档位入口里冒充当前模型，也不会被勾选。
+    expect(settingsHtml).not.toContain("DeepSeek V4 Pro");
+    expect(modelItem?.extra).toBeNull();
+    expect(renderNode(modelItem?.label)).toContain("DeepSeek V4 Pro");
   });
 
-  it("puts reasoning options at the top level and model options in a submenu", () => {
+  it("keeps the model list at the top level with the settings rows right under the header", () => {
     const items = buildModelMenuItems({
       models: [
         {
@@ -674,6 +700,13 @@ describe("QuerySettingsControls", () => {
           isReasoner: true,
           isVision: true,
         },
+        {
+          key: "gpt-5.4",
+          name: "GPT-5.4",
+          provider: "openai",
+          isReasoner: true,
+          isVision: true,
+        },
       ],
       reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
       modelOverride: {
@@ -681,7 +714,6 @@ describe("QuerySettingsControls", () => {
         reasoningEffort: "HIGH",
       },
       selectedModelKey: "babelark-qwen3_5-plus",
-      selectedModelLabel: "Qwen Coder Plus",
       selectedReasoningEffort: "HIGH",
       t: (key) => {
         const messages: Record<string, string> = {
@@ -692,16 +724,50 @@ describe("QuerySettingsControls", () => {
           "composer.query.reasoning.group": "思考深度",
           "composer.query.reasoning.HIGH": "高",
           "composer.query.reasoning.empty": "暂无可选思考深度",
+          "composer.query.serviceTier.group": "速度模式",
+          "composer.query.serviceTier.STANDARD": "标准",
         };
         return messages[key] || key;
       },
     }) as TestMenuItem[];
 
-    const reasoningChildren = items[0].children || [];
-    const modelSubmenu = items.find((item) => item.key === "model-submenu");
-    const serviceTierGroup = items.find((item) => item.key === "service-tier");
-    const modelChildren = getModelMenuChildren(items);
-    const modelHtml = renderToStaticMarkup(
+    const children = getModelMenuChildren(items);
+    const modelChildren = getModelItems(items);
+    const currentRow = modelChildren.find((item) => item.key === "model:babelark-qwen3_5-plus");
+    const otherRow = modelChildren.find((item) => item.key === "model:gpt-5.4");
+    const reasoningRowHtml = renderNode(getSettingsItem(items, "reasoning")?.label);
+    const serviceTierRowHtml = renderNode(getSettingsItem(items, "service-tier")?.label);
+
+    // 一级只有模型列表分组；档位入口排在分组表头下、模型列表前面。
+    expect(items.map((item) => item.key)).toEqual(["models"]);
+    expect(children.map((item) => item.key)).toEqual([
+      "reasoning",
+      "service-tier",
+      "model-settings-divider",
+      "model:babelark-qwen3_5-plus",
+      "model:gpt-5.4",
+    ]);
+    // 两个入口都是 hover 展开的子菜单，行内展示 label + 当前值。
+    expect(getSettingsItem(items, "reasoning")?.popupClassName).toContain("query-settings-submenu");
+    expect(getSettingsItem(items, "reasoning")?.children?.map((item) => item.key)).toEqual([
+      "reasoning:HIGH",
+    ]);
+    expect(getSettingsItem(items, "service-tier")?.children?.map((item) => item.key)).toEqual([
+      "serviceTier:STANDARD",
+    ]);
+    expect(reasoningRowHtml).toContain("query-model-settings-item");
+    expect(reasoningRowHtml).toContain("思考深度");
+    expect(reasoningRowHtml).toContain("高");
+    expect(serviceTierRowHtml).toContain("速度模式");
+    expect(serviceTierRowHtml).toContain("标准");
+    // 模型列表项保留当前模型的勾选，未选中的模型没有。
+    expect(currentRow?.extra).toBeTruthy();
+    expect(otherRow?.extra).toBeNull();
+    expect(modelChildren.map((item) => item.key)).toEqual([
+      "model:babelark-qwen3_5-plus",
+      "model:gpt-5.4",
+    ]);
+    const modelHtml = renderNode(
       React.createElement(
         React.Fragment,
         null,
@@ -710,66 +776,36 @@ describe("QuerySettingsControls", () => {
         ),
       ),
     );
-    const modelSubmenuHtml = renderToStaticMarkup(
-      React.createElement(React.Fragment, null, modelSubmenu.label),
-    );
-    const reasoningHtml = renderToStaticMarkup(
-      React.createElement(
-        React.Fragment,
-        null,
-        reasoningChildren.map((item) =>
-          React.createElement(React.Fragment, { key: item.key }, item.label),
-        ),
-      ),
-    );
-
-    expect(items.map((item) => item.key)).toEqual([
-      "reasoning",
-      "service-tier",
-      "model-submenu",
-    ]);
-    expect(serviceTierGroup?.children?.map((item) => item.key)).toEqual([
-      "serviceTier:STANDARD",
-    ]);
-    expect(reasoningChildren.map((item) => item.key)).toEqual([
-      "reasoning:HIGH",
-    ]);
-    expect(modelChildren.map((item) => item.key)).toEqual([
-      "model:babelark-qwen3_5-plus",
-    ]);
-    expect(modelSubmenuHtml).toContain("Qwen Coder Plus");
     expect(modelHtml).not.toContain("默认模型");
     expect(modelHtml).toContain("Qwen Coder Plus");
     expect(modelHtml).toContain("query-model-menu-icon");
     expect(modelHtml).toContain("BabelArk");
     expect(modelHtml).not.toContain("babelark-qwen3_5-plus");
     expect(modelHtml).not.toContain("qwen3.5-plus");
-    expect(reasoningHtml).not.toContain("默认思考");
-    expect(reasoningHtml).toContain("高");
   });
 
-  it("reserves room for the submenu arrow so a long model name cannot cover it", () => {
+  it("reserves room for the submenu arrow next to the settings value", () => {
     const items = buildModelMenuItems({
       models: [],
-      reasoningEfforts: [],
-      modelOverride: { key: "th-minimax-m3_1-flash" },
+      reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
+      modelOverride: { key: "th-minimax-m3_1-flash", reasoningEffort: "HIGH" },
       selectedModelKey: "th-minimax-m3_1-flash",
-      selectedModelLabel: "th-minimax-m3_1-flash",
       t: (key) => key,
     }) as TestMenuItem[];
-    const modelSubmenu = items.find((item) => item.key === "model-submenu");
-    const modelSubmenuHtml = renderToStaticMarkup(
-      React.createElement(React.Fragment, null, modelSubmenu?.label),
-    );
+    const settingsHtml = renderNode(getSettingsItem(items, "reasoning")?.label);
 
-    expect(modelSubmenuHtml).toContain("query-model-submenu-label");
-    expect(modelSubmenuHtml).toContain("th-minimax-m3_1-flash");
+    expect(settingsHtml).toContain("query-model-settings-item");
+    expect(settingsHtml).toContain("query-model-settings-label");
+    expect(settingsHtml).toContain("query-model-settings-value");
     const menuStyles = readFileSync(
       join(__dirname, "../../model-config/components/ModelMenu.module.css"),
       "utf8",
     );
     expect(menuStyles).toMatch(
-      /query-model-submenu-label\s*\{[^}]*padding-inline-end:\s*22px;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/,
+      /\.query-model-settings-item\s*\{[^}]*display:\s*flex;/,
+    );
+    expect(menuStyles).toMatch(
+      /\.query-model-settings-item\s*\{[^}]*padding-inline-end:\s*20px;/,
     );
   });
 
@@ -783,7 +819,7 @@ describe("QuerySettingsControls", () => {
       t: (key) => key,
     }) as TestMenuItem[];
 
-    expect(items[0].children?.map((item) => item.key)).toEqual([
+    expect(getSettingsItem(items, "reasoning")?.children?.map((item) => item.key)).toEqual([
       "reasoning:NONE",
       "reasoning:LOW",
       "reasoning:MEDIUM",
@@ -819,7 +855,6 @@ describe("QuerySettingsControls", () => {
       reasoningEfforts: [],
       modelOverride: { key: "named-coder" },
       selectedModelKey: "named-coder",
-      selectedModelLabel: "Named Coder",
       t: (key) => {
         const messages: Record<string, string> = {
           "composer.query.model.group": "模型",
@@ -828,7 +863,7 @@ describe("QuerySettingsControls", () => {
         return messages[key] || key;
       },
     }) as TestMenuItem[];
-    const modelChildren = getModelMenuChildren(items);
+    const modelChildren = getModelItems(items);
     const modelHtml = renderToStaticMarkup(
       React.createElement(
         React.Fragment,
@@ -897,7 +932,7 @@ describe("QuerySettingsControls", () => {
     ).toBe(false);
   });
 
-  it("shows loading, empty, and failed states inside the model submenu", () => {
+  it("shows loading, empty, and failed states inside the model list", () => {
     const t = (key: string) => {
       const messages: Record<string, string> = {
         "composer.query.model.empty": "暂无可选模型",
@@ -930,9 +965,9 @@ describe("QuerySettingsControls", () => {
       status: "failed",
       t,
     }) as TestMenuItem[];
-    const emptyModelChildren = getModelMenuChildren(emptyItems);
-    const loadingModelChildren = getModelMenuChildren(loadingItems);
-    const failedModelChildren = getModelMenuChildren(failedItems);
+    const emptyModelChildren = getModelItems(emptyItems);
+    const loadingModelChildren = getModelItems(loadingItems);
+    const failedModelChildren = getModelItems(failedItems);
 
     const emptyHtml = renderToStaticMarkup(
       React.createElement(React.Fragment, null, emptyModelChildren.map((child, index) =>
@@ -1019,12 +1054,8 @@ describe("QuerySettingsControls", () => {
     });
     const labelHtml = renderNode(getModelGroupLabel(items));
 
-    expect(items.map((item) => item.key)).toEqual([
-      "reasoning",
-      "service-tier",
-      "model-submenu",
-    ]);
-    expect(getModelMenuChildren(items).map((item) => item.key)).toEqual([
+    expect(items.map((item) => item.key)).toEqual(["models"]);
+    expect(getModelItems(items).map((item) => item.key)).toEqual([
       "model:babelark-qwen3_5-plus",
     ]);
     expect(labelHtml).toContain("query-model-menu-group-title");

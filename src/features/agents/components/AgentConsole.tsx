@@ -377,7 +377,6 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
             ? { serviceTier: selectedServiceTier }
             : {}),
         },
-        selectedModelLabel,
         selectedModelKey: form.modelKey,
         selectedReasoningEffort: form.reasoningEnabled
           ? (normalizeReasoningEffort(form.reasoningEffort) as QueryReasoningEffort)
@@ -395,7 +394,6 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
       loadingOptions,
       modelReasoningOptions,
       modelServiceTierOptions,
-      selectedModelLabel,
       selectedServiceTier,
       t,
     ],

@@ -40,8 +40,11 @@
     padding: 2px 5px;
 }
 
+/* 模型列表现在是一级菜单的分组，长列表在本组内滚动，表头的刷新入口保持可见。 */
 .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group-list) {
     margin: 0;
+    max-height: 40vh;
+    overflow-y: auto;
 }
 
 .query-settings-submenu:global(.ant-dropdown-menu-submenu) :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group-list) {
@@ -103,15 +106,33 @@ html[data-theme="dark"] .query-model-menu-icon:global(.is-monochrome) {
     white-space: nowrap;
 }
 
-/* 桌面下拉的子菜单标题右侧是绝对定位的展开箭头，长模型名必须截断并给箭头让位；
-   移动端底部面板把箭头作为独立 flex 项渲染，不套用这里的约束。 */
-.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-submenu-title) .query-model-submenu-label {
-    display: block;
-    max-width: 100%;
-    padding-inline-end: 22px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+/* 表头下的档位入口：左边 label、右边当前值，行尾 chevron-right 由子菜单箭头提供。 */
+.query-model-settings-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.query-model-settings-label {
+    color: var(--text-main);
+    font-size: 12px;
+    line-height: 1.2;
     white-space: nowrap;
+}
+
+.query-model-settings-value {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* 桌面下拉的子菜单标题右侧是绝对定位的展开箭头，值文本必须提前让位；
+   移动端底部面板把箭头作为独立 flex 项渲染，不套用这里的约束。 */
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-submenu-title) .query-model-settings-item {
+    padding-inline-end: 20px;
 }
 
 .query-settings-submenu :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group-title) {

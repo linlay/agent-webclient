@@ -2,7 +2,6 @@
 import { interactionDefaults } from "@/shared/contracts/interaction";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Simulate } from "react-dom/test-utils";
 import { QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
 import { dataQueryCache } from "@/shared/data/query/serverState";
 import { getModelOptions } from "@/shared/data/api/routedClient";
@@ -54,10 +53,8 @@ describe("Composer model refresh click", () => {
       onAccessLevelChange: jest.fn(), onModelOverrideChange: jest.fn(),
     })));
     await act(async () => container.querySelector<HTMLButtonElement>('[title="composer.query.model.title"]')!.click());
-    await act(async () => {
-      Simulate.mouseEnter(document.querySelector('.ant-dropdown-menu-submenu-title')!);
-      await new Promise(resolve => setTimeout(resolve, 200));
-    });
+    // 模型列表在一级菜单直接展开，刷新入口打开后即可见，不需要再悬停子菜单。
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(button()).not.toBeNull();
   }
 
@@ -119,10 +116,7 @@ describe("Composer model refresh click", () => {
     expect(container.textContent).toContain("composer.query.reasoning.HIGH");
     expect(container.textContent).not.toContain("composer.query.reasoning.MEDIUM");
     await act(async () => container.querySelector<HTMLButtonElement>('[title="composer.query.model.title"]')!.click());
-    await act(async () => {
-      Simulate.mouseEnter(document.querySelector('.ant-dropdown-menu-submenu-title')!);
-      await new Promise(resolve => setTimeout(resolve, 200));
-    });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     await act(async () => button().click());
     expect(onChange.mock.calls.every(([value]) => value.key === "saved-model" && value.reasoningEffort === "HIGH")).toBe(true);
     expect(container.textContent).toContain("composer.query.reasoning.HIGH");
