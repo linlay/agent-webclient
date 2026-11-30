@@ -7,6 +7,8 @@ import {
   resolveComposerAccessScope, type ComposerAccessTarget,
 } from "./composerAccessLevel";
 
+import { recordWorkspaceHandshake } from "@/shared/data/auth/storageIdentity";
+
 const target = (chatId = "", agentKey = "agent-a", scope = "user-a"): ComposerAccessTarget => ({ scope, chatId, agentKey });
 beforeEach(() => sessionStorage.clear());
 
@@ -61,6 +63,17 @@ it("separates standalone credentials without putting their text into persisted k
   expect(resolveComposerAccessScope("credential-a")).not.toContain("credential-a");
 });
 
+
+it("retains a verified workspace on token renewal and keeps other credentials separate", () => {
+  const oldScope = resolveComposerAccessScope("old-token");
+  recordWorkspaceHandshake("old-token", true);
+  expect(resolveComposerAccessScope("old-token")).toBe(oldScope);
+  recordWorkspaceHandshake("renewed-token", true);
+  expect(resolveComposerAccessScope("renewed-token")).toBe(oldScope);
+  expect(resolveComposerAccessScope("unverified")).not.toBe(oldScope);
+  recordWorkspaceHandshake("renewed-token", false);
+  expect(resolveComposerAccessScope("renewed-token")).not.toBe(oldScope);
+});
 
 it("distinguishes following a default from explicitly selecting the same level", () => {
   let state = restoreComposerAccessLevels();

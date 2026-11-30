@@ -1,3 +1,4 @@
+import { recordWorkspaceHandshake } from "@/shared/data/auth/storageIdentity";
 import { isPlatformBackendMode } from "@/shared/config/backendMode";
 import { listLinkedChats, isGlobalChatFilter } from "./linkedChatList";
 import { linkRequest, linkResponse, linkIdentities } from "@/shared/data/api/linkIdentity";
@@ -177,6 +178,7 @@ const MAX_PLATFORM_HEARTBEAT_INTERVAL_MS = 120_000;
 const MAX_PLATFORM_SILENCE_TIMEOUT_MS = 600_000;
 
 type PlatformWsHandshake = {
+	localWorkspace: boolean;
 	observeReceipt: boolean;
 	sessionId: string;
 	heartbeatIntervalMs: number;
@@ -213,7 +215,7 @@ function parsePlatformWsHandshake(raw: unknown): PlatformWsHandshake {
 	) {
 		throw new Error("Agent Platform protocol-v2 liveness policy is invalid");
 	}
-	return { sessionId, heartbeatIntervalMs, silenceTimeoutMs, observeReceipt: payload.observeReceipt === true };
+	return { sessionId, heartbeatIntervalMs, silenceTimeoutMs, localWorkspace: payload.localWorkspace === true, observeReceipt: payload.observeReceipt === true };
 }
 export class WsClientDisconnectedError extends Error {
 	code: string;
@@ -657,7 +659,8 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 				return;
 			}
 
-			const socket = this.socketFactory(this.buildSocketUrl(this.accessToken));
+			const handshakeToken = this.accessToken;
+			const socket = this.socketFactory(this.buildSocketUrl(handshakeToken));
 			this.socket = socket;
 			let didRetryHandshakeRefresh = false;
 			let deferredAnonymousHandshakeErrorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -785,6 +788,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 					return;
 				}
 				cleanupBeforeOpen();
+				recordWorkspaceHandshake(handshakeToken, handshake.localWorkspace);
 				this.platformSessionId = handshake.sessionId;
 				this.supportsObservationReceipt = handshake.observeReceipt;
 				this.lastHeartbeatSequence = 0;
