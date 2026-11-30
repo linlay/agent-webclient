@@ -32,7 +32,7 @@ describe("independent conversation surface layout contracts", () => {
       join(__dirname, "MobileLayout.module.css"),
       "utf8",
     );
-    const railWidth = /:global\(\.nav-left\)\s*\{[^}]*width:\s*(\d+)px/.exec(mobileStyles)?.[1];
+    const railWidth = /:global\(\.nav-left\)\s*\{[^}]*[;\s]width:\s*(\d+)px/.exec(mobileStyles)?.[1];
     const actionsWidth =
       /:global\(\.mobile-topbar-actions\)\s*\{[^}]*width:\s*(\d+)px/.exec(mobileStyles)?.[1];
 
@@ -67,6 +67,23 @@ describe("independent conversation surface layout contracts", () => {
     // 图标在按钮内各内缩一半：图标之间与图标到屏幕边缘的空隙要一样宽。
     const iconInset = (buttonSize - iconSize) / 2;
     expect(topBarPadding + iconInset).toBe(actionGap + iconInset * 2);
+  });
+
+  it("lets the mobile title take the left slot slack before truncating", () => {
+    const mobileStyles = readFileSync(
+      join(__dirname, "MobileLayout.module.css"),
+      "utf8",
+    );
+    const navLeftRule =
+      /:global\(\.nav-left\)\s*\{([^}]*)\}/.exec(mobileStyles)?.[1] ?? "";
+    const nameRule =
+      /:global\(\.current-worker-name\)\s*\{([^}]*)\}/.exec(mobileStyles)?.[1] ?? "";
+
+    // 左侧槽位只有一枚按钮：空间不足时先收缩让出留白，但不小于按钮本身。
+    expect(navLeftRule).toMatch(/flex:\s*0\s+[1-9]\d*\s+auto/);
+    expect(navLeftRule).toMatch(/min-width:\s*40px/);
+    // 名称没有固定宽度上限，只有真正放不下时才省略。
+    expect(nameRule).not.toMatch(/max-width:\s*\d/);
   });
 
   it("makes the whole app shell the file drop surface on route shells", () => {

@@ -16,10 +16,13 @@
    “图标之间”（10 + 0 + 10）与“图标到屏幕边缘”（10 + 10）都等于 20px。 */
 .conversation > :global(.top-nav) { position: relative; flex: none; height: auto; min-height: 52px; padding: env(safe-area-inset-top, 0px) 10px 0; background: var(--shell-page-bg); }
 .conversation :global(.top-nav-inner) { min-height: 52px; gap: 4px; }
-.conversation :global(.nav-left) { display: flex; flex: none; align-items: center; width: 80px; height: 44px; }
-.conversation :global(.nav-center) { flex: 1; min-width: 0; justify-content: center; padding: 0; }
+/* 左侧槽位只放一枚 40px 按钮：空间充足时仍与右侧槽位等宽（80px），标题保持居中；
+   空间不足时槽位先让出多出的留白（高 shrink，先收缩到 40px 下限），之后名称才截断。 */
+.conversation :global(.nav-left) { display: flex; flex: 0 1000 auto; align-items: center; width: 80px; min-width: 40px; height: 44px; }
+.conversation :global(.nav-center) { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0; }
 .conversation :global(.current-worker-card) { min-width: 0; max-width: 100%; gap: 3px; justify-content: center; padding: 0; }
-.conversation :global(.current-worker-name) { max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+/* 名称不设固定宽度上限：空间够时完整展示并保持整条居中，放不下时才由 flex 收缩并省略。 */
+.conversation :global(.current-worker-name) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 /* 手机顶栏的状态只用圆点表达，点的大小与配色沿用桌面 status-pill 的语义。 */
 .conversation :global(.mobile-status-dot) { flex: none; width: 8px; height: 8px; margin: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink-muted) 90%, white); }
 .conversation :global(.mobile-status-dot.is-running) { background: var(--accent-electric); animation: status-pulse 1s ease-in-out infinite; }
