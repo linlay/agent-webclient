@@ -640,7 +640,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     !modelMenuOpen &&
     !isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname) ? (
     <div>
-      <div>{t("composer.query.model.group")}: {selectedModelLabel}</div>
+      <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
       <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
     </div>
   ) : undefined;
