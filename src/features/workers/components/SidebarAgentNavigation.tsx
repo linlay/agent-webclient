@@ -1,6 +1,6 @@
 import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown, Tooltip } from "antd";
 import { useAppContext } from "@/app/state/AppContext";
 import { AgentIcon } from "@/shared/icons/agent";
@@ -10,6 +10,7 @@ import { useI18n } from "@/shared/i18n";
 import type { WorkerConversationRow, WorkerRow } from "../lib/workerState";
 import { GENERAL_CHAT_LIMIT, GENERAL_CHAT_MAX, PROJECT_CHAT_LIMIT, PROJECT_CHAT_MAX, selectGeneralSidebarChats, splitSidebarWorkers } from "../lib/sidebarNavigation";
 import { useSidebarChatPreviews } from "../hooks/useSidebarChatPreviews";
+import { AGENT_MENU_MAX_HEIGHT, getAgentMenuMaxHeight } from "../lib/agentMenuLayout";
 import { WorkerChatPreviewItem } from "./WorkerChatPreviewItem";
 import { WorkerActionsMenu, type WorkerActionHandlers } from "./WorkerActionsMenu";
 import type { TerminalAgentTerminalStatus } from "@/features/terminal/lib/terminalStatusActivity";
@@ -50,6 +51,23 @@ export function SidebarAgentNavigation(props: {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(state.workerSelectionKey ? [state.workerSelectionKey] : []));
   const [generalOpen, setGeneralOpen] = useState(true);
   const [projectsOpen, setProjectsOpen] = useState(true);
+  // 智能体选择菜单的高度上限：按触发器位置和视口高度收口，智能体多了就在菜单内滚动，
+  // 否则菜单会一直向下撑出视口。默认值保证首次打开也不会先闪出一屏高菜单。
+  const agentSelectorRef = useRef<HTMLButtonElement>(null);
+  const [agentMenuOpen, setAgentMenuOpen] = useState(false);
+  const [agentMenuMaxHeight, setAgentMenuMaxHeight] = useState(AGENT_MENU_MAX_HEIGHT);
+  const measureAgentMenu = useCallback(() => {
+    const anchor = agentSelectorRef.current?.getBoundingClientRect();
+    if (!anchor) return;
+    setAgentMenuMaxHeight(getAgentMenuMaxHeight(anchor, window.innerHeight));
+  }, []);
+  useEffect(() => {
+    if (!agentMenuOpen) return;
+    // 菜单打开时窗口变矮，上限也要跟着收，否则仍会溢出。
+    measureAgentMenu();
+    window.addEventListener("resize", measureAgentMenu);
+    return () => window.removeEventListener("resize", measureAgentMenu);
+  }, [agentMenuOpen, measureAgentMenu]);
   const visibleAgents = useMemo(() => state.agents.filter(agent => !props.excludeAgentKeys?.has(agent.key)), [state.agents, props.excludeAgentKeys]);
   const groups = useMemo(() => splitSidebarWorkers(state.workerRows.filter(row => !props.excludeAgentKeys?.has(row.sourceId)), visibleAgents), [state.workerRows, visibleAgents, props.excludeAgentKeys]);
   const catalogKey = visibleAgents.map(agent => `${agent.key}:${String(agent.workspaceDir || "").trim()}`).join("|");
@@ -102,13 +120,18 @@ export function SidebarAgentNavigation(props: {
           <span>{t("leftSidebar.navigation.chats")}</span><MaterialIcon name={generalOpen ? "expand_more" : "chevron_right"} />
         </button>
         <div className={styles.headingActions}>
-          {selectedGeneral && <Dropdown trigger={["click"]} menu={{ selectedKeys: [selectedGeneral.key],
-            onClick: ({ key }) => props.onSelectGeneralAgent(key),
-            items: groups.general.map(row => ({ key: row.key, label: <span className={styles.agentMenuIdentity}>
-              <AgentIcon interactive={false} type="agent" icon={icons.get(row.sourceId)} props={{ icon: { width: 16, height: 16 }, avatar: { size: 16 } }} />
-              <span>{row.displayName}</span>
-            </span> })) }}>
-            <UiButton data-agent-pointer-idle="" data-agent-identity="" className={`${styles.agentSelector} ${styles.headingHoverAction}`} size="mini" variant="ghost" title={t("leftSidebar.navigation.chooseAgent")}>
+          {selectedGeneral && <Dropdown trigger={["click"]}
+            onOpenChange={open => { setAgentMenuOpen(open); if (open) measureAgentMenu(); }}
+            menu={{
+              selectedKeys: [selectedGeneral.key],
+              style: { maxHeight: agentMenuMaxHeight, overflowY: "auto" },
+              onClick: ({ key }) => props.onSelectGeneralAgent(key),
+              items: groups.general.map(row => ({ key: row.key, label: <span className={styles.agentMenuIdentity}>
+                <AgentIcon interactive={false} type="agent" icon={icons.get(row.sourceId)} props={{ icon: { width: 16, height: 16 }, avatar: { size: 16 } }} />
+                <span>{row.displayName}</span>
+              </span> })),
+            }}>
+            <UiButton ref={agentSelectorRef} data-agent-pointer-idle="" data-agent-identity="" data-menu-open={agentMenuOpen || undefined} className={`${styles.agentSelector} ${styles.headingHoverAction}`} size="mini" variant="ghost" title={t("leftSidebar.navigation.chooseAgent")}>
               <AgentIcon type="agent" icon={icons.get(selectedGeneral.sourceId)} props={{ icon: { width: 14, height: 14 }, avatar: { size: 14 } }} />
               <span>{selectedGeneral.displayName}</span><MaterialIcon name="expand_more" />
             </UiButton>

@@ -5,6 +5,9 @@
 .headingActions { display: flex; align-items: center; gap: 1px; min-width: 0; }
 .headingHoverAction { opacity: 0; pointer-events: none; }
 .heading:hover .headingHoverAction, .headingHoverAction:focus-visible { opacity: 1; pointer-events: auto; }
+/* 下拉菜单挂在 body 的弹层里，鼠标移进菜单后侧栏标题已经不再 hover，
+   触发器不能跟着淡出，否则看起来像被菜单挤掉了。 */
+.agentSelector[data-menu-open] { opacity: 1; pointer-events: auto; }
 .iconButton.iconButton { width: 24px; height: 24px; padding: 0; color: var(--text-muted); }
 .iconButton svg { width: 16px; height: 16px; }
 .sortAscending { transform: scaleY(-1); }

@@ -69,6 +69,18 @@ it("reorders with touch controls without opening chats or changing other groups"
   expect(general.querySelector('button[aria-label="下移"]')).toBeNull();
   expect(chatIds(general)).toEqual(["general-1", "general-0"]);
 });
+it("caps the agent selector menu so a long agent list scrolls instead of overflowing", async () => {
+  const trigger = host.querySelector<HTMLButtonElement>('button[title="选择对话智能体"]')!;
+  expect(trigger.hasAttribute("data-menu-open")).toBe(false);
+  await act(async () => { trigger.click(); });
+  // 菜单在 body 弹层里，触发器靠 data-menu-open 保持可见，不能跟着标题 hover 一起淡出。
+  expect(trigger.getAttribute("data-menu-open")).toBe("true");
+  const menus = [...document.querySelectorAll<HTMLElement>(".ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu")];
+  expect(menus).toHaveLength(1);
+  expect(menus[0].style.maxHeight).toBe("320px");
+  expect(menus[0].style.overflowY).toBe("auto");
+});
+
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
 function row(label: string): HTMLElement {
