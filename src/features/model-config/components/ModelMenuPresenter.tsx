@@ -37,25 +37,19 @@ const MENU_ITEM_CLASS =
   "query-settings-menu-item tw:inline-flex tw:items-center tw:justify-between tw:gap-1.5 tw:text-[13px] tw:[&_.material-icon]:text-sm";
 const MODEL_MENU_ITEM_CLASS = presentationClasses("query-model-menu-item");
 const MODEL_GROUP_TITLE_CLASS = presentationClasses("query-model-menu-group-title");
+const MODEL_LIST_GROUP_CLASS = presentationClasses("query-model-list-group");
+const MODEL_SETTINGS_GROUP_CLASS = presentationClasses("query-model-settings-group");
 const MODEL_REFRESH_BUTTON_CLASS =
   presentationClasses("query-model-menu-refresh ui-icon-hover-20");
 const MODEL_REFRESH_ICON_CLASS = presentationClasses("query-model-menu-refresh-icon");
-const MODEL_SETTINGS_ITEM_CLASS = presentationClasses("query-model-settings-item");
-const MODEL_SETTINGS_LABEL_CLASS = presentationClasses("query-model-settings-label");
-const MODEL_SETTINGS_VALUE_CLASS = presentationClasses("query-model-settings-value");
 
 function itemLabel(content: React.ReactNode): React.ReactElement {
   return React.createElement("span", { className: MENU_ITEM_CLASS }, content);
 }
 
-/** 表头下面的档位入口：左边是 label，右边是当前值，行尾的 chevron-right 由子菜单箭头提供。 */
-function settingsRowLabel(label: string, value: string): React.ReactElement {
-  return React.createElement(
-    "span",
-    { className: MODEL_SETTINGS_ITEM_CLASS },
-    React.createElement("span", { className: MODEL_SETTINGS_LABEL_CLASS }, label),
-    React.createElement("span", { className: MODEL_SETTINGS_VALUE_CLASS }, value),
-  );
+/** 档位选项排在同一行的分段选择里，选中态由样式高亮表达，不再占用勾选图标。 */
+function chipClass(selected: boolean): string {
+  return presentationClasses(selected ? "query-model-chip is-selected" : "query-model-chip");
 }
 
 function modelGroupLabel(
@@ -169,64 +163,58 @@ export function buildModelMenuItems({
     }),
   ];
 
-  const currentReasoningKey = toModelOptionText(selectedReasoningEffort || modelOverride.reasoningEffort);
-  const currentReasoningOption = reasoningEfforts.find(
-    (option) => toModelOptionText(option.key) === currentReasoningKey,
+  const currentReasoningKey = toModelOptionText(
+    selectedReasoningEffort || modelOverride.reasoningEffort,
   );
-  const reasoningValue = currentReasoningOption
-    ? translatedModelOptionLabel("composer.query.reasoning", currentReasoningOption, t)
-    : currentReasoningKey
-      ? t(`composer.query.reasoning.${currentReasoningKey}`)
-      : t("composer.query.reasoning.default");
   const currentServiceTierKey =
     normalizeModelServiceTier(selectedServiceTier || modelOverride.serviceTier) || "STANDARD";
-  const currentServiceTierOption = serviceTiers.find(
-    (option) => normalizeModelServiceTier(option.key) === currentServiceTierKey,
-  );
-  const serviceTierValue = currentServiceTierOption
-    ? translatedModelOptionLabel("composer.query.serviceTier", currentServiceTierOption, t)
-    : t(`composer.query.serviceTier.${currentServiceTierKey}`);
-  const settingsPopupClassName = presentationClasses("query-settings-submenu");
 
-  const reasoningItem = {
-    key: "reasoning",
-    popupClassName: settingsPopupClassName,
-    label: settingsRowLabel(t("composer.query.reasoning.group"), reasoningValue),
-    children: reasoningEfforts.map((option) => ({
-      key: `reasoning:${option.key}`,
-      label: itemLabel(translatedModelOptionLabel("composer.query.reasoning", option, t)),
-      extra:
-        (selectedReasoningEffort || modelOverride.reasoningEffort) === option.key
-          ? React.createElement(MaterialIcon, { name: "check" })
-          : null,
-    })),
-  };
-  const serviceTierItem = {
-    key: "service-tier",
-    popupClassName: settingsPopupClassName,
-    label: settingsRowLabel(t("composer.query.serviceTier.group"), serviceTierValue),
-    children: availableServiceTiers.map((option) => ({
-      key: `serviceTier:${option.key}`,
-      label: itemLabel(translatedModelOptionLabel("composer.query.serviceTier", option, t)),
-      extra:
-        (selectedServiceTier || modelOverride.serviceTier || "STANDARD") === option.key
-          ? React.createElement(MaterialIcon, { name: "check" })
-          : null,
-    })),
-  };
+  const reasoningItems = reasoningEfforts.length > 0
+    ? reasoningEfforts.map((option) => ({
+        key: `reasoning:${option.key}`,
+        className: chipClass(toModelOptionText(option.key) === currentReasoningKey),
+        label: translatedModelOptionLabel("composer.query.reasoning", option, t),
+      }))
+    : [
+        {
+          key: "reasoning:empty",
+          disabled: true,
+          className: chipClass(false),
+          label: t("composer.query.reasoning.empty"),
+        },
+      ];
+  const serviceTierItems = availableServiceTiers.map((option) => ({
+    key: `serviceTier:${option.key}`,
+    className: chipClass(
+      (normalizeModelServiceTier(option.key) || "STANDARD") === currentServiceTierKey,
+    ),
+    label: translatedModelOptionLabel("composer.query.serviceTier", option, t),
+  }));
 
-  // 整体保持一级菜单：档位入口排在模型列表表头下面，hover 这两行才展开二级菜单。
+  // 智能与速度各占一行排在模型表头上面：label 在左、分段选项靠右，
+  // 它们位于列表的滚动区外，所以列表滚动时档位行保持不动。整份菜单仍然只有一级。
   return [
     {
-      key: "models",
-      label: modelGroupLabel(t("composer.query.model.group"), modelListAction),
+      key: "reasoning",
       type: "group" as const,
-      children: [
-        reasoningItem,
-        serviceTierItem,
-        { key: "model-settings-divider", type: "divider" as const },
-        ...modelMenuChildren,
-      ],
+      className: MODEL_SETTINGS_GROUP_CLASS,
+      label: t("composer.query.reasoning.group"),
+      children: reasoningItems,
+    },
+    {
+      key: "service-tier",
+      type: "group" as const,
+      className: MODEL_SETTINGS_GROUP_CLASS,
+      label: t("composer.query.serviceTier.group"),
+      children: serviceTierItems,
+    },
+    { key: "model-settings-divider", type: "divider" as const },
+    {
+      key: "models",
+      type: "group" as const,
+      className: MODEL_LIST_GROUP_CLASS,
+      label: modelGroupLabel(t("composer.query.model.group"), modelListAction),
+      children: modelMenuChildren,
     },
   ];
 }

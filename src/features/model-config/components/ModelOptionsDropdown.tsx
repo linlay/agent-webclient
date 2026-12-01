@@ -54,11 +54,13 @@ function MobileModelOptionsDropdown(props: DropdownProps) {
     if (!item) return null;
     const key = String(item.key ?? index);
     if ("type" in item && item.type === "divider") return <hr key={key} className={styles.divider} />;
-    if (isGroup(item) && "children" in item) return <div key={key} role="group" className={styles.group}>
+    // 领域样式随选项带来（档位胶囊、模型列表分组），移动面板只负责排布。
+    const itemClass = "className" in item && item.className ? String(item.className) : "";
+    if (isGroup(item) && "children" in item) return <div key={key} role="group" className={[styles.group, itemClass].filter(Boolean).join(" ")}>
       <div className={styles.groupTitle}>{"label" in item ? item.label : null}</div>
-      {renderItems(item.children || [])}
+      <div className={styles.groupList}>{renderItems(item.children || [])}</div>
     </div>;
-    return <button key={key} type="button" role="menuitem" className={styles.option}
+    return <button key={key} type="button" role="menuitem" className={[styles.option, itemClass].filter(Boolean).join(" ")}
       disabled={Boolean("disabled" in item && item.disabled)}
       aria-haspopup={isBranch(item) ? "menu" : undefined}
       onClick={event => {

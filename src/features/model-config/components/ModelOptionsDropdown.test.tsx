@@ -2,7 +2,6 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ConfigProvider } from "antd";
-import { Simulate } from "react-dom/test-utils";
 import { ModelOptionsDropdown } from "./ModelOptionsDropdown";
 import { buildModelMenuItems } from "./ModelMenuPresenter";
 
@@ -34,8 +33,9 @@ async function open() {
   </ConfigProvider>));
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
 }
-function item(text: string) {
-  return [...document.querySelectorAll<HTMLElement>('button[role="menuitem"], .ant-dropdown-menu-submenu-title')].find(node => node.textContent?.includes(text))!;
+/** 移动端面板把每个可选行渲染成原生按钮，分组标题不是按钮。 */
+function option(text: string) {
+  return [...document.querySelectorAll<HTMLElement>('button[role="menuitem"]')].find(node => node.textContent?.includes(text))!;
 }
 function modelRow(text: string) {
   return [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item")]
@@ -44,27 +44,23 @@ function modelRow(text: string) {
 function menuItemRows() {
   return [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item")];
 }
-function backButton() {
-  return [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Back")!;
-}
-it("lists models directly with the settings rows under the header, navigating into them in the same pane", async () => {
+it("lists reasoning, speed mode and models inline in the same pane", async () => {
   await open();
-  // 表头下面是两个档位入口：label + 当前值 + chevron-right。
-  expect(item("composer.query.reasoning.group").textContent).toContain("High");
-  expect(item("composer.query.reasoning.group").querySelector('[data-material-icon="chevron_right"]')).not.toBeNull();
-  expect(item("composer.query.serviceTier.group").textContent).toContain("Standard");
-  expect(document.querySelector(".ant-menu-submenu-popup")).toBeNull();
+  // 分组标题和档位选项都在同一层：没有二级菜单，也没有返回按钮。
+  expect(document.body.textContent).toContain("composer.query.reasoning.group");
+  expect(document.body.textContent).toContain("composer.query.serviceTier.group");
+  expect(document.querySelector('[aria-haspopup="menu"]')).toBeNull();
+  expect([...document.querySelectorAll("button")].some(button => button.textContent === "Back")).toBe(false);
+  // 智能与速度的选项都是分段选择里的选项，分组带行内标记供样式对齐。
+  expect(option("High").className).toContain("query-model-chip");
+  expect(option("High").className).toContain("is-selected");
+  expect(option("Standard").className).toContain("query-model-chip");
+  expect([...document.querySelectorAll('[role="group"]')].some(node => node.className.includes("query-model-settings-group"))).toBe(true);
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Refresh models"]')!.click());
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(select).not.toHaveBeenCalled();
-  await act(async () => item("composer.query.reasoning.group").click());
-  expect(select).not.toHaveBeenCalled();
-  expect(backButton()).toBeDefined();
-  expect(item("High")).toBeDefined();
-  await act(async () => backButton().click());
-  expect(item("Model B")).toBeDefined();
-  await act(async () => item("Model B").click());
-  expect(select).toHaveBeenCalledWith(expect.objectContaining({ key: "model:b" }));
+  await act(async () => option("High").click());
+  expect(select).toHaveBeenCalledWith(expect.objectContaining({ key: "reasoning:HIGH" }));
   expect(openChange).toHaveBeenLastCalledWith(false, { source: "menu" });
 });
 it("renders the mobile model pane inside the shared headerless bottom sheet", async () => {
@@ -79,51 +75,50 @@ it("renders the mobile model pane inside the shared headerless bottom sheet", as
   expect(document.getElementById(labelledBy!)?.textContent).toBe("composer.query.model.title");
 });
 
-it("selects reasoning inside the settings submenu", async () => {
+it("selects reasoning and speed mode directly from the mobile pane", async () => {
   await open();
-  await act(async () => item("composer.query.reasoning.group").click());
-  await act(async () => item("Medium").click());
-  expect(select).toHaveBeenCalledWith(expect.objectContaining({ key: "reasoning:MEDIUM" }));
+  await act(async () => option("Medium").click());
+  expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ key: "reasoning:MEDIUM" }));
+  // 选择后面板关闭；重新打开后速度同样直接可选，不需要再进一层。
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  await act(async () => option("Standard").click());
+  expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ key: "serviceTier:STANDARD" }));
 });
 it("keeps every model selectable on desktop with a check on the current one", async () => {
   window.history.replaceState({}, "", "/");
   await open();
-  const titles = [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-submenu-title")];
-  expect(titles).toHaveLength(2);
-  expect(titles[0]?.textContent).toContain("composer.query.reasoning.group");
-  expect(titles[1]?.textContent).toContain("composer.query.serviceTier.group");
-  expect(titles[0]?.querySelector(".ant-dropdown-menu-submenu-arrow")).not.toBeNull();
+  // 智能与速度两行档位在上，模型分组表头在它们下面，列表最后。
+  const titles = [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item-group-title")];
+  expect(titles).toHaveLength(3);
+  expect(titles[0]?.textContent).toBe("composer.query.reasoning.group");
+  expect(titles[1]?.textContent).toBe("composer.query.serviceTier.group");
+  expect(titles[2]?.textContent).toContain("composer.query.model.group");
+  // 两行档位是独立分组，位于列表滚动区外，样式据此对齐 label 列并让选项靠右。
+  const menuRoot = document.querySelector<HTMLElement>(".ant-dropdown-menu")!;
+  expect(menuRoot.querySelectorAll(":scope > .query-model-settings-group")).toHaveLength(2);
+  expect(menuRoot.lastElementChild?.classList.contains("query-model-list-group")).toBe(true);
+  expect(document.querySelector(".query-model-list-group .query-model-settings-group")).toBeNull();
+  expect(document.querySelector(".ant-dropdown-menu-submenu-title")).toBeNull();
+  expect(document.querySelector(".ant-menu")).toBeNull();
   expect(modelRow("Model A").querySelector('[data-material-icon="check"]')).not.toBeNull();
   expect(modelRow("Model B").querySelector('[data-material-icon="check"]')).toBeNull();
-  expect(document.querySelector(".ant-menu")).toBeNull();
   await act(async () => modelRow("Model B").click());
   expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ key: "model:b" }));
 });
-it("opens reasoning and speed mode by hovering the rows under the header", async () => {
+it("shows reasoning and speed mode without hovering a submenu on desktop", async () => {
   window.history.replaceState({}, "", "/");
   await open();
-  // 二级内容只在 hover 档位入口之后渲染。
-  expect(menuItemRows().some(node => node.textContent?.includes("High"))).toBe(false);
-  const reasoningTitle = document.querySelector<HTMLElement>(".ant-dropdown-menu-submenu-title")!;
-  await act(async () => {
-    Simulate.mouseEnter(reasoningTitle);
-    await new Promise(resolve => setTimeout(resolve, 300));
-  });
-  expect(reasoningTitle.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => [...menuItemRows()]
-    .find(node => node.textContent?.includes("High"))!.click());
+  const highRow = menuItemRows().find(node => node.textContent?.includes("High"))!;
+  expect(highRow.className).toContain("query-model-chip");
+  expect(highRow.className).toContain("is-selected");
+  expect(menuItemRows().some(node => node.textContent?.includes("Standard"))).toBe(true);
+  expect(document.querySelector(".ant-menu-submenu-popup")).toBeNull();
+  await act(async () => menuItemRows().find(node => node.textContent?.includes("High"))!.click());
   expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ key: "reasoning:HIGH" }));
 });
-it("opens speed mode by hovering its row under the header too", async () => {
+it("selects speed mode from the first-level menu", async () => {
   window.history.replaceState({}, "", "/");
   await open();
-  expect(menuItemRows().some(node => node.textContent?.includes("Standard"))).toBe(false);
-  const titles = [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-submenu-title")];
-  await act(async () => {
-    Simulate.mouseEnter(titles[1]);
-    await new Promise(resolve => setTimeout(resolve, 300));
-  });
-  expect(titles[1]?.getAttribute("aria-expanded")).toBe("true");
   const tierOption = menuItemRows().find(node => node.textContent?.includes("Standard"))!;
   expect(tierOption).toBeDefined();
   await act(async () => tierOption.click());

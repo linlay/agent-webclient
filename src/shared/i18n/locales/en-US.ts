@@ -1443,7 +1443,7 @@ export const enUSMessages = {
   "composer.query.serviceTier.FAST": "Fast",
   "composer.query.serviceTier.FLEX": "Flex",
   "composer.query.serviceTier.STANDARD": "Standard",
-  "composer.query.serviceTier.group": "Speed mode",
+  "composer.query.serviceTier.group": "Speed",
   "composer.speech.error": "Speech recognition error: {detail}",
   "composer.speech.listening": "Listening...",
   "composer.speech.ready": "Click to start dictation",

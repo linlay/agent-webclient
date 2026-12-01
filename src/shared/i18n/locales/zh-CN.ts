@@ -1526,7 +1526,7 @@ export const zhCNMessages = {
   "composer.query.serviceTier.FAST": "快速",
   "composer.query.serviceTier.FLEX": "灵活",
   "composer.query.serviceTier.STANDARD": "标准",
-  "composer.query.serviceTier.group": "速度模式",
+  "composer.query.serviceTier.group": "速度",
   "composer.speech.error": "语音识别错误：{detail}",
   "composer.speech.listening": "正在听写...",
   "composer.speech.ready": "点击开始听写",

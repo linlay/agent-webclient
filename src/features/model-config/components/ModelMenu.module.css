@@ -9,10 +9,6 @@
     box-shadow: var(--shadow-soft);
 }
 
-.query-settings-menu:global(.ant-dropdown-menu-submenu) {
-    font-size: 13px;
-}
-
 .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-selected):hover {
     background-color: var(--colorFillSecondary);
 }
@@ -20,10 +16,6 @@
 .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-selected) {
     color: var(--text-main);
     background-color: transparent;
-}
-
-.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-submenu-title) {
-    padding: 3px 6px;
 }
 
 .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item) {
@@ -40,28 +32,94 @@
     padding: 2px 5px;
 }
 
-/* 模型列表现在是一级菜单的分组，长列表在本组内滚动，表头的刷新入口保持可见。 */
-.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group-list) {
+/* 整份菜单是两列网格：智能、速度各占一行排在模型表头上方，label 在左，
+   分段选项整体靠右；两行共用同一条 label 列，所以左右都对齐。 */
+.query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+    width: max-content;
+}
+
+/* 模型分组跨满两列排在档位行下面，列表在自己的分组里滚动。 */
+.query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) > .query-model-list-group {
+    grid-column: 1 / -1;
+}
+
+/* 档位分组本身不画盒子，label 与分段选项列表直接落到两列网格里。 */
+.query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) > .query-model-settings-group {
+    display: contents;
+}
+
+/* label 的左边距与模型列表里的模型图标对齐（菜单内边距 4 + 行内边距 6）。 */
+.query-settings-menu:global(.ant-dropdown-menu) > .query-model-settings-group > :global(.ant-dropdown-menu-item-group-title) {
+    padding: 0 0 0 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* 每个档位是一组分段选择：浅灰轨道包住若干选项，选中项是浮起的小卡片。 */
+.query-settings-menu:global(.ant-dropdown-menu) > .query-model-settings-group > :global(.ant-dropdown-menu-item-group-list) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-self: end;
+    gap: 2px;
+    margin: 0;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--control-input-bg);
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip {
+    padding: 2px 7px;
+    border-radius: 7px;
+    color: var(--text-sub);
+    font-size: 11px;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip:hover {
+    background: var(--control-hover-bg);
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip:global(.is-selected),
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip:global(.is-selected):hover {
+    color: var(--text-main);
+    background: var(--bg-base);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    font-weight: 500;
+}
+
+html[data-theme="dark"] .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip:global(.is-selected),
+html[data-theme="dark"] .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip:global(.is-selected):hover {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* 分隔线跨满两列，把档位行与模型表头分开。 */
+.query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) > :global(.ant-dropdown-menu-item-divider) {
+    grid-column: 1 / -1;
+    margin: 2px 0;
+}
+
+/* 模型列表是唯一会变长的部分：列表在本组内滚动，档位行留在滚动区外。
+   antd 默认给分组列表 `margin: 0 8px`，这里用更高的选择器权重把它清掉。 */
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group).query-model-list-group > :global(.ant-dropdown-menu-item-group-list) {
     margin: 0;
     max-height: 40vh;
     overflow-y: auto;
 }
 
-.query-settings-submenu:global(.ant-dropdown-menu-submenu) :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group-list) {
-    margin: 0;
-    max-height: 40vh;
-    overflow: auto;
-}
-
-.query-settings-submenu :global(.ant-dropdown-menu) {
-    min-width: 280px;
-    border: 1px solid color-mix(in srgb, var(--line-soft) 88%, transparent);
-    border-radius: 15px;
-    box-shadow: var(--shadow-soft);
-}
-
-.query-settings-submenu :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item) {
-    padding: 7px 8px;
+/* 窄窗口放不下档位行时让分段选项换行，而不是把菜单撑出屏幕。 */
+@media (max-width: 560px) {
+    .query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) {
+        width: auto;
+        max-width: calc(100vw - 24px);
+    }
 }
 
 .query-model-menu-item {
@@ -104,40 +162,6 @@ html[data-theme="dark"] .query-model-menu-icon:global(.is-monochrome) {
     font-size: 11px;
     line-height: 1.2;
     white-space: nowrap;
-}
-
-/* 表头下的档位入口：左边 label、右边当前值，行尾 chevron-right 由子菜单箭头提供。 */
-.query-model-settings-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-}
-
-.query-model-settings-label {
-    color: var(--text-main);
-    font-size: 12px;
-    line-height: 1.2;
-    white-space: nowrap;
-}
-
-.query-model-settings-value {
-    margin-left: auto;
-    color: var(--text-muted);
-    font-size: 11px;
-    line-height: 1.2;
-    white-space: nowrap;
-}
-
-/* 桌面下拉的子菜单标题右侧是绝对定位的展开箭头，值文本必须提前让位；
-   移动端底部面板把箭头作为独立 flex 项渲染，不套用这里的约束。 */
-.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-submenu-title) .query-model-settings-item {
-    padding-inline-end: 20px;
-}
-
-.query-settings-submenu :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-group-title) {
-    display: flex;
-    align-items: center;
 }
 
 .query-model-menu-group-title {

@@ -1,10 +1,28 @@
 .pane { display: flex; flex-direction: column; width: 100%; max-height: min(520px, calc(100dvh - 100px)); padding-bottom: env(safe-area-inset-bottom, 0px); overflow: hidden; background: var(--bg-base); }
 .back:global(.ui-btn) { flex: none; justify-content: flex-start; min-height: 44px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); border-radius: 0; }
-.menu { min-width: 0; width: 100%; overflow-y: auto; overflow-x: hidden; padding: 4px; }
 .option { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--text-main); background: transparent; font: inherit; font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer; }
 .option:hover, .option:focus-visible { background: var(--bg-hover); }
 .option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .option:disabled { color: var(--text-muted); cursor: default; }
+.group { display: block; }
+.groupList { display: block; }
+/* 智能与速度在上、模型列表在下：档位行排在列表滚动区外面，列表滚动时保持不动。
+   整块是两列网格，label 在左、分段选项靠右，两行共用 label 列所以左右都对齐。 */
+.menu { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 4px; flex: 1 1 auto; min-width: 0; min-height: 0; padding: 4px; overflow: hidden; }
+.menu > :global(.query-model-list-group) { grid-column: 1 / -1; grid-row: 4; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.menu > :global(.query-model-list-group) > .groupTitle { flex: none; }
+.menu > :global(.query-model-list-group) > .groupList { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.menu > .divider { grid-column: 1 / -1; }
+.menu > :global(.query-model-settings-group) { display: contents; }
+/* label 左边距与模型行里的模型图标对齐（面板内边距 4 + 行内边距 12）。 */
+.menu > :global(.query-model-settings-group) > .groupTitle { padding: 0 0 0 12px; font-size: 13px; white-space: nowrap; }
+/* 档位是一组分段选择：浅灰轨道包住选项，选中项浮起；尺寸比模型行更紧凑。 */
+.menu > :global(.query-model-settings-group) > .groupList { display: inline-flex; flex-wrap: wrap; align-items: center; justify-self: end; gap: 2px; padding: 2px; border-radius: 9px; background: var(--control-input-bg); }
+.menu > :global(.query-model-settings-group) :global(.query-model-chip) { width: auto; min-height: 30px; padding: 4px 10px; border-radius: 7px; color: var(--text-sub); font-size: 12px; }
+.menu > :global(.query-model-settings-group) :global(.query-model-chip) .label { flex: none; overflow-wrap: normal; }
+.menu > :global(.query-model-settings-group) :global(.query-model-chip:hover) { background: var(--control-hover-bg); }
+.menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected), .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected):hover { color: var(--text-main); background: var(--bg-base); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); font-weight: 500; }
+html[data-theme="dark"] .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected), html[data-theme="dark"] .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected):hover { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 .label { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .extra { display: inline-flex; flex: none; align-items: center; }
 .groupTitle { padding: 8px 12px 4px; color: var(--text-muted); font-size: 13px; }
@@ -12,6 +30,4 @@
 .menu :global(.query-model-menu-copy) { flex-direction: column; align-items: flex-start; gap: 2px; }
 .menu :global(.query-model-menu-name) { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
 .menu :global(.query-model-menu-provider) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.menu :global(.query-model-settings-label) { font-size: 15px; }
-.menu :global(.query-model-settings-value) { font-size: 13px; }
 .label > :global(.query-settings-menu-item) { font-size: inherit; }
