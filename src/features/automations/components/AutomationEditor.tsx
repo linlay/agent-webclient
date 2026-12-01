@@ -12,11 +12,11 @@ import "./AutomationManagement.module.css";
 const ERROR_CLASS_NAME =
   "automation-console-error tw:flex tw:items-center tw:justify-between tw:gap-3 tw:rounded-control tw:border tw:px-2.5 tw:py-2 tw:text-xs tw:text-accent-danger tw:[border-color:color-mix(in_srgb,var(--accent-danger)_42%,var(--line-soft))]";
 const BODY_CLASS_NAME =
-  "automation-console-body is-editor-only tw:grid tw:min-h-0 tw:flex-auto tw:overflow-hidden";
+  "automation-console-body is-editor-only tw:flex tw:min-h-0 tw:flex-auto tw:flex-col tw:overflow-hidden";
 const DETAIL_CLASS_NAME =
   "automation-console-detail tw:min-h-0 tw:min-w-0 tw:overflow-auto tw:[&_.ant-select]:min-w-0 tw:[&_.ant-select]:w-full tw:[&_select]:min-h-8 tw:[&_select]:w-full tw:[&_select]:rounded-control tw:[&_select]:border tw:[&_select]:px-2 tw:[&_select]:py-1.5 tw:[&_select]:text-xs tw:[&_select]:text-ink-1 tw:[&_select]:[border-color:color-mix(in_srgb,var(--line-soft)_92%,transparent)] tw:[&_select]:bg-[color-mix(in_srgb,var(--bg-input)_92%,var(--bg-elev-2))]";
 const SOURCE_EDITOR_CLASS_NAME =
-  "settings-textarea automation-source-editor tw:min-h-0 tw:flex-1 tw:resize-none tw:font-code tw:leading-[1.5] tw:[tab-size:2] tw:max-[860px]:min-h-80 tw:max-[860px]:flex-none tw:max-[860px]:resize-y";
+  "settings-textarea automation-source-editor tw:min-h-80 tw:flex-1 tw:resize-none tw:font-code tw:leading-[1.5] tw:[tab-size:2]";
 
 export interface AutomationEditorProps {
   automationId: string;

@@ -3,13 +3,43 @@
 }
 
 :global(.automation-console-body):global(.is-editor-only) {
-    display: block;
-    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+:global(.automation-console-body):global(.is-editor-only)>:global(.ant-spin-nested-loading),
+:global(.automation-console-body):global(.is-editor-only)>:global(.ant-spin-nested-loading)>:global(.ant-spin-container) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
 }
 
 :global(.automation-console-body):global(.is-editor-only) :global(.automation-console-detail) {
+    flex: 1 1 auto;
+    min-height: 0;
     height: 100%;
     padding: 0 4px;
+}
+
+:global(.automation-console-body):global(.is-editor-only) :global(.automation-console-detail):global(.is-source-editor) {
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+:global(.automation-console-body):global(.is-editor-only) :global(.automation-source-workspace),
+:global(.automation-console-body):global(.is-editor-only) :global(.automation-source-field) {
+    flex: 1 0 auto;
+}
+
+:global(.automation-console-body):global(.is-editor-only) :global(.automation-source-editor):global(.ant-input) {
+    flex: 1 1 auto;
+    min-height: 320px;
+    resize: none;
 }
 
 /* MCP 连接器页：宽屏时左侧列表固定为 280px，窄屏时转为单列。 */
