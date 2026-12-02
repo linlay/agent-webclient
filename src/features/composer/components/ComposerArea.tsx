@@ -8,10 +8,8 @@ import { FailedSubmissions } from "./FailedSubmissions";
 import { readComposerModel } from "../lib/composerModelSelection";
 import { mergeRunAccessLevel, resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
 import { readComposerAccessLevel, readComposerAccessOverride, resolveComposerAccessScope } from "../lib/composerAccessLevel";
-import { SkillIcon } from "@/features/skills/components/SkillIcon";
-import { skillDisplayName, skillPackageDisplayName } from "@/shared/utils/skillDisplayName";
 import { AgentConfigurationLink } from "@/features/composer/components/AgentConfigurationLink";
-import { groupSelectedPackages, setPackageSelection, skillIdentity, toggleSkillSelection } from "../lib/skillPackages";
+import { setPackageSelection, skillIdentity, toggleSkillSelection } from "../lib/skillPackages";
 import { SelectionAnnotations } from "@/features/selection/components/SelectionAnnotations";
 import { canContinueChat, hasQueryHistory, hasSendableContent, hasSendableQuery } from "@/features/composer/lib/sendEligibility";
 import React, {
@@ -23,7 +21,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import type { TextAreaRef } from "antd/es/input/TextArea";
-import { App as AntdApp, Flex, Tooltip } from "antd";
+import { App as AntdApp } from "antd";
 import {
   useAppContext,
   useAppDispatch,
@@ -43,8 +41,6 @@ import {
 import { ComposerAttachments } from "@/features/composer/components/ComposerAttachments";
 import { ComposerInput } from "@/features/composer/components/ComposerInput";
 import { useKBaseOptions } from "@/features/kbases/hooks/useKBaseOptions";
-import { unavailableKbaseIds } from "@/features/kbases/lib/kbaseOptions";
-import { KBaseSelectionTags } from "@/features/kbases/components/KBaseSelectionTags";
 import { parseLeadingAgentMention } from "@/features/composer/lib/mentionParser";
 import { resolveMentionCandidatesFromState } from "@/features/composer/lib/mentionCandidates";
 import { ComposerActions } from "@/features/composer/components/ComposerActions";
@@ -76,7 +72,6 @@ import { useComposerSlash } from "@/features/composer/hooks/useComposerSlash";
 import { useComposerWonders } from "@/features/composer/hooks/useComposerWonders";
 import { useCommandOverlayOpen } from "@/features/command-center/components/CommandOverlayProvider";
 import { useGlobalSearchOpen } from "@/features/search/components/GlobalSearchOverlayProvider";
-import { useOpenTarget } from "@/features/surfaces/hooks/useOpenTarget";
 import { isVoiceEnabled } from "@/shared/config/featureFlags";
 import type {
   AgentSkill,
@@ -88,7 +83,6 @@ import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import { areConversationInteractionsBlocked } from "@/features/conversation/lib/chatTransition";
 import { useConversationSurface } from "@/shared/ui/ConversationSurfaceContext";
 import { UiButton } from "@/shared/ui/UiButton";
-import { MaterialIcon } from "@/shared/icons/material";
 import { useHostRequiredSkills } from "@/features/composer/components/HostRequiredSkillsContext";
 import { SelectedTextFragmentsPill } from "@/features/selection/components/SelectedTextFragmentsPill";
 import { useDesktopSelectionActions } from "@/features/composer/hooks/useDesktopSelectionActions";
@@ -139,7 +133,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
 }) => {
   const state = useAppState();
   const dispatch = useAppDispatch();
-  const openTarget = useOpenTarget();
   const isCommandOverlayOpen = useCommandOverlayOpen();
   const isGlobalSearchOpen = useGlobalSearchOpen();
   const isAnyOverlayOpen = isCommandOverlayOpen || isGlobalSearchOpen;
@@ -160,7 +153,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     {},
   );
   const isRestoringDraftRef = useRef(false);
-  const isRestoringSkillsRef = useRef(false);
 
   // Restore: 当 state.composerDraft 被 reducer 更改（SET_CHAT_ID 恢复草稿）时，同步到 inputValue
   useEffect(() => {
@@ -288,11 +280,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const kbaseTargetAgentKey = (!literalDraft && parseLeadingAgentMention(inputValue, resolveMentionCandidatesFromState(state)).mentionAgentKey) || currentAgentKey;
   const kbaseCatalog = useKBaseOptions(kbaseTargetAgentKey, kbaseSelection.length > 0 || kbaseTargetAgentKey !== currentAgentKey);
   const updateKbaseReferences = (libraries: import("@/features/kbases/lib/kbasesState").SelectedKBase[]) => setContextReferences("kbase", libraries.map(item => ({type:"kbase", id:item.id, name:item.name})));
-  const invalidKbaseIds = unavailableKbaseIds(kbaseCatalog.data, kbaseSelection.map(item => item.id));
-  const targetKbaseDefinition = kbaseTargetAgentKey === currentAgentKey
-    ? currentWorker?.raw?.definition as Record<string, unknown> | undefined : undefined;
-  const boundLibraryId = kbaseCatalog.data?.boundLibraryId || (targetKbaseDefinition?.kbaseConfig as {libraryId?: string} | undefined)?.libraryId;
-  const boundLibrary = boundLibraryId ? {id: boundLibraryId, name: kbaseCatalog.data?.libraries.find(item => item.id === boundLibraryId)?.name || boundLibraryId} : undefined;
   const kbaseMenuAvailable = kbaseTargetAgentKey === currentAgentKey ? interactionConfig.attachment.kbases === true : kbaseCatalog.status === "success";
   const accessScope = resolveComposerAccessScope(state.accessToken);
   const accessAgentKey = currentAgentKey || ((""));
@@ -370,18 +357,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
       })),
     [activeAgentSkills, forcedSkills],
   );
-  const displayedManualSkills = useMemo(
-    () =>
-      effectiveManualSkills.map((skill) => ({
-        ...skill,
-        label: resolveSkillDisplayName(
-          activeAgentSkills,
-          skill.id,
-          skill.label,
-        ),
-      })),
-    [activeAgentSkills, effectiveManualSkills],
-  );
 
   const invalidSelectedSkills = !agentExecutionBlocked && skillCatalogQuery.status === "success" && skillCatalogQuery.data?.agentKey === currentAgentKey
     ? effectiveManualSkills.filter(skill => !activeAgentSkills.some(available => skillIdentity(available.id) === skillIdentity(skill.id)))
@@ -402,7 +377,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     priorRejection.current = state.skillRejection;
   }, [selectionSignature, state.skillRejection, skillCatalogQuery.status, skillCatalogQuery.data, dispatch]);
   useEffect(() => { dispatch({ type: "TOUCH_COMPOSER" }); }, [dispatch]);
-  const groupedSkills = groupSelectedPackages(skillCatalogQuery.data?.packages || [], displayedManualSkills);
 
   // Both entries come from the Platform. The editing toggle always starts off;
   // while it is shown its value is sent explicitly, and while it is hidden the
@@ -641,27 +615,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     if (!interactionConfig.attachment.skills || chatTransitionBlocking) return;
     updateSkillReferences(current => setPackageSelection(current, members, selected, forcedSkills.map(skill => skill.id), packageId));
   }, [interactionConfig.attachment.skills, isMainChatRunning, chatTransitionBlocking, forcedSkills]);
-
-  const removeSelectedSkill = useCallback((skillId: string) => {
-    const identity = String(skillId || "")
-      .trim()
-      .toLowerCase();
-    updateSkillReferences((current) =>
-      current.filter((item) => item.id.trim().toLowerCase() !== identity),
-    );
-  }, []);
-
-  const openSkillViewer = useCallback(
-    (skill: ComposerRequiredSkill) => {
-      openTarget({
-        version: 1,
-        kind: "skill",
-        id: skill.id,
-        label: skill.label,
-      });
-    },
-    [openTarget],
-  );
 
   const toggleVoiceMode = useCallback(() => {
     if (!voiceModeAvailable || (!isVoiceMode && (isMainChatRunning || isFrontendActive))) {

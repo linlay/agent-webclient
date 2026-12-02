@@ -1,4 +1,4 @@
-import { groupSelectedPackages, packageMembers, setPackageSelection, toggleSkillSelection } from "./skillPackages";
+import { packageMembers, setPackageSelection, toggleSkillSelection } from "./skillPackages";
 import type { AgentSkillPackage } from "@/shared/data/api/dto/agents";
 
 const pkg: AgentSkillPackage = { id: "office", name: "Office", version: "1", skills: [{ id: "word" }, { id: "excel" }], missingSkillIds: [], status: "ready" };
@@ -13,14 +13,6 @@ test("package selection appends to the manual selection without duplicate IDs or
   expect(setPackageSelection(current, [word, excel, excel], true, ["word"])).toEqual([...current, { id: "excel", label: "Excel" }]);
   expect(setPackageSelection(current, [word, excel], false, ["word"])).toEqual(current);
 });
-test("grouping leaves individually selected package members as skill chips", () => {
-  const current = [{ id: "word", label: "Word" }, { id: "other", label: "Other" }];
-  expect(groupSelectedPackages([pkg], current)).toEqual({ groups: [], standalone: current });
-});
-test("package upgrades cannot add newly available members to a saved selection", () => {
-  const current = [{ id: "word", label: "Word", selectedViaPackageId: pkg.id }];
-  expect(groupSelectedPackages([pkg], current).groups[0].members).toEqual(current);
-});
 
 test("package selection uses Platform localized displayName before legacy name", () => {
   const member = { id: "word", displayName: "文档", name: "Legacy Word", configured: false };
@@ -34,7 +26,6 @@ test("same basename in package and standalone remains independently selectable",
   expect(packageMembers(nestedPackage, [standalone, nested])).toEqual([nested]);
   const selected = setPackageSelection([{ id: "word", label: "Word" }], [nested], true, []);
   expect(selected.map(item => item.id)).toEqual(["word", "office/word"]);
-  expect(groupSelectedPackages([nestedPackage], selected).standalone).toEqual(selected);
   expect(setPackageSelection(selected, [nested], false, [])).toEqual([{ id: "word", label: "Word" }]);
 });
 
@@ -61,14 +52,9 @@ test("choosing a second skill appends it and clicking it again removes only that
   expect(toggleSkillSelection(selected, { id: "FORCED", name: "Forced", configured: false }, ["forced"])).toEqual(selected);
 });
 
-
-test("explicit package selection groups the chip but preserves concrete member IDs for skill references", () => {
+test("package selection preserves concrete member IDs for skill references", () => {
   const selected = setPackageSelection([], [word, excel], true, [], pkg.id);
-  expect(groupSelectedPackages([pkg], selected)).toEqual({ groups: [{ pkg, members: selected }], standalone: [] });
   expect(selected.map(skill => skill.id)).toEqual(["word", "excel"]);
-  expect(groupSelectedPackages([pkg], setPackageSelection(selected, [word], false, []))).toEqual({
-    groups: [{ pkg, members: [selected[1]] }], standalone: [],
-  });
   expect(setPackageSelection(selected, [word, excel], false, [])).toEqual([]);
 });
 
@@ -78,12 +64,4 @@ test("bulk package selection appends to the skills already chosen", () => {
   expect(selected.map(item => item.id)).toEqual(["other", "word", "excel"]);
   expect(selected[0]).toEqual(current[0]);
   expect(selected.slice(1).map(item => item.selectedViaPackageId)).toEqual([pkg.id, pkg.id]);
-});
-
-test("a one-member package is distinct from selecting its sole skill", () => {
-  const single = { ...pkg, skills: [{ id: "word" }] };
-  const member = setPackageSelection([], [word], true, []);
-  expect(groupSelectedPackages([single], member).groups).toEqual([]);
-  const whole = setPackageSelection(member, [word], true, [], single.id);
-  expect(groupSelectedPackages([single], whole).groups).toEqual([{ pkg: single, members: whole }]);
 });

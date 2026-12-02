@@ -53,17 +53,3 @@ export function toggleSkillSelection(current: ComposerRequiredSkill[], skill: Ag
   const selected = current.some(item => skillIdentity(item.id) === identity);
   return setPackageSelection(current, [skill], !selected, lockedKeys);
 }
-
-export function groupSelectedPackages(packages: readonly AgentSkillPackage[], selected: readonly ComposerRequiredSkill[]) {
-  const remaining = new Map(selected.map(skill => [skillIdentity(skill.id), skill]));
-  const groups = packages.flatMap(pkg => {
-    const members: ComposerRequiredSkill[] = [];
-    for (const member of pkg.skills) {
-      const id = skillIdentity(member?.id);
-      const skill = remaining.get(id);
-      if (skill?.selectedViaPackageId === pkg.id) { members.push(skill); remaining.delete(id); }
-    }
-    return members.length ? [{ pkg, members }] : [];
-  });
-  return { groups, standalone: [...remaining.values()] };
-}
