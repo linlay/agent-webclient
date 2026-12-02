@@ -24,9 +24,6 @@ async function requestPublishedKnowledge(chatId: string, sourceId: string, signa
 export const getKBaseOptionsHttp = (agentKey: string, signal?: AbortSignal) =>
  requestJson<import("../dto/kbases").KBaseOptionsResponse>(`${dataEndpoints.kbases.path}?agentKey=${encodeURIComponent(agentKey)}`, { signal, cache: "no-store" });
 
-export async function downloadPublishedKnowledge(chatId: string, sourceId: string, signal?: AbortSignal): Promise<Blob> {
- return (await requestPublishedKnowledge(chatId, sourceId, signal)).blob();
-}
 export async function savePublishedKnowledge(chatId: string, sourceId: string, filename: string, signal?: AbortSignal) {
  return saveResponse(await requestPublishedKnowledge(chatId, sourceId, signal), {filename, signal});
 }
