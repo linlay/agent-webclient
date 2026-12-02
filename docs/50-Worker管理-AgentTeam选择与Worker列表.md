@@ -59,7 +59,7 @@ Projects、各 Project 内的 Chats、普通 Chats 与 Bots 均支持直接拖�
 
 主要对话身份只取 `/api/agents` 的 `primaryChat`，不由最近会话、置顶或预览列表推断，不受 `includeChats=5` 和 `chatsPinned=false` 限制；摘要合入共享 Chat 状态，实时 Push 更新回复和运行状态。普通导航仍按原预览顺序展示。`chat.primary.changed` 会失效导航缓存并刷新目录，归档、删除也重新对账指针。
 
-已有 Primary 的 Agent 点击名称只触发 `agent:load-chat` 加载其 `primaryChat.chatId`，沿用该 Chat 继续聊天，不进入 New Chat，也不修改 Primary 指针。没有 Primary 的 Agent 显示「暂无对话」，点击可进入 New Chat；仅这类 Agent 在主要模式首次 query 时发送 `primary:true`，包含上传占位 Chat 的首次发送。已有 Chat 的后续 query 不重复携带该字段，活动 Run 与指针争用仍由 Platform 校验。通过「显示历史」仍可查看全部会话，切回完整导航恢复 Pinned、普通对话与项目分组。
+已有 Primary 的 Agent 点击名称只触发 `agent:load-chat` 加载其 `primaryChat.chatId`，沿用该 Chat 继续聊天，不进入 New Chat，也不修改 Primary 指针。没有 Primary 的 Agent 显示「暂无对话」，点击可进入 New Chat。通过「显示历史」仍可查看全部会话，切回完整导航恢复 Pinned、普通对话与项目分组。
 
 ## 统一 Chat 置顶
 
@@ -81,4 +81,4 @@ Composer 可用性以全局 agentAvailability 为唯一来源，按 Agent 隔离
 主要对话导航仅显示智能体的 Primary 摘要，不挂载 openedBy 子 Chat 列表。悬停或键盘聚焦智能体时显示“…”菜单，菜单包含历史聊天、智能体配置与清空主聊天；历史聊天合并该 Agent 自身会话和 `/api/chats?openedBy=<agentKey>` 返回的工作会话，跨 Agent 的子 Chat 也保留入口。清空只允许无活动 Run、无待处理交互的 Primary，确认后复用归档接口并清除 Primary 指针，历史保留在归档；清空当前可见主 Chat 时进入该智能体的新会话，其他 Chat 不受影响。
 
 
-主要对话模式只作用于显式 `mode: GENERAL` 的智能体，导航不显示“主要对话”标题。其他模式继续展示原有会话／项目分组、置顶、预览和新建入口，展开与折叠导航使用同一范围；普通预览只读取保留在普通导航的 Agent，避免 GENERAL 的最近会话挤占列表。文字和语音的 `primary:true` 创建意图也仅允许 GENERAL，模式缺失时不推断。侧栏 Settings 菜单不再提供收件箱入口，待收取计数角标随入口一并移除，收件箱只保留 `/mailbox` 直达路由；Quick Actions 保持自动化、知识库、记忆三项布局。
+主要对话模式只作用于显式 `mode: GENERAL` 的智能体，导航不显示“主要对话”标题。其他模式继续展示原有会话／项目分组、置顶、预览和新建入口，展开与折叠导航使用同一范围；普通预览只读取保留在普通导航的 Agent，避免 GENERAL 的最近会话挤占列表。侧栏 Settings 菜单不再提供收件箱入口，待收取计数角标随入口一并移除，收件箱只保留 `/mailbox` 直达路由；Quick Actions 保持自动化、知识库、记忆三项布局。

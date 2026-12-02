@@ -136,7 +136,6 @@ export function PendingMailMessages() {
     window.dispatchEvent(new CustomEvent("agent:send-message", {
       detail: {
         ...request,
-        primary: request.chatId ? undefined : request.primary,
         submissionRequestId: createRequestId("req"),
         model: request.model,
       },

@@ -44,7 +44,7 @@ export function acceptUserOutbox(scope: string, requestId: string, receipt: Send
   const entry = readUserOutbox(scope).find(value => value.request.requestId === requestId);
   if (!entry) return;
   putUserOutbox({ ...entry, mailId: receipt.mailId, delivery: receipt.delivery, ignoredOptions: receipt.ignoredOptions, undelivered: false, uncertain: false, error: undefined, newChat: false,
-    request: { ...entry.request, chatId: receipt.chatId, primary: undefined } });
+    request: { ...entry.request, chatId: receipt.chatId } });
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("agent:mail-receipt", { detail: {
       mailId: receipt.mailId, toChatId: receipt.chatId, requestId,

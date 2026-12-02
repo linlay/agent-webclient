@@ -43,7 +43,6 @@ export interface SendUserMessageRequest {
   requestId: string;
   chatId?: string;
   agentKey?: string;
-  primary?: boolean;
   message: string;
   references?: unknown[];
   planningMode?: boolean;

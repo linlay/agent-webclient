@@ -8,7 +8,6 @@ type SessionOptions = {
   agentKey: string;
   chatId: string;
   newChat?: boolean;
-  primary?: boolean;
   voice: string;
   mode: "auto" | "manual";
   patch: (patch: Partial<VoiceChatState>) => void;
@@ -53,7 +52,7 @@ export class VoiceSession {
 
   connect(token: string): void {
     if (this.closed) return;
-    const { capabilities, agentKey, chatId, newChat, primary, voice } = this.options;
+    const { capabilities, agentKey, chatId, newChat, voice } = this.options;
     const url = new URL(capabilities.websocketPath, window.location.href);
     if (url.origin !== window.location.origin || url.pathname !== "/api/voice/ws" || url.search || url.hash) {
       throw new Error("Invalid voice WebSocket path");
@@ -66,7 +65,6 @@ export class VoiceSession {
     socket.onopen = () => this.send({ type: "hello", version: 1, agentKey,
       ...(chatId ? { chatId } : {}), voice,
       ...(newChat ? { newChat: true } : {}),
-      ...(primary ? { primary: true } : {}),
       audio: {
         input: { codec: "pcm_s16le", sampleRate: 16000, channels: 1, frameMs: 20 },
         output: { codec: "pcm_s16le", sampleRate: this.sampleRate },

@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useAppContext } from "@/app/state/AppContext";
 import { resolveCurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
-import { shouldCreatePrimaryChat } from "@/features/chats/lib/primaryChatIntent";
 import { ensureAccessToken, getVoiceCapabilities } from "@/shared/data";
 import { isVoiceEnabled } from "@/shared/config/featureFlags";
 import { isDesktopAppMode } from "@/shared/utils/routing";
@@ -61,17 +60,9 @@ export function useVoiceChatRuntime(): void {
       sessionRef.current?.close();
       const binding = { agentKey: currentWorker.sourceId, chatId: current.chatId || "" };
       bindingRef.current = binding;
-      const newChat = !binding.chatId;
-      const primary = shouldCreatePrimaryChat({
-        desktop: isDesktopAppMode(), pathname: window.location.pathname, search: window.location.search,
-        agentKey: binding.agentKey, isNewChatQuery: newChat,
-        agentMode: current.agents.find(agent => agent.key === binding.agentKey)?.mode,
-        primaryNavigation: current.primaryNavigation === true,
-        hasPrimary: !current.agents.some(agent => agent.key === binding.agentKey && !agent.primaryChat?.chatId),
-      });
       const session = new VoiceSession({
         capabilities, agentKey: binding.agentKey, chatId: binding.chatId,
-        newChat, primary,
+        newChat: !binding.chatId,
         voice: detail.selectedVoice || current.voiceChat.selectedVoice || capabilities.defaultVoice, mode: detail.mode || current.voiceChat.mode,
         patch: value => { if (sessionRef.current === session) patch(value); },
         onRun: (chatId, runId) => {

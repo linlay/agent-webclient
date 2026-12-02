@@ -63,12 +63,11 @@ it("sends v1 media controls and uses the bearer subprotocol without URL credenti
   expect(sent().filter(value => value.type).map(value => value.type)).toEqual(["hello", "listen", "listen"]);
   session.close();
 });
-it.each([false, true])("sends explicit creation in hello (primary=%s) without changing media controls", async primary => {
-  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", newChat: true, primary, voice: "voice", mode: "auto", patch, onRun });
+it("starts a new Chat and listens after the hello handshake", async () => {
+  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", newChat: true, voice: "voice", mode: "auto", patch, onRun });
   await session.prepare(); session.connect("test-token"); Socket.instance.onopen?.();
   expect(sent()[0]).toMatchObject({ type: "hello", newChat: true });
   expect(sent()[0].chatId).toBeUndefined();
-  expect(sent()[0].primary).toBe(primary ? true : undefined);
   frame({ type: "hello", version: 1, agentKey: "agent", chatId: "fresh-chat", audio: { output: { codec: "pcm_s16le", channels: 1, sampleRate: 24000 } } });
   expect(sent()[1]).toEqual({ type: "listen", state: "start", mode: "auto" });
   frame({ type: "run", turn: 1, state: "start", chatId: "fresh-chat", runId: "fresh-run" });

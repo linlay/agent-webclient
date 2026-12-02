@@ -3,8 +3,6 @@ import { ApiError } from "@/shared/data/api/http";
 import { sendUserMessage } from "@/shared/data/api/routedClient";
 import { acceptUserOutbox, isUndeliveredMailStatus, putUserOutbox, updateUserOutbox } from "@/features/mailbox/lib/userOutbox";
 import type { SendUserMessageRequest } from "@/shared/data/api/dto/mailbox";
-import { isDesktopAppMode } from "@/shared/utils/routing";
-import { shouldCreatePrimaryChat } from "@/features/chats/lib/primaryChatIntent";
 import { hasUrlReference, referenceIds, queryReferences } from "@/shared/contracts/references";
 import { loadKBaseOptions, unavailableKbaseIds } from "@/features/kbases/lib/kbaseOptions";
 import { MAX_KBASE_REFERENCES } from "@/features/kbases/lib/kbaseSelection";
@@ -415,18 +413,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       }
 
       const selectedAgentKey = selectedOwner?.kind === "agent" ? selectedOwner.agentKey : "";
-      const primary = shouldCreatePrimaryChat({
-        desktop: isDesktopAppMode(),
-        pathname: typeof window === "undefined" ? "" : window.location.pathname,
-        search: typeof window === "undefined" ? "" : window.location.search,
-        agentKey: selectedAgentKey,
-        agentMode: (stateRef.current.currentAgent?.key === selectedAgentKey ? stateRef.current.currentAgent : stateRef.current.agents.find(agent => agent.key === selectedAgentKey))?.mode,
-        isNewChatQuery,
-        primaryNavigation: stateRef.current.primaryNavigation === true,
-        // The Primary Chat pointer is a navigation fact, separate from the Agent definition.
-        hasPrimary: Boolean(stateRef.current.agents.find(agent => agent.key === selectedAgentKey)?.primaryChat?.chatId),
-      });
-
       const kbaseReferenceIds = referenceIds(normalizedReferences,"kbase");
       const validationChatId = stateRef.current.chatId;
       const validationTransitionSeq = stateRef.current.chatTransition?.seq;
@@ -533,7 +519,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         const request: SendUserMessageRequest = {
           requestId, message: cleanMessage, chatId: bot && isNewChatQuery && !normalizedReferences.some(ref => ref && typeof ref === "object" && (ref as { type?: unknown }).type === "file") ? undefined : chatId || undefined, agentKey: selectedAgentKey,
           references: normalizedReferences.length ? normalizedReferences : undefined,
-          ...(primary ? { primary: true } : {}),
           ...(planningMode ? { planningMode: true } : {}), editingMode, accessLevel,
           model: model ? { key: model.key, reasoningEffort: model.reasoningEffort, serviceTier: model.serviceTier } : undefined,
         };
@@ -854,8 +839,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           params: Object.keys(params).length > 0 ? params : undefined,
           planningMode,
           editingMode,
-          ...(primary ? { primary: true } : {}),
-
           signal: abortController.signal,
           onEvent: sessionHandleEvent,
         });

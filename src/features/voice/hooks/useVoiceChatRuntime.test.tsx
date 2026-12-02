@@ -5,7 +5,6 @@ import { appReducer, createInitialState } from "@/app/state/AppContext";
 import type { AppContextValue } from "@/app/state/AppContext";
 import type { Agent } from "@/features/agents/lib/agentState";
 import { getVoiceCapabilities } from "@/shared/data";
-import { isDesktopAppMode } from "@/shared/utils/routing";
 import { useVoiceChatRuntime } from "./useVoiceChatRuntime";
 
 let context: Pick<AppContextValue, "state" | "dispatch" | "stateRef">;
@@ -16,7 +15,6 @@ jest.mock("@/app/state/AppContext", () => ({ ...jest.requireActual("@/app/state/
 jest.mock("../lib/voiceSession", () => ({ VoiceSession: jest.fn().mockImplementation(value => { options = value; construct(value); return { prepare, connect, close, abort, stopListening, setMuted }; }) }));
 jest.mock("@/shared/config/featureFlags", () => ({ ...jest.requireActual("@/shared/config/featureFlags"), isVoiceEnabled: () => true }));
 jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), getVoiceCapabilities: jest.fn(async () => ({ enabled: true, version: 1, defaultVoice: "voice", voices: [{ id: "voice", label: "Voice" }, { id: "other", label: "Other" }] })), ensureAccessToken: async () => "fixture-token" }));
-jest.mock("@/shared/utils/routing", () => ({ ...jest.requireActual("@/shared/utils/routing"), isDesktopAppMode: jest.fn(() => false) }));
 
 function Harness() {
   const [state, dispatch] = useReducer(appReducer, undefined, () => {
@@ -30,8 +28,6 @@ function Harness() {
 let root: Root, container: HTMLDivElement;
 beforeEach(async () => {
   jest.clearAllMocks();
-  jest.mocked(isDesktopAppMode).mockReturnValue(false);
-  window.history.replaceState({}, "", "/");
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -72,30 +68,14 @@ it("starts a new Chat even when the Agent already has a primary Chat", async () 
     context.dispatch({ type: "RESET_ACTIVE_CONVERSATION" });
   });
   await start();
-  expect(construct).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "", newChat: true, primary: false }));
+  expect(construct).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "", newChat: true }));
   act(() => options.onRun("fresh-chat", "fresh-run"));
   expect(context.state.chatId).toBe("fresh-chat");
-});
-it.each([
-  { desktop: false, primaryNavigation: false, hasPrimary: false, search: "", primary: false },
-  { desktop: false, primaryNavigation: true, hasPrimary: false, search: "", primary: false },
-  { desktop: false, primaryNavigation: true, hasPrimary: true, search: "", primary: false },
-  { desktop: true, primaryNavigation: true, hasPrimary: true, search: "?newChat=1793000000000", primary: false },
-  { desktop: true, primaryNavigation: false, hasPrimary: true, search: "?newChat=1793000000000&primaryNewChat=true", primary: false },
-])("uses the ordinary new-Chat primary intent: %j", async ({ desktop, primaryNavigation, hasPrimary, search, primary }) => {
-  jest.mocked(isDesktopAppMode).mockReturnValue(desktop);
-  window.history.replaceState({}, "", `/agent/agent${search}`);
-  act(() => {
-    context.dispatch({ type: "SET_PRIMARY_NAVIGATION", enabled: primaryNavigation });
-    context.dispatch({ type: "SET_AGENTS", agents: [{ ...context.state.agents[0], primaryChat: hasPrimary ? { chatId: "old-primary" } : undefined } as Agent] });
-  });
-  await start();
-  expect(construct).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "", newChat: true, primary }));
 });
 it("continues an existing Chat without carrying new-Chat intent", async () => {
   act(() => context.dispatch({ type: "SET_CHAT_ID", chatId: "history-chat" }));
   await start();
-  expect(construct).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "history-chat", newChat: false, primary: false }));
+  expect(construct).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "history-chat", newChat: false }));
 });
 it("preserves current media and recognized text while the same Chat history is replayed", async () => {
   await start();
@@ -164,16 +144,4 @@ it("deduplicates recovery events and ignores a late response from the previous i
   await act(async () => context.dispatch({ type: "SET_ACCESS_TOKEN", token: "replacement-token" }));
   await act(async () => resolve({ ...previous, enabled: false }));
   expect(context.state.voiceChat.capabilities?.enabled).toBe(true);
-});
-
-
-it("keeps a non-GENERAL voice Chat ordinary even with explicit primary intent", async () => {
-  jest.mocked(isDesktopAppMode).mockReturnValue(true);
-  window.history.replaceState({}, "", "/agent/agent?newChat=1793000000000&primaryNewChat=true");
-  act(() => {
-    context.dispatch({ type: "SET_PRIMARY_NAVIGATION", enabled: true });
-    context.dispatch({ type: "SET_AGENTS", agents: [{ ...context.state.agents[0], mode: "CODER" }] });
-  });
-  await start();
-  expect(construct).toHaveBeenLastCalledWith(expect.objectContaining({ newChat: true, primary: false }));
 });

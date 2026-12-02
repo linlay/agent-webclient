@@ -16,7 +16,7 @@ capabilities 通过现有认证 HTTP 客户端读取标准 `{code,msg,data}`，�
 
 ## 控制与会话
 
-- 已有 Chat 通过 hello.chatId 续聊；空白新对话显式发送 `newChat:true`，是否附带 `primary:true` 与文字发送共用 `features/chats/lib/primaryChatIntent`。后端握手只预分配 ID，首条有效识别经普通 Query 创建，后续轮次续用同一 Chat。默认不传新字段的客户端仍使用主要聊天；WebClient 不以该默认语义代替新建。前后端须配套发布，旧后端拒绝新字段时直接提示，禁止去掉新建意图重试。
+- 已有 Chat 通过 hello.chatId 续聊；空白新对话显式发送 `newChat:true`。后端握手只预分配 ID，首条有效识别经普通 Query 创建，后续轮次续用同一 Chat。默认不传新字段的客户端仍使用主要聊天；WebClient 不以该默认语义代替新建。前后端须配套发布，旧后端拒绝新字段时直接提示，禁止去掉新建意图重试。
 - auto 首句结束由后端停听；manual 累计多句，用户点击“结束并发送”后只发送一次 listen(stop)。切换收音模式或声音会建立新的媒体会话，只允许在收音/空闲/错误时选择。
 - run.start 的真实 Chat/Run ID 进入既有 `agent:attach-run` 链，复用主聊天的订阅、事件 reducer、HITL 与历史；文字 Query 保留原入口。新 Chat 在实际 Query 后才出现，并用既有 `agent:new-chat-created` 提升地址；普通历史回放补齐已有 primary 的历史。同一 Chat 回放保留媒体连接，刷新后只恢复历史，不重连媒体或重发 Query。
 - 成功 Run 结束、最终回答的 tts.stop(done)、该回答的所有 source 播完且非 awaiting，才自动再 listen。提示与最终回答分别记录播放用途；即使提示的排空回调晚于 run.end，也不能开启下一轮。固定 awaiting 提示播完仍等待已有界面 Submit。

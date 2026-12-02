@@ -803,46 +803,6 @@ describe("required libraries through message actions", () => {
   renderToStaticMarkup(React.createElement(Probe));
   return {stateRef, dispatch, actions};
  }
- it.each([
-  [true, "", false, false],
-  [false, "", false, false],
-  [true, "existing", true, false],
-  [true, "", true, false],
- ])("primary mode %s, current chat %s, existing primary %s requests initial creation only: %s", async (mode, chatId, hasPrimary, expected) => {
-  const { stateRef, actions } = harness();
-  stateRef.current.primaryNavigation = mode;
-  stateRef.current.chatId = chatId;
-  if (chatId) stateRef.current.chats = [{ chatId, agentKey: "general" }];
-  if (hasPrimary) stateRef.current.agents[0].primaryChat = { chatId: "existing" };
-  await legacyQuery(actions!, "继续");
-  expect(startQuery).toHaveBeenCalled();
-  const input = startQuery.mock.calls[0][0];
-  if (expected) expect(input.primary).toBe(true);
-  else expect(input).not.toHaveProperty("primary");
- });
- it.each([false, true])("Desktop primary intent is explicit even when standalone preference is %s", async preference => {
-  const previousConfig = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
-  const previousWindow = (globalThis as { window?: unknown }).window;
-  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { pathname: "/agent/general", search: "" } } });
-  globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true };
-  try {
-    const { stateRef, actions } = harness();
-    stateRef.current.primaryNavigation = preference;
-    window.location.search = "?newChat=1793000000000";
-    await legacyQuery(actions!, "ordinary");
-    expect(startQuery.mock.calls[0][0]).not.toHaveProperty("primary");
-    startQuery.mockClear();
-    window.location.search = "?newChat=1793000000001&primaryNewChat=true";
-    stateRef.current.chatId = "upload-placeholder";
-    stateRef.current.chats = [{ chatId: "upload-placeholder", agentKey: "general" }];
-    await legacyQuery(actions!, "primary");
-    expect(startQuery.mock.calls[0][0]).toMatchObject({ chatId: "upload-placeholder" });
-  } finally {
-    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = previousConfig;
-    if (previousWindow === undefined) delete (globalThis as { window?: unknown }).window;
-    else Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
-  }
- });
  it("keeps knowledge library names in the live timeline while sending ID-only references", async () => {
   const {stateRef, actions} = harness();
   let finish!: (result: {reason: string; lastSeq: number}) => void;
