@@ -1725,7 +1725,6 @@ describe("LeftSidebar", () => {
 
     const html = renderSidebar();
 
-    expect(html).not.toContain("worker-panel-role");
     expect(html).not.toContain("Operations assistant");
   });
 
@@ -1756,7 +1755,6 @@ describe("LeftSidebar", () => {
 
     const html = renderSidebar();
 
-    expect(html).not.toContain("worker-panel-role");
     expect(html).not.toContain("&quot;--&quot;");
   });
 

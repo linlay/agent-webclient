@@ -1,8 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MenuProps } from "antd";
-import type { WorkerConversationRow, WorkerRow } from "@/features/workers/lib/workerState";
-import { WorkerPanelHeader } from "./WorkerPanelHeader";
+import type { WorkerRow } from "@/features/workers/lib/workerState";
 import { WorkerConversationPreviewList } from "./WorkerConversationPreviewList";
 
 let mockMenu: MenuProps;
@@ -14,10 +13,8 @@ jest.mock("antd", () => {
   const React = require("react");
   const Container = ({ children }: any) => React.createElement("div", null, children);
   return {
-    Badge: () => null,
     Flex: Container,
     Button: Container,
-    Typography: { Text: Container },
     Dropdown: ({ menu, children }: any) => {
       mockMenu = menu;
       return React.createElement("div", null, children);
@@ -27,31 +24,6 @@ jest.mock("antd", () => {
       return React.createElement("div", null, children);
     }
   };
-});
-
-describe("Worker panel preview status", () => {
-  const chat: WorkerConversationRow = {
-    chatId: "chat_1", chatName: "Current chat", agentKey: "alpha",
-    updatedAt: 1, lastRunId: "run_1", lastRunContent: "", hasActiveRun: true,
-  };
-  const renderStatus = (awaitingMode?: string) => renderToStaticMarkup(React.createElement(WorkerPanelHeader, {
-    row: { ...row, hasHistory: true }, isActive: false,
-    activeRunChat: chat,
-    awaitingChat: awaitingMode ? { ...chat, hasPendingAwaiting: true, awaitingMode } : undefined,
-    onStartNewConversation: jest.fn(),
-  }));
-
-  it.each(["question", "approval", "planning", "form"])("shows only the %s awaiting label while the Run stays active", mode => {
-    const html = renderStatus(mode);
-    expect(html).toContain("chat-awaiting-status");
-    expect(html).not.toContain('data-material-icon="progress_activity"');
-  });
-
-  it("keeps the spinner for an active Run without awaiting", () => {
-    const html = renderStatus();
-    expect(html).toContain('data-material-icon="progress_activity"');
-    expect(html).not.toContain('class="chat-awaiting-status ');
-  });
 });
 
 const row: WorkerRow = {
@@ -67,15 +39,13 @@ const handlers = {
     onCopyAgent: jest.fn(), onDeleteAgent: jest.fn()
 };
 
-describe.each(["panel", "popover"] as const)("Worker actions in %s", (entry) => {
+describe("Worker actions in the conversation preview popover", () => {
   const renderMenu = (overrides: Partial<WorkerRow> = {}, actions = handlers) => {
-    const props = { row: { ...row, ...overrides }, ...actions, onStartNewConversation: jest.fn() };
-    return renderToStaticMarkup(entry === "panel"
-      ? React.createElement(WorkerPanelHeader, { ...props, isActive: false })
-      : React.createElement(WorkerConversationPreviewList, {
-          ...props, chats: [], activeChatId: "", showHeader: true,
-    getWorkerChatLoading: () => false, onSelectChat: jest.fn(), onOpenHistory: jest.fn()
-        }));
+    return renderToStaticMarkup(React.createElement(WorkerConversationPreviewList, {
+      row: { ...row, ...overrides }, ...actions, chats: [], activeChatId: "", showHeader: true,
+      getWorkerChatLoading: () => false, onSelectChat: jest.fn(),
+      onOpenHistory: jest.fn(), onStartNewConversation: jest.fn(),
+    }));
   };
   const items = () => mockMenu.items as Array<{ key: string; disabled?: boolean; danger?: boolean; className?: string }>;
   const click = (key: string) => {

@@ -2099,14 +2099,11 @@ export const zhCNMessages = {
   "leftSidebar.browserFolderUnsupported": "当前浏览器不支持选择文件夹",
   "leftSidebar.browserWorkspaceOpenUnavailable":
     "浏览器导入项目无法打开本机工作目录",
-  "leftSidebar.terminalActive": "该智能体有终端",
-  "leftSidebar.terminalBusy": "该智能体的终端正在执行命令",
   "leftSidebar.importingProject": "正在导入项目...",
   "leftSidebar.filterWorkers": "按 名称 / key 过滤...",
   "leftSidebar.historyTitle": "历史对话",
   "leftSidebar.historyTitleWithWorker":
     "{workerTypeLabel}历史对话 · {displayName}",
-  "leftSidebar.latestConversationNoReply": "最新对话无答复",
   "leftSidebar.loading": "加载中...",
   "leftSidebar.markAllRead": "全部已读",
   "leftSidebar.moreActions": "更多操作",
@@ -2132,7 +2129,6 @@ export const zhCNMessages = {
   "leftSidebar.navigation.retry": "重试",
   "leftSidebar.navigation.noChats": "暂无对话",
   "leftSidebar.navigation.noProjects": "暂无项目",
-  "leftSidebar.noHistory": "暂无历史对话",
   "leftSidebar.noPreview": "(无预览)",
   "leftSidebar.noRelatedConversations": "暂无相关对话",
   "leftSidebar.noWorkers": "暂无{agentPluralLabel}/{teamPluralLabel}",
