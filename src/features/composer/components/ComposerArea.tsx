@@ -1203,11 +1203,11 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   isKbase={currentWorkerMode === "KBASE"}
                   disabled={chatTransitionBlocking || isVoiceMode}
                   onSelectAgent={(agentKey) => {
-                    window.dispatchEvent(new CustomEvent("agent:select-worker", {
+                    window.dispatchEvent(new CustomEvent("agent:start-new-conversation", {
                       detail: {
-                        workerKey: `agent:${agentKey}`,
+                        agentKey,
+                        preserveWorkerContext: true,
                         focusComposerOnComplete: true,
-                        preferNewChat: true,
                       },
                     }));
                   }}

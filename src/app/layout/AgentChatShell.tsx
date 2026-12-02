@@ -459,7 +459,7 @@ const AgentChatShellContent: React.FC = () => {
         agentKey?: unknown;
       };
       const resolvedAgentKey = String(detail.agentKey || agentKey || "").trim();
-      if (!resolvedAgentKey || !chatId) {
+      if (!resolvedAgentKey || (!chatId && resolvedAgentKey === agentKey)) {
         return;
       }
 

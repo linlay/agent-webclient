@@ -1422,7 +1422,10 @@ describe("AgentChatShell", () => {
     useEffectSpy.mockRestore();
   });
 
-  it("clears the chat route when a new conversation starts while a chat is open", () => {
+  it.each([
+    ["chatId=chat-123&lang=en", "demo-agent"],
+    ["lang=en", "next-agent"],
+  ])("opens the blank route for %s with agent %s", (search, targetAgentKey) => {
     const dispatch = jest.fn();
     const useEffectSpy = jest
       .spyOn(React, "useEffect")
@@ -1430,7 +1433,7 @@ describe("AgentChatShell", () => {
         effect();
       });
     useSearchParams.mockReturnValue([
-      new URLSearchParams("chatId=chat-123&lang=en"),
+      new URLSearchParams(search),
     ]);
     useAppState.mockReturnValue({
       ...createInitialState(),
@@ -1451,14 +1454,14 @@ describe("AgentChatShell", () => {
     startNewConversationListener?.(
       new CustomEvent("agent:start-new-conversation", {
         detail: {
-          agentKey: "demo-agent",
+          agentKey: targetAgentKey,
           preserveWorkerContext: true,
           focusComposerOnComplete: true,
         },
       }),
     );
 
-    expect(navigateMock).toHaveBeenCalledWith("/agent/demo-agent?lang=en");
+    expect(navigateMock).toHaveBeenCalledWith(`/agent/${targetAgentKey}?lang=en`);
 
     useEffectSpy.mockRestore();
   });
