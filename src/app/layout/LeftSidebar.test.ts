@@ -1254,20 +1254,14 @@ describe("LeftSidebar", () => {
     const createdKey = "browser-coder";
 
     const agentsData = [
-      { key: "browser-coder", name: "Browser Coder" },
+      { key: "browser-coder", name: "Browser Coder", workspaceDir: "/work/project", visibilityScopes: ["invoke"] },
     ];
     getAgents.mockResolvedValue({ data: agentsData });
 
     await handleCreateAgentSuccess(createdKey, dispatch, stateRef);
 
-    // 调用了 createAgent → getAgents 刷新列表
-    expect(getAgents).toHaveBeenCalledWith({
-      includeChats: 5,
-      scope: "nav",
-      hasWorkspace: false,
-    chatsPinned: false
-    });
-    expect(getAgents).toHaveBeenCalledWith({ includeChats: 5, scope: undefined, hasWorkspace: true, chatsPinned: false });
+    expect(getAgents).toHaveBeenCalledTimes(1);
+    expect(getAgents).toHaveBeenCalledWith({ includeChats: 5, scope: "all", chatsPinned: false });
 
     // dispatch 了临时置顶
     expect(dispatch).toHaveBeenCalledWith({

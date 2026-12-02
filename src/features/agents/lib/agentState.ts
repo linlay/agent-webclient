@@ -31,6 +31,8 @@ export interface Agent {
   type?: "agent" | "coder";
   mode?: string;
   workspaceDir?: string;
+  hasWorkspace?: boolean;
+  visibilityScopes?: string[];
   workspaceName?: string;
   agentConfigDir?: string;
   source?: {
@@ -59,7 +61,7 @@ export interface Agent {
 
 /** /api/agents navigation data. It cannot carry Composer execution metadata. */
 export type AgentSummary = Pick<Agent,
-  "key" | "name" | "deviceName" | "deviceId" | "kind" | "type" | "mode" | "workspaceDir" | "workspaceName" |
+  "key" | "name" | "deviceName" | "deviceId" | "kind" | "type" | "mode" | "workspaceDir" | "workspaceName" | "hasWorkspace" | "visibilityScopes" |
   "agentConfigDir" | "source" | "role" | "icon" | "stats" | "chats" | "primaryChat" |
   "defaultAccessLevel" | "modelConfig" | "modelOptions">;
 
@@ -106,7 +108,7 @@ export function selectCurrentAgent(state: { currentAgent?: Agent | null }, agent
   return state.currentAgent?.key === agentKey ? state.currentAgent : null;
 }
 
-export function hasAgentProjectWorkspace(agent: Pick<Agent, "workspaceDir"> | null): boolean {
+export function hasAgentProjectWorkspace(agent: Pick<Agent, "workspaceDir" | "hasWorkspace"> | null): boolean {
   const workspaceDir = agent?.workspaceDir;
-  return typeof workspaceDir === "string" && workspaceDir.trim().length > 0;
+  return agent?.hasWorkspace === true || (typeof workspaceDir === "string" && workspaceDir.trim().length > 0);
 }

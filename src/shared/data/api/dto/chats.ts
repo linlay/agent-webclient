@@ -3,6 +3,7 @@ export interface GetChatsOptions {
  lastRunId?: string;
   openedBy?: string;
   agentKey?: string;
+  agentKeys?: string[];
   mode?: string;
   hasWorkspace?: boolean;
   pinned?: boolean;

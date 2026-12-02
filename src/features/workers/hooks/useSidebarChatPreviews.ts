@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppContext } from "@/app/state/AppContext";
-import { getChats, type GetChatsOptions } from "@/shared/data";
+import { getChats } from "@/shared/data";
+import { readGeneralChatPreview } from "../lib/generalChatPreview";
 import type { Chat } from "@/features/chats/lib/chatState";
 import { mergeFetchedChats } from "@/features/chats/lib/chatSummary";
 import { GENERAL_CHAT_LIMIT, GENERAL_CHAT_MAX, PROJECT_CHAT_LIMIT, PROJECT_CHAT_MAX } from "../lib/sidebarNavigation";
@@ -16,7 +17,7 @@ export function useSidebarChatPreviews(enabled: boolean, catalogKey: string, ini
   const requests = useRef(new Map<string, number>());
   const requestedLimits = useRef(new Map<string, number>());
   const generation = useRef(0);
-  const load = useCallback(async (key: string, visible: number) => {
+  const load = useCallback(async (key: string, visible: number, reuseAgentDirectory = false) => {
     const request = (requests.current.get(key) || 0) + 1;
     requests.current.set(key, request);
     requestedLimits.current.set(key, visible);
@@ -24,12 +25,10 @@ export function useSidebarChatPreviews(enabled: boolean, catalogKey: string, ini
     setPending(value => ({ ...value, [key]: true }));
     setErrors(value => ({ ...value, [key]: "" }));
     try {
-      const scopes: GetChatsOptions[] = key !== "general" ? [{ agentKey: key.slice("agent:".length) }]
-        : generalScope === undefined ? [{ hasWorkspace: false }]
-        : (JSON.parse(generalScope) as string[]).map(agentKey => ({ agentKey }));
-      const responses = await Promise.all(scopes.map(options => getChats({ ...options, pinned: false, limit: visible + 1 })));
+      const fetched = key === "general"
+        ? await readGeneralChatPreview(visible + 1, generalScope ? JSON.parse(generalScope) : undefined, reuseAgentDirectory, stateRef.current.agents)
+        : (await getChats({ agentKey: key.slice("agent:".length), pinned: false, limit: visible + 1 })).data as Chat[];
       if (epoch !== generation.current || requests.current.get(key) !== request) return;
-      const fetched = responses.flatMap(response => Array.isArray(response.data) ? response.data as Chat[] : []);
       // Pin projection remains authoritative while a preview request is in flight.
       const pinnedOrder = stateRef.current.chatPinnedOrder;
       const pins = new Set(pinnedOrder);
@@ -55,7 +54,7 @@ export function useSidebarChatPreviews(enabled: boolean, catalogKey: string, ini
     setPending({});
     setErrors({});
     if (!enabled || !catalogKey) return;
-    if (initialGeneral) void load("general", GENERAL_CHAT_LIMIT);
+    if (initialGeneral) void load("general", GENERAL_CHAT_LIMIT, true);
     const refresh = () => {
       if (initialGeneral) void load("general", GENERAL_CHAT_LIMIT);
       for (const key of requests.current.keys()) {

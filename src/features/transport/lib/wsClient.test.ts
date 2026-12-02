@@ -314,6 +314,44 @@ describe("WsClient", () => {
 		});
 	});
 
+	it("reuses the complete directory for a delayed sidebar preview and rediscovers devices after a change", async () => {
+		const client = createClient();
+		const directory = client.request({ type: "/api/agents", payload: { scope: "all" } });
+		const socket = MockWebSocket.instances[0];
+		socket.open();
+		async function reply(type: string, data: unknown, targetDeviceId?: string) {
+			await waitForSentFrame(socket);
+			const frame = JSON.parse(socket.sent.shift()!);
+			expect(frame.type).toBe(type);
+			expect(frame.targetDeviceId).toBe(targetDeviceId);
+			expect(frame.payload).not.toHaveProperty("reuseAgentDirectory");
+			socket.message(JSON.stringify({ frame: "response", type, id: frame.id, code: 0, data }));
+		}
+		await reply("/api/agents", [{ key: "hidden", visibilityScopes: ["internal"], source: "remote", deviceId: "2" }]);
+		await directory;
+		const nav = client.request({ type: "/api/agents", payload: { scope: "nav", hasWorkspace: false } });
+		await reply("/api/agents", []);
+		await nav;
+		jest.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+		const filters = { hasWorkspace: false, limit: 9, pinned: false };
+		const preview = () => client.request({ type: "/api/chats", payload: filters, reuseAgentDirectory: true });
+		const first = preview();
+		await reply("/api/chats", [{ chatId: "same" }]);
+		await reply("/api/chats", [{ chatId: "same" }], "2");
+		expect((await first).data).toEqual([{ chatId: "~2~same" }, { chatId: "same" }].sort((a, b) => a.chatId.localeCompare(b.chatId)));
+
+		const stale = client.request({ type: "/api/agents", payload: { scope: "all" } });
+		await waitForSentFrame(socket);
+		socket.message(JSON.stringify({ frame: "push", type: "agents.changed", data: {} }));
+		await reply("/api/agents", [{ key: "old", source: "remote", deviceId: "3" }]);
+		await stale;
+		const refreshed = preview();
+		await reply("/api/agents", []);
+		await reply("/api/chats", []);
+		expect((await refreshed).data).toEqual([]);
+		expect(socket.sent).toHaveLength(0);
+	});
+
 	it("handles inbound requests and returns a flat response with the same id and type", async () => {
 		const client = createClient();
 		const handler = jest.fn().mockReturnValue({

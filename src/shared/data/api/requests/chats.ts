@@ -76,6 +76,7 @@ export function normalizeChatSummariesPayload(data: unknown): unknown[] {
 }
 
 export function getChats(options: GetChatsOptions = {}): Promise<ApiResponse> {
+  if (options.agentKeys?.length === 0) return Promise.resolve({ status: 200, code: 0, msg: "success", data: [] });
   const query = endpointQuery(dataEndpoints.chats, options);
   return requestJson(withQuery(dataEndpoints.chats.path, query)).then((response) => ({
     ...response,

@@ -852,6 +852,7 @@ export const dataEndpoints = createEndpointRegistry({
     payload: (options = {}) =>
       compactPayload({
         agentKey: options.agentKey,
+        agentKeys: options.agentKeys,
         openedBy: options.openedBy,
  primary: options.primary,
  lastRunId: options.lastRunId,

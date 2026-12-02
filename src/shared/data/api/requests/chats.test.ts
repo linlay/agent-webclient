@@ -141,6 +141,15 @@ describe("requests/chats request contracts", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/chats?hasWorkspace=false&pinned=false&limit=9");
   });
 
+  it("encodes each preview owner as a separate query parameter and skips empty owner lists", async () => {
+    await expect(getChats({ agentKeys: [] })).resolves.toMatchObject({ data: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await getChats({ agentKeys: ["owner-a", "owner-b"], hasWorkspace: false, pinned: false, limit: 9 });
+    const query = new URL(fetchMock.mock.calls[0][0], "http://localhost").searchParams;
+    expect(query.getAll("agentKeys")).toEqual(["owner-a", "owner-b"]);
+    expect(query.get("limit")).toBe("9");
+  });
+
   it("normalizes chat runtime summaries while respecting explicit status flags", () => {
     expect(
       normalizeChatSummariesPayload([

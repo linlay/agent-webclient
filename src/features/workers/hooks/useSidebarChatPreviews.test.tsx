@@ -24,21 +24,45 @@ describe("sidebar preview pagination", () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); });
 
-  it("loads only the remaining ordinary Agents when GENERAL uses primary navigation", async () => {
+  it("requests the visible ordinary owners together when bots have separate navigation", async () => {
+    request.mockResolvedValue({ code: 0, msg: "", data: [] });
     await act(async () => root.render(<Harness generalAgentKeys={["copilot", "kbase"]} />));
-    expect(request.mock.calls.map(call => call[0])).toEqual([
-      { agentKey: "copilot", pinned: false, limit: 9 },
-      { agentKey: "kbase", pinned: false, limit: 9 },
-    ]);
+    const filters = { hasWorkspace: false, agentKeys: ["copilot", "kbase"], pinned: false };
+    expect(request.mock.calls).toEqual([[{ ...filters, limit: 9 }, { reuseAgentDirectory: true }]]);
     request.mockClear();
     await act(async () => latest.showMore("general"));
-    expect(request.mock.calls.every(call => call[0]?.limit === 17 && call[0]?.agentKey)).toBe(true);
+    expect(request.mock.calls).toEqual([[{ ...filters, limit: 17 }]]);
     expect(latest.limits.general).toBe(16);
+  });
+
+  it("fills a legacy page when hidden owners occupy the first nine slots", async () => {
+    const hidden = Array.from({ length: 9 }, (_, i) => ({ agentKey: "bot", chatId: String(i) }));
+    const visible = Array.from({ length: 9 }, (_, i) => ({ agentKey: "visible", chatId: "chat-" + i }));
+    request.mockResolvedValueOnce({ code: 0, msg: "", data: hidden });
+    request.mockResolvedValueOnce({ code: 0, msg: "", data: [...hidden, ...visible] });
+    await act(async () => root.render(<Harness generalAgentKeys={["visible", "also-visible"]} />));
+    expect(request.mock.calls.map(([filters]) => filters?.limit)).toEqual([9, 36]);
+    expect(latest.fetchedIds).toEqual(visible.map(row => row.chatId));
+    expect(latest.moreAvailable.general).toBe(true);
+  });
+
+  it("reuses complete local directory previews when an old server fills both windows with BOT chats", async () => {
+    mockStateRef.current.agents = [
+      { key: "empty", name: "Empty", stats: { totalCount: 0 } },
+      { key: "ready", name: "Ready", stats: { totalCount: 1 }, chats: [{ chatId: "one", updatedAt: 3 }] },
+    ];
+    request.mockImplementation(async options => ({ code: 0, msg: "", data: options?.agentKey
+      ? [{ chatId: "two", agentKey: options.agentKey, updatedAt: 4 }]
+      : Array.from({ length: options?.limit || 0 }, (_, i) => ({ chatId: String(i), agentKey: "bot" })),
+    }));
+    await act(async () => root.render(<Harness generalAgentKeys={["empty", "ready", "~2~ready"]} />));
+    expect(request.mock.calls.map(([filters]) => filters?.agentKey)).toEqual([undefined, undefined, "~2~ready"]);
+    expect(latest.fetchedIds).toEqual(["two", "one"]);
   });
 
   it("expands general previews by eight and project previews by five with bounded limits", async () => {
     await act(async () => root.render(<Harness />));
-    expect(request).toHaveBeenLastCalledWith({ hasWorkspace: false, pinned: false, limit: 9 });
+    expect(request).toHaveBeenLastCalledWith({ hasWorkspace: false, pinned: false, limit: 9 }, { reuseAgentDirectory: true });
     expect(latest.moreAvailable.general).toBe(true);
     await act(async () => latest.showMore("general"));
     expect(latest.limits.general).toBe(16);

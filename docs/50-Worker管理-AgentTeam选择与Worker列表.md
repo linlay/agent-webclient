@@ -1,7 +1,7 @@
 # AgentTeam选择与Worker列表
 
 ## 当前状态
-Worker 是对话选择和历史归属的内部模型，继续兼容 Agent 与 Team。独立左侧导航展示普通对话和项目：Agent 的导航摘要中 `workspaceDir` 非空时归入项目，省略或为空时归入普通智能体。Platform 会为使用 `@root` 或未配置 Workspace 的 Agent 省略该字段。分类与名称、CODER/KBASE 模式无关。置顶、未读、pending awaiting、active run 等状态继续消费现有协议。
+Worker 是对话选择和历史归属的内部模型，继续兼容 Agent 与 Team。独立左侧导航展示普通对话和项目：本机 Agent 按导航摘要中的 `workspaceDir` 判断项目，远端按 `hasWorkspace` 判断。Platform 会为使用 `@root` 或未配置 Workspace 的 Agent 省略该字段。分类与名称、CODER/KBASE 模式无关。置顶、未读、pending awaiting、active run 等状态继续消费现有协议。
 
 会话预览与 Worker 预览在 pending awaiting 时只显示对应等待标签，不同时显示 running 动画图标；没有 awaiting 的运行中会话仍显示 running 图标。此规则仅控制展示，不改变 awaiting 所属 Run 的活动状态、运行控制或导航关注状态。
 
@@ -15,7 +15,9 @@ Worker 是对话选择和历史归属的内部模型，继续兼容 Agent 与 Te
 - 展示 pending awaiting、active run、最近对话和 worker 状态。
 
 ## 核心流程
-应用启动、侧栏刷新和 Agent 创建完成后，`readSidebarAgents` 并行读取 `scope=nav&hasWorkspace=false` 的普通 Agent 和 `hasWorkspace=true` 的完整项目目录，均不包含 Team。项目请求不设置 nav scope，避免排除有工作目录的 KBASE Agent。两份目录各携带 `includeChats=5&chatsPinned=false`；协调层保留后端顺序、补齐嵌套摘要的 owner。Team 的模型和历史归属仍保留，Copilot scope 与回退规则继续按 Agent 数量判断。
+首页、侧栏刷新和项目创建完成后，`readSidebarAgents` 使用一次 `/api/agents` 读取 `scope=all`。初始加载携带 `includeChats=5&chatsPinned=false`。普通导航只收录 `visibilityScopes` 含 `nav` 的条目，项目收录所有有工作区的条目。本地项目使用 `workspaceDir`，远端目录用 `hasWorkspace` 标记项目。两组分别保留服务端顺序。旧 Platform 的普通摘要缺少可见范围时，客户端补查 `scope=nav&hasWorkspace=false`，项目仍取首次响应。一次读取要求本机 Platform 的目录摘要也返回有效 `visibilityScopes`。Copilot 继续使用自己的 scope 与回退规则。
+
+直连 Platform 的 WebSocket 在完整目录返回时记录其中所有远端设备 ID。首次加载普通聊天预览时复用该连接的设备集合，分别读取本机和每台远端的 `/api/chats`，再按更新时间合并和截取。空集合只读本机。连接关闭或收到 `agents.changed` 时清除设备记录，独立历史、手动刷新或翻页时的全局聊天查询自行发现设备。
 
 导航目录与当前智能体详情在数据结构上分离。`agents: AgentSummary[]` 保存 `/api/agents` 的导航快照，`currentAgent: Agent | null` 独立保存 `/api/agent` 的当前定义；列表刷新只替换导航集合，不合并、清空或覆盖当前定义，列表中的同名字段也不能覆盖当前定义。New Chat、导航刷新和创建 Agent 后的刷新均遵守此边界，不依赖请求到达顺序。
 
@@ -24,6 +26,8 @@ Worker 是对话选择和历史归属的内部模型，继续兼容 Agent 与 Te
 `SidebarAgentNavigation` 默认以 `state.workerRows` 顺序展示项目。项目标题与普通对话行左侧对齐，项目内会话只增加 12px 缩进，各项目可独立展开。普通 Agent 通过“对话”标题内的选择器作为新对话目标；按时间/名称排序控制位于新对话图标前，只排序普通会话预览。
 
 Projects、各 Project 内的 Chats、普通 Chats 与 Bots 均支持直接拖动现有行进行组内排序，不增加拖拽按钮；项目只从标题行拖动，聊天行不会触发项目拖动。目标行上／下半部决定插入前／后，拖动显示插入线，取消时保留原顺序；聚焦行后也可用 `Alt+↑/↓` 调整。更多菜单和新建按钮保持原交互。手动顺序作为当前浏览器偏好存入 localStorage，按后端身份和列表（含 project Agent key）隔离，刷新与折叠后保留；新增项沿用默认顺序追加，分页或临时不可见项不丢失已存位置。普通 Chats 重新选择按时间／名称排序会清除其手动顺序。拖拽不跨组移动，不修改 Chat owner、Agent 管理顺序、后端置顶协议或 History。
+
+有机器人分组时，普通对话将可见、无工作区的 Agent key 作为 `agentKeys` 批量传给 `/api/chats`。直连 Platform 按设备拆分，向每台相关设备发送一次，设备内只有一个 owner 时沿用 `agentKey`。Platform 在截取 `limit` 前应用 owner、工作区和置顶筛选。本地与远端的同名 Agent 分别查询，合并后再截取全局预览。旧后端忽略批量字段时，客户端核对返回的 owner；只有不相关聊天占满一页才扩大读取，扩大到四倍仍不足时，首次加载复用目录中已完整返回的本机会话，仅为剩余 owner 补读。
 
 普通预览独立请求 `/api/chats?hasWorkspace=false&pinned=false`，初始显示 8 条，每次“查看更多”增加 8 条，最多 24 条。项目初始显示 5 条，每次增加 5 条，最多 20 条；展开请求使用 `agentKey` 和 `pinned=false`。分页多读取 1 条判断是否还有下一批，不改变完整历史目录。过期目录和乱序响应被丢弃，合并摘要时保留运行态并按当前平台置顶顺序校准。
 

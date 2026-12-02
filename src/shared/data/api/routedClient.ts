@@ -132,7 +132,7 @@ import {
 import { dataEndpoints } from "@/shared/data/api/endpoints";
 import { dataQueryCache } from "@/shared/data/query/serverState";
 import { getBackendMode } from "@/shared/config/backendMode";
-import { requestDataThroughExecutor } from "@/shared/data/api/dataRequestExecutor";
+import { requestDataThroughExecutor, type DataRequestOptions } from "@/shared/data/api/dataRequestExecutor";
 import { getI18nRuntimeConfig } from "@/shared/i18n/runtime";
 
 function emptyPayloadAsUndefined(payload: unknown): unknown {
@@ -174,11 +174,10 @@ function routeEndpoint<T, TInput>(
 	endpoint: EndpointDefinition<TInput>,
 	input: TInput,
 	fallback: () => Promise<ApiResponse<T>>,
-	signal?: AbortSignal,
-	detail?: EventDetailLevel,
+	frameOptions?: DataRequestOptions,
 ): Promise<ApiResponse<T>> {
 	const payload = emptyPayloadAsUndefined(resolveEndpointPayload(endpoint, input));
-	const frameOptions = { ...(signal ? { signal } : {}), ...(detail ? { detail } : {}) };
+	const detail = frameOptions?.detail;
 	const backend = getBackendMode();
 	const useWebSocket = endpoint.transport === "ws"
 		|| (
@@ -186,7 +185,7 @@ function routeEndpoint<T, TInput>(
 			&& endpoint.wsBackends?.includes(backend) === true
 		);
 	const request = useWebSocket
-		? () => signal || detail
+		? () => frameOptions
 			? requestDataThroughExecutor<T>(endpoint.path, payload, frameOptions)
 			: requestDataThroughExecutor<T>(endpoint.path, payload)
 		: fallback;
@@ -195,7 +194,7 @@ function routeEndpoint<T, TInput>(
 		return request();
 	}
 	return dataQueryCache.fetch(
-		createRouteCacheKey(endpoint, payload) + (detail ? `:detail=${detail}` : ""),
+		createRouteCacheKey(endpoint, payload) + (detail ? `:detail=${detail}` : "") + (frameOptions?.reuseAgentDirectory ? ":sidebar" : ""),
 		request,
 		{
 			ttlMs: cache.ttlMs,
@@ -365,11 +364,13 @@ export function getModelOptions(
 
 
 
-export async function getChats(options: GetChatsOptions = {}): Promise<ApiResponse> {
+export async function getChats(options: GetChatsOptions = {}, routing?: Pick<DataRequestOptions, "reuseAgentDirectory">): Promise<ApiResponse> {
+	if (options.agentKeys?.length === 0) return { status: 200, code: 0, msg: "success", data: [] };
 	const response = await routeEndpoint(
 		dataEndpoints.chats,
 		options,
 		() => getChatsHttp(options),
+		routing,
 	);
 	return {
 		...response,
@@ -391,8 +392,7 @@ export function getChat(
 			includeRawMessages,
 		},
 		() => getChatHttp(chatId, includeRawMessages, detail),
-		undefined,
-		detail,
+		detail ? { detail } : undefined,
 	);
 }
 
@@ -632,11 +632,11 @@ export function getConnectorOrder(): Promise<ApiResponse<ConnectorOrderResponse>
 }
 
 export function getConnectors(agentKey = "", signal?: AbortSignal): Promise<ApiResponse<ConnectorOptionsResponse>> {
-  return routeEndpoint(dataEndpoints.connectors, agentKey, () => getConnectorsHttp(agentKey, signal), signal);
+  return routeEndpoint(dataEndpoints.connectors, agentKey, () => getConnectorsHttp(agentKey, signal), signal ? { signal } : undefined);
 }
 
 export function setAgentConnector(params: SetAgentConnectorRequest, signal?: AbortSignal): Promise<ApiResponse<AgentConnectorsResponse>> {
-  return routeEndpoint(dataEndpoints.agentConnectorUpdate, params, () => setAgentConnectorHttp(params, signal), signal)
+  return routeEndpoint(dataEndpoints.agentConnectorUpdate, params, () => setAgentConnectorHttp(params, signal), signal ? { signal } : undefined)
     .finally(() => invalidateAgentDetail(params.agentKey));
 }
 
@@ -676,7 +676,7 @@ export function changeProjectGitBranch(request: ProjectGitBranchRequest) {
 }
 
 export function getKBaseOptions(agentKey: string, signal?: AbortSignal) {
- return routeEndpoint(dataEndpoints.kbases, { agentKey }, () => getKBaseOptionsHttp(agentKey, signal), signal);
+ return routeEndpoint(dataEndpoints.kbases, { agentKey }, () => getKBaseOptionsHttp(agentKey, signal), signal ? { signal } : undefined);
 }
 
 export function invokeView(params: import("@/shared/contracts/view").ViewActionRequest): Promise<ApiResponse<import("@/shared/contracts/view").ViewActionResult>> {

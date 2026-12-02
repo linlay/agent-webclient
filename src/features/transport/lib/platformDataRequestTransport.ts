@@ -34,6 +34,7 @@ export async function requestPlatformData<T>(
   return client.request<T>({
     type,
     payload,
+    ...(options?.reuseAgentDirectory ? { reuseAgentDirectory: true } : {}),
     ...(options?.signal ? { signal: options.signal } : {}),
     ...(options?.detail ? { detail: options.detail } : {}),
   });

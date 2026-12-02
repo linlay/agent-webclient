@@ -1,19 +1,24 @@
 import { getAgents, type GetAgentsOptions } from "@/shared/data";
+import { hasAgentProjectWorkspace } from "@/features/agents/lib/agentState";
 import type { WorkerListItem } from "./workerState";
 
-// Projects use the complete workspace catalog; the general picker uses nav scope.
-export async function readSidebarAgents(options: GetAgentsOptions = {}): Promise<WorkerListItem[]> {
-  const responses = await Promise.all([
-    getAgents({ ...options, scope: "nav",  hasWorkspace: false }),
-    getAgents({ ...options, scope: undefined,  hasWorkspace: true }),
-  ]);
-  const byKey = new Map<string, WorkerListItem>();
-  for (const response of responses) {
-    for (const item of Array.isArray(response.data) ? response.data as WorkerListItem[] : []) {
-      if (!item || typeof item !== "object") continue;
-      const id = String(item.key || "").trim();
-      if (id) byKey.set(`agent:${id}`, item);
-    }
+type SidebarOptions = Pick<GetAgentsOptions, "includeChats" | "chatsPinned">;
+
+function directoryRows(data: unknown): WorkerListItem[] {
+  return Array.isArray(data) ? data.filter(row => typeof row?.key === "string" && row.key.trim()) : [];
+}
+
+export async function readSidebarAgents({ includeChats, chatsPinned }: SidebarOptions = {}): Promise<WorkerListItem[]> {
+  const response = await getAgents({ scope: "all", includeChats, chatsPinned });
+  const rows = directoryRows(response.data);
+  const projects = rows.filter(hasAgentProjectWorkspace);
+  const ordinary = rows.filter(agent => !hasAgentProjectWorkspace(agent));
+
+  if (ordinary.some(agent => !Array.isArray(agent.visibilityScopes))) {
+    // Older summaries lack visibility. Read membership only, keeping previews from the same full directory.
+    const nav = await getAgents({ scope: "nav", hasWorkspace: false });
+    const visible = new Set(directoryRows(nav.data).map(agent => agent.key));
+    return [...ordinary.filter(agent => visible.has(agent.key)), ...projects];
   }
-  return [...byKey.values()];
+  return [...ordinary.filter(agent => agent.visibilityScopes?.includes("nav")), ...projects];
 }

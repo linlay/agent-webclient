@@ -15,8 +15,6 @@ export async function handleCreateAgentSuccess(
   const items = await readSidebarAgents({
     includeChats: 5,
     chatsPinned: false,
-
-    scope: "nav",
   });
   const workers = splitWorkerListItems(items);
   const chats = mergeFetchedChats(stateRef.current.chats, workers.chats);

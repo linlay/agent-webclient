@@ -29,3 +29,33 @@ it("returns local history if the directory is unavailable and keeps identity fil
     expect(isGlobalChatFilter(filter)).toBe(false);
   }
 });
+
+it("uses peers from a complete directory, including a known empty directory", async () => {
+  const request = jest.fn(async () => ok([]));
+  await listLinkedChats({}, request, ["2"]);
+  expect(request.mock.calls).toEqual([
+    [{ type: "/api/chats", payload: {}, targetDeviceId: undefined }],
+    [{ type: "/api/chats", payload: {}, targetDeviceId: "2" }],
+  ]);
+  request.mockClear();
+  await listLinkedChats({}, request, []);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith({ type: "/api/chats", payload: {}, targetDeviceId: undefined });
+});
+
+it("routes one owner batch per selected device, keeping duplicate native keys and chat IDs separate", async () => {
+  const request = jest.fn(async ({ targetDeviceId }: PlatformRequestOptions) => ok([{ chatId: "same", agentKey: "a", updatedAt: targetDeviceId ? 30 : 20 }]));
+  const filters = { pinned: false, limit: 9, agentKeys: ["a", "~2~a", "b", "~2~c", "a"] };
+  const { data } = await listLinkedChats(filters, request);
+  expect(request.mock.calls.map(([frame]) => frame)).toEqual([
+    { type: "/api/chats", payload: { pinned: false, limit: 9, agentKeys: ["a", "b"] }, targetDeviceId: undefined },
+    { type: "/api/chats", payload: { pinned: false, limit: 9, agentKeys: ["a", "c"] }, targetDeviceId: "2" },
+  ]);
+  expect(data).toEqual([{ chatId: "~2~same", agentKey: "~2~a", updatedAt: 30 }, { chatId: "same", agentKey: "a", updatedAt: 20 }]);
+  request.mockClear();
+  await listLinkedChats({ agentKeys: ["~2~a"] }, request);
+  expect(request.mock.calls).toEqual([[{ type: "/api/chats", payload: { agentKey: "a" }, targetDeviceId: "2" }]]);
+  request.mockClear();
+  expect((await listLinkedChats({ agentKeys: [] }, request)).data).toEqual([]);
+  expect(request).not.toHaveBeenCalled();
+});

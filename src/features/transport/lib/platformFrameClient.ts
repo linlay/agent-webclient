@@ -22,6 +22,7 @@ import { createCompactId } from "@/shared/utils/compactId";
 
 export type PlatformRequestOptions = {
   targetDeviceId?: string;
+  reuseAgentDirectory?: boolean;
   type: string;
   payload?: unknown;
   signal?: AbortSignal;

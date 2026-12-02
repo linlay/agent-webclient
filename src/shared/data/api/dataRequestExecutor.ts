@@ -3,6 +3,8 @@ import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
 
 export interface DataRequestOptions {
   signal?: AbortSignal;
+  /** Global sidebar previews use the full directory from this connection. Local option only. */
+  reuseAgentDirectory?: boolean;
   /** Frame-level delivery level; only /api/query and /api/chat accept it. */
   detail?: EventDetailLevel;
 }

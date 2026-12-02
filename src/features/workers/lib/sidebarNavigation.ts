@@ -8,7 +8,7 @@ export const GENERAL_CHAT_MAX = 24;
 export const PROJECT_CHAT_LIMIT = 5;
 export const PROJECT_CHAT_MAX = 20;
 
-export function isProjectAgent(agent: Pick<Agent, "workspaceDir">): boolean {
+export function isProjectAgent(agent: Pick<Agent, "workspaceDir" | "hasWorkspace">): boolean {
   return hasAgentProjectWorkspace(agent);
 }
 
