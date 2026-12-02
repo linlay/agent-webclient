@@ -22,9 +22,6 @@ jest.mock("./brand-icons/cutej.svg", () => "cutej-icon");
 jest.mock("@/export/brand-icons/assistant-default.svg", () => "default-icon");
 
 jest.mock("./conversationSnapshotV1", () => ({ snapshotV1PreviewData: () => ({}) }));
-jest.mock("@/shared/icons/agentIconAssets", () => ({
-  getAgentIconSource: (name?: string) => name ? `icon-${name}` : "default-icon",
-}));
 jest.mock("@/features/conversation/components/ConversationPreview", () => {
   const ReactRuntime = require("react") as typeof React;
   return { ConversationPreview: ({ renderRunHeader, renderMarkdown }: {

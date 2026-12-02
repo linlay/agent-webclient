@@ -125,7 +125,7 @@ icon:
 
 创建草稿在尚未手动选择图标时随类型给默认值；手动选择图标后保持选择。保存后修改 mode 不覆盖已有图标。Platform 的结构化创建在缺少 icon 时将默认 name 写入 agent.yml，显式 name、color 和外部图片地址保留。旧图标名称和别名映射已下线，仅接受六个标准内置名称；未知值展示时按 mode 兜底，不恢复旧图案。结构化编辑明确保存时使用规范名称，外部图片继续支持。
 
-底座位于 shared/icons/agentAppearance.ts、AgentCharacterGlyph.tsx 与 AgentDefaultPose.tsx，普通头像为 inline SVG currentColor；页面不再使用旧 SVG 图片进行着色。导出快照保留可选 mode/iconColor 以及子任务对应字段，旧快照仍可读取。
+普通头像由 `shared/icons/agentAppearance.ts` 解析名称和颜色，`AgentDefaultPose.tsx` 使用 `currentColor` 绘制内联 SVG。导出快照保留可选 mode/iconColor 以及子任务对应字段，旧快照仍可读取。
 
 智能体头像下方使用随 currentColor 着色的浅椭圆落地影子，不增加整块背景或边框。名称与图标共用 data-agent-identity 悬停/聚焦区域，触发轻微歪头和眨眼，影子随抬起动作轻微收缩；离开后恢复默认静态造型，减少动态效果设置下关闭动画。
 
