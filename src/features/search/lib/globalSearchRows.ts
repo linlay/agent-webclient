@@ -153,17 +153,6 @@ function buildAgentLabelByKey(
   return labelByKey;
 }
 
-function buildTeamLabelByKey(workerRows: WorkerRow[]): Map<string, string> {
-  const labelByKey = new Map<string, string>();
-  for (const worker of Array.isArray(workerRows) ? workerRows : []) {
-    continue;
-    const key = toText(worker.sourceId);
-    if (!key) continue;
-    labelByKey.set(key, toText(worker.displayName) || key);
-  }
-  return labelByKey;
-}
-
 function resolveSourceLabel(
   row: Pick<ConversationCandidate, "agentKey">,
   agentLabelByKey: ReadonlyMap<string, string>,

@@ -349,7 +349,6 @@ export function useConversationEventHandler(): {
         eventIdentity: {  agentKey: event.agentKey },
         fallbackOwner: toRunOwner(resolveSelectedWorkerContext(state)),
       });
-      const isTeamEventOwner = false;
 
       const incomingAccessLevel = readRunAccessLevelEvent(event);
       const permissionRunId = toText(mainRuntime.session?.runId) ||
@@ -375,7 +374,7 @@ export function useConversationEventHandler(): {
       }
 
       const runAgentBinding = readRunAgentKeyFromEvent(event);
-      if (runAgentBinding && !isTeamEventOwner) {
+      if (runAgentBinding) {
         const previousAgentKey = state.runAgentById.get(runAgentBinding.runId);
         if (previousAgentKey && previousAgentKey !== runAgentBinding.agentKey) {
           dispatch({
@@ -499,14 +498,14 @@ export function useConversationEventHandler(): {
         const text = readRequestQueryText(event);
         if (event.chatId)
           dispatch({ type: "SET_CHAT_ID", chatId: event.chatId });
-        if (!isTeamEventOwner && event.agentKey && event.chatId) {
+        if (event.agentKey && event.chatId) {
           dispatch({
             type: "SET_CHAT_AGENT_BY_ID",
             chatId: event.chatId,
             agentKey: String(event.agentKey),
           });
         }
-        if (!isTeamEventOwner && event.agentKey) {
+        if (event.agentKey) {
           dispatch({
             type: "SET_WORKER_PRIORITY_KEY",
             workerKey: `agent:${String(event.agentKey)}`,
@@ -565,7 +564,7 @@ export function useConversationEventHandler(): {
         if (runStartChatId && toText(state.chatId) !== runStartChatId) {
           dispatch({ type: "SET_CHAT_ID", chatId: runStartChatId });
         }
-        if (!isTeamEventOwner && event.agentKey && runStartChatId) {
+        if (event.agentKey && runStartChatId) {
           dispatch({
             type: "SET_CHAT_AGENT_BY_ID",
             chatId: runStartChatId,
@@ -598,7 +597,7 @@ export function useConversationEventHandler(): {
             },
           });
         }
-        if (!isTeamEventOwner && event.agentKey) {
+        if (event.agentKey) {
           dispatch({
             type: "SET_WORKER_PRIORITY_KEY",
             workerKey: `agent:${String(event.agentKey)}`,
