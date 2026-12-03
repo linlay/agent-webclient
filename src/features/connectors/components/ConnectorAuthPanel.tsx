@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConnectorAuthBrowser } from "./ConnectorAuthBrowser";
-import { ApiError, connectConnector, getConnectorConnection } from "@/shared/data";
+import { ApiError, connectConnector, getConnectorConnection, prepareConnector } from "@/shared/data";
 import type { ConnectorPreparation, ConnectorSummary } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
@@ -47,6 +47,13 @@ function ConnectorAuthPanelContent({ item, disabled, onConfigure, onCredentialsC
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [connectionError, setConnectionError] = useState(false);
   const [preparation, setPreparation] = useState<ConnectorPreparation["status"] | "unknown">("unknown");
+  const [startingPreparation, setStartingPreparation] = useState(false);
+  const [preparationRequestError, setPreparationRequestError] = useState(false);
+  const preparationRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    preparationRequest.current?.abort();
+    preparationRequest.current = null;
+  }, []);
   const tracksPreparation = item.hasCli && !item.builtin;
   const connectionScope = useRef<AbortController | null>(null);
   const connectionCheck = useRef<AbortController | null>(null);
@@ -55,13 +62,13 @@ function ConnectorAuthPanelContent({ item, disabled, onConfigure, onCredentialsC
   const checkable = supportsConnectorAuthCheck(item.authMode);
   const interactive = supportsConnectorLogin(item.authMode) && auth.status !== "delegated";
   const active = isConnectorAuthActive(auth.session);
-  const busy = !!auth.operation || disabled;
+  const busy = !!auth.operation || startingPreparation || disabled;
   const status = auth.operation === "start" ? "preparing" : auth.status;
   const url = status === "pending" && !busy ? safeConnectorAuthorizationUrl(auth.session?.authorizationUrl) : null;
   const deadline = connectorAuthDeadline(auth.session);
   const confirmable = status === "delegated" || item.authMode === "oneid" && status === "authorized";
   const refreshConnection = useCallback(async () => {
-    if (!confirmable && !tracksPreparation) return;
+    if ((!confirmable && !tracksPreparation) || preparationRequest.current) return;
     connectionCheck.current?.abort();
     const controller = new AbortController(); connectionCheck.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
@@ -91,6 +98,28 @@ function ConnectorAuthPanelContent({ item, disabled, onConfigure, onCredentialsC
     }, 2_000);
     return () => window.clearInterval(interval);
   }, [auth.checking, preparation, refreshConnection]);
+  const startPreparation = async () => {
+    if (busy || preparationRequest.current) return;
+    const controller = new AbortController();
+    preparationRequest.current = controller;
+    connectionCheck.current?.abort();
+    connectionCheck.current = null;
+    setStartingPreparation(true);
+    setPreparationRequestError(false);
+    const timeout = window.setTimeout(() => controller.abort(), 20_000);
+    try {
+      await prepareConnector(item.id, controller.signal);
+    } catch {
+      if (preparationRequest.current === controller) setPreparationRequestError(true);
+    } finally {
+      window.clearTimeout(timeout);
+      if (preparationRequest.current === controller) {
+        preparationRequest.current = null;
+        setStartingPreparation(false);
+        void refreshConnection();
+      }
+    }
+  };
   const errorText = auth.error instanceof ApiError && [401, 403, 404, 405].includes(auth.error.status || 0)
     ? t(`connectors.auth.error.${auth.error.status}`)
     : auth.error?.message.startsWith("connectors.auth.error.") || auth.error?.message.startsWith("connectors.chat.") ? t(auth.error.message) : auth.error?.message;
@@ -111,7 +140,17 @@ function ConnectorAuthPanelContent({ item, disabled, onConfigure, onCredentialsC
       <UiTag role="status" tone={status === "authorized" ? "accent" : ["failed", "expired"].includes(status) || auth.error ? "danger" : "muted"}>{t(status === "unknown" ? auth.error ? "connectors.auth.checkFailed" : "connectors.auth.checking" : `connectors.auth.status.${status}`)}</UiTag>
     </div>
     <p>{t(item.authMode === "token" ? "connectors.auth.token" : status === "unknown" ? auth.error ? "connectors.auth.checkFailedHint" : "connectors.auth.checkingHint" : item.authMode === "oneid" ? "connectors.auth.oneid" : `connectors.auth.description.${status}`)}</p>
-    {tracksPreparation && <p role="status" className={styles.hint}>{t(`connectors.preparation.${preparation}`)}</p>}
+    {tracksPreparation && <div className={styles.stack}>
+      <div className={styles.authActions}>
+        <span role="status" className={styles.hint}>{t(`connectors.preparation.${preparation}`)}</span>
+        {!readOnly && ["pending", "failed", "canceled"].includes(preparation) && (
+          <UiButton size="sm" variant="secondary" disabled={busy} loading={startingPreparation} onClick={() => void startPreparation()}>
+            {t(preparation === "pending" ? "connectors.preparation.start" : "connectors.preparation.retry")}
+          </UiButton>
+        )}
+      </div>
+      {preparationRequestError && preparation !== "ready" && preparation !== "preparing" && <p role="alert" className={styles.error}>{t("connectors.preparation.requestError")}</p>}
+    </div>}
     {item.hasNative && <p className={styles.hint}>{t("connectors.native.hint")}</p>}
     {(auth.session?.pendingVerification || status === "pending_verification") && <p className={styles.notice} role="status">{t("connectors.credentials.pending")}</p>}
     {checkable && <>

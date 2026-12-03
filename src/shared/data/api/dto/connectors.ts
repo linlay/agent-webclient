@@ -181,6 +181,8 @@ export interface ConnectorAuthSession {
   userCodeExpiresAt?: string;
   authBrowser?: "system" | "embedded";
   message?: string;
+  /** Returned by an explicit MCP authorization discovery check. */
+  discovery?: { componentId?: string; status: "passed" | "failed"; code?: string };
   /** Candidate credentials are being checked; existing active credentials may remain usable. */
   pendingVerification?: boolean;
   expiresAt: string;

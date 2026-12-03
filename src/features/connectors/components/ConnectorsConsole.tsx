@@ -22,7 +22,8 @@ import { sortPinnedItems } from "@/features/catalog-order/lib/pinnedOrder";
 import { UiTag } from "@/shared/ui/UiTag";
 import { SearchFilterBar } from "@/shared/ui/SearchFilterBar";
 import { useConnectorsRuntime } from "@/features/connectors/hooks/useConnectorsRuntime";
-import { useConnectorChat } from "../hooks/useConnectorChat";
+import { useConnectorCheck } from "../hooks/useConnectorCheck";
+import { ConnectorCheckResults } from "./ConnectorCheckResults";
 import { usePanelResize } from "@/shared/ui/usePanelResize";
 import { useConnectorImport } from "@/features/connectors/hooks/useConnectorImport";
 import {
@@ -182,16 +183,12 @@ export function ConnectorsConsole({
       componentFiles.find((file) => file === runtime.file) || componentFiles[0];
     if (next && runtime.selectFile(next)) setSkillsConnectorId(null);
   };
-  const connectorChat = useConnectorChat({
-    item: selected || null,
-    draft: runtime.draft,
-    dirty: runtime.dirty,
-    confirmLeave: () => window.confirm(t("connectors.confirm.discard")),
-    confirmNavigation: runtime.confirmNavigation,
-    onConfigurationRequired: () => {
-      if (!runtime.dirty && runtime.selectFile("connector.json")) setSkillsConnectorId(null);
-    },
-  });
+  const connectorCheck = useConnectorCheck(showUnassigned || runtime.saving ? undefined : selected);
+  const checking = connectorCheck.state?.status === "running";
+  const checkDisabled = busy || runtime.detailLoading || checking || !selected || selected.status === "invalid";
+  const openOverview = () => {
+    if (runtime.selectFile("connector.json")) setSkillsConnectorId(null);
+  };
   const tools = selected ? toolsForConnector(selected) : [];
   const unassigned = unassignedConnectorTools(runtime.tools, runtime.items);
   const onDeleted = (id: string) => {
@@ -683,23 +680,13 @@ export function ConnectorsConsole({
                       <UiButton
                         size="sm"
                         variant="primary"
-                        aria-label={t("connectors.chat.open")}
-                        loading={connectorChat.opening}
-                        disabled={busy || runtime.detailLoading || connectorChat.opening}
-                        onClick={() => void connectorChat.open()}
+                        aria-label={t("connectors.check.action")}
+                        loading={checking}
+                        disabled={checkDisabled}
+                        onClick={() => void connectorCheck.start()}
                       >
-                        <MaterialIcon name="question_answer" />{t("connectors.chat.open")}
+                        <MaterialIcon name="checklist" />{t("connectors.check.action")}
                       </UiButton>
-                      {connectorChat.opening && (
-                        <UiButton
-                          size="sm"
-                          variant="ghost"
-                          aria-label={t("connectors.chat.cancel")}
-                          onClick={connectorChat.cancel}
-                        >
-                          {t("connectors.chat.cancel")}
-                        </UiButton>
-                      )}
                       {runtime.dirty && (
                         <span className={styles.hint}>
                           {t("connectors.config.dirty")}
@@ -744,8 +731,14 @@ export function ConnectorsConsole({
                   )}
                 </div>
               </nav>
-              {connectorChat.phase && <p className={styles.notice} role="status">{t(`connectors.chat.phase.${connectorChat.phase}`)}</p>}
-              {connectorChat.error && <p className={styles.error} role="alert">{t(connectorChat.error)}</p>}
+              {connectorCheck.state && (
+                <ConnectorCheckResults
+                  state={connectorCheck.state}
+                  authMode={selected.authMode}
+                  dirty={runtime.dirty}
+                  onOverview={view === "overview" ? undefined : openOverview}
+                />
+              )}
               {view === "skills" ? (
                 <ConnectorSkills key={selected.id} item={selected} />
               ) : (
@@ -883,28 +876,15 @@ export function ConnectorsConsole({
             <button
               type="button"
               className="connectors-actions-row"
-              disabled={busy || runtime.detailLoading || connectorChat.opening}
+              disabled={checkDisabled}
               onClick={() => {
                 setTabsActionsOpen(false);
-                void connectorChat.open();
+                void connectorCheck.start();
               }}
             >
-              <MaterialIcon name="question_answer" />
-              <span>{t("connectors.chat.open")}</span>
+              <MaterialIcon name="checklist" />
+              <span>{t("connectors.check.action")}</span>
             </button>
-            {connectorChat.opening && (
-              <button
-                type="button"
-                className="connectors-actions-row"
-                onClick={() => {
-                  setTabsActionsOpen(false);
-                  connectorChat.cancel();
-                }}
-              >
-                <MaterialIcon name="close" />
-                <span>{t("connectors.chat.cancel")}</span>
-              </button>
-            )}
           </div>
         </BottomSheet>
       ) : null}

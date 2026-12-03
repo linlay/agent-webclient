@@ -899,3 +899,11 @@
 .console.isMobile .tabActions {
   gap: 6px;
 }
+
+.checkResults {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 1.25em;
+  overflow-wrap: anywhere;
+}

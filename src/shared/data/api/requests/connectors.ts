@@ -59,11 +59,14 @@ export function getConnectorSkillDetail(id: string, skillId: string): Promise<Ap
   return requestJson(withQuery(dataEndpoints.adminConnectorSkillDetail.path, endpointQuery(dataEndpoints.adminConnectorSkillDetail, { id, skillId })));
 }
 
-export function getConnectorDefinition(target: ConnectorDefinitionTarget): Promise<ApiResponse<ConnectorDefinition>> {
-  return requestJson<ConnectorDefinition>(withQuery(
+export function getConnectorDefinition(target: ConnectorDefinitionTarget, signal?: AbortSignal): Promise<ApiResponse<ConnectorDefinition>> {
+  const path = withQuery(
     dataEndpoints.adminConnectorDetail.path,
     endpointQuery(dataEndpoints.adminConnectorDetail, target),
-  ));
+  );
+  return signal
+    ? requestJson<ConnectorDefinition>(path, { signal, cache: "no-store" })
+    : requestJson<ConnectorDefinition>(path);
 }
 
 export function updateConnectorDefinition(params: UpdateConnectorDefinitionRequest): Promise<ApiResponse<ConnectorDefinition>> {
@@ -160,9 +163,11 @@ export function connectConnector(id: string, signal?: AbortSignal): Promise<ApiR
   return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, id)), { method: endpoint.method, cache: "no-store", signal, retryUnauthorized: false });
 }
 
-export function checkConnectorConnection(id: string, signal?: AbortSignal): Promise<ApiResponse<ConnectorAuthSession>> {
+export function checkConnectorConnection(id: string, signal?: AbortSignal, component?: string): Promise<ApiResponse<ConnectorAuthSession>> {
   const endpoint = dataEndpoints.connectorCheck;
-  return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, id)), { method: endpoint.method, cache: "no-store", signal, retryUnauthorized: false });
+  return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, { id, ...(component ? { component } : {}) })), {
+    method: endpoint.method, cache: "no-store", signal, retryUnauthorized: false, suppressAuthRedirect: true,
+  });
 }
 
 /** Direct HTTP keeps private values out of data-request debug frames and query caches.

@@ -2,7 +2,7 @@
 import { deleteConnector, cancelConnectorAuth, getAdminConnectors, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, importConnectorArchive, importConnectorMCP, logoutConnectorAuth, startConnectorAuth, updateConnectorDefinition } from "./connectors";
 import { ApiError, requestJson, setAccessToken } from "@/shared/data/api/http";
 import { getConnectors, setAgentConnector, getAdminAgentConnectors, setAdminAgentConnector } from "./connectors";
-import { getConnectorConnections, prepareConnector, saveConnectorCredentials } from "./connectors";
+import { checkConnectorConnection, getConnectorConnections, prepareConnector, saveConnectorCredentials } from "./connectors";
 jest.mock("@/shared/data/api/http", () => ({
   ...jest.requireActual("@/shared/data/api/http"),
   requestJson: jest.fn(),
@@ -13,6 +13,15 @@ it("reads deployment configuration snapshots through the uncached HTTP endpoint"
   const controller = new AbortController();
   await getConnectorConnections(controller.signal);
   expect(requestJson).toHaveBeenCalledWith("/api/connectors/connection", { method: "GET", cache: "no-store", signal: controller.signal });
+});
+
+it("checks a package or MCP component without replaying or redirecting on credential rejection", async () => {
+  const { signal } = new AbortController();
+  await checkConnectorConnection("liteploy", signal);
+  await checkConnectorConnection("demo", signal, "remote&other");
+  const options = { method: "POST", cache: "no-store", signal, retryUnauthorized: false, suppressAuthRedirect: true };
+  expect(requestJson).toHaveBeenNthCalledWith(1, "/api/connectors/check?id=liteploy", options);
+  expect(requestJson).toHaveBeenNthCalledWith(2, "/api/connectors/check?id=demo&component=remote%26other", options);
 });
 
 it("sends private credentials and explicit preparation through uncached HTTP without mutation replay", async () => {

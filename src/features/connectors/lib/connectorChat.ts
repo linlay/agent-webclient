@@ -1,7 +1,7 @@
-import type { AdminAgentConnectorsResponse, ConnectorConnection, ConnectorPreparation, ConnectorSummary } from "@/shared/data";
+import type { ConnectorConnection, ConnectorPreparation, ConnectorSummary } from "@/shared/data";
 
 export class ConnectorChatError extends Error {
-  constructor(public readonly reason: "configurationRequired" | "authorizationRequired" | "preparationFailed" | "preparationTimeout" | "reloadTimeout" | "invalidResponse") {
+  constructor(public readonly reason: "configurationRequired" | "authorizationRequired" | "preparationFailed" | "preparationTimeout" | "invalidResponse") {
     super(`connectors.chat.${reason}`);
   }
 }
@@ -18,25 +18,16 @@ export function readConnectorConnection(value: ConnectorConnection, id: string):
   return value;
 }
 
-function readAgentConnectors(value: AdminAgentConnectorsResponse, agentKey: string): AdminAgentConnectorsResponse {
-  if (!value || value.agentKey !== agentKey || !Array.isArray(value.connectorIds) || !Array.isArray(value.activeConnectorIds) || typeof value.reloadPending !== "boolean") throw new ConnectorChatError("invalidResponse");
-  return value;
-}
-
-export interface ConnectorChatDependencies {
+interface ConnectorPreparationDependencies {
   readConnection: () => Promise<ConnectorConnection>;
   prepare: () => Promise<ConnectorPreparation>;
-  readAgent: () => Promise<AdminAgentConnectorsResponse>;
-  mount: () => Promise<AdminAgentConnectorsResponse>;
   wait: () => Promise<void>;
   assertCurrent: () => void;
   now: () => number;
-  onPhase: (phase: "preparing" | "mounting") => void;
+  onPhase: (phase: "preparing") => void;
 }
 
-/** Preparing a CLI, confirming deployment authorization, and publishing an Agent
- * mount are separate contracts. Navigation is permitted only after all three. */
-export async function ensureConnectorPrepared(item: Pick<ConnectorSummary, "id" | "hasCli" | "builtin">, deps: Pick<ConnectorChatDependencies, "readConnection" | "prepare" | "wait" | "assertCurrent" | "now" | "onPhase">): Promise<ConnectorConnection> {
+export async function ensureConnectorPrepared(item: Pick<ConnectorSummary, "id" | "hasCli" | "builtin">, deps: ConnectorPreparationDependencies): Promise<ConnectorConnection> {
   let connection = readConnectorConnection(await deps.readConnection(), item.id);
   deps.assertCurrent();
   if (connection.capabilities.hasCli && !item.builtin && connection.preparation?.status !== "ready") {
@@ -61,35 +52,6 @@ export async function ensureConnectorPrepared(item: Pick<ConnectorSummary, "id" 
   return connection;
 }
 
-export async function prepareConnectorChat(item: ConnectorSummary, agentKey: string, deps: ConnectorChatDependencies): Promise<void> {
-  const connection = await ensureConnectorPrepared(item, deps);
-  if (connection.configurationRequired && !connection.configured) throw new ConnectorChatError("configurationRequired");
-  if (!["ready", "no_auth"].includes(connection.readiness)) throw new ConnectorChatError("authorizationRequired");
-
-  deps.onPhase("mounting");
-  let state = readAgentConnectors(await deps.readAgent(), agentKey);
-  deps.assertCurrent();
-  if (!state.connectorIds.includes(item.id)) {
-    try { state = readAgentConnectors(await deps.mount(), agentKey); }
-    catch (error) {
-      deps.assertCurrent();
-      // An unknown write result may have saved successfully. Read the source
-      // once; never replay a mount or invent its runtime activation.
-      state = readAgentConnectors(await deps.readAgent(), agentKey);
-      if (!state.connectorIds.includes(item.id)) throw error;
-    }
-    deps.assertCurrent();
-  }
-  const deadline = deps.now() + 60_000;
-  while (state.reloadPending || !state.activeConnectorIds.includes(item.id)) {
-    if (!state.connectorIds.includes(item.id)) throw new ConnectorChatError("invalidResponse");
-    if (deps.now() >= deadline) throw new ConnectorChatError("reloadTimeout");
-    await deps.wait(); deps.assertCurrent();
-    state = readAgentConnectors(await deps.readAgent(), agentKey);
-    deps.assertCurrent();
-  }
-}
-
 export function waitForConnectorPoll(signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const onAbort = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
@@ -97,13 +59,4 @@ export function waitForConnectorPoll(signal: AbortSignal): Promise<void> {
     if (signal.aborted) onAbort();
     else signal.addEventListener("abort", onAbort, { once: true });
   });
-}
-
-let lastNewChat = 0;
-export function connectorChatUrl(agentKey: string, draft = "", now = Date.now()): string {
-  const timestamp = Math.max(Math.floor(now), lastNewChat + 1);
-  if (!agentKey.trim() || !/^[1-9]\d{12}$/.test(String(timestamp)) || draft.length > 2048) throw new ConnectorChatError("invalidResponse");
-  lastNewChat = timestamp;
-  // An explicitly present empty draft still clears previous Composer context.
-  return `/agent/${encodeURIComponent(agentKey.trim())}?${new URLSearchParams({ newChat: String(timestamp), composerDraft: draft })}`;
 }

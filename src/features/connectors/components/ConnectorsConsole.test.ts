@@ -1,8 +1,8 @@
 /** @jest-environment jsdom */
 import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { deleteConnector, ApiError, getAdminConnectors, getAdminTools, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, updateConnectorDefinition } from "@/shared/data";
-import type { ConnectorSummary } from "@/shared/data";
+import { deleteConnector, ApiError, checkConnectorConnection, getAdminConnectors, getAdminTools, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, updateConnectorDefinition } from "@/shared/data";
+import type { ConnectorAuthSession, ConnectorSummary } from "@/shared/data";
 import { I18nProvider } from "@/shared/i18n";
 import { ConnectorsConsole } from "./ConnectorsConsole";
 
@@ -27,6 +27,8 @@ jest.mock("@/shared/ui/CodeEditor", () => ({
 }));
 jest.mock("@/shared/data", () => ({
   ApiError: jest.requireActual("@/shared/data/api/http").ApiError,
+  checkConnectorConnection: jest.fn(), getConnectorConnection: jest.fn(), prepareConnector: jest.fn(),
+  getAgents: jest.fn(), getAdminAgentConnectors: jest.fn(), setAdminAgentConnector: jest.fn(),
   invalidateAgentDetail: jest.fn(), deleteConnector: jest.fn(), getAdminConnectors: jest.fn(), getAdminTools: jest.fn(), getConnectorDefinition: jest.fn(), updateConnectorDefinition: jest.fn(), importConnectorArchive: jest.fn(),
   getConnectorSkills: jest.fn(), getConnectorSkillDetail: jest.fn(),
   getConnectorAuthStatus: jest.fn(), startConnectorAuth: jest.fn(), cancelConnectorAuth: jest.fn(), logoutConnectorAuth: jest.fn(),
@@ -42,8 +44,8 @@ const moreButton = (name: string) => container.querySelector<HTMLButtonElement>(
 const openMore = async (name: string) => { expect(moreButton(name)).toBeDefined(); await act(async () => moreButton(name).click()); };
 const menuItem = (text: string) => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(node => node.textContent?.includes(text))!;
 const clickMenu = async (text: string) => { expect(menuItem(text)).toBeDefined(); await act(async () => menuItem(text).click()); };
-function Harness({ locale = "zh-CN", mobile = false }: { locale?: "zh-CN" | "en-US"; mobile?: boolean }) {
-  const [id, setId] = useState("demo");
+function Harness({ locale = "zh-CN", mobile = false, initialId = "demo" }: { locale?: "zh-CN" | "en-US"; mobile?: boolean; initialId?: string }) {
+  const [id, setId] = useState(initialId);
   return React.createElement(I18nProvider, { locale, persistLocale: false }, React.createElement(ConnectorsConsole, { routeId: id, onRouteIdChange: setId, mobile }));
 }
 beforeEach(() => {
@@ -65,11 +67,12 @@ beforeEach(() => {
     connectorId: id, sessionId: "", status: "unauthorized", expiresAt: "0001-01-01T00:00:00Z" } }));
   jest.mocked(getConnectorSkills).mockResolvedValue({ code: 0, msg: "", data: { connectorId: "demo", skills: [] } });
   container = document.createElement("div");
+  container.className = "layout-mobile";
   document.body.appendChild(container);
   root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); jest.restoreAllMocks(); });
-const mount = async (locale: "zh-CN" | "en-US" = "zh-CN", mobile = false) => { await act(async () => root.render(React.createElement(Harness, { locale, mobile }))); };
+const mount = async (locale: "zh-CN" | "en-US" = "zh-CN", mobile = false, initialId?: string) => { await act(async () => root.render(React.createElement(Harness, { locale, mobile, initialId }))); };
 
 it("shows invalid package diagnostics without authorization checks and allows deletion", async () => {
   // Invalid admin entries have no validated manifest or capability metadata.
@@ -94,7 +97,7 @@ it("shows invalid package diagnostics without authorization checks and allows de
 it("keeps only save and a more action in the mobile tab bar", async () => {
   await mount("zh-CN", true);
   const save = container.querySelector<HTMLButtonElement>(
-    'button[aria-label="保存配置"]',
+    'button[aria-label="保存"]',
   );
   const more = container.querySelector<HTMLButtonElement>(
     'button[aria-label="更多操作"]',
@@ -105,8 +108,65 @@ it("keeps only save and a more action in the mobile tab bar", async () => {
   expect(more?.className).toContain("is-icon-only");
   expect(save?.textContent?.trim()).toBe("");
   expect(more?.textContent?.trim()).toBe("");
-  expect(container.querySelector('button[aria-label="去对话"]')).toBeNull();
+  expect(container.querySelector('button[aria-label="检查"]')).toBeNull();
   expect(container.querySelector('button[aria-label="重新加载配置"]')).toBeNull();
+});
+
+it.each([false, true])("checks Liteploy in place from the detail actions (mobile=%s)", async mobile => {
+  const liteploy = { ...item, id: "liteploy", name: "Liteploy", authMode: "oneid", hasMcp: false } satisfies ConnectorSummary;
+  jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [liteploy] } });
+  jest.mocked(getConnectorDefinition).mockImplementation(async target => ({
+    code: 0, msg: "", data: { ...target, sha256: "liteploy", content: JSON.stringify(target.file === "cli.json"
+      ? { status: { darwin: '"$CONNECTOR_BIN_DIR/liteploy" config test', linux: '"$CONNECTOR_BIN_DIR/liteploy" config test' }, statusMatch: "^Server connection OK", versionCheck: { command: { darwin: "liteploy --version" } } }
+      : liteploy) },
+  }));
+  let finish!: (response: Awaited<ReturnType<typeof checkConnectorConnection>>) => void;
+  jest.mocked(checkConnectorConnection).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await mount("zh-CN", mobile, liteploy.id);
+  if (mobile) {
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]')!.click());
+  }
+  const check = () => {
+    const target = mobile
+      ? Array.from(container.querySelectorAll<HTMLButtonElement>(".connectors-actions-row")).find(node => node.textContent === "检查")
+      : container.querySelector<HTMLButtonElement>('button[aria-label="检查"]');
+    expect(target).toBeInstanceOf(HTMLButtonElement);
+    return target!.click();
+  };
+  await act(async () => check());
+  const result = () => detail().querySelector('[aria-label="连接器检查结果"]')!;
+  expect(result().textContent).toContain("检查中…");
+  expect(checkConnectorConnection).toHaveBeenCalledWith("liteploy", expect.any(AbortSignal), undefined);
+  const data: ConnectorAuthSession = { connectorId: "liteploy", sessionId: "", expiresAt: "", status: "authorized", message: "private response text" };
+  await act(async () => finish({ code: 0, msg: "", data }));
+  expect(result().textContent).toContain("已运行连接器声明的 CLI 状态命令");
+  expect(result().textContent).not.toContain(data.message);
+  const api = jest.requireMock("@/shared/data");
+  expect(api.prepareConnector).not.toHaveBeenCalled();
+  expect(api.getAgents).not.toHaveBeenCalled();
+  expect(api.getAdminAgentConnectors).not.toHaveBeenCalled();
+  expect(api.setAdminAgentConnector).not.toHaveBeenCalled();
+  expect(mockOpenAssistant).not.toHaveBeenCalled();
+  expect(window.location.pathname).toBe("/");
+});
+
+it("cancels a pending check when switching connectors and ignores its late result", async () => {
+  const oneid = { ...item, authMode: "oneid", hasMcp: false } satisfies ConnectorSummary;
+  const next = { ...oneid, id: "next", name: "Next connector" };
+  jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [oneid, next] } });
+  jest.mocked(getConnectorDefinition).mockImplementation(async target => ({
+    code: 0, msg: "", data: { ...target, sha256: "saved", content: JSON.stringify(target.file === "cli.json" ? { status: { darwin: "demo status" } } : oneid) },
+  }));
+  let finish!: (response: Awaited<ReturnType<typeof checkConnectorConnection>>) => void;
+  jest.mocked(checkConnectorConnection).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await mount("en-US");
+  expect(container.querySelector('button[aria-label="Save"]')).not.toBeNull();
+  await click("Check");
+  const signal = jest.mocked(checkConnectorConnection).mock.calls[0][1];
+  await act(async () => Array.from(container.querySelectorAll<HTMLElement>("aside strong")).find(node => node.textContent === next.name)!.click());
+  expect(signal?.aborted).toBe(true);
+  await act(async () => finish({ code: 0, msg: "", data: { connectorId: oneid.id, sessionId: "", status: "authorized", expiresAt: "" } }));
+  expect(container.querySelector('[aria-label="Connector check results"]')).toBeNull();
 });
 
 it("moves the connector list into a left drawer on mobile", async () => {
@@ -220,7 +280,7 @@ it("saves overview fields to connector.json with the current base hash", async (
     name.dispatchEvent(new Event("input", { bubbles: true }));
   });
   jest.mocked(updateConnectorDefinition).mockImplementation(async params => ({ code: 0, msg: "", data: { ...params, sha256: "saved" } }));
-  await click("保存配置");
+  await click("保存");
   expect(updateConnectorDefinition).toHaveBeenCalledWith(expect.objectContaining({ id: "demo", file: "connector.json", baseSha256: "original", content: expect.stringContaining("Renamed connector") }));
   expect(JSON.parse(jest.mocked(updateConnectorDefinition).mock.calls[0][0].content).icon).toBe(item.icon);
   expect(button("概览").textContent).toBe("概览");
@@ -236,7 +296,7 @@ it("keeps built-in fields and the Monaco JSON source read-only", async () => {
   expect(basics.querySelector("textarea")?.readOnly).toBe(true);
   expect(basics.textContent).toContain("只读");
   expect(basics.textContent).not.toContain("可在 JSON 源码中编辑");
-  expect(button("保存配置")).toBeUndefined();
+  expect(button("保存")).toBeUndefined();
   expect(button("删除连接器")).toBeUndefined();
   await openMore("Demo connector");
   expect(menuItem("删除").getAttribute("aria-disabled")).toBe("true");
@@ -269,7 +329,7 @@ it("edits and saves CLI JSON through the Monaco editor without changing the file
     editor.dispatchEvent(new Event("input", { bubbles: true }));
   });
   jest.mocked(updateConnectorDefinition).mockImplementation(async params => ({ code: 0, msg: "", data: { ...params, sha256: "saved" } }));
-  await click("保存配置");
+  await click("保存");
   expect(updateConnectorDefinition).toHaveBeenCalledWith({ id: item.id, file: "cli.json", content: changed, baseSha256: "original" });
 });
 
@@ -292,7 +352,7 @@ it("shows three tabs, moves component details into configuration, and keeps skil
   expect(detail().textContent).toContain("Read connector records");
   expect(detail().textContent).toContain("2.0.0");
   expect(detail().textContent).toContain("Complete guide");
-  expect(button("保存配置")).toBeDefined();
+  expect(button("保存")).toBeDefined();
   await click("源码");
   expect(detail().querySelector("pre")?.textContent).toContain("name: demo-guide");
 });
@@ -524,7 +584,7 @@ jest.mock("@/features/resource-assistant/hooks/useResourceAssistant", () => ({ u
 
 it("keeps the writable configuration and save action beside conversation editing", async () => {
   await mount();
-  expect(button("保存配置")).toBeDefined();
+  expect(button("保存")).toBeDefined();
   await openMore("Demo connector");
   await clickMenu("通过对话编辑");
   expect(mockOpenAssistant).toHaveBeenCalledWith({ kind: "connector", target: { id: "demo", name: "Demo connector" } });
