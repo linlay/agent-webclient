@@ -197,6 +197,7 @@ export interface AgentConnectorsResponse {
 }
 
 export interface AdminAgentConnectorsResponse extends AgentConnectorsResponse {
+  privateConnectorIds?: string[];
   presetConnectorIds: string[];
   declaredConnectorIds: string[];
   activeConnectorIds: string[];

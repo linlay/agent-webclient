@@ -474,6 +474,7 @@ export const zhCNMessages = {
   "agents.interaction.showTerminal.description": "显示 Workspace 终端入口",
   "agents.interaction.reset": "恢复类型默认值",
   "agentConsole.tools.preset": "预置",
+  "agents.connectors.centerSource": "连接器中心",
   "agents.connectors.title": "连接器",
   "agents.connectors.hint": "点击连接器，查看它提供的工具与能力。",
   "agents.connectors.editHint": "选择连接器后，点击页面“保存”提交；账号连接在连接器中心配置。",

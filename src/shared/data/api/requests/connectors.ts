@@ -33,9 +33,11 @@ export async function getAdminAgentConnectors(agentKey: string, signal?: AbortSi
   const response = await requestJson<AdminAgentDetailResponse>(withQuery(endpoint.path, endpointQuery(endpoint, agentKey)), { cache: "no-store", ...(signal ? { signal } : {}) });
   if (!response.data.connectorBindings) throw new Error("Agent connector bindings unavailable");
   const bindings = response.data.connectorBindings;
+  const privateIds = bindings.filter(item => item.source === "private" && !item.pendingRemoval).map(item => item.id);
   // The mounting workflow still consumes the write endpoint's selection DTO.
   return { ...response, data: {
     agentKey: response.data.key,
+    ...(privateIds.length ? { privateConnectorIds: privateIds } : {}),
     connectorIds: bindings.filter(item => !item.pendingRemoval).map(item => item.id),
     presetConnectorIds: bindings.filter(item => item.source === "preset" && !item.pendingRemoval).map(item => item.id),
     declaredConnectorIds: bindings.filter(item => item.source === "agent" && !item.pendingRemoval).map(item => item.id),

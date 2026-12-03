@@ -319,7 +319,6 @@ it("confirms and deletes a mounted private skill while keeping unrelated Agent e
 
   const saved = {
     ...detail,
-    definition: { ...detail.definition, skillConfig: { skills: ["old-center"] } },
     privateSkills: [],
   };
   jest.mocked(getAdminAgentDetail).mockResolvedValue(response(saved));
@@ -332,7 +331,7 @@ it("confirms and deletes a mounted private skill while keeping unrelated Agent e
   expect(updateAgent).not.toHaveBeenCalled();
   expect(modal()).toBeNull();
   expect(editor().form.name).toBe("Draft name");
-  expect(editor().form.skills).toEqual(["new-center"]);
+  expect(editor().form.skills).toEqual(["private-demo", "new-center"]);
   expect(editor().filteredSkillOptions).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: "private-demo", source: "center" }),
   ]));
@@ -371,30 +370,27 @@ it("keeps the private skill import destination visible after choosing a ZIP", as
   expect(modal()?.textContent).toContain(destination);
 });
 
-it("prompts to delete a private skill only after its mounting is saved", async () => {
+it("keeps a directory skill enabled across saves without adding a YAML reference", async () => {
   const detail = mockPrivateSkillDetail();
-  const unmounted = {
+  const automatic = {
     ...detail,
     definition: { ...detail.definition, skillConfig: { skills: ["old-center"] } },
-    privateSkills: detail.privateSkills!.map(skill => ({ ...skill, enabled: false })),
   };
-  jest.mocked(getAdminAgentDetail).mockResolvedValue(response(unmounted));
+  jest.mocked(getAdminAgentDetail).mockResolvedValue(response(automatic));
   await render(false, agent.key);
-
-  await act(async () => editor().onSkillToggle("private-demo", true));
-  expect(editor().form.skills).toEqual(["old-center", "private-demo"]);
-  await act(async () => editor().onSkillToggle("private-demo", false));
   expect(editor().form.skills).toEqual(["old-center"]);
-  expect(modal()).toBeNull();
-  expect(deleteAdminAgentPrivateSkill).not.toHaveBeenCalled();
+  expect(editor().selectedSkills).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: "private-demo", source: "private" }),
+  ]));
 
   jest.mocked(updateAgent).mockImplementation(async params => {
     jest.mocked(getAdminAgentDetail).mockResolvedValue(response({ ...detail, definition: params.definition }));
     return response({ ...agent, definition: params.definition });
   });
-  await act(async () => editor().onSkillToggle("private-demo", true));
+  await act(async () => editor().updateForm({ name: "New name" }));
   await act(async () => saveButton().click());
   expect(updateAgent).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(updateAgent).mock.calls[0][0].definition.skillConfig).toEqual({ skills: ["old-center"] });
   expect(editor().selectedSkills).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: "private-demo", source: "private" }),
   ]));

@@ -312,7 +312,7 @@ export interface AgentEditorOptionsResponse {
 
 export interface AdminAgentConnectorBinding {
   id: string;
-  source: "preset" | "agent";
+  source: "preset" | "agent" | "private";
   active: boolean;
   pendingRemoval?: boolean;
 }

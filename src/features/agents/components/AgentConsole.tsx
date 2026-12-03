@@ -450,7 +450,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
   }, [toolFilter, displayToolOptions, toolSearchText]);
   const selectedSkills = useMemo(
     () =>
-      form.skills.map(
+      [...form.skills, ...privateSkills.map(skill => skill.id).filter(id => !form.skills.some(key => key.toLowerCase() === id.toLowerCase()))].map(
         (key) =>
           agentSkillOptions.find((skill) => skill.id.toLowerCase() === key.toLowerCase()) || {
             id: key,
@@ -458,7 +458,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
             source: "center" as const,
           },
       ),
-    [agentSkillOptions, form.skills],
+    [agentSkillOptions, form.skills, privateSkills],
   );
   const filteredSkillOptions = useMemo(() => {
     const query = skillSearchText.trim().toLowerCase();
@@ -992,10 +992,6 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
       const { data } = await deleteAdminAgentPrivateSkill({ agentKey, id });
       if (sourceLoadSeqRef.current === detailRequestSeq) {
         setDetail(data);
-        setForm((current) => ({
-          ...current,
-          skills: current.skills.filter((skillId) => skillId.toLowerCase() !== id.toLowerCase()),
-        }));
         setSourceLoadedKey("");
         setPrivateSkillRemoval(null);
       }
@@ -1120,16 +1116,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
       const saved = response.data;
       const savedKey = saved.key || form.key.trim();
       const savedForm = formFromDetail(saved);
-      const savedSkillIds = new Set(savedForm.skills.map((id) => id.toLowerCase()));
-      // The structured save response omits private directories. Preserve their
-      // metadata and update which ones the saved definition mounts.
-      setDetail({
-        ...saved,
-        privateSkills: privateSkills.map((skill) => ({
-          ...skill,
-          enabled: savedSkillIds.has(skill.id.toLowerCase()),
-        })),
-      });
+      setDetail({ ...saved, privateSkills });
       setForm(savedForm);
       setFormMode("edit");
       setEditorMode("structured");
@@ -1189,14 +1176,6 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
       });
       const saved = response.data;
       setDetail(saved);
-      setForm((current) => {
-        const imported = formFromDetail(saved);
-        return {
-          ...imported,
-          ...current,
-          skills: [...new Set([...imported.skills, ...current.skills])],
-        };
-      });
       setStructuredDirty(hadUnsavedChanges);
       setPrivateSkillModalOpen(false);
       resetPrivateSkillImport();

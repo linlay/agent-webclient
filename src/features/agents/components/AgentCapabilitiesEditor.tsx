@@ -165,7 +165,7 @@ export const AgentCapabilitiesEditor: React.FC<AgentCapabilitiesEditorProps> = (
                 <div id="agent-skills-manager" className="agent-capability-manager agent-capability-popover agent-capability-popover--compact agent-skill-manager-popover">
                   <Input className="agent-skill-search" aria-label={props.t("agentConsole.context.searchSkills")} prefix={<MaterialIcon name="search" />} placeholder={props.t("agentConsole.context.searchSkills")} value={props.skillSearchText} onChange={(event) => props.onSkillSearchTextChange(event.target.value)} />
                   <div className="agent-selectable-list agent-capability-scroll agent-skill-single-line-list" role="group" aria-label={props.t("agentConsole.field.skills")}>
-                    {props.filteredSkills.map((skill) => {
+                    {props.filteredSkills.filter(skill => skill.source !== "private").map((skill) => {
                       const description = skill.description || props.t(skill.source === "private" ? "agentConsole.privateSkill.source.private" : "agentConsole.privateSkill.source.center");
                       return (
                         <label key={skill.id} className="agent-selectable-row agent-skill-row agent-skill-row--single-line">
@@ -193,7 +193,7 @@ export const AgentCapabilitiesEditor: React.FC<AgentCapabilitiesEditorProps> = (
         </span>
       </div>
       <div className="agent-selected-skill-list" aria-live="polite">
-        <strong>{props.t("agentConsole.context.selectedCount", { count: props.skills.length })}</strong>
+        <strong>{props.t("agentConsole.context.selectedCount", { count: props.selectedSkills.length })}</strong>
         {props.selectedSkills.map((skill) => {
           const description = skill.description || props.t(skill.source === "private" ? "agentConsole.privateSkill.source.private" : "agentConsole.privateSkill.source.center");
           return (

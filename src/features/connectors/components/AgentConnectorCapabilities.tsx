@@ -29,15 +29,16 @@ export function AgentConnectorCapabilities({ items, catalog = [], ready, loading
   const [selectionError, setSelectionError] = useState("");
   const editable = !!onSelectionChange;
   const displayItems = editable ? projectAgentConnectorDraft(agentKey, items, catalog, savedIds, selectedIds) : items;
-  const presetIds = items.filter(item => item.preset).map(item => item.id);
-  const options = [...catalog, ...displayItems.filter(item => !catalog.some(option => option.id === item.id)
+  const privateIds = items.filter(item => item.private).map(item => item.id);
+  const managedIds = items.filter(item => item.preset || item.private).map(item => item.id);
+  const options = [...catalog.filter(item => !privateIds.includes(item.id)), ...displayItems.filter(item => item.private || !catalog.some(option => option.id === item.id)
     && (item.preset || savedIds.includes(item.id) || selectedIds.includes(item.id)))];
-  const selected = (id: string) => presetIds.includes(id) || selectedIds.includes(id);
+  const selected = (id: string) => managedIds.includes(id) || selectedIds.includes(id);
   const filteredOptions = filterConnectorOptions(options, search).sort((a, b) => Number(selected(b.id)) - Number(selected(a.id)) || a.name.localeCompare(b.name));
   const changeSelection = (id: string, enabled: boolean) => {
-    if (!onSelectionChange || disabled || !ready || presetIds.includes(id)) return;
+    if (!onSelectionChange || disabled || !ready || managedIds.includes(id)) return;
     const item = options.find(option => option.id === id);
-    const conflict = enabled && item ? findConnectorSelectionConflict(item, [...selectedIds, ...presetIds], options) : null;
+    const conflict = enabled && item ? findConnectorSelectionConflict(item, [...selectedIds, ...managedIds], options) : null;
     if (conflict) {
       setSelectionError(t("composer.addMenu.connectors.selectionConflict", connectorSelectionConflictNames(conflict, options)));
       return;
@@ -52,11 +53,11 @@ export function AgentConnectorCapabilities({ items, catalog = [], ready, loading
     <div className={styles.options}>
       {!filteredOptions.length && <p className={styles.hint}>{t("agents.connectors.noMatches")}</p>}
       {filteredOptions.map(item => <label key={item.id} className={styles.option}>
-        <input type="checkbox" checked={selected(item.id)} disabled={disabled || !ready || presetIds.includes(item.id)}
+        <input type="checkbox" checked={selected(item.id)} disabled={disabled || !ready || managedIds.includes(item.id)}
           onChange={event => changeSelection(item.id, event.target.checked)} />
         <ConnectorIcon item={item} size={22} />
         <span className={styles.copy}><strong>{item.name}</strong><span>{item.description || item.id}</span></span>
-        {presetIds.includes(item.id) && <span className={styles.meta}><MaterialIcon name="lock" />{t("agentConsole.tools.preset")}</span>}
+        {managedIds.includes(item.id) && <span className={styles.meta}><MaterialIcon name="lock" />{t(privateIds.includes(item.id) ? "agentConsole.privateSkill.source.private" : "agentConsole.tools.preset")}</span>}
       </label>)}
     </div>
     {selectionError && <p role="alert" className={styles.hint}>{selectionError}</p>}
@@ -83,14 +84,14 @@ export function AgentConnectorCapabilities({ items, catalog = [], ready, loading
     {selectionError && !managerOpen && <p role="alert" className={styles.hint}>{selectionError}</p>}
     <div className={styles.list}>{displayItems.map(item => <div key={item.id} className={styles.card}>
       <details className={styles.details}>
-      <summary className={`${styles.summary} ${editable && !item.preset && (selectedIds.includes(item.id) || item.draftChange === "remove") ? styles.withAction : ""}`}>
+      <summary className={`${styles.summary} ${editable && !item.preset && !item.private && (selectedIds.includes(item.id) || item.draftChange === "remove") ? styles.withAction : ""}`}>
         <ConnectorIcon item={item} size={22} />
         <span className={styles.copy}><strong>{item.name}</strong><span>{item.description || item.id}</span></span>
         <span className={styles.meta}>
-          {item.preset && <span><MaterialIcon name="lock" />{t("agentConsole.tools.preset")}</span>}
+          {item.private || item.preset ? <span><MaterialIcon name="lock" />{t(item.private ? "agentConsole.privateSkill.source.private" : "agentConsole.tools.preset")}</span> : <span>{t("agents.connectors.centerSource")}</span>}
           {item.draftChange && <span>{t(item.draftChange === "add" ? "agents.connectors.draftAdded" : "agents.connectors.draftRemoved")}</span>}
           <span>{t(item.pendingRemoval ? "agents.connectors.pendingRemoval" : item.active ? "agents.connectors.active" : "agents.connectors.inactive")}</span>
-          <span>{item.tools.length ? t("connectors.tools.count", { count: item.tools.length }) : item.connector?.hasCli ? "CLI" : item.connector?.hasView ? "VIEW" : item.connector?.hasMcp ? "MCP" : t("connectors.tools.count", { count: 0 })}</span>
+          {!item.private && <span>{item.tools.length ? t("connectors.tools.count", { count: item.tools.length }) : item.connector?.hasCli ? "CLI" : item.connector?.hasView ? "VIEW" : item.connector?.hasMcp ? "MCP" : t("connectors.tools.count", { count: 0 })}</span>}
         </span>
         <MaterialIcon name="expand_more" className={styles.chevron} />
       </summary>
@@ -105,10 +106,10 @@ export function AgentConnectorCapabilities({ items, catalog = [], ready, loading
           {t(`connectors.sync.${server.status}`)} · {t("connectors.tools.count", { count: server.toolCount })}
           {server.diagnostic && ` · ${server.diagnostic.message}`}
         </p>)}
-        {!item.tools.length && !item.missing && <p className={styles.hint}>{t("agents.connectors.noTools")}</p>}
+        {!item.private && !item.tools.length && !item.missing && <p className={styles.hint}>{t("agents.connectors.noTools")}</p>}
       </div>
     </details>
-    {editable && !item.preset && (selectedIds.includes(item.id) || item.draftChange === "remove") &&
+    {editable && !item.preset && !item.private && (selectedIds.includes(item.id) || item.draftChange === "remove") &&
       <UiButton className={styles.remove} size="sm" variant="ghost" disabled={disabled || !ready}
         aria-label={t(item.draftChange === "remove" ? "agents.connectors.restoreNamed" : "agents.connectors.removeNamed", { name: item.name })}
         onClick={() => changeSelection(item.id, item.draftChange === "remove")}>

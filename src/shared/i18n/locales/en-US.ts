@@ -474,6 +474,7 @@ export const enUSMessages = {
   "agents.interaction.showTerminal.description": "Show the Workspace terminal entry",
   "agents.interaction.reset": "Restore mode defaults",
   "agentConsole.tools.preset": "Preset",
+  "agents.connectors.centerSource": "Connector center",
   "agents.connectors.title": "Connectors",
   "agents.connectors.hint": "Expand a connector to see its tools and capabilities.",
   "agents.connectors.editHint": "Save the page to apply connector selections. Set up accounts in the connector center.",

@@ -727,7 +727,7 @@ export function formFromDetail(detail: EditableAgentDetail): AgentFormState {
       (reasoning.enabled === true || Boolean(reasoningEffort)),
     reasoningEffort,
     tools: textListFromUnknown(detail.definition ? toolConfig.tools : ("toolBindings" in detail && detail.toolBindings ? detail.toolBindings.filter(tool => tool.source === "agent").map(tool => tool.name) : ("tools" in detail ? detail.tools : []))),
-    skills: textListFromUnknown(skillConfig.skills || detail.skills),
+    skills: textListFromUnknown(detail.definition ? skillConfig.skills : detail.skills),
     connectors: textListFromUnknown(asRecord(definition.connectorConfig).connectors),
     greetingsText: stringifyJson(
       definition.greetings ?? detail.greetings ?? [],
