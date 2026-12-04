@@ -6,7 +6,7 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    margin: 0 0 8px;
+    margin: 4px 0;
     padding: 14px 18px;
     border: 1px solid color-mix(in srgb, var(--accent-danger) 38%, transparent);
     border-radius: var(--radius-md, 8px);

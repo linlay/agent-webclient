@@ -1200,9 +1200,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   }}
                 />
               )}
-              <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
-                restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
-                discard={requestId => dispatch({ type: "DISCARD_FAILED_SUBMISSION", requestId })} />
               <div
                 ref={composerPillRef}
                 className={`${COMPOSER_PILL_CLASS} ${isFrontendActive ? COMPOSER_PILL_FRONTEND_CLASS : ""} ${isVoiceMode ? COMPOSER_PILL_VOICE_CLASS : ""}`}
@@ -1210,6 +1207,9 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                 {...fileDrop.handlers}
               >
                 {!fileDropSurfaceHost && fileDropHint}
+                <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
+                  restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
+                  discard={requestId => dispatch({ type: "DISCARD_FAILED_SUBMISSION", requestId })} />
                 {nativeShare.busy ? <div role="status" aria-live="polite" className="tw:px-2 tw:text-xs tw:text-ink-muted">
                   {t("nativeShare.receiving")}
                 </div> : null}
