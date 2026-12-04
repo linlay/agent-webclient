@@ -1,0 +1,103 @@
+/* 发送失败后保留的草稿提示：与时间线错误卡一致的浅红底、细红边内联错误卡。 */
+.card {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 8px;
+    padding: 14px 18px;
+    border: 1px solid color-mix(in srgb, var(--accent-danger) 38%, transparent);
+    border-radius: var(--radius-md, 8px);
+    background: color-mix(in srgb, var(--accent-danger) 7%, var(--bg-base, #fff));
+}
+
+.icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    border-radius: 50%;
+    background: var(--accent-danger);
+    color: #fff;
+}
+
+.icon svg {
+    width: 12px;
+    height: 12px;
+}
+
+.body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.title {
+    color: var(--ink, #1d2129);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.description {
+    color: var(--ink-soft, #4e5969);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.actions {
+    display: inline-flex;
+    flex: none;
+    align-self: center;
+    align-items: center;
+    gap: 4px;
+}
+
+.action {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm, 4px);
+    background: transparent;
+    color: var(--ink-soft, #4e5969);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink, #1d2129) 6%, transparent);
+    color: var(--ink, #1d2129);
+}
+
+.action:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent-danger) 70%, transparent);
+    outline-offset: 1px;
+}
+
+.action:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+/* 恢复是主要动作，沿用错误卡的描边小按钮外观。 */
+.restore {
+    border-color: color-mix(in srgb, var(--accent-danger) 62%, transparent);
+    color: var(--accent-danger);
+}
+
+.restore:hover:not(:disabled) {
+    border-color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
+    color: var(--accent-danger);
+}
