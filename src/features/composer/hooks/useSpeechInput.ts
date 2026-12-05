@@ -182,6 +182,7 @@ export function useSpeechInput(input: {
 		speechListening,
 		speechState,
 		speechStatus,
+		startSpeechInput,
 		toggleSpeechInput,
 		stopSpeechInput,
 	};

@@ -1,5 +1,5 @@
 import { SkinVisual } from "@/shared/ui/SkinVisual";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Input, Tooltip } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import type { VoiceChatStatus } from "@/features/voice/lib/voiceState";
@@ -33,6 +33,10 @@ interface ComposerInputProps {
   onCompositionStart: () => void;
   onCompositionEnd: () => void;
   textareaRef: React.RefObject<TextAreaRef>;
+  /** 鼠标在输入框区域长按即开始语音输入，松开结束。 */
+  holdToSpeak?: boolean;
+  onHoldSpeakStart?: () => void;
+  onHoldSpeakEnd?: () => void;
 }
 
 const COMPOSER_MODE_SHELL_CLASS = "composer-mode-shell tw:w-full";
@@ -48,6 +52,9 @@ const COMPOSER_INPUT_EXPAND_ARROW_CLASS =
   "composer-input-expand-arrow tw:[transform:rotate(45deg)_translate(0px,-4px)] tw:group-hover:hidden tw:group-data-[expanded=true]:hidden";
 const COMPOSER_INPUT_EXPAND_ICON_CLASS =
   "tw:hidden tw:group-hover:inline-flex tw:group-data-[expanded=true]:inline-flex";
+// 长按判定：按住超过该时长且期间没有明显拖动，才算“按住说话”而不是点击或选字。
+const HOLD_TO_SPEAK_DELAY_MS = 320;
+const HOLD_TO_SPEAK_MOVE_TOLERANCE_PX = 8;
 export const ComposerInput: React.FC<ComposerInputProps> = ({
   isVoiceMode,
   isFrontendActive,
@@ -70,6 +77,9 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
   onCompositionStart,
   onCompositionEnd,
   textareaRef,
+  holdToSpeak = false,
+  onHoldSpeakStart,
+  onHoldSpeakEnd,
 }) => {
   const { t } = useI18n();
   const pastedText = useComposerPastedText({ value: inputValue, scopeKey: draftScopeKey, onChange: onInputChange, onFilePaste: onPaste, textareaRef });
@@ -82,6 +92,85 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
       inline={Boolean(renderAttachments)} onRemove={pastedText.removePaste}
       onSave={pastedText.updatePaste} onExpand={pastedText.expandPaste} />
   );
+
+  // 长按说话：只在鼠标主键、未拖动时生效；一旦触发就忽略后续移动，
+  // 直到松开或窗口失焦才结束，避免与点击聚焦、拖拽选字冲突。
+  const [holdSpeaking, setHoldSpeaking] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdActiveRef = useRef(false);
+  const holdOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const holdListenersRef = useRef<(() => void) | null>(null);
+  const holdCallbacksRef = useRef({
+    start: onHoldSpeakStart,
+    end: onHoldSpeakEnd,
+  });
+  holdCallbacksRef.current = { start: onHoldSpeakStart, end: onHoldSpeakEnd };
+
+  const clearHoldTimer = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  }, []);
+
+  const stopHoldTracking = useCallback(() => {
+    holdListenersRef.current?.();
+    holdListenersRef.current = null;
+  }, []);
+
+  const endHoldSpeak = useCallback(() => {
+    clearHoldTimer();
+    stopHoldTracking();
+    holdOriginRef.current = null;
+    if (!holdActiveRef.current) return;
+    holdActiveRef.current = false;
+    setHoldSpeaking(false);
+    holdCallbacksRef.current.end?.();
+  }, [clearHoldTimer, stopHoldTracking]);
+
+  useEffect(() => endHoldSpeak, [endHoldSpeak]);
+
+  const handleHoldPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!holdToSpeak || event.pointerType !== "mouse" || event.button !== 0) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest?.("button")) return;
+    clearHoldTimer();
+    stopHoldTracking();
+    holdOriginRef.current = { x: event.clientX, y: event.clientY };
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      holdActiveRef.current = true;
+      setHoldSpeaking(true);
+      holdCallbacksRef.current.start?.();
+    }, HOLD_TO_SPEAK_DELAY_MS);
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (holdActiveRef.current) return;
+      const origin = holdOriginRef.current;
+      if (!origin) return;
+      const moved =
+        Math.abs(moveEvent.clientX - origin.x) >
+          HOLD_TO_SPEAK_MOVE_TOLERANCE_PX ||
+        Math.abs(moveEvent.clientY - origin.y) >
+          HOLD_TO_SPEAK_MOVE_TOLERANCE_PX;
+      if (moved) {
+        clearHoldTimer();
+        holdOriginRef.current = null;
+      }
+    };
+    const handleEnd = () => endHoldSpeak();
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleEnd);
+    window.addEventListener("pointercancel", handleEnd);
+    window.addEventListener("blur", handleEnd);
+    holdListenersRef.current = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleEnd);
+      window.removeEventListener("pointercancel", handleEnd);
+      window.removeEventListener("blur", handleEnd);
+    };
+  };
 
   return (
     <div className={COMPOSER_MODE_SHELL_CLASS}>
@@ -118,7 +207,11 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
             <VoiceControls />
           </div>
         ) : (
-          <div className={COMPOSER_INPUT_WRAPPER_CLASS}>
+          <div
+            className={COMPOSER_INPUT_WRAPPER_CLASS}
+            data-hold-speaking={holdSpeaking ? "true" : undefined}
+            onPointerDown={handleHoldPointerDown}
+          >
             <Tooltip
               title={
                 inputExpanded
@@ -152,11 +245,13 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
               className={COMPOSER_INPUT_TEXTAREA_CLASS}
               variant="borderless"
               placeholder={
-                isFrontendActive
-                  ? t("composer.input.placeholder.frontendActive")
-                  : inputExpanded
-                    ? t("composer.input.placeholder.expanded")
-                    : placeholder || t("composer.input.placeholder.default")
+                holdSpeaking
+                  ? t("composer.speech.holding")
+                  : isFrontendActive
+                    ? t("composer.input.placeholder.frontendActive")
+                    : inputExpanded
+                      ? t("composer.input.placeholder.expanded")
+                      : placeholder || t("composer.input.placeholder.default")
               }
               autoSize={{
                 minRows:

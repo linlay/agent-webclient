@@ -1569,6 +1569,7 @@ export const zhCNMessages = {
   "composer.query.serviceTier.STANDARD": "标准",
   "composer.query.serviceTier.group": "速度",
   "composer.speech.error": "语音识别错误：{detail}",
+  "composer.speech.holding": "正在说话，松开结束",
   "composer.speech.listening": "正在听写...",
   "composer.speech.ready": "点击开始听写",
   "composer.speech.retry": "语音识别未启动，请重试",

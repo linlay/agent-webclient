@@ -1486,6 +1486,7 @@ export const enUSMessages = {
   "composer.query.serviceTier.STANDARD": "Standard",
   "composer.query.serviceTier.group": "Speed",
   "composer.speech.error": "Speech recognition error: {detail}",
+  "composer.speech.holding": "Speaking... release to stop",
   "composer.speech.listening": "Listening...",
   "composer.speech.ready": "Click to start dictation",
   "composer.speech.retry": "Speech recognition did not start. Please try again.",

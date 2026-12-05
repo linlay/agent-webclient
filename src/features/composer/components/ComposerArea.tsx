@@ -667,6 +667,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     speechListening,
     speechState,
     speechStatus,
+    startSpeechInput,
     toggleSpeechInput,
     stopSpeechInput,
   } = useSpeechInput({
@@ -675,6 +676,21 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     setSlashDismissed,
     updateMentionSuggestions,
   });
+
+  // 输入框长按说话：只负责开启/结束这一次听写，识别文本仍写回输入框。
+  const holdSpeakActiveRef = useRef(false);
+  const handleHoldSpeakStart = useCallback(() => {
+    if (speechListening) return;
+    holdSpeakActiveRef.current = true;
+    startSpeechInput();
+  }, [speechListening, startSpeechInput]);
+  const handleHoldSpeakEnd = useCallback(() => {
+    if (!holdSpeakActiveRef.current) return;
+    holdSpeakActiveRef.current = false;
+    stopSpeechInput();
+  }, [stopSpeechInput]);
+  const holdToSpeak =
+    voiceEnabled && speechSupported && !isFrontendActive && !inputDisabled;
 
   function resolveHasCompactUsage(events: typeof state.events): boolean {
     for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -1254,6 +1270,9 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                     isComposingRef.current = false;
                   }}
                   textareaRef={textareaRef}
+                  holdToSpeak={holdToSpeak}
+                  onHoldSpeakStart={handleHoldSpeakStart}
+                  onHoldSpeakEnd={handleHoldSpeakEnd}
                 />
                 <ComposerActions
                   interactionConfig={interactionConfig}
