@@ -32,7 +32,9 @@ describe("resolveDocumentRelativeLink", () => {
 
   it("refuses to climb out of the document root", () => {
     expect(resolveDocumentRelativeLink("../../x.md", workspace)).toBeNull();
-    expect(resolveDocumentRelativeLink("../../x.md", chat)).toBeNull();
+    // This document lives two directories below the Chat root.
+    expect(resolveDocumentRelativeLink("../../x.md", chat)).toBe("@chat/x.md");
+    expect(resolveDocumentRelativeLink("../../../x.md", chat)).toBeNull();
     expect(resolveDocumentRelativeLink("%2e%2e/%2e%2e/x.md", workspace)).toBeNull();
   });
 

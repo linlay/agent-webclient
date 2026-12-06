@@ -98,3 +98,11 @@ it("uses the updated operation and Agent identity after a genuine context change
   expect(openTarget).not.toHaveBeenCalled();
   expect(nextOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "file", agentKey: "next" }));
 });
+
+it("never opens a workspace alias with a parent segment", async () => {
+  await act(async () => root.render(<FocusProbe href="@workspace/../env/errors.md:13" />));
+  const anchor = container.querySelector("a")!;
+  expect(anchor.getAttribute("href")).toBeNull();
+  await act(async () => anchor.click());
+  expect(openTarget).not.toHaveBeenCalled();
+});

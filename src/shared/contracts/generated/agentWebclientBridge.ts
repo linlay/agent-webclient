@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:c0305b252f03a71496e59cd61cdf2e89bc9e5fd99dd788a6188edef88928a8f9
+// sha256:950188146a7d096bef1d3517e9c4cf76cc371e3a3fdb5861473932de67b8b504
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -899,6 +899,13 @@ export function readAgentWebclientHeaderLayoutBootstrap(search: string): AgentWe
 }
 
 // Independent native export capability; pages exchange identities and opaque leases, never paths.
+// A single physical click in the active Desktop main Chat can preview its literal host file link.
+export const HOST_FILE_LINK_GLOBAL = "__AGENT_WEBCLIENT_HOST_FILE_LINK__" as const;
+export const HOST_FILE_LINK_CHANNEL = "chatWorkPanel.openClickedHostFile" as const;
+export interface HostFileLinkBridge {
+  open(href: string, chatId: string, agentKey: string): Promise<boolean>;
+}
+
 export const ARTIFACT_DRAG_GLOBAL = "__AGENT_WEBCLIENT_ARTIFACT_DRAG__" as const;
 export const ARTIFACT_DRAG_PREPARE_CHANNEL = "artifacts.drag.prepare" as const;
 export const ARTIFACT_DRAG_START_CHANNEL = "artifacts.drag.start" as const;
