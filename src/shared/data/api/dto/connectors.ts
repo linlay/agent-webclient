@@ -226,6 +226,7 @@ export interface UpdateConnectorOrderRequest {
 export interface ConnectorConnection {
   connectorId: string;
   configured: boolean;
+  disconnected?: boolean;
   configurationRequired: boolean;
   readiness: string;
   authentication: ConnectorAuthSession;

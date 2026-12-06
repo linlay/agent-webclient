@@ -7,9 +7,9 @@ import { useReconnectSignal } from "@/features/transport/hooks/useRefreshSignals
 import { ConnectorChatError, readConnectorConnection } from "../lib/connectorChat";
 
 const asError = (cause: unknown) => cause instanceof Error ? cause : new Error(String(cause));
-// Platform owns builtin.*. Its older delegated CLIs have no managed account;
-// external delegated packages must still satisfy their configured marker.
+// A first OneID mount uses the current host identity without a deployment confirmation.
 const hasConnectionConfiguration = (connection: ConnectorConnection) => !connection.configurationRequired || connection.configured
+  || connection.capabilities.authMode === "oneid" && !connection.disconnected && connection.authentication.status === "authorized"
   || connection.connectorId.toLowerCase().startsWith("builtin.") && ["delegated", "not_required"].includes(connection.authentication.status);
 
 /** Agent owns associations; connector configuration is checked before adding a mount. */

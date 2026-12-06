@@ -49,7 +49,7 @@ WS `/api/agent` 返回 tools/skills/connectors ID 数组；WS `/api/connectors` 
 
 开关只读取 `/api/agent.connectors` 的已保存非预置 ID。`PUT /api/agents/connectors` 提交 `{agentKey,connectorId,enabled}`，响应为 `{agentKey,connectorIds,reloadPending}`。连接器已勾选但 `active:false` 时显示挂载待生效。账号断开或授权失效时保留已保存挂载和图标入口，并在弹层中用红字提示重新连接。关闭开关只修改当前 Agent 的挂载，共享账号授权由连接器中心管理。Composer 不请求管理端目录或认证详情。
 
-开启前按 ID 读取最新 `configurationRequired/configured`，未配置时引导到连接器中心，沿用旧内置委托认证兼容。关闭已有挂载可直接提交。排序与互斥检查继续使用完整的已保存挂载。目录状态来自本地授权、准备及 MCP 同步快照，读取不会执行 CLI 或探测上游，状态未确认单独显示。
+开启前按 ID 读取最新连接快照。OneID 首次挂载复用宿主身份，Platform 返回已授权且用户未主动断开时可直接开启。其他需配置账号的连接器继续检查 `configured`，并兼容旧内置委托认证。关闭已有挂载可直接提交。排序与互斥检查继续使用完整的已保存挂载。目录状态来自本地授权、准备及 MCP 同步快照，读取不会执行 CLI 或探测上游，状态未确认单独显示。
 
 保存期间使 Agent 详情缓存与在途可用性检查失效，显示加载并禁止重复切换，成功后使用响应中的配置；失败保留诊断并重新读取源配置，避免网络中断后误报状态。初始配置加载失败时不假设所有连接器关闭，提供重试。切换 Agent 或关闭面板后忽略旧响应。
 

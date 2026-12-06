@@ -200,6 +200,31 @@ it("removes a saved mount even when reading the connector account fails", async 
   expect(runtime.data?.connectorIds).toEqual(["meeting"]);
 });
 
+it.each([
+  { status: "authorized", disconnected: false, enabled: true },
+  { status: "authorized", disconnected: true, enabled: false },
+  { status: "unauthorized", disconnected: false, enabled: false },
+  { status: "setup_required", disconnected: false, enabled: false },
+] as const)("checks host identity for a first OneID mount ($status, disconnected=$disconnected)", async ({ status, disconnected, enabled }) => {
+  const id = "identity-cli";
+  const state = connection(id, {
+    configured: false, disconnected, readiness: status === "setup_required" ? "preparing" : "configuration_required",
+    capabilities: { ...connection(id).capabilities, authMode: "oneid", hasCli: true },
+    authentication: { ...connection(id).authentication, status },
+  });
+  jest.mocked(getConnectorConnection).mockResolvedValue({ code: 0, msg: "", data: state });
+  jest.mocked(setAgentConnector).mockResolvedValue(saved("zenmi", [id]));
+  await mount();
+  await act(async () => runtime.setSelected(id, true));
+  if (enabled) {
+    expect(setAgentConnector).toHaveBeenCalledWith({ agentKey: "zenmi", connectorId: id, enabled: true });
+    expect(runtime.data?.connectorIds).toContain(id);
+  } else {
+    expect(setAgentConnector).not.toHaveBeenCalled();
+    expect(runtime.saveError).toBeTruthy();
+  }
+});
+
 it.each(["preparing", "pending_verification", "authorization_required", "unavailable"])("preserves configured mounting through %s rather than treating readiness as unlink", async readiness => {
   jest.mocked(getConnectorConnection).mockResolvedValue({ code: 0, msg: "", data: connection("docs", { readiness }) });
   jest.mocked(setAgentConnector).mockResolvedValue(saved("zenmi", ["docs"]));
