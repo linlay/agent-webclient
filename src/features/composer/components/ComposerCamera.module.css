@@ -1,0 +1,61 @@
+.dialog :global(.ant-modal-content) {
+  padding: 0;
+  border-radius: 14px;
+  background: var(--desktop-overlay-panel-bg);
+}
+
+.dialog :global(.ant-modal-header) {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 48px 0 14px;
+  background: transparent;
+}
+
+.dialog :global(.ant-modal-title) {
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.dialog :global(.ant-modal-close) {
+  top: 3px;
+  inset-inline-end: 6px;
+  width: 34px;
+  height: 34px;
+}
+
+.dialog :global(.ant-modal-body) {
+  padding: 0 10px;
+}
+
+.dialog :global(.ant-modal-footer) {
+  margin-top: 0;
+  padding: 10px 12px;
+}
+
+.preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: min(68vh, calc(100dvh - 140px));
+  border-radius: 8px;
+  background: #101112;
+  object-fit: contain;
+}
+
+.preview[hidden] {
+  display: none;
+}
+
+.status {
+  margin: 8px 2px 0;
+}
+
+@media (max-width: 560px) {
+  .preview {
+    aspect-ratio: 4 / 3;
+  }
+}

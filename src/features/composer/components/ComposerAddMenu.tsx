@@ -67,6 +67,7 @@ export interface AddMenuTriggerProps {
   onSelectSkills?: (skills: AgentSkill[], selected: boolean, packageId?: string) => void;
   onOpenFilePicker: () => void;
   onCaptureScreenshot: () => void;
+  onOpenCamera?: () => void;
   /** 仅在截屏不可用时作为悬浮说明；可用时留空，标签本身已说明动作 */
   screenshotDisabledReason?: string;
   onAddReference: (reference: ComposerContextReferenceInput) => void;
@@ -99,10 +100,11 @@ const sectionMeta: Record<
   },
 };
 // 一级面板导航条目："divider" 为分割线，可自由插入任意位置
-type NavEntry = Section | "screenshot" | "planning" | "editing" | "divider";
+type NavEntry = Section | "screenshot" | "camera" | "planning" | "editing" | "divider";
 const sectionNav: NavEntry[] = [
   "files",
   "screenshot",
+  "camera",
   "divider",
   "planning",
   "editing",
@@ -517,12 +519,8 @@ const AddMenuPanel: React.FC<
   const hoverTimer = useRef<number | undefined>(undefined);
   const detailSwipeStart = useRef<{ x: number; y: number; editable: boolean } | null>(null);
   // 并排布局要求最宽的二级面板也能放在导航右侧；否则退回单栏逐级。
-  const widestDetailWidth = sectionNav.reduce(
-    (widest, entry) =>
-      entry === "divider" || entry === "screenshot" || entry === "planning" || entry === "editing"
-        ? widest
-        : Math.max(widest, sectionMeta[entry].detailWidth || DEFAULT_DETAIL_WIDTH),
-    DEFAULT_DETAIL_WIDTH,
+  const widestDetailWidth = Math.max(
+    ...Object.values(sectionMeta).map(({ detailWidth }) => detailWidth ?? DEFAULT_DETAIL_WIDTH),
   );
   const availableWidth =
     props.maxWidth ?? (typeof window === "undefined" ? 0 : window.innerWidth);
@@ -599,6 +597,7 @@ const AddMenuPanel: React.FC<
     if (entry === "screenshot")
       return props.canCaptureDesktopScreenshot &&
         props.interactionConfig?.attachment.localFiles !== false;
+    if (entry === "camera") return !!props.onOpenCamera;
     if (entry === "divider") return true;
     if (entry === "planning") return props.canUsePlanningMode;
     if (entry === "editing") return props.canUseEditingMode;
@@ -780,6 +779,22 @@ const AddMenuPanel: React.FC<
           >
             <MaterialIcon name="crop_free" />
             <span>{t("composer.addMenu.screenshot")}</span>
+          </UiButton>
+        ) : entry === "camera" ? (
+          <UiButton
+            key={entry}
+            variant="ghost"
+            size="sm"
+            role="menuitem"
+            className={presentationClasses("composer-add-menu-nav-item")}
+            disabled={props.disabled || props.isMainChatRunning}
+            onClick={() => {
+              props.onClose();
+              props.onOpenCamera?.();
+            }}
+          >
+            <MaterialIcon name="image" />
+            <span>{t("composer.camera.title")}</span>
           </UiButton>
         ) : entry === "planning" || entry === "editing" ? (
           <UiButton

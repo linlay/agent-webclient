@@ -89,6 +89,8 @@ import { useDesktopSelectionActions } from "@/features/composer/hooks/useDesktop
 import { BrowserSelectionToolbar } from "@/features/selection/components/BrowserSelectionToolbar";
 import { BrowserSelectionPanels } from "@/features/composer/components/BrowserSelectionPanels";
 import { isDesktopAppMode } from "@/shared/utils/routing";
+import { isEmbedMode } from "@/shared/config/embed";
+import { ComposerCamera } from "./ComposerCamera";
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
 import { useSelectedTextFragments } from "@/features/selection/hooks/useSelectedTextFragments";
 import { useComposerSkillMenuQuery } from "../hooks/useComposerSkillMenuQuery";
@@ -1003,6 +1005,15 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     textareaRef,
   });
 
+  const canTakePhoto = fileDropAllowed && !isMainChatRunning && !isEmbedMode() &&
+    typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
+  const cameraScope = JSON.stringify([currentAgentKey, state.chatId, attachmentResetVersion]);
+  const [openCameraScope, setOpenCameraScope] = useState<string | null>(null);
+  const closeCamera = useCallback(() => setOpenCameraScope(null), []);
+  useEffect(() => {
+    if (!canTakePhoto || openCameraScope !== cameraScope) closeCamera();
+  }, [canTakePhoto, cameraScope, closeCamera, openCameraScope]);
+
   const composerContextValue = useMemo<ComposerContextValue>(
     () => ({
       inputValue,
@@ -1104,6 +1115,13 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
 
   return withSelectionSurfaces(
     <ComposerProvider value={composerContextValue}>
+      {canTakePhoto && openCameraScope === cameraScope && (
+        <ComposerCamera
+          mobile={touchComposer || (navigator.maxTouchPoints > 0 && window.matchMedia?.("(pointer: coarse)").matches)}
+          onClose={closeCamera}
+          onAddPhoto={(file) => stageFiles([file])}
+        />
+      )}
       <div
         ref={composerRef}
         className={`${COMPOSER_AREA_CLASS} ${isFrontendActive ? COMPOSER_AREA_FRONTEND_CLASS : ""}`}
@@ -1317,6 +1335,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   onTogglePlanningMode={togglePlanningMode}
                   onEditingModeChange={handleEditingModeChange}
                   onAddReference={addContextReference}
+                  onOpenCamera={canTakePhoto ? () => setOpenCameraScope(cameraScope) : undefined}
                   currentAgentKey={currentAgentKey}
                   isMainChatRunning={isMainChatRunning}
                   referenceSelectionDisabled={referenceSelectionDisabled}
