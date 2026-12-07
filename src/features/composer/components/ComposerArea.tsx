@@ -969,11 +969,11 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     submit: handleSend, interrupt: interruptCurrentRun });
 
   const handleKeyDown = useComposerKeyboard({
-    onSubmitQueuedSteer: isMainChatRunning && !isFrontendActive && !chatTransitionBlocking ? () => handleSend(true) : undefined,
+    onSubmitQueuedSteer: isMainChatRunning && !isFrontendActive && !chatTransitionBlocking ? () => handleSend(false) : undefined,
     closeMention,
     dispatch,
     onSelectSlashItem: handleSelectSlashItem,
-    handleSend,
+    handleSend: () => handleSend(true),
     onTogglePlanningMode: togglePlanningMode,
     canUsePlanningMode: planningModeAvailable,
     isComposingRef,
