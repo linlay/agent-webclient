@@ -11,9 +11,23 @@
     box-shadow: none;
 }
 
-:global(.plan-header.ui-btn.ui-btn-ghost) {
+:global(.plan-header-row) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     width: 100%;
+    min-width: 0;
+}
+
+:global(.plan-header.ui-btn.ui-btn-ghost) {
+    flex: 1 1 auto;
+    min-width: 0;
     justify-content: flex-start;
+}
+
+:global(.plan-close.ui-btn.ui-btn-ghost) {
+    flex: 0 0 auto;
+    color: var(--ink-muted);
 }
 
 :global(.plan-header):hover {

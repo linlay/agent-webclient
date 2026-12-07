@@ -2869,6 +2869,7 @@ export const enUSMessages = {
   "plan.summary.status.running": "Running",
   "plan.summary.status.canceled": "Canceled",
   "plan.summary.titleText": "Tasks",
+  "plan.panel.close": "Close tasks",
   "plan.summary.duration.ms": "{count}ms",
   "plan.summary.duration.seconds": "{count}s",
   "plan.summary.duration.minSec": "{m}m {s}s",

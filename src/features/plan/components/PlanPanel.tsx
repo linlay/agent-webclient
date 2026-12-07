@@ -2,6 +2,11 @@ import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import planPresentation from "@/features/plan/components/PlanPresentation.module.css";
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppState, useAppDispatch } from "@/app/state/AppContext";
+import {
+  buildDismissedPlanKey,
+  dismissPlan,
+  isPlanDismissed,
+} from "@/features/plan/lib/planDismissal";
 import { buildPlanSummaryView, hasRunningPlanTask } from "@/features/plan/lib/planSummary";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { useI18n } from "@/shared/i18n";
@@ -17,6 +22,17 @@ export const PlanPanel: React.FC = () => {
   const dispatch = useAppDispatch();
   const { t } = useI18n();
   const [now, setNow] = useState(() => Date.now());
+  const [localClosedPlanId, setLocalClosedPlanId] = useState("");
+  const [, setDismissedRevision] = useState(0);
+
+  const dismissedKey = buildDismissedPlanKey(state.chatId, state.plan?.planId);
+  const currentPlanId = String(state.plan?.planId || "").trim() || "plan";
+  const isClosed = Boolean(
+    state.plan &&
+      (dismissedKey
+        ? isPlanDismissed(dismissedKey)
+        : localClosedPlanId === currentPlanId),
+  );
 
   const isConversationActive =
     state.streaming ||
@@ -24,7 +40,11 @@ export const PlanPanel: React.FC = () => {
       state.currentChatActiveRun?.chatId === state.chatId);
 
   useEffect(() => {
-    if (!state.plan || !isConversationActive) {
+    setLocalClosedPlanId("");
+  }, [state.chatId, state.plan?.planId]);
+
+  useEffect(() => {
+    if (!state.plan || isClosed || !isConversationActive) {
       return;
     }
     const hasRunningTask = hasRunningPlanTask(state.planRuntimeByTaskId);
@@ -36,11 +56,8 @@ export const PlanPanel: React.FC = () => {
       setNow(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [state.plan, state.planRuntimeByTaskId, isConversationActive]);
+  }, [state.plan, state.planRuntimeByTaskId, isClosed, isConversationActive]);
 
-  if (!state.plan) return null;
-
-  const planListId = `floating-plan-list-${String(state.plan.planId || "plan").replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const summary = useMemo(
     () => buildPlanSummaryView(
       state.plan,
@@ -53,32 +70,37 @@ export const PlanPanel: React.FC = () => {
     [state.plan, state.planRuntimeByTaskId, state.taskItemsById, now, t, isConversationActive],
   );
 
+  if (!state.plan || isClosed) return null;
+
+  const planListId = `floating-plan-list-${String(state.plan.planId || "plan").replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
   return (
     <div
       className={presentationClasses(`floating-plan ${state.planExpanded ? "is-expanded" : ""}`)}
       id={presentationClasses("floating-plan")}
     >
-      <UiButton
-        className={presentationClasses("plan-header")}
-        variant="ghost"
-        size="sm"
-        aria-expanded={state.planExpanded}
-        aria-controls={planListId}
-        onClick={() => {
-          if (state.planAutoCollapseTimer) {
-            window.clearTimeout(state.planAutoCollapseTimer);
-            dispatch({ type: "SET_PLAN_AUTO_COLLAPSE_TIMER", timer: null });
-          }
-          dispatch({
-            type: "SET_PLAN_EXPANDED",
-            expanded: !state.planExpanded,
-          });
-          dispatch({
-            type: "SET_PLAN_MANUAL_OVERRIDE",
-            override: !state.planExpanded,
-          });
-        }}
-      >
+      <div className="plan-header-row">
+        <UiButton
+          className={presentationClasses("plan-header")}
+          variant="ghost"
+          size="sm"
+          aria-expanded={state.planExpanded}
+          aria-controls={planListId}
+          onClick={() => {
+            if (state.planAutoCollapseTimer) {
+              window.clearTimeout(state.planAutoCollapseTimer);
+              dispatch({ type: "SET_PLAN_AUTO_COLLAPSE_TIMER", timer: null });
+            }
+            dispatch({
+              type: "SET_PLAN_EXPANDED",
+              expanded: !state.planExpanded,
+            });
+            dispatch({
+              type: "SET_PLAN_MANUAL_OVERRIDE",
+              override: !state.planExpanded,
+            });
+          }}
+        >
 				<Flex align="center" gap={10}>
 					<span className="plan-title">{summary.titleText}</span>
 					<UiTag className="plan-summary-status" tone="accent">
@@ -101,7 +123,30 @@ export const PlanPanel: React.FC = () => {
 						/>
 					</span>
 				</Flex>
-      </UiButton>
+        </UiButton>
+        <UiButton
+          className="plan-close ui-icon-hover-24"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label={t("plan.panel.close")}
+          title={t("plan.panel.close")}
+          onClick={() => {
+            if (state.planAutoCollapseTimer) {
+              window.clearTimeout(state.planAutoCollapseTimer);
+              dispatch({ type: "SET_PLAN_AUTO_COLLAPSE_TIMER", timer: null });
+            }
+            if (dismissedKey) {
+              dismissPlan(dismissedKey);
+              setDismissedRevision((revision) => revision + 1);
+            } else {
+              setLocalClosedPlanId(currentPlanId);
+            }
+          }}
+        >
+          <MaterialIcon name="close" />
+        </UiButton>
+      </div>
 
       <ul className="plan-list" id={planListId}>
         {summary.normalizedTasks.map((task) => {

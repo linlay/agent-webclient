@@ -3036,6 +3036,7 @@ export const zhCNMessages = {
   "plan.summary.status.running": "进行中",
   "plan.summary.status.canceled": "已取消",
   "plan.summary.titleText": "任务列表",
+  "plan.panel.close": "关闭任务列表",
   "plan.summary.duration.ms": "{count}毫秒",
   "plan.summary.duration.seconds": "{count}秒",
   "plan.summary.duration.minSec": "{m}分{s}秒",

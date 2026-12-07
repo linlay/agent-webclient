@@ -158,6 +158,10 @@
     padding-bottom: 4px;
 }
 
+.bottom-dock-plan-rail:empty {
+    display: none;
+}
+
 .bottom-dock-tool-rail,
 .bottom-dock-composer-rail {
     position: relative;
