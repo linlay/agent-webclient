@@ -18,8 +18,10 @@
 }
 
 .drawer :global(.ant-drawer-body) {
+  display: flex;
   min-height: 0;
   flex: 1 1 auto;
+  flex-direction: column;
   overflow: hidden;
   padding: 0;
 }
@@ -423,7 +425,11 @@
   }
 }
 
-/* 移动端右滑关闭的手势承载面；不改变内部滚动/横向内容。 */
+/* 移动端右滑关闭的手势承载面；保持确定高度链，避免内部 Tabs / Virtuoso 塌陷为 0。 */
 .swipeCloseSurface {
-  min-height: 100%;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
 }
