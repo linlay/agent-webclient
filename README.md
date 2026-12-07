@@ -145,7 +145,7 @@ make dev
 开发模式下，Webpack Dev Server 会代理：
 
 - 普通 `/api/*` 到 `BASE_URL`
-- 实时语音 v1 与普通 API 共用 Platform `BASE_URL`；`VOICE_ENABLED=true` 且 capabilities.enabled 才显示入口。默认关闭，已通过隔离与 Chrome 合成输入验证，真实供应商/真人/设备验收待完成。
+- 实时语音 v2 与普通 API 共用 Platform `BASE_URL`。设置 `VOICE_ENABLED=true` 且能力接口返回 `enabled:true` 时显示入口。已用合成输入和模拟供应商验证直连 Platform main 的首轮语聊。真实供应商、真人和设备验收待完成。
 - `/ws` 到 `BASE_URL`
 - `/auth/*` 到 `BASE_URL`，供 Gateway OIDC/SSO 使用
 

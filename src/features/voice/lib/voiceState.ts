@@ -23,7 +23,6 @@ export interface VoiceChatState {
   error: string;
   capabilities: VoiceCapabilities | null;
   selectedVoice: string;
-  mode: "auto" | "manual";
   awaiting: boolean;
   currentAgentKey: string;
   currentAgentName: string;
@@ -47,7 +46,7 @@ export type VoiceAction =
 export function createInitialVoiceChatState(): VoiceChatState {
   return {
     status: "idle", sessionActive: false, partialUserText: "", partialAssistantText: "",
-    error: "", capabilities: null, selectedVoice: "", mode: "auto", awaiting: false,
+    error: "", capabilities: null, selectedVoice: "", awaiting: false,
     currentAgentKey: "", currentAgentName: "",
   };
 }

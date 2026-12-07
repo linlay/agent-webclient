@@ -167,7 +167,7 @@ function createState(overrides: Partial<AppState> = {}): AppState {
 		inputMode: "text",
 		voiceChat: {
       status: "idle", sessionActive: false, partialUserText: "", partialAssistantText: "", error: "",
-      capabilities: null, selectedVoice: "", mode: "auto", awaiting: false,
+      capabilities: null, selectedVoice: "", awaiting: false,
       currentAgentKey: "", currentAgentName: "",
     },
 		pendingSteers: {},

@@ -24,19 +24,28 @@ class Socket {
   close = jest.fn();
   constructor(readonly url: string, readonly protocols: string[]) { Socket.instance = this; }
 }
-const capabilities: VoiceCapabilities = { enabled: true, version: 1, reason: "", websocketPath: "/api/voice/ws",
+const capabilities: VoiceCapabilities = { enabled: true, version: 2, reason: "", websocketPath: "/api/voice/ws",
   input: { codecs: ["pcm_s16le"], sampleRate: 16000, channels: 1 }, output: { codecs: ["pcm_s16le"], sampleRates: [16000, 24000] },
   voices: [{ id: "voice", label: "Voice" }], defaultVoice: "voice" };
 const patch = jest.fn();
 const onRun = jest.fn();
 function frame(message: Record<string, unknown>) { Socket.instance.onmessage?.({ data: JSON.stringify(message) }); }
 function sent() { return Socket.instance.send.mock.calls.map(([message]) => typeof message === "string" ? JSON.parse(message) : message); }
-async function open(mode: "auto" | "manual" = "auto") {
-  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "chat", voice: "voice", mode, patch, onRun });
+const listenStart = (turn: number) => ({ type: "listen", state: "start", turn, requestId: `voice:session:${turn}`, intent: "conversation" });
+function listenReady(turn: number) { frame({ type: "listen.ready", turn, requestId: listenStart(turn).requestId }); }
+function hello(chatId = "chat") {
+  frame({ type: "hello", version: 2, sessionId: "session", agentKey: "agent", chatId,
+    audio: { output: { codec: "pcm_s16le", channels: 1, sampleRate: 24000 } } });
+}
+function startRun() { frame({ type: "run", state: "start", chatId: "chat", runId: "run" }); }
+function finishRun() { frame({ type: "run", state: "end", chatId: "chat", runId: "run", finishReason: "complete" }); }
+async function open(confirmListen = true) {
+  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "chat", voice: "voice", patch, onRun });
   await session.prepare();
   session.connect("test-token");
   Socket.instance.onopen?.();
-  frame({ type: "hello", version: 1, agentKey: "agent", chatId: "chat", audio: { output: { codec: "pcm_s16le", channels: 1, sampleRate: 24000 } } });
+  hello();
+  if (confirmListen) listenReady(1);
   return session;
 }
 beforeEach(() => {
@@ -47,35 +56,42 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-it("sends v1 media controls and uses the bearer subprotocol without URL credentials", async () => {
-  const session = await open("manual");
+it("sends v2 controls and buffers PCM and manual stop until listen.ready", async () => {
+  const session = await open(false);
   expect(Socket.instance.url).toBe("ws://localhost/api/voice/ws");
   expect(Socket.instance.protocols).toEqual(["bearer.test-token"]);
-  expect(sent()[0]).toMatchObject({ type: "hello", version: 1, agentKey: "agent", chatId: "chat" });
-  expect(sent()[1]).toEqual({ type: "listen", state: "start", mode: "manual" });
+  expect(sent()[0]).toMatchObject({ type: "hello", version: 2, agentKey: "agent", chatId: "chat",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  expect(sent()[1]).toEqual(listenStart(1));
+  const firstPCM = new Uint8Array(640).fill(1);
+  sendPCM(firstPCM);
   capture.stop.mockImplementationOnce(flush => { if (flush) sendPCM(new Uint8Array([0, 0])); });
   session.stopListening();
   session.stopListening();
-  expect(sent().slice(-2)).toEqual([new Uint8Array([0, 0]), { type: "listen", state: "stop", mode: "manual" }]);
+  expect(sent()).toHaveLength(2);
+  listenReady(1);
+  expect(sent().slice(2)).toEqual([firstPCM, new Uint8Array([0, 0]),
+    { type: "listen", state: "stop", turn: 1, requestId: listenStart(1).requestId }]);
   frame({ type: "stt", turn: 1, final: true, text: "complete original question" });
-  frame({ type: "run", turn: 1, state: "start", chatId: "chat", runId: "real-run" });
+  frame({ type: "run", state: "start", chatId: "chat", runId: "real-run" });
   expect(onRun).toHaveBeenCalledWith("chat", "real-run");
   expect(sent().filter(value => value.type).map(value => value.type)).toEqual(["hello", "listen", "listen"]);
   session.close();
 });
 it("starts a new Chat and listens after the hello handshake", async () => {
-  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", newChat: true, voice: "voice", mode: "auto", patch, onRun });
+  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", newChat: true, voice: "voice", patch, onRun });
   await session.prepare(); session.connect("test-token"); Socket.instance.onopen?.();
   expect(sent()[0]).toMatchObject({ type: "hello", newChat: true });
   expect(sent()[0].chatId).toBeUndefined();
-  frame({ type: "hello", version: 1, agentKey: "agent", chatId: "fresh-chat", audio: { output: { codec: "pcm_s16le", channels: 1, sampleRate: 24000 } } });
-  expect(sent()[1]).toEqual({ type: "listen", state: "start", mode: "auto" });
-  frame({ type: "run", turn: 1, state: "start", chatId: "fresh-chat", runId: "fresh-run" });
+  hello("fresh-chat");
+  expect(sent()[1]).toEqual(listenStart(1));
+  listenReady(1);
+  frame({ type: "run", state: "start", chatId: "fresh-chat", runId: "fresh-run" });
   expect(onRun).toHaveBeenCalledWith("fresh-chat", "fresh-run");
   session.close();
 });
 it("does not retry a rejected creation handshake without its new-Chat intent", async () => {
-  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", newChat: true, voice: "voice", mode: "auto", patch, onRun });
+  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", newChat: true, voice: "voice", patch, onRun });
   await session.prepare(); session.connect("test-token"); Socket.instance.onopen?.();
   frame({ type: "error", code: "invalid_request", msg: "unsupported hello" });
   jest.advanceTimersByTime(20000);
@@ -87,33 +103,46 @@ it("does not retry a rejected creation handshake without its new-Chat intent", a
   session.close();
 });
 
+it("closes without releasing PCM when the listen confirmation has the wrong requestId", async () => {
+  await open(false);
+  sendPCM(new Uint8Array(640));
+  frame({ type: "listen.ready", turn: 1, requestId: "other" });
+  expect(sent()).toHaveLength(2);
+  expect(Socket.instance.close).toHaveBeenCalledTimes(1);
+  expect(patch).toHaveBeenLastCalledWith({ status: "error", sessionActive: false, error: "Invalid listen confirmation" });
+});
+
 it("waits for successful Run, tts.stop and actual local drain before listening again", async () => {
   const session = await open();
   frame({ type: "stt", turn: 1, final: true, text: "hello" });
-  frame({ type: "run", turn: 1, state: "end", finishReason: "complete" });
+  startRun();
+  finishRun();
   expect(sent()).toHaveLength(2); // Run end arrives before TTS start.
-  frame({ type: "tts", turn: 1, state: "start", text: "full answer" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "full answer" });
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  frame({ type: "tts", turn: 1, speechId: "old", purpose: "final", state: "stop", reason: "done" });
+  expect(player.finish).not.toHaveBeenCalled();
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "done" });
   expect(player.append).toHaveBeenCalledTimes(1);
   expect(sent()).toHaveLength(2);
   drained();
-  expect(sent().at(-1)).toEqual({ type: "listen", state: "start", mode: "auto" });
+  expect(sent().at(-1)).toEqual(listenStart(2));
   session.close();
 });
 
 it("keeps awaiting after the hint drains and resumes only after the final answer", async () => {
   const session = await open();
   frame({ type: "stt", turn: 1, final: true, text: "question" });
-  frame({ type: "awaiting", turn: 1, awaitingId: "ask" });
-  frame({ type: "tts", turn: 1, state: "start", text: "confirm in UI" });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  startRun();
+  frame({ type: "awaiting", state: "ask", runId: "run", awaitingId: "ask" });
+  frame({ type: "tts", turn: 1, speechId: "hint", purpose: "notice", state: "start", text: "confirm in UI" });
+  frame({ type: "tts", turn: 1, speechId: "hint", purpose: "notice", state: "stop", reason: "done" });
   drained();
   session.listen();
   expect(sent()).toHaveLength(2);
-  frame({ type: "run", turn: 1, state: "end", finishReason: "complete" });
-  frame({ type: "tts", turn: 1, state: "start", text: "final" });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  finishRun();
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "final" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "done" });
   drained();
   expect(sent()).toHaveLength(3);
   session.close();
@@ -121,19 +150,20 @@ it("keeps awaiting after the hint drains and resumes only after the final answer
 
 it("clears playback immediately, discards old media until abort confirmation, and ignores old turns", async () => {
   const session = await open();
-  frame({ type: "tts", turn: 1, state: "start", text: "old" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "old" });
   session.abort(); session.abort();
   expect(player.stop).toHaveBeenCalledTimes(1);
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "done" });
   drained();
   expect(player.append).not.toHaveBeenCalled();
   expect(sent().filter(value => value.type === "abort")).toHaveLength(1);
   frame({ type: "abort", turn: 1 });
-  frame({ type: "tts", turn: 1, state: "start", text: "late old" });
+  listenReady(2);
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "late old" });
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
   expect(player.append).not.toHaveBeenCalled();
-  frame({ type: "tts", turn: 2, state: "start", text: "new" });
+  frame({ type: "tts", turn: 2, speechId: "new", purpose: "final", state: "start", text: "new" });
   Socket.instance.onmessage?.({ data: new ArrayBuffer(2) });
   expect(player.append).toHaveBeenCalledTimes(1);
   session.close();
@@ -141,7 +171,7 @@ it("clears playback immediately, discards old media until abort confirmation, an
 
 it("disconnects media without abort, automatic reconnect or retransmission", async () => {
   const session = await open();
-  frame({ type: "run", turn: 1, state: "start", chatId: "chat", runId: "retained" });
+  frame({ type: "run", state: "start", chatId: "chat", runId: "retained" });
   Socket.instance.onclose?.();
   jest.advanceTimersByTime(20000);
   expect(capture.close).toHaveBeenCalledTimes(1);
@@ -154,21 +184,23 @@ it("disconnects media without abort, automatic reconnect or retransmission", asy
 it("ends only the current turn on a server error and listens again on request", async () => {
   const session = await open();
   frame({ type: "stt", turn: 1, final: true, text: "question" });
-  frame({ type: "awaiting", turn: 1, awaitingId: "ask" });
+  startRun();
+  frame({ type: "awaiting", state: "ask", runId: "run", awaitingId: "ask" });
   frame({ type: "error", turn: 1, code: "chat_busy", msg: "聊天忙" });
   expect(patch).toHaveBeenLastCalledWith({ status: "error", error: "聊天忙", awaiting: false });
   expect(Socket.instance.close).not.toHaveBeenCalled();
   expect(capture.close).not.toHaveBeenCalled();
   expect(player.stop).toHaveBeenCalledTimes(1);
   session.listen();
-  expect(sent().at(-1)).toEqual({ type: "listen", state: "start", mode: "auto" });
+  expect(sent().at(-1)).toEqual(listenStart(2));
+  listenReady(2);
   frame({ type: "stt", turn: 2, final: false, text: "again" });
   expect(patch).toHaveBeenLastCalledWith({ partialUserText: "again", partialAssistantText: "" });
   session.close();
 });
 
 it("fails the session for a handshake error and explains a close after a turn error", async () => {
-  const early = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", voice: "voice", mode: "auto", patch, onRun });
+  const early = new VoiceSession({ capabilities, agentKey: "agent", chatId: "", voice: "voice", patch, onRun });
   await early.prepare(); early.connect("test-token"); Socket.instance.onopen?.();
   frame({ type: "error", code: "invalid_request", msg: "agent unavailable" });
   expect(patch).toHaveBeenLastCalledWith({ status: "error", error: "agent unavailable", sessionActive: false });
@@ -194,8 +226,9 @@ it("continues listening after empty input without an error, Query or transcript 
 it("isolates old errors and recognition events from playback and waits for its entire tail", async () => {
   const session = await open();
   frame({ type: "stt", turn: 1, final: true, text: "question" });
-  frame({ type: "run", turn: 1, state: "end", finishReason: "complete" });
-  frame({ type: "tts", turn: 1, state: "start", text: "answer" });
+  startRun();
+  finishRun();
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "answer" });
   player.playing = true;
   const count = sent().length;
   sendPCM(new Uint8Array(640)); // Environmental sound cannot upload during playback.
@@ -206,7 +239,7 @@ it("isolates old errors and recognition events from playback and waits for its e
   }
   expect(player.stop).not.toHaveBeenCalled(); expect(sent()).toHaveLength(count);
   expect(patch).toHaveBeenLastCalledWith({ status: "speaking", partialAssistantText: "answer" });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "done" });
   session.listen(); expect(sent()).toHaveLength(count);
   player.playing = false; drained();
   expect(sent()).toHaveLength(count + 1);
@@ -214,7 +247,7 @@ it("isolates old errors and recognition events from playback and waits for its e
 });
 
 it("reports an actual ASR failure during manual finalization without starting another task", async () => {
-  const session = await open("manual");
+  const session = await open();
   session.stopListening();
   frame({ type: "error", turn: 1, code: "asr_failed", msg: "recognition failed" });
   expect(patch).toHaveBeenLastCalledWith({ status: "error", error: "recognition failed", awaiting: false });
@@ -224,12 +257,12 @@ it("reports an actual ASR failure during manual finalization without starting an
 
 it("keeps the session after exhausted local recovery without aborting or retrying the Run", async () => {
   const session = await open();
-  frame({ type: "tts", turn: 1, state: "start", text: "answer" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "answer" });
   playbackFailed("output unavailable");
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
   expect(player.append).not.toHaveBeenCalled(); expect(Socket.instance.close).not.toHaveBeenCalled();
   session.listen(); expect(sent()).toHaveLength(2);
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "done" });
   expect(player.finish).not.toHaveBeenCalled();
   session.listen(); expect(sent()).toHaveLength(3);
   expect(sent().some(value => value.type === "abort")).toBe(false);
@@ -238,9 +271,9 @@ it("keeps the session after exhausted local recovery without aborting or retryin
 
 it("lets already received audio finish on a TTS error without starting another listen", async () => {
   const session = await open();
-  frame({ type: "tts", turn: 1, state: "start", text: "answer" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "answer" });
   player.playing = true;
-  frame({ type: "tts", turn: 1, state: "stop", reason: "error" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "error" });
   frame({ type: "error", turn: 1, code: "tts_failed", msg: "provider stopped" });
   expect(player.stop).not.toHaveBeenCalled();
   session.listen(); expect(sent()).toHaveLength(2);
@@ -251,15 +284,16 @@ it("lets already received audio finish on a TTS error without starting another l
 it("does not count an awaiting hint drain as final playback after run.end", async () => {
   const session = await open();
   frame({ type: "stt", turn: 1, final: true, text: "question" });
-  frame({ type: "awaiting", turn: 1, awaitingId: "ask" });
-  frame({ type: "tts", turn: 1, state: "start", text: "confirm in UI" });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
-  frame({ type: "run", turn: 1, state: "end", finishReason: "complete" });
+  startRun();
+  frame({ type: "awaiting", state: "ask", runId: "run", awaitingId: "ask" });
+  frame({ type: "tts", turn: 1, speechId: "hint", purpose: "notice", state: "start", text: "confirm in UI" });
+  frame({ type: "tts", turn: 1, speechId: "hint", purpose: "notice", state: "stop", reason: "done" });
+  finishRun();
   drained();
   expect(sent()).toHaveLength(2);
-  frame({ type: "tts", turn: 1, state: "start", text: "final answer" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "start", text: "final answer" });
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  frame({ type: "tts", turn: 1, speechId: "speech", purpose: "final", state: "stop", reason: "done" });
   drained();
   expect(player.append).toHaveBeenCalledTimes(1);
   expect(sent()).toHaveLength(3);
@@ -267,8 +301,8 @@ it("does not count an awaiting hint drain as final playback after run.end", asyn
 });
 
 it("reports a rejected listen even when the server reports its preceding turn", async () => {
-  const session = await open();
-  frame({ type: "error", turn: 0, code: "turn_busy", msg: "turn not released" });
+  const session = await open(false);
+  frame({ type: "error", turn: 0, code: "invalid_request", msg: "turn not released" });
   expect(capture.close).toHaveBeenCalledTimes(1);
   expect(patch).toHaveBeenLastCalledWith({ status: "error", error: "turn not released", sessionActive: false });
   expect(sent().some(value => value.type === "abort")).toBe(false);
@@ -278,6 +312,7 @@ it("uses the abort barrier's turn to resume instead of carrying a divergent coun
   const session = await open();
   session.abort();
   frame({ type: "abort", turn: 0 });
+  listenReady(1);
   frame({ type: "stt", turn: 1, final: false, text: "resynchronized" });
   expect(patch).toHaveBeenLastCalledWith({ partialUserText: "resynchronized", partialAssistantText: "" });
   session.close();

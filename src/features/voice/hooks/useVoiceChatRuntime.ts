@@ -63,7 +63,7 @@ export function useVoiceChatRuntime(): void {
       const session = new VoiceSession({
         capabilities, agentKey: binding.agentKey, chatId: binding.chatId,
         newChat: !binding.chatId,
-        voice: detail.selectedVoice || current.voiceChat.selectedVoice || capabilities.defaultVoice, mode: detail.mode || current.voiceChat.mode,
+        voice: detail.selectedVoice || current.voiceChat.selectedVoice || capabilities.defaultVoice,
         patch: value => { if (sessionRef.current === session) patch(value); },
         onRun: (chatId, runId) => {
           if (sessionRef.current !== session) return;

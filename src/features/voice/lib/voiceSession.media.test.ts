@@ -39,19 +39,21 @@ class Socket {
   send = jest.fn(); close = jest.fn();
   constructor() { Socket.instance = this; }
 }
-const capabilities: VoiceCapabilities = { enabled: true, reason: "", version: 1, websocketPath: "/api/voice/ws", input: { codecs: ["pcm_s16le"], sampleRate: 16000, channels: 1 }, output: { codecs: ["pcm_s16le"], sampleRates: [16000, 24000] }, defaultVoice: "voice", voices: [] };
+const capabilities: VoiceCapabilities = { enabled: true, reason: "", version: 2, websocketPath: "/api/voice/ws", input: { codecs: ["pcm_s16le"], sampleRate: 16000, channels: 1 }, output: { codecs: ["pcm_s16le"], sampleRates: [16000, 24000] }, defaultVoice: "voice", voices: [] };
 const patch = jest.fn(), onRun = jest.fn(), getUserMedia = jest.fn();
 let track: Track;
 let session: VoiceSession;
 const frame = (message: Record<string, unknown>) => Socket.instance.onmessage?.({ data: JSON.stringify(message) });
 const controls = () => Socket.instance.send.mock.calls.filter(([data]) => typeof data === "string").map(([data]) => JSON.parse(data));
+const listenReady = (turn: number) => frame({ type: "listen.ready", turn, requestId: `voice:session:${turn}` });
 const captureContext = () => AudioContextStub.instances.at(-1)!;
 const sample = () => captureContext().processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(1024).fill(.5) } });
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 async function open() {
-  session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "chat", voice: "voice", mode: "auto", patch, onRun });
+  session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "chat", voice: "voice", patch, onRun });
   await session.prepare(); session.connect(""); Socket.instance.onopen?.();
-  frame({ type: "hello", version: 1, agentKey: "agent", chatId: "chat", audio: { output: { codec: "pcm_s16le", channels: 1, sampleRate: 24000 } } });
+  frame({ type: "hello", version: 2, sessionId: "session", agentKey: "agent", chatId: "chat", audio: { output: { codec: "pcm_s16le", channels: 1, sampleRate: 24000 } } });
+  listenReady(1);
 }
 beforeEach(() => {
   jest.clearAllMocks(); jest.useFakeTimers(); AudioContextStub.instances = []; track = new Track();
@@ -66,18 +68,19 @@ afterEach(() => { session?.close(); jest.useRealTimers(); });
 it("plays the final answer despite a hint onended arriving after successful Run completion", async () => {
   await open();
   frame({ type: "stt", turn: 1, final: true, text: "question" });
-  frame({ type: "awaiting", turn: 1, awaitingId: "ask" });
-  frame({ type: "tts", turn: 1, state: "start", text: "confirm" });
+  frame({ type: "run", state: "start", runId: "run", chatId: "chat" });
+  frame({ type: "awaiting", state: "ask", runId: "run", awaitingId: "ask" });
+  frame({ type: "tts", turn: 1, speechId: "hint", purpose: "notice", state: "start", text: "confirm" });
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
-  frame({ type: "run", turn: 1, state: "end", finishReason: "complete" });
+  frame({ type: "tts", turn: 1, speechId: "hint", purpose: "notice", state: "stop", reason: "done" });
+  frame({ type: "run", state: "end", runId: "run", chatId: "chat", finishReason: "complete" });
   const output = AudioContextStub.instances[0];
   const lateHint = output.sources[0].onended!;
   lateHint();
   expect(controls()).toHaveLength(2);
-  frame({ type: "tts", turn: 1, state: "start", text: "final answer" });
+  frame({ type: "tts", turn: 1, speechId: "answer", purpose: "final", state: "start", text: "final answer" });
   Socket.instance.onmessage?.({ data: new ArrayBuffer(960) });
-  frame({ type: "tts", turn: 1, state: "stop", reason: "done" });
+  frame({ type: "tts", turn: 1, speechId: "answer", purpose: "final", state: "stop", reason: "done" });
   lateHint();
   expect(controls()).toHaveLength(2);
   expect(output.sources).toHaveLength(2);
@@ -97,7 +100,7 @@ it.each(["suspended", "ended"])("produces new PCM after recovering %s input", as
   const previous = Socket.instance.send.mock.calls.filter(([data]) => data instanceof Uint8Array).length;
   session.listen();
   expect(controls()).toHaveLength(2); // No speculative turn while preparing input.
-  await flush(); sample();
+  await flush(); listenReady(2); sample();
   expect(controls()).toHaveLength(3);
   expect(Socket.instance.send.mock.calls.filter(([data]) => data instanceof Uint8Array)).toHaveLength(previous + 1);
   expect(getUserMedia).toHaveBeenCalledTimes(state === "ended" ? 2 : 1);

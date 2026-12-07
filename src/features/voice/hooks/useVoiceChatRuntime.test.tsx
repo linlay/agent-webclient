@@ -14,7 +14,7 @@ const construct = jest.fn();
 jest.mock("@/app/state/AppContext", () => ({ ...jest.requireActual("@/app/state/AppContext"), useAppContext: () => context }));
 jest.mock("../lib/voiceSession", () => ({ VoiceSession: jest.fn().mockImplementation(value => { options = value; construct(value); return { prepare, connect, close, abort, stopListening, setMuted }; }) }));
 jest.mock("@/shared/config/featureFlags", () => ({ ...jest.requireActual("@/shared/config/featureFlags"), isVoiceEnabled: () => true }));
-jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), getVoiceCapabilities: jest.fn(async () => ({ enabled: true, version: 1, defaultVoice: "voice", voices: [{ id: "voice", label: "Voice" }, { id: "other", label: "Other" }] })), ensureAccessToken: async () => "fixture-token" }));
+jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), getVoiceCapabilities: jest.fn(async () => ({ enabled: true, version: 2, defaultVoice: "voice", voices: [{ id: "voice", label: "Voice" }, { id: "other", label: "Other" }] })), ensureAccessToken: async () => "fixture-token" }));
 
 function Harness() {
   const [state, dispatch] = useReducer(appReducer, undefined, () => {

@@ -3106,9 +3106,6 @@ export const enUSMessages = {
   "workPanel.error.viewUnsupported": "This Desktop version does not support View panels. Please upgrade Desktop.",
   "workPanel.error.openDenied": "The current Desktop surface cannot open WorkPanel items",
 
-  "voice.controls.mode": "Listening mode",
-  "voice.controls.auto": "Automatic",
-  "voice.controls.manual": "Manual stop",
   "voice.controls.voice": "Voice",
   "voice.controls.finish": "Finish and send",
   "voice.controls.abort": "Interrupt and listen",
