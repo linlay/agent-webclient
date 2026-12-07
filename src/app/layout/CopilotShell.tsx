@@ -110,10 +110,6 @@ export function createCopilotChatRoute(
   }`;
 }
 
-function createCopilotRouteTargetKey(agentKey: string, chatId: string): string {
-  return `${normalizeRouteValue(agentKey)}\u0000${normalizeRouteValue(chatId)}`;
-}
-
 type CopilotConversationRouteEventDetail = {
   agentKey?: unknown;
   chatId?: unknown;
@@ -252,7 +248,7 @@ const CopilotShellContent: React.FC = () => {
   const navigate = useNavigate();
   const params = useParams<{ agentKey?: string }>();
   const [searchParams] = useSearchParams();
-  const lastRouteTargetKeyRef = useRef("");
+  const initializedBlankAgentRef = useRef("");
   const [routeAgentHydratedKey, setRouteAgentHydratedKey] = useState("");
   const requestedAgentKey = useMemo(
     () => normalizeRouteValue(params.agentKey),
@@ -318,7 +314,7 @@ const CopilotShellContent: React.FC = () => {
 
   useEffect(() => {
     if (routeChatId || !resolvedAgentKey) {
-      lastRouteTargetKeyRef.current = "";
+      initializedBlankAgentRef.current = "";
       return;
     }
 
@@ -332,14 +328,10 @@ const CopilotShellContent: React.FC = () => {
       return;
     }
 
-    const routeTargetKey = createCopilotRouteTargetKey(
-      resolvedAgentKey,
-      routeChatId,
-    );
-    if (lastRouteTargetKeyRef.current === routeTargetKey) {
+    if (initializedBlankAgentRef.current === resolvedAgentKey) {
       return;
     }
-    lastRouteTargetKeyRef.current = routeTargetKey;
+    initializedBlankAgentRef.current = resolvedAgentKey;
 
     if (resolvedAgentKey) {
       const workerKey = `agent:${resolvedAgentKey}`;
@@ -350,8 +342,6 @@ const CopilotShellContent: React.FC = () => {
         agentKey: resolvedAgentKey,
       });
     }
-
-    if (routeChatId) return;
 
     window.dispatchEvent(
       new CustomEvent("agent:start-new-conversation", {
@@ -379,10 +369,8 @@ const CopilotShellContent: React.FC = () => {
         return;
       }
 
-      lastRouteTargetKeyRef.current = createCopilotRouteTargetKey(
-        targetAgentKey,
-        targetChatId,
-      );
+      // Keep the blank route initialized while its new chat URL is pending.
+      if (!targetChatId) initializedBlankAgentRef.current = targetAgentKey;
       if (replace) {
         navigate(nextRoute, { replace: true });
       } else {

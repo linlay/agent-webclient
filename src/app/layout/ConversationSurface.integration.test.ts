@@ -1,11 +1,13 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { TextDecoder, TextEncoder } from "node:util";
 Object.assign(globalThis, { TextEncoder, TextDecoder, IS_REACT_ACT_ENVIRONMENT: true });
 const { MemoryRouter, Routes, Route, useNavigate } = require("react-router-dom");
 const { AppProvider, useAppContext } = require("@/app/state/AppContext");
 const { AgentChatShell } = require("./AgentChatShell");
+const { CopilotShell } = require("./CopilotShell");
 const { getChat, getAgent, deriveChat, submitFeedback } = require("@/shared/data");
 const { message } = require("antd");
 const { I18nProvider } = require("@/shared/i18n");
@@ -110,7 +112,9 @@ describe("whole conversation surface navigation", () => {
         React.createElement(RealtimeTransportProvider, { standaloneFactory: createTestTransport }, React.createElement(AppProvider, null,
         React.createElement(MemoryRouter, { initialEntries: ["/agent/demo"] },
           React.createElement(Probe),
-          React.createElement(Routes, null, React.createElement(Route, { path: "/agent/:agentKey", element: React.createElement(AgentChatShell) })))))));
+          React.createElement(Routes, null,
+            React.createElement(Route, { path: "/agent/:agentKey", element: React.createElement(AgentChatShell) }),
+            React.createElement(Route, { path: "/copilot/:agentKey", element: React.createElement(CopilotShell) })))))));
     });
     await act(async () => {
       context.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
@@ -387,6 +391,33 @@ describe("whole conversation surface navigation", () => {
     });
     expect(getChat).not.toHaveBeenCalled();
     expect(container.querySelector(".conversation-transition-overlay")).toBeNull();
+  });
+  it("keeps a new Copilot voice session while its chat URL is being committed", async () => {
+    await act(async () => navigate("/copilot/demo"));
+    expect(context.state.chatId).toBe("");
+    getChat.mockResolvedValue(response("B"));
+    await act(async () => {
+      context.dispatch({ type: "SET_INPUT_MODE", mode: "voice" });
+      context.dispatch({ type: "SET_CHAT_ID", chatId: "B" });
+      context.dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId: "B", agentKey: "demo" });
+      context.dispatch({ type: "PATCH_VOICE_CHAT", patch: { sessionActive: true, partialUserText: "first utterance" } });
+    });
+    const events = jest.spyOn(window, "dispatchEvent");
+    await act(async () => {
+      React.startTransition(() => {
+        window.dispatchEvent(new CustomEvent("agent:new-chat-created", { detail: { chatId: "B", agentKey: "demo" } }));
+      });
+      // The worker catalog can arrive before the pending route update commits.
+      flushSync(() => context.dispatch({ type: "SET_AGENTS", agents: [...context.state.agents] }));
+    });
+    expect(events.mock.calls.map(([event]) => event.type)).not.toContain("agent:start-new-conversation");
+    expect(context.state.chatId).toBe("B");
+    expect(context.state.inputMode).toBe("voice");
+    expect(context.state.voiceChat.partialUserText).toBe("first utterance");
+
+    await act(async () => navigate("/copilot/demo"));
+    expect(context.state.chatId).toBe("");
+    expect(context.state.inputMode).toBe("text");
   });
   it("coalesces repeated history requests and does not reset the deadline", async () => {
     await go("B");
