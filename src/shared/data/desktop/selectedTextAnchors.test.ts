@@ -147,3 +147,74 @@ it("stops searching for a row that is still missing until the document changes a
   expect(query).toHaveBeenCalledTimes(1);
   query.mockRestore();
 });
+
+const TABLE_ROWS = [["PTA", "6286.0", "+144.0"], ["甲醇", "2907.0", "+40.0"]];
+const TABLE_QUOTE_STRIPPED = "6286.0+144.0甲醇2907.0+40.0";
+
+/** 一张表格行；gap 模拟源码里单元格之间的空白文本节点，重渲染后可以消失。 */
+function renderTableRow(nodeId: string, { lead = "", gap = "" } = {}) {
+  const row = document.createElement("div");
+  row.setAttribute("data-node-id", nodeId);
+  const paragraph = document.createElement("p");
+  paragraph.textContent = lead;
+  row.append(paragraph);
+  const table = document.createElement("table");
+  const body = document.createElement("tbody");
+  for (const cells of TABLE_ROWS) {
+    const tr = document.createElement("tr");
+    for (const cell of cells) {
+      if (gap) tr.append(document.createTextNode(gap));
+      const td = document.createElement("td");
+      td.textContent = cell;
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  table.append(body);
+  row.append(table);
+  document.body.append(row);
+  return { row, table };
+}
+
+/** 跨两个单元格与两行的选区：6286.0 到 +40.0。 */
+function tableQuoteRange(table: HTMLTableElement) {
+  const cells = table.querySelectorAll("td");
+  const start = cells[1].firstChild as Text;
+  const end = cells[5].firstChild as Text;
+  const range = document.createRange();
+  range.setStart(start, 0);
+  range.setEnd(end, end.length);
+  return range;
+}
+
+it("keeps a table quote whose selection text carries cell and row separators", async () => {
+  const previous = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: function (this: Range) {
+      return this.toString().replace(/\s+/g, "") === TABLE_QUOTE_STRIPPED ? [RECT] : [];
+    },
+  });
+  try {
+    // 真实捕获：selection.toString() 在单元格之间补 \t、行之间补 \n，
+    // 而 Range.toString() 和 textContent 里相邻单元格直接相连。
+    const captured = "6286.0\t+144.0\n甲醇\t2907.0\t+40.0";
+    const first = renderTableRow("message-table");
+    rememberSelectedTextAnchor("selection-table", tableQuoteRange(first.table), captured);
+    expect(selectedTextAnchorRects("selection-table")).toEqual([RECT]);
+
+    first.row.remove();
+    await settle();
+    expect(selectedTextAnchorRects("selection-table")).toEqual([]);
+
+    // 重新挂载：前置文案让偏移整体后移，单元格之间又多出源码空白。
+    const second = renderTableRow("message-table", { lead: "行情更新：", gap: "\n      " });
+    await settle();
+    expect(selectedTextAnchorRects("selection-table")).toEqual([RECT]);
+
+    second.row.remove();
+    await settle();
+  } finally {
+    if (previous) Object.defineProperty(Range.prototype, "getClientRects", previous);
+  }
+});

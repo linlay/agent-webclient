@@ -1,8 +1,12 @@
+import { getClientStorage } from "@/shared/utils/clientStorage";
 import type { ViewReference } from "@/shared/contracts/view";
 import { getViewerTargetKey } from "@/features/viewers/lib/viewerTarget";
 import type { ViewerTarget } from "@/features/viewers/lib/viewerTarget";
 import type { TimelineSource } from "@/features/timeline/lib/timelineState";
 import type { DocumentPreviewTabState } from "./documentPreview";
+
+const RIGHT_SIDEBAR_WORKSPACES_STORAGE_KEY = "agent-webclient.rightSidebarWorkspaces.v1";
+const MAX_PERSISTED_SIDEBAR_WORKSPACES = 40;
 
 export type RightSidebarTabKey =
   | "overview"
@@ -41,6 +45,27 @@ export interface ViewPreviewState {
   runId?: string;
 }
 
+export interface RightSidebarWorkspaceSnapshot {
+  rightSidebarOpen: boolean;
+  rightSidebarOpenTab: RightSidebarTabKey | null;
+  activeSourceDetail: TimelineSource | null;
+  planningPreviews: PlanningPreviewState[];
+  webPreviews: WebPreviewState[];
+  webPreviewRefreshRevision: Record<string, number>;
+  activeWebPreviewUrl: string;
+  activeViewerKey: string;
+  activePlanningPreviewNodeId: string;
+  skillTabs: SkillViewerState[];
+  activeSkillId: string;
+  viewerTabs: ViewerTarget[];
+  documentPreviewTabs: DocumentPreviewTabState[];
+  activeDocumentPreviewKey: string;
+  viewPreviews: ViewPreviewState[];
+  activeViewPreviewKey: string;
+  pinnedRightSidebarTabKeys: string[];
+  overviewTabHidden: boolean;
+}
+
 export interface ViewersState {
   viewPreviews: ViewPreviewState[];
   activeViewPreviewKey: string;
@@ -58,6 +83,9 @@ export interface ViewersState {
   viewerTabs: ViewerTarget[];
   documentPreviewTabs: DocumentPreviewTabState[];
   activeDocumentPreviewKey: string;
+  pinnedRightSidebarTabKeys: string[];
+  overviewTabHidden: boolean;
+  rightSidebarByChatId: Record<string, RightSidebarWorkspaceSnapshot>;
 }
 
 export type ViewersAction =
@@ -71,10 +99,314 @@ export type ViewersAction =
   | { type: "OPEN_RIGHT_SIDEBAR"; tab?: RightSidebarTabKey; viewerTarget?: ViewerTarget | null; removeViewerKey?: string; sourceDetail?: TimelineSource | null; planningPreview?: PlanningPreviewState | null; removePlanningPreviewNodeId?: string; webPreview?: WebPreviewState | null; activeWebPreviewUrl?: string; removeWebPreviewUrl?: string; activeViewerKey?: string; activePlanningPreviewNodeId?: string; skillPreview?: SkillViewerState | null; removeSkillId?: string; activeSkillId?: string }
   | { type: "REFRESH_WEB_PREVIEW"; url: string }
   | { type: "CLOSE_WEB_PREVIEW"; url: string }
-  | { type: "CLOSE_RIGHT_SIDEBAR" };
+  | { type: "CLOSE_RIGHT_SIDEBAR" }
+  | { type: "TOGGLE_PIN_RIGHT_SIDEBAR_TAB"; tabKey: string }
+  | { type: "CLOSE_OTHER_RIGHT_SIDEBAR_TABS"; keepTabKey: string; protectedTabKeys?: string[] }
+  | { type: "SET_RIGHT_SIDEBAR_OVERVIEW_HIDDEN"; hidden: boolean };
+
+function readPersistedRightSidebarWorkspaces(): Record<string, RightSidebarWorkspaceSnapshot> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = getClientStorage("session").getItem(RIGHT_SIDEBAR_WORKSPACES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, RightSidebarWorkspaceSnapshot> = {};
+    for (const [chatId, value] of Object.entries(parsed)) {
+      const normalizedChatId = String(chatId || "").trim();
+      if (!normalizedChatId || !value || typeof value !== "object" || Array.isArray(value)) continue;
+      const item = value as Partial<RightSidebarWorkspaceSnapshot>;
+      result[normalizedChatId] = {
+        rightSidebarOpen: Boolean(item.rightSidebarOpen),
+        rightSidebarOpenTab: item.rightSidebarOpenTab ?? null,
+        activeSourceDetail: item.activeSourceDetail ?? null,
+        planningPreviews: Array.isArray(item.planningPreviews) ? item.planningPreviews : [],
+        webPreviews: Array.isArray(item.webPreviews) ? item.webPreviews : [],
+        webPreviewRefreshRevision:
+          item.webPreviewRefreshRevision && typeof item.webPreviewRefreshRevision === "object"
+            ? item.webPreviewRefreshRevision
+            : {},
+        activeWebPreviewUrl: String(item.activeWebPreviewUrl || ""),
+        activeViewerKey: String(item.activeViewerKey || ""),
+        activePlanningPreviewNodeId: String(item.activePlanningPreviewNodeId || ""),
+        skillTabs: Array.isArray(item.skillTabs) ? item.skillTabs : [],
+        activeSkillId: String(item.activeSkillId || ""),
+        viewerTabs: Array.isArray(item.viewerTabs) ? item.viewerTabs : [],
+        documentPreviewTabs: Array.isArray(item.documentPreviewTabs) ? item.documentPreviewTabs : [],
+        activeDocumentPreviewKey: String(item.activeDocumentPreviewKey || ""),
+        viewPreviews: Array.isArray(item.viewPreviews) ? item.viewPreviews : [],
+        activeViewPreviewKey: String(item.activeViewPreviewKey || ""),
+        pinnedRightSidebarTabKeys: Array.isArray(item.pinnedRightSidebarTabKeys)
+          ? item.pinnedRightSidebarTabKeys.filter((key): key is string => typeof key === "string")
+          : [],
+        overviewTabHidden: Boolean(item.overviewTabHidden),
+      };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function persistRightSidebarWorkspaces(
+  workspaces: Record<string, RightSidebarWorkspaceSnapshot>,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const entries = Object.entries(workspaces);
+    if (entries.length === 0) {
+      getClientStorage("session").removeItem(RIGHT_SIDEBAR_WORKSPACES_STORAGE_KEY);
+      return;
+    }
+    const capped = entries.slice(-MAX_PERSISTED_SIDEBAR_WORKSPACES);
+    getClientStorage("session").setItem(
+      RIGHT_SIDEBAR_WORKSPACES_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(capped)),
+    );
+  } catch {
+    // Session storage is best-effort; in-memory state still works.
+  }
+}
+
+function isKnownDynamicTabKey(state: ViewersState, tabKey: string): boolean {
+  if (tabKey === "btw") return true;
+  if (tabKey === "sourceDetail") return Boolean(state.activeSourceDetail);
+  if (tabKey.startsWith("viewPreview:")) {
+    const key = tabKey.slice("viewPreview:".length);
+    return state.viewPreviews.some((preview) => preview.key === key);
+  }
+  if (tabKey.startsWith("planningPreview:")) {
+    const nodeId = tabKey.slice("planningPreview:".length);
+    return state.planningPreviews.some((preview) => preview.nodeId === nodeId);
+  }
+  if (tabKey.startsWith("viewer:")) {
+    const viewerKey = tabKey.slice("viewer:".length);
+    return state.viewerTabs.some((target) => getViewerTargetKey(target) === viewerKey);
+  }
+  if (tabKey.startsWith("documentPreview:")) {
+    const key = tabKey.slice("documentPreview:".length);
+    return state.documentPreviewTabs.some((preview) => preview.key === key);
+  }
+  if (tabKey.startsWith("web:")) {
+    const url = tabKey.slice("web:".length);
+    return state.webPreviews.some((preview) => preview.url === url);
+  }
+  if (tabKey.startsWith("skill:")) {
+    const id = tabKey.slice("skill:".length);
+    return state.skillTabs.some((skill) => skill.id === id);
+  }
+  return false;
+}
+
+function prunePinnedTabKeys(state: ViewersState): string[] {
+  if (state.pinnedRightSidebarTabKeys.length === 0) {
+    return state.pinnedRightSidebarTabKeys;
+  }
+  const filtered = state.pinnedRightSidebarTabKeys.filter(
+    (key) => key !== "overview" && isKnownDynamicTabKey(state, key),
+  );
+  return filtered.length === state.pinnedRightSidebarTabKeys.length
+    ? state.pinnedRightSidebarTabKeys
+    : filtered;
+}
+
+function hasAnyOpenNonOverviewTab(state: ViewersState): boolean {
+  return Boolean(
+    state.activeSourceDetail ||
+      state.viewPreviews.length > 0 ||
+      state.planningPreviews.length > 0 ||
+      state.viewerTabs.length > 0 ||
+      state.documentPreviewTabs.length > 0 ||
+      state.webPreviews.length > 0 ||
+      state.skillTabs.length > 0,
+  );
+}
+
+function firstFallbackTab(state: ViewersState): RightSidebarTabKey {
+  if (state.viewPreviews.length > 0) return "viewPreview";
+  if (state.documentPreviewTabs.length > 0) return "documentPreview";
+  if (state.viewerTabs.length > 0) return "viewer";
+  if (state.activeSourceDetail) return "sourceDetail";
+  if (state.planningPreviews.length > 0) return "planningPreview";
+  if (state.webPreviews.length > 0) return "web";
+  if (state.skillTabs.length > 0) return "skill";
+  return "overview";
+}
+
+export function snapshotRightSidebarWorkspace(
+  state: ViewersState,
+): RightSidebarWorkspaceSnapshot {
+  return {
+    rightSidebarOpen: state.rightSidebarOpen,
+    rightSidebarOpenTab: state.rightSidebarOpenTab,
+    activeSourceDetail: state.activeSourceDetail,
+    planningPreviews: state.planningPreviews,
+    webPreviews: state.webPreviews,
+    webPreviewRefreshRevision: Object.fromEntries(state.webPreviewRefreshRevisionByUrl.entries()),
+    activeWebPreviewUrl: state.activeWebPreviewUrl,
+    activeViewerKey: state.activeViewerKey,
+    activePlanningPreviewNodeId: state.activePlanningPreviewNodeId,
+    skillTabs: state.skillTabs,
+    activeSkillId: state.activeSkillId,
+    viewerTabs: state.viewerTabs,
+    documentPreviewTabs: state.documentPreviewTabs,
+    activeDocumentPreviewKey: state.activeDocumentPreviewKey,
+    viewPreviews: state.viewPreviews,
+    activeViewPreviewKey: state.activeViewPreviewKey,
+    pinnedRightSidebarTabKeys: state.pinnedRightSidebarTabKeys,
+    overviewTabHidden: state.overviewTabHidden,
+  };
+}
+
+export function restoreRightSidebarWorkspace(
+  snapshot: RightSidebarWorkspaceSnapshot,
+): Omit<ViewersState, "rightSidebarByChatId"> {
+  return {
+    rightSidebarOpen: snapshot.rightSidebarOpen,
+    rightSidebarOpenTab: snapshot.rightSidebarOpenTab,
+    activeSourceDetail: snapshot.activeSourceDetail,
+    planningPreviews: snapshot.planningPreviews,
+    webPreviews: snapshot.webPreviews,
+    webPreviewRefreshRevisionByUrl: new Map(
+      Object.entries(snapshot.webPreviewRefreshRevision || {}),
+    ),
+    activeWebPreviewUrl: snapshot.activeWebPreviewUrl,
+    activeViewerKey: snapshot.activeViewerKey,
+    activePlanningPreviewNodeId: snapshot.activePlanningPreviewNodeId,
+    skillTabs: snapshot.skillTabs,
+    activeSkillId: snapshot.activeSkillId,
+    viewerTabs: snapshot.viewerTabs,
+    documentPreviewTabs: snapshot.documentPreviewTabs,
+    activeDocumentPreviewKey: snapshot.activeDocumentPreviewKey,
+    viewPreviews: snapshot.viewPreviews,
+    activeViewPreviewKey: snapshot.activeViewPreviewKey,
+    pinnedRightSidebarTabKeys: snapshot.pinnedRightSidebarTabKeys || [],
+    overviewTabHidden: Boolean(snapshot.overviewTabHidden),
+  };
+}
+
+export function createEmptyRightSidebarFields(
+  keepStableFrom?: Pick<ViewersState, "rightSidebarOpen" | "rightSidebarOpenTab">,
+): Omit<ViewersState, "rightSidebarByChatId"> {
+  const stableTab =
+    keepStableFrom?.rightSidebarOpenTab === "overview" ||
+    keepStableFrom?.rightSidebarOpenTab === "debug"
+      ? keepStableFrom.rightSidebarOpenTab
+      : null;
+  return {
+    viewPreviews: [],
+    activeViewPreviewKey: "",
+    rightSidebarOpen: Boolean(keepStableFrom?.rightSidebarOpen),
+    rightSidebarOpenTab: stableTab,
+    activeSourceDetail: null,
+    planningPreviews: [],
+    webPreviews: [],
+    webPreviewRefreshRevisionByUrl: new Map(),
+    activeWebPreviewUrl: "",
+    activeViewerKey: "",
+    activePlanningPreviewNodeId: "",
+    skillTabs: [],
+    activeSkillId: "",
+    viewerTabs: [],
+    documentPreviewTabs: [],
+    activeDocumentPreviewKey: "",
+    pinnedRightSidebarTabKeys: [],
+    overviewTabHidden: false,
+  };
+}
+
+export function switchRightSidebarChat(
+  state: ViewersState,
+  fromChatId: string,
+  toChatId: string,
+): Partial<ViewersState> {
+  const sourceChatId = String(fromChatId || "").trim();
+  const targetChatId = String(toChatId || "").trim();
+  if (sourceChatId === targetChatId) return {};
+
+  let nextWorkspaces = state.rightSidebarByChatId;
+  if (sourceChatId) {
+    nextWorkspaces = {
+      ...nextWorkspaces,
+      [sourceChatId]: snapshotRightSidebarWorkspace(state),
+    };
+    persistRightSidebarWorkspaces(nextWorkspaces);
+  }
+
+  if (targetChatId && nextWorkspaces[targetChatId]) {
+    return {
+      ...restoreRightSidebarWorkspace(nextWorkspaces[targetChatId]),
+      rightSidebarByChatId: nextWorkspaces,
+    };
+  }
+
+  if (sourceChatId) {
+    return {
+      ...createEmptyRightSidebarFields(state),
+      rightSidebarByChatId: nextWorkspaces,
+    };
+  }
+
+  return {
+    rightSidebarByChatId: nextWorkspaces,
+  };
+}
+
+export function deleteRightSidebarChatWorkspace(
+  state: ViewersState,
+  chatId: string,
+): Partial<ViewersState> {
+  const normalized = String(chatId || "").trim();
+  if (!normalized || !state.rightSidebarByChatId[normalized]) return {};
+  const nextWorkspaces = { ...state.rightSidebarByChatId };
+  delete nextWorkspaces[normalized];
+  persistRightSidebarWorkspaces(nextWorkspaces);
+  return { rightSidebarByChatId: nextWorkspaces };
+}
+
+function finalizeViewersState<S extends ViewersState & { chatId?: string }>(
+  state: S,
+  next: S,
+): S {
+  const pinnedRightSidebarTabKeys = prunePinnedTabKeys(next);
+  const adjusted = pinnedRightSidebarTabKeys === next.pinnedRightSidebarTabKeys
+    ? next
+    : { ...next, pinnedRightSidebarTabKeys };
+  const chatId = String(state.chatId || "").trim();
+  if (!chatId) return adjusted;
+  const nextWorkspaces = {
+    ...adjusted.rightSidebarByChatId,
+    [chatId]: snapshotRightSidebarWorkspace(adjusted),
+  };
+  persistRightSidebarWorkspaces(nextWorkspaces);
+  return {
+    ...adjusted,
+    rightSidebarByChatId: nextWorkspaces,
+  };
+}
 
 export function createInitialViewersState(): ViewersState {
-  return { viewPreviews: [], activeViewPreviewKey: "", rightSidebarOpen: false, rightSidebarOpenTab: null, activeSourceDetail: null, planningPreviews: [], webPreviews: [], webPreviewRefreshRevisionByUrl: new Map(), activeWebPreviewUrl: "", activeViewerKey: "", activePlanningPreviewNodeId: "", skillTabs: [], activeSkillId: "", viewerTabs: [], documentPreviewTabs: [], activeDocumentPreviewKey: "" };
+  return {
+    viewPreviews: [],
+    activeViewPreviewKey: "",
+    rightSidebarOpen: false,
+    rightSidebarOpenTab: null,
+    activeSourceDetail: null,
+    planningPreviews: [],
+    webPreviews: [],
+    webPreviewRefreshRevisionByUrl: new Map(),
+    activeWebPreviewUrl: "",
+    activeViewerKey: "",
+    activePlanningPreviewNodeId: "",
+    skillTabs: [],
+    activeSkillId: "",
+    viewerTabs: [],
+    documentPreviewTabs: [],
+    activeDocumentPreviewKey: "",
+    pinnedRightSidebarTabKeys: [],
+    overviewTabHidden: false,
+    rightSidebarByChatId: readPersistedRightSidebarWorkspaces(),
+  };
 }
 
 export function reduceViewersState<S extends ViewersState>(state: S, action: ViewersAction): S;
@@ -88,21 +420,21 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
       if (action.type === "UPDATE_VIEW_PREVIEW" && index < 0) return state;
       const viewPreviews = index < 0 ? [...state.viewPreviews, action.preview]
         : state.viewPreviews.map((preview, i) => i === index ? action.preview : preview);
-      return { ...state, viewPreviews, ...(action.type === "OPEN_VIEW_PREVIEW" ? {
+      return finalizeViewersState(state, { ...state, viewPreviews, ...(action.type === "OPEN_VIEW_PREVIEW" ? {
         activeViewPreviewKey: action.preview.key, rightSidebarOpen: true, rightSidebarOpenTab: "viewPreview" as const,
-      } : {}) };
+      } : {}) });
     }
     case "ACTIVATE_VIEW_PREVIEW":
       return state.viewPreviews.some(preview => preview.key === action.key)
-        ? { ...state, activeViewPreviewKey: action.key, rightSidebarOpen: true, rightSidebarOpenTab: "viewPreview" }
+        ? finalizeViewersState(state, { ...state, activeViewPreviewKey: action.key, rightSidebarOpen: true, rightSidebarOpenTab: "viewPreview" })
         : state;
     case "CLOSE_VIEW_PREVIEW": {
       const viewPreviews = state.viewPreviews.filter(preview => preview.key !== action.key);
       const activeViewPreviewKey = state.activeViewPreviewKey === action.key
         ? viewPreviews[viewPreviews.length - 1]?.key || "" : state.activeViewPreviewKey;
-      return { ...state, viewPreviews, activeViewPreviewKey,
+      return finalizeViewersState(state, { ...state, viewPreviews, activeViewPreviewKey,
         rightSidebarOpenTab: state.rightSidebarOpenTab === "viewPreview" && !activeViewPreviewKey
-          ? "overview" : state.rightSidebarOpenTab };
+          ? "overview" : state.rightSidebarOpenTab });
     }
     case "OPEN_DOCUMENT_PREVIEW": {
       const previews = state.documentPreviewTabs;
@@ -110,12 +442,12 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
       const documentPreviewTabs = index < 0
         ? [...previews, action.preview]
         : previews.map((preview, i) => i === index ? action.preview : preview);
-      return { ...state, documentPreviewTabs, activeDocumentPreviewKey: action.preview.key,
-        rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview" };
+      return finalizeViewersState(state, { ...state, documentPreviewTabs, activeDocumentPreviewKey: action.preview.key,
+        rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview" });
     }
     case "ACTIVATE_DOCUMENT_PREVIEW":
       return state.documentPreviewTabs.some((preview) => preview.key === action.key)
-        ? { ...state, activeDocumentPreviewKey: action.key, rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview" }
+        ? finalizeViewersState(state, { ...state, activeDocumentPreviewKey: action.key, rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview" })
         : state;
     case "CLOSE_DOCUMENT_PREVIEW": {
       const closed = state.documentPreviewTabs.find((preview) => preview.key === action.key);
@@ -128,11 +460,11 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
       const originalKey = getViewerTargetKey(closed.target);
       const originalExists = state.viewerTabs.some((target) => getViewerTargetKey(target) === originalKey);
       const returnToFile = wasActive && state.rightSidebarOpenTab === "documentPreview" && !activeDocumentPreviewKey;
-      return { ...state, documentPreviewTabs, activeDocumentPreviewKey,
+      return finalizeViewersState(state, { ...state, documentPreviewTabs, activeDocumentPreviewKey,
         ...(returnToFile ? {
           rightSidebarOpenTab: originalExists ? "viewer" as const : "overview" as const,
           activeViewerKey: originalExists ? originalKey : state.activeViewerKey,
-        } : {}) };
+        } : {}) });
     }
     case "REFRESH_WEB_PREVIEW": {
       if (!state.webPreviews.some((preview) => preview.url === action.url)) {
@@ -143,7 +475,7 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
         action.url,
         (nextRevisions.get(action.url) ?? 0) + 1,
       );
-      return { ...state, webPreviewRefreshRevisionByUrl: nextRevisions };
+      return finalizeViewersState(state, { ...state, webPreviewRefreshRevisionByUrl: nextRevisions });
     }
     case "CLOSE_WEB_PREVIEW": {
       if (!state.webPreviews.some((preview) => preview.url === action.url)) {
@@ -157,7 +489,7 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
       );
       webPreviewRefreshRevisionByUrl.delete(action.url);
       const wasActive = state.activeWebPreviewUrl === action.url;
-      return {
+      return finalizeViewersState(state, {
         ...state,
         webPreviews,
         webPreviewRefreshRevisionByUrl,
@@ -168,7 +500,7 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
           wasActive && webPreviews.length === 0 && state.rightSidebarOpenTab === "web"
             ? "overview"
             : state.rightSidebarOpenTab,
-      };
+      });
     }
     case "OPEN_RIGHT_SIDEBAR": {
       const hasViewerTarget = Object.prototype.hasOwnProperty.call(action, "viewerTarget");
@@ -350,10 +682,11 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
           nextActiveSkillId = requestedActiveKey;
         }
       }
-      return {
+      return finalizeViewersState(state, {
         ...state,
         rightSidebarOpen: true,
         rightSidebarOpenTab: action.tab ?? null,
+        overviewTabHidden: action.tab === "overview" ? false : state.overviewTabHidden,
         viewerTabs: nextViewerTabs,
         planningPreviews: nextPlanningPreviews,
         webPreviews: nextWebPreviews,
@@ -367,15 +700,138 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
         activePlanningPreviewNodeId: nextActivePlanningPreviewNodeId,
         skillTabs: nextSkillTabs,
         activeSkillId: nextActiveSkillId,
-      };
+      });
     }
     case "CLOSE_RIGHT_SIDEBAR":
-      return {
+      return finalizeViewersState(state, {
         ...state,
         rightSidebarOpen: false,
         rightSidebarOpenTab: null,
         activeSourceDetail: null,
+      });
+    case "TOGGLE_PIN_RIGHT_SIDEBAR_TAB": {
+      const tabKey = String(action.tabKey || "").trim();
+      if (!tabKey || tabKey === "overview") return state;
+      const exists = state.pinnedRightSidebarTabKeys.includes(tabKey);
+      const pinnedRightSidebarTabKeys = exists
+        ? state.pinnedRightSidebarTabKeys.filter((key) => key !== tabKey)
+        : [...state.pinnedRightSidebarTabKeys, tabKey];
+      return finalizeViewersState(state, { ...state, pinnedRightSidebarTabKeys });
+    }
+    case "CLOSE_OTHER_RIGHT_SIDEBAR_TABS": {
+      const keepSet = new Set<string>([
+        action.keepTabKey,
+        ...state.pinnedRightSidebarTabKeys,
+        ...(action.protectedTabKeys || []),
+      ]);
+      const viewPreviews = state.viewPreviews.filter((preview) =>
+        keepSet.has(`viewPreview:${preview.key}`),
+      );
+      const documentPreviewTabs = state.documentPreviewTabs.filter((preview) =>
+        keepSet.has(`documentPreview:${preview.key}`),
+      );
+      const viewerTabs = state.viewerTabs.filter((target) =>
+        keepSet.has(`viewer:${getViewerTargetKey(target)}`),
+      );
+      const planningPreviews = state.planningPreviews.filter((preview) =>
+        keepSet.has(`planningPreview:${preview.nodeId}`),
+      );
+      const webPreviews = state.webPreviews.filter((preview) =>
+        keepSet.has(`web:${preview.url}`),
+      );
+      const skillTabs = state.skillTabs.filter((skill) =>
+        keepSet.has(`skill:${skill.id}`),
+      );
+      const activeSourceDetail = keepSet.has("sourceDetail")
+        ? state.activeSourceDetail
+        : null;
+      const webPreviewRefreshRevisionByUrl = new Map<string, number>();
+      for (const preview of webPreviews) {
+        const rev = state.webPreviewRefreshRevisionByUrl.get(preview.url);
+        if (rev !== undefined) {
+          webPreviewRefreshRevisionByUrl.set(preview.url, rev);
+        }
+      }
+      const nextActiveViewPreviewKey = viewPreviews.some(
+        (preview) => preview.key === state.activeViewPreviewKey,
+      )
+        ? state.activeViewPreviewKey
+        : viewPreviews[viewPreviews.length - 1]?.key || "";
+      const nextActiveDocumentPreviewKey = documentPreviewTabs.some(
+        (preview) => preview.key === state.activeDocumentPreviewKey,
+      )
+        ? state.activeDocumentPreviewKey
+        : documentPreviewTabs[documentPreviewTabs.length - 1]?.key || "";
+      const nextActiveViewerKey = viewerTabs.some(
+        (target) => getViewerTargetKey(target) === state.activeViewerKey,
+      )
+        ? state.activeViewerKey
+        : viewerTabs.length > 0
+          ? getViewerTargetKey(viewerTabs[viewerTabs.length - 1])
+          : "";
+      const nextActivePlanningPreviewNodeId = planningPreviews.some(
+        (preview) => preview.nodeId === state.activePlanningPreviewNodeId,
+      )
+        ? state.activePlanningPreviewNodeId
+        : planningPreviews[planningPreviews.length - 1]?.nodeId || "";
+      const nextActiveWebPreviewUrl = webPreviews.some(
+        (preview) => preview.url === state.activeWebPreviewUrl,
+      )
+        ? state.activeWebPreviewUrl
+        : webPreviews[webPreviews.length - 1]?.url || "";
+      const nextActiveSkillId = skillTabs.some(
+        (skill) => skill.id === state.activeSkillId,
+      )
+        ? state.activeSkillId
+        : skillTabs[skillTabs.length - 1]?.id || "";
+      const nextTabForKeep = (): RightSidebarTabKey => {
+        if (action.keepTabKey.startsWith("viewPreview:") && viewPreviews.length > 0) return "viewPreview";
+        if (action.keepTabKey.startsWith("documentPreview:") && documentPreviewTabs.length > 0) return "documentPreview";
+        if (action.keepTabKey.startsWith("viewer:") && viewerTabs.length > 0) return "viewer";
+        if (action.keepTabKey === "sourceDetail" && activeSourceDetail) return "sourceDetail";
+        if (action.keepTabKey.startsWith("planningPreview:") && planningPreviews.length > 0) return "planningPreview";
+        if (action.keepTabKey.startsWith("web:") && webPreviews.length > 0) return "web";
+        if (action.keepTabKey.startsWith("skill:") && skillTabs.length > 0) return "skill";
+        if (action.keepTabKey === "btw") return "btw";
+        return "overview";
       };
+      const nextState: S = {
+        ...state,
+        viewPreviews,
+        activeViewPreviewKey: nextActiveViewPreviewKey,
+        documentPreviewTabs,
+        activeDocumentPreviewKey: nextActiveDocumentPreviewKey,
+        viewerTabs,
+        activeViewerKey: nextActiveViewerKey,
+        planningPreviews,
+        activePlanningPreviewNodeId: nextActivePlanningPreviewNodeId,
+        webPreviews,
+        webPreviewRefreshRevisionByUrl,
+        activeWebPreviewUrl: nextActiveWebPreviewUrl,
+        skillTabs,
+        activeSkillId: nextActiveSkillId,
+        activeSourceDetail,
+        rightSidebarOpen: true,
+        rightSidebarOpenTab: nextTabForKeep(),
+      };
+      return finalizeViewersState(state, nextState);
+    }
+    case "SET_RIGHT_SIDEBAR_OVERVIEW_HIDDEN": {
+      const hidden = Boolean(action.hidden);
+      if (state.overviewTabHidden === hidden) return state;
+      const nextTab = hidden
+        ? state.rightSidebarOpenTab === "overview" || state.rightSidebarOpenTab === null
+          ? hasAnyOpenNonOverviewTab(state)
+            ? firstFallbackTab(state)
+            : state.rightSidebarOpenTab
+          : state.rightSidebarOpenTab
+        : "overview";
+      return finalizeViewersState(state, {
+        ...state,
+        overviewTabHidden: hidden,
+        rightSidebarOpenTab: nextTab,
+      });
+    }
     default: return null;
   }
 }

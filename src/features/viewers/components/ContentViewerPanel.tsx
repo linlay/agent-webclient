@@ -766,7 +766,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   onDocumentStateChangeRef.current = onDocumentStateChange;
   React.useEffect(() => {
     onDocumentStateChangeRef.current?.({
-      dirty: editableTextDocument ? documentDirty : false,
+      dirty: editableTextDocument ? documentDirty : browserImageState.dirty,
       busy: editableTextDocument ? documentSaving : browserImageState.busy,
       annotationCount: editableTextDocument
         ? documentAnnotationCount

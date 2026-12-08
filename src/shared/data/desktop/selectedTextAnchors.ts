@@ -10,7 +10,8 @@ const MAX_ANCHORS = 200;
 type AnchorRecord = {
   /** Live range while the source DOM is mounted; released as soon as it detaches. */
   range: Range | null;
-  /** The stored quote, used to verify whatever a live range or a fresh locator yields. */
+  /** The quote in the source range's own plain text, used to verify whatever a live range
+   *  or a fresh locator yields; never the selection text, which carries layout separators. */
   text: string;
   /** Host row id; empty when the quote never lived inside a timeline row. */
   hostId: string;
@@ -59,11 +60,16 @@ function collapseWhitespace(value: string) {
   return value.replace(/\s+/g, " ").trim();
 }
 
+function stripWhitespace(value: string) {
+  return value.replace(/\s+/g, "");
+}
+
 /** A rebuilt row can re-flow whitespace, so compare quotes the way the DOM renders them. */
 function sameQuote(candidate: string, expected: string) {
   return (
     candidate.trim() === expected.trim() ||
-    collapseWhitespace(candidate) === collapseWhitespace(expected)
+    collapseWhitespace(candidate) === collapseWhitespace(expected) ||
+    stripWhitespace(candidate) === stripWhitespace(expected)
   );
 }
 
@@ -135,6 +141,18 @@ function collapsedIndex(text: string) {
   return { value, offsets };
 }
 
+/** Keeps every non-whitespace character while remembering where it came from. */
+function strippedIndex(text: string) {
+  const offsets: number[] = [];
+  let value = "";
+  for (let index = 0; index < text.length; index += 1) {
+    if (/\s/.test(text[index])) continue;
+    value += text[index];
+    offsets.push(index);
+  }
+  return { value, offsets };
+}
+
 function nearestOccurrence(text: string, needle: string, hint: number) {
   let cursor = 0;
   let best = -1;
@@ -162,11 +180,21 @@ function searchQuoteRange(host: Element, quote: string, hint: number): Range | n
   // Markdown 重排可能把引用的空白换了形状，按折叠后的文本再找一次。
   const collapsed = collapsedIndex(text);
   const relaxed = nearestOccurrence(collapsed.value, collapseWhitespace(needle), hint);
-  if (!relaxed) return null;
+  if (relaxed) {
+    return rangeFromOffsets(
+      host,
+      collapsed.offsets[relaxed.start],
+      collapsed.offsets[relaxed.end - 1] + 1,
+    );
+  }
+  // 表格单元格之间的分隔符只存在于 selection.toString() 里，textContent 里相邻单元格直接相连。
+  const stripped = strippedIndex(text);
+  const bare = nearestOccurrence(stripped.value, stripWhitespace(needle), hint);
+  if (!bare) return null;
   return rangeFromOffsets(
     host,
-    collapsed.offsets[relaxed.start],
-    collapsed.offsets[relaxed.end - 1] + 1,
+    stripped.offsets[bare.start],
+    stripped.offsets[bare.end - 1] + 1,
   );
 }
 
@@ -214,7 +242,9 @@ export function rememberSelectedTextAnchor(id: string, range: Range, text: strin
   const host = startHost && startHost === hostElementOf(range.endContainer) ? startHost : null;
   anchors.set(id, {
     range: range.cloneRange(),
-    text,
+    // 校验与搜索都按 Range 自己的纯文本走：selection.toString() 会给表格单元格补 \t、
+    // 给表格行补 \n，而 Range.toString() 和 textContent 里都没有这些分隔符。
+    text: range.toString() || text,
     hostId: host?.getAttribute(HOST_ATTRIBUTE)?.trim() || "",
     start: host ? textOffsetWithin(host, range.startContainer, range.startOffset) : -1,
     end: host ? textOffsetWithin(host, range.endContainer, range.endOffset) : -1,

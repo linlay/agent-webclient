@@ -35,9 +35,23 @@ export const OnlineDocumentPreviewTab = React.forwardRef<OnlineDocumentPreviewTa
   return <OnlineDocumentPreview preview={preview} name={tab.target.name} />;
 });
 
-export function OnlineDocumentPreviewTabContextMenu({ previewRef, onClose, children }: {
+export function OnlineDocumentPreviewTabContextMenu({
+  previewRef,
+  onClose,
+  isPinned = false,
+  onTogglePin,
+  canCloseOthers = false,
+  onCloseOthers,
+  onCopyTitle,
+  children,
+}: {
   previewRef: React.RefObject<OnlineDocumentPreviewTabActions>;
   onClose: () => void;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  canCloseOthers?: boolean;
+  onCloseOthers?: () => void;
+  onCopyTitle?: () => void;
   children: React.ReactElement;
 }) {
   const { t } = useI18n();
@@ -48,7 +62,19 @@ export function OnlineDocumentPreviewTabContextMenu({ previewRef, onClose, child
       onClick: () => void previewRef.current?.reload() },
     { key: "openBrowser", label: t("contentViewer.preview.openBrowser"), disabled: !actions?.canOpenInBrowser,
       onClick: () => previewRef.current?.openInBrowser() },
+    ...(onCopyTitle ? [{ key: "copyTitle", label: t("rightSidebar.tabs.copyTitle"), onClick: onCopyTitle }] : []),
     { type: "divider" },
-    { key: "close", label: t("rightSidebar.web.contextMenu.close"), onClick: onClose },
+    ...(onTogglePin ? [{
+      key: "togglePin",
+      label: t(isPinned ? "rightSidebar.tabs.unpin" : "rightSidebar.tabs.pin"),
+      onClick: onTogglePin,
+    }] : []),
+    ...(!isPinned ? [{ key: "close", label: t("rightSidebar.web.contextMenu.close"), onClick: onClose }] : []),
+    ...(onCloseOthers ? [{
+      key: "closeOthers",
+      label: t("rightSidebar.tabs.closeOthers"),
+      disabled: !canCloseOthers,
+      onClick: onCloseOthers,
+    }] : []),
   ] }}>{children}</Dropdown>;
 }

@@ -496,8 +496,11 @@ describe("RightSidebar", () => {
       "copyLatestAnswer",
       "openStandalone",
       "newBranch",
+      "copyTitle",
       "close-divider",
+      "togglePin",
       "close",
+      "closeOthers",
     ]);
     expect(items.find((item: any) => item.key === "copyLatestAnswer").disabled).toBe(false);
     expect(items.find((item: any) => item.key === "openStandalone").disabled).toBe(false);
@@ -522,5 +525,107 @@ describe("RightSidebar", () => {
     expect(newBranchItem.disabled).toBe(false);
     newBranchItem.onClick();
     expect(newBranch).toHaveBeenCalledWith("chat_1");
+  });
+
+  it("renders pinned indicator, annotation count badge, and dirty dot on viewer tabs", () => {
+    const annotatedTarget: ViewerTarget = {
+      type: "file", name: "notes.md", agentKey: "coder", path: "docs/notes.md", contentKind: "text",
+      documentKind: "document-markdown",
+    };
+    const dirtyTarget: ViewerTarget = {
+      type: "file", name: "draft.ts", agentKey: "coder", path: "src/draft.ts", contentKind: "text",
+      documentKind: "document-code",
+    };
+    const annotatedKey = getViewerTargetKey(annotatedTarget);
+    const dirtyKey = getViewerTargetKey(dirtyTarget);
+    useAppState.mockReturnValue({
+      ...createInitialState(),
+      chatId: "chat_1",
+      rightSidebarOpen: true,
+      rightSidebarOpenTab: "viewer",
+      viewerTabs: [annotatedTarget, dirtyTarget],
+      activeViewerKey: annotatedKey,
+      pinnedRightSidebarTabKeys: [`viewer:${annotatedKey}`],
+    });
+    const html = renderRightSidebar();
+    expect(html).toContain('data-tab-key="viewer:' + annotatedKey + '" data-closable="false"');
+    expect(html).toContain('data-tab-key="viewer:' + dirtyKey + '" data-closable="true"');
+    expect(html).toContain("right-sidebar-tab-pin-icon");
+    expect(html).toContain('alt="notes.md"');
+    expect(html).toContain('alt="draft.ts"');
+    expect(html).not.toContain('data-material-icon="visibility"');
+
+    const tabs = mockTabsState.current;
+    const annotatedPanel = tabs.items.find((i: any) => i.key === `viewer:${annotatedKey}`).children;
+    expect(annotatedPanel.props.onDocumentStateChange).toBeDefined();
+    tabs.onEdit(`viewer:${annotatedKey}`, "remove");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("supports hiding overview tab and exposing a restore button", () => {
+    useAppState.mockReturnValue({
+      ...createInitialState(),
+      rightSidebarOpen: true,
+      rightSidebarOpenTab: "web",
+      overviewTabHidden: true,
+      webPreviews: [{ title: "Example", url: "https://example.com/" }],
+      activeWebPreviewUrl: "https://example.com/",
+    });
+    const html = renderRightSidebar();
+    expect(html).not.toContain('data-tab-key="overview"');
+    const extraHtml = renderToStaticMarkup(mockTabsState.current.tabBarExtraContent);
+    expect(extraHtml).toContain("显示概览");
+    const showOverviewBtn = mockTabsState.current.tabBarExtraContent.props.children[0].props.children;
+    showOverviewBtn.props.onClick();
+    expect(dispatch).toHaveBeenCalledWith({ type: "OPEN_RIGHT_SIDEBAR", tab: "overview" });
+
+    const DefaultTabBar = ({ children }: any) =>
+      children(React.createElement("span", { key: "web:https://example.com/" }, "Example"));
+    renderToStaticMarkup(mockTabsState.current.renderTabBar({}, DefaultTabBar));
+    const keys = mockDropdownState.current.menu.items.map((item: any) => item.key);
+    expect(keys).toEqual(["refresh", "openInBrowser", "copy", "fullscreen", "copyTitle", "togglePin", "close", "closeOthers"]);
+  });
+
+  it("renders file type icons for viewer and online document preview tabs", () => {
+    const docTarget: ViewerTarget = {
+      type: "resource",
+      name: "产品说明书",
+      url: "artifacts/run-1/guide.pdf",
+      downloadUrl: "artifacts/run-1/guide.pdf",
+      contentKind: "pdf",
+      source: {
+        kind: "artifact",
+        agentKey: "assistant",
+        chatId: "chat_1",
+        resourceId: "res_1",
+        relativePath: "artifacts/run-1/guide.pdf",
+      },
+    };
+    const previewTab: DocumentPreviewTabState = {
+      key: getDocumentPreviewTabKey(docTarget),
+      target: {
+        type: "resource",
+        name: "方案汇报.docx",
+        url: "artifacts/run-1/deck.docx",
+        downloadUrl: "artifacts/run-1/deck.docx",
+        contentKind: "office",
+      },
+      status: "ready",
+      previewUrl: "https://preview.example.com/view",
+    };
+    useAppState.mockReturnValue({
+      ...createInitialState(),
+      chatId: "chat_1",
+      rightSidebarOpen: true,
+      rightSidebarOpenTab: "viewer",
+      viewerTabs: [docTarget],
+      activeViewerKey: getViewerTargetKey(docTarget),
+      documentPreviewTabs: [previewTab],
+    });
+    const html = renderRightSidebar();
+    expect(html).toContain('alt="guide.pdf"');
+    expect(html).toContain('alt="方案汇报.docx"');
+    expect(html).not.toContain(">visibility<");
+    expect(html).not.toContain(">preview<");
   });
 });
