@@ -863,12 +863,19 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     onRecordMessage: recordSentMessage,
   });
 
+  const submitDraft = useCallback((directSteer: boolean) => {
+    if (directSteer && resolveMainChatRuntime(stateRef, activeQuerySessionRequestIdRef, querySessionsRef).running) {
+      handleSubmitQueuedSteer();
+      return;
+    }
+    handleSendImmediately();
+  }, [activeQuerySessionRequestIdRef, handleSendImmediately, handleSubmitQueuedSteer, querySessionsRef, stateRef]);
+
   const handleSend = useCallback((directSteer = false) => {
     if (chatTransitionBlocking || nativeShare.busy || nativeShare.blocked) return;
     if (hasInvalidSelectedSkills) { void message.error(t("packageComposer.invalidSelection")); return; }
     if (!hasStagedAttachments && !nativeShare.pending) {
-      if (directSteer) handleSubmitQueuedSteer();
-      else handleSendImmediately();
+      submitDraft(directSteer);
       return;
     }
     if (deferredSendRequestedRef.current) return;
@@ -883,7 +890,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
       if (confirmed) setDeferredSendReady(true);
       else deferredSendRequestedRef.current = false;
     })();
-  }, [chatTransitionBlocking, handleSendImmediately, handleSubmitQueuedSteer, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills, message, t, nativeShare]);
+  }, [chatTransitionBlocking, submitDraft, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills, message, t, nativeShare]);
 
   useEffect(() => {
     if (
@@ -895,9 +902,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     deferredSendRequestedRef.current = false;
     setDeferredSendReady(false);
     if (chatTransitionBlocking || hasInvalidSelectedSkills) return;
-    if (deferredDirectSteerRef.current) handleSubmitQueuedSteer();
-    else handleSendImmediately();
-  }, [chatTransitionBlocking, handleSendImmediately, handleSubmitQueuedSteer, hasStagedAttachments, hasUploadingAttachments, hasInvalidSelectedSkills, deferredSendReady]);
+    submitDraft(deferredDirectSteerRef.current);
+  }, [chatTransitionBlocking, submitDraft, hasStagedAttachments, hasUploadingAttachments, hasInvalidSelectedSkills, deferredSendReady]);
 
   const handleSelectSlashItem = useCallback(
     (item: SlashPaletteItem) => {
@@ -969,7 +975,10 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     submit: handleSend, interrupt: interruptCurrentRun });
 
   const handleKeyDown = useComposerKeyboard({
-    onSubmitQueuedSteer: isMainChatRunning && !isFrontendActive && !chatTransitionBlocking ? () => handleSend(false) : undefined,
+    // Desktop stages the draft, while the mobile hardware shortcut submits it immediately.
+    onSubmitQueuedSteer: isMainChatRunning && !isFrontendActive && !chatTransitionBlocking
+      ? () => handleSend(touchComposer)
+      : undefined,
     closeMention,
     dispatch,
     onSelectSlashItem: handleSelectSlashItem,

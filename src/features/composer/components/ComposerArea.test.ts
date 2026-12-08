@@ -13,6 +13,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createInitialState } from "@/app/state/state";
 import { ComposerArea } from "@/features/composer/components/ComposerArea";
+import * as mobileRoutes from "@/shared/utils/mobileRoutes";
 
 const mockAntdMessage = {
   warning: jest.fn(),
@@ -227,10 +228,6 @@ jest.mock("@/features/composer/hooks/useRuntimeAccessLevel", () => ({
     mockUseRuntimeAccessLevel(input),
 }));
 
-jest.mock("@/features/composer/hooks/useComposerKeyboard", () => ({
-  useComposerKeyboard: () => jest.fn(),
-}));
-
 jest.mock("@/features/composer/hooks/useComposerLifecycle", () => ({
   useComposerLifecycle: jest.fn(),
 }));
@@ -244,6 +241,8 @@ jest.mock("@/features/composer/hooks/useComposerMention", () => ({
 }));
 
 const mockComposerSendInputs: Array<Record<string, unknown>> = [];
+const mockSend = jest.fn();
+const mockSubmitQueuedSteer = jest.fn();
 jest.mock("@/features/composer/hooks/useComposerSend", () => ({
   useComposerSend: (input: Record<string, unknown>) => {
     mockComposerSendInputs.push(input);
@@ -251,8 +250,9 @@ jest.mock("@/features/composer/hooks/useComposerSend", () => ({
     applyComposerDraft: jest.fn(),
     executeSlashCommand: jest.fn(),
     handleCancelSteer: jest.fn(),
-    handleSend: jest.fn(),
+    handleSend: mockSend,
     handleSteer: jest.fn(),
+    handleSubmitQueuedSteer: mockSubmitQueuedSteer,
     interruptCurrentRun: jest.fn(),
     };
   },
@@ -346,6 +346,8 @@ describe("ComposerArea", () => {
     mockComposerInputProps.length = 0;
     mockComposerActionsProps.length = 0;
     mockComposerSendInputs.length = 0;
+    mockSend.mockClear();
+    mockSubmitQueuedSteer.mockClear();
     mockSelectionAnnotationsProps.length = 0;
     mockComposerPopoverProps.length = 0;
     mockComposerAttachmentsState.sendAttachmentMeta = [];
@@ -592,6 +594,40 @@ describe("ComposerArea", () => {
     renderToStaticMarkup(React.createElement(ComposerArea));
 
     expect(mockComposerActionsProps[0].sendDisabled).toBe(true);
+  });
+
+  it.each([
+    { mobile: false, running: false, metaKey: false, action: "send" },
+    { mobile: false, running: false, metaKey: true, action: "send" },
+    { mobile: false, running: true, metaKey: false, action: "steer" },
+    { mobile: false, running: true, metaKey: true, action: "queue" },
+    { mobile: true, running: false, metaKey: true, action: "send" },
+    { mobile: true, running: true, metaKey: false, action: "newline" },
+    { mobile: true, running: true, metaKey: true, action: "steer" },
+  ])("routes Enter to $action (mobile=$mobile, running=$running, Cmd=$metaKey)", ({ mobile, running, metaKey, action }) => {
+    const state = {
+      ...createInitialState(),
+      chatId: "chat-a",
+      streaming: running,
+      currentChatActiveRun: running ? { chatId: "chat-a", runId: "run-a", agentKey: "agent-a" } : null,
+    };
+    useAppState.mockReturnValue(state);
+    useAppContext.mockReturnValue({ stateRef: { current: state } });
+    const route = jest.spyOn(mobileRoutes, "isMobilePath").mockReturnValue(mobile);
+    const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { platform: "MacIntel" } });
+    try {
+      renderToStaticMarkup(React.createElement(ComposerArea));
+      const event = { key: "Enter", metaKey, preventDefault: jest.fn(), stopPropagation: jest.fn() };
+      mockComposerInputProps[0].onKeyDown(event);
+      expect(mockSend).toHaveBeenCalledTimes(action === "send" || action === "queue" ? 1 : 0);
+      expect(mockSubmitQueuedSteer).toHaveBeenCalledTimes(action === "steer" ? 1 : 0);
+      expect(event.preventDefault).toHaveBeenCalledTimes(action === "newline" ? 0 : 1);
+    } finally {
+      route.mockRestore();
+      if (navigator) Object.defineProperty(globalThis, "navigator", navigator);
+      else Reflect.deleteProperty(globalThis, "navigator");
+    }
   });
 
   it.each([true, false])("uses fresh selection references for send eligibility (running=%s)", (running) => {
