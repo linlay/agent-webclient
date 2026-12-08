@@ -68,7 +68,7 @@ const baseProps = {
   lockedSkillIds: [],
   onSelectSkills: jest.fn(),
   onSelectSkill: jest.fn(),
-  voiceEnabled: false,
+  dictationEnabled: false,
   hasUploadingAttachments: false,
   speechListening: false,
   speechSupported: false,

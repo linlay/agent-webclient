@@ -1,5 +1,8 @@
 # 实时语音
 
+输入法语音由 `DICTATION_ENABLED` 控制。开发代理的 `ASR_BASE_URL` 指向独立 ASR，同域 `GET /api/dictation/capabilities` 和 `WS /api/dictation/ws` 由 ASR 处理，`POST /api/dictation/ticket` 由 Platform 处理。输入法语音使用单次票据与 PCM 帧，整段定稿只写当前草稿。部署时为 WebClient 宿主配置两条 ASR 路径和一条 Platform 路径。
+
+
 ## 状态与入口
 
 WebClient 已切换 Platform 实时语音 v1，并通过隔离协议、音频与 Chrome 合成输入验证。真人 ASR、真实供应商、目标 Agent、长时间运行及 ESP32 尚未验收；部署开关 `VOICE_ENABLED` 默认关闭。只有 Platform 模式、部署开关开启且 `/api/voice/capabilities` 返回 `enabled:true` 才展示入口。Gateway 当前不开放。

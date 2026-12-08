@@ -72,7 +72,7 @@ import { useComposerSlash } from "@/features/composer/hooks/useComposerSlash";
 import { useComposerWonders } from "@/features/composer/hooks/useComposerWonders";
 import { useCommandOverlayOpen } from "@/features/command-center/components/CommandOverlayProvider";
 import { useGlobalSearchOpen } from "@/features/search/components/GlobalSearchOverlayProvider";
-import { isVoiceEnabled } from "@/shared/config/featureFlags";
+import { isDictationEnabled, isVoiceEnabled } from "@/shared/config/featureFlags";
 import type {
   AgentSkill,
   QueryAccessLevel,
@@ -178,6 +178,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const isFrontendActive = !!state.activeFrontendTool;
   const voiceEnabled = isVoiceEnabled() && state.voiceChat.capabilities?.enabled === true;
   const isVoiceMode = voiceEnabled && state.inputMode === "voice";
+  const dictationEnabled = isDictationEnabled();
   const currentWorker = useMemo(
     () => resolveCurrentWorkerSummary(state),
     [state],
@@ -672,7 +673,11 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     startSpeechInput,
     toggleSpeechInput,
     stopSpeechInput,
+    cancelSpeechInput,
   } = useSpeechInput({
+    enabled: dictationEnabled,
+    blocked: isVoiceMode || isFrontendActive || inputDisabled,
+    scope: JSON.stringify([currentAgentKey, state.chatId]),
     inputValue,
     setInputValue,
     setSlashDismissed,
@@ -692,7 +697,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     stopSpeechInput();
   }, [stopSpeechInput]);
   const holdToSpeak =
-    voiceEnabled && speechSupported && !isFrontendActive && !inputDisabled;
+    dictationEnabled && speechSupported && !isVoiceMode && !isFrontendActive && !inputDisabled;
 
   function resolveHasCompactUsage(events: typeof state.events): boolean {
     for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -857,7 +862,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     stateRef,
     querySessionsRef,
     activeQuerySessionRequestIdRef,
-    stopSpeechInput,
+    stopSpeechInput: cancelSpeechInput,
     textareaRef,
     updateMentionSuggestions,
     onRecordMessage: recordSentMessage,
@@ -951,10 +956,11 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const shouldShowSteerBar =
     !isFrontendActive && !isAwaitingActive && hasPendingSteers;
   const showSpeechHint =
-    voiceEnabled &&
+    dictationEnabled &&
     !isVoiceMode &&
     (!speechSupported ||
       speechState === "error" ||
+      speechState === "fallback" ||
       speechState === "unsupported");
   // 运行中的发送按钮（引导当前 Run）只在输入区确实有可引导文本或有效引用时出现。
   const hasSteerableContent = hasSendableContent(inputValue, combinedSendReferences, true);
@@ -1010,7 +1016,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     setInputValue,
     stageReviewAttachment,
     setSlashDismissed,
-    stopSpeechInput,
+    stopSpeechInput: cancelSpeechInput,
     textareaRef,
   });
 
@@ -1332,7 +1338,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   editingMode={editingMode}
                   canUseEditingMode={editingModeAvailable}
                   currentChatId={state.chatId}
-                  voiceEnabled={voiceEnabled}
+                  dictationEnabled={dictationEnabled}
                   hasUploadingAttachments={hasUploadingAttachments}
                   speechListening={speechListening}
                   speechSupported={speechSupported}

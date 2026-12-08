@@ -8,6 +8,7 @@ const ts = require('typescript');
 
 const port = Number(process.env.PORT || 11948);
 const apiTarget = String(process.env.BASE_URL || '').trim();
+const asrTarget = String(process.env.ASR_BASE_URL || '').trim() || apiTarget;
 const allowedHostsEnv = String(process.env.DEV_SERVER_ALLOWED_HOSTS || 'all').trim();
 const allowedHosts = allowedHostsEnv === 'all'
   ? 'all'
@@ -30,6 +31,7 @@ const runtimeConfigEnvKeys = [
   'CONVERSATION_EXPORT_ASSET_ORIGIN',
   'BRAND_ID',
   'VOICE_ENABLED',
+  'DICTATION_ENABLED',
 ];
 
 function parseEnvFileContent(content) {
@@ -112,6 +114,13 @@ function isSseQueryRequest(req) {
   return url === '/api/query' || url.startsWith('/api/query?');
 }
 
+function rewriteSameOrigin(proxyReq, req, target) {
+  const origin = req.headers.origin;
+  if (origin === `http://${req.headers.host}` || origin === `https://${req.headers.host}`) {
+    proxyReq.setHeader('Origin', new URL(target).origin);
+  }
+}
+
 function createSameOriginWsProxyRule(contextPath) {
   return {
     context: [contextPath],
@@ -120,10 +129,7 @@ function createSameOriginWsProxyRule(contextPath) {
     ws: true,
     onProxyReqWs(proxyReq, req) {
       // Check the incoming browser origin before rewriting it for the upstream.
-      const origin = req.headers.origin;
-      if (origin === `http://${req.headers.host}` || origin === `https://${req.headers.host}`) {
-        proxyReq.setHeader('Origin', new URL(apiTarget).origin);
-      }
+      rewriteSameOrigin(proxyReq, req, apiTarget);
     },
   };
 }
@@ -303,6 +309,29 @@ module.exports = (env, argv) => {
           target: apiTarget,
           changeOrigin: true,
           ws: true,
+        },
+        ...(asrTarget ? [{
+          context: ['/api/dictation/capabilities', '/api/dictation/ws'],
+          target: asrTarget,
+          changeOrigin: true,
+          ws: true,
+          onProxyReq(proxyReq) {
+            proxyReq.removeHeader('Cookie');
+            proxyReq.removeHeader('Authorization');
+          },
+          onProxyReqWs(proxyReq, req) {
+            proxyReq.removeHeader('Cookie');
+            proxyReq.removeHeader('Authorization');
+            rewriteSameOrigin(proxyReq, req, asrTarget);
+          },
+        }] : []),
+        {
+          context: ['/api/dictation/ticket'],
+          target: apiTarget,
+          changeOrigin: true,
+          onProxyReq(proxyReq, req) {
+            rewriteSameOrigin(proxyReq, req, apiTarget);
+          }
         },
         createSameOriginWsProxyRule('/api/voice/ws'),
         createSameOriginWsProxyRule('/api/terminal/ws'),

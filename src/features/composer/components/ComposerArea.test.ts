@@ -87,6 +87,7 @@ jest.mock("@/features/search/components/GlobalSearchOverlayProvider", () => ({
 
 jest.mock("@/shared/config/featureFlags", () => ({
   isVoiceEnabled: () => false,
+  isDictationEnabled: () => false,
 }));
 
 
@@ -180,6 +181,7 @@ jest.mock("@/features/composer/hooks/useSpeechInput", () => ({
     speechStatus: "",
     toggleSpeechInput: jest.fn(),
     stopSpeechInput: jest.fn(),
+    cancelSpeechInput: jest.fn(),
   }),
 }));
 

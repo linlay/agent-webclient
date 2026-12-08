@@ -101,7 +101,7 @@ interface ComposerActionsProps extends Omit<
   editingMode: boolean;
   canUseEditingMode: boolean;
   currentChatId: string;
-  voiceEnabled: boolean;
+  dictationEnabled: boolean;
   hasUploadingAttachments: boolean;
   speechListening: boolean;
   speechSupported: boolean;
@@ -152,7 +152,7 @@ const ComposerActionsPure: React.FC<
   editingMode,
   canUseEditingMode,
   currentChatId,
-  voiceEnabled,
+  dictationEnabled,
   hasUploadingAttachments,
   speechListening,
   speechSupported,
@@ -541,13 +541,13 @@ const ComposerActionsPure: React.FC<
               onAccessLevelChange={onAccessLevelChange}
               onModelOverrideChange={onModelOverrideChange}
             />
-            {voiceEnabled ? (
+            {dictationEnabled ? (
               <UiButton
                 className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}
                 variant="secondary"
                 size="sm"
                 iconOnly
-                disabled={interactionDisabled || isFrontendActive}
+                disabled={interactionDisabled || isFrontendActive || !speechSupported}
                 onClick={toggleSpeechInput}
                 aria-label={
                   !speechSupported

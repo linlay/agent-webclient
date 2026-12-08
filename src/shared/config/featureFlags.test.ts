@@ -1,6 +1,7 @@
 import {
   isDeltaLogsEnabled,
   isDebugPanelEnabled,
+  isDictationEnabled,
   isDebugRunObservationEnabled,
   isMemoryEnabled,
   isQuickActionsEnabled,
@@ -136,6 +137,16 @@ describe("featureFlags", () => {
       MEMORY_ENABLED: "false",
     };
     expect(isMemoryEnabled()).toBe(true);
+  });
+
+  it("gates dictation independently of voice calls", () => {
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DICTATION_ENABLED: "true" };
+    expect(isDictationEnabled()).toBe(true);
+    expect(isVoiceEnabled()).toBe(false);
+
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { VOICE_ENABLED: "true" };
+    expect(isDictationEnabled()).toBe(false);
+    expect(isVoiceEnabled()).toBe(true);
   });
 
   it("uses the deployment voice gate", () => {

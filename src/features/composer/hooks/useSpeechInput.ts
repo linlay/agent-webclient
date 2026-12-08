@@ -1,189 +1,119 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
-
-export type SpeechRecognitionLike = {
-	lang: string;
-	continuous: boolean;
-	interimResults: boolean;
-	onstart: (() => void) | null;
-	onend: (() => void) | null;
-	onerror: ((event: { error?: string }) => void) | null;
-	onresult:
-		| ((event: {
-				resultIndex: number;
-				results: ArrayLike<{
-					isFinal: boolean;
-					0: { transcript: string };
-				}>;
-		  }) => void)
-		| null;
-	start: () => void;
-	stop: () => void;
-};
-
-type SpeechConstructor = new () => SpeechRecognitionLike;
-
-function getSpeechConstructor(): SpeechConstructor | undefined {
-	return (
-		(
-			window as Window & {
-				SpeechRecognition?: SpeechConstructor;
-				webkitSpeechRecognition?: SpeechConstructor;
-			}
-		).SpeechRecognition ||
-		(
-			window as Window & {
-				webkitSpeechRecognition?: SpeechConstructor;
-			}
-		).webkitSpeechRecognition
-	);
-}
+import { getDictationAvailability } from "@/shared/data/api/requests/dictation";
+import { DictationSession } from "../lib/dictationSession";
 
 export function useSpeechInput(input: {
-	inputValue: string;
-	setInputValue: (value: string) => void;
-	setSlashDismissed: (dismissed: boolean) => void;
-	updateMentionSuggestions: (value: string) => void;
+  enabled: boolean;
+  blocked: boolean;
+  scope: string;
+  inputValue: string;
+  setInputValue: (value: string) => void;
+  setSlashDismissed: (dismissed: boolean) => void;
+  updateMentionSuggestions: (value: string) => void;
 }) {
-	const { locale, t } = useI18n();
-	const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
-	const speechBaseValueRef = useRef("");
-	const speechFinalBufferRef = useRef("");
-	const speechListeningRef = useRef(false);
-	const [speechSupported, setSpeechSupported] = useState(false);
-	const [speechListening, setSpeechListening] = useState(false);
-	const [speechState, setSpeechState] = useState<
-		"ready" | "unsupported" | "listening" | "error"
-	>("ready");
-	const [speechStatus, setSpeechStatus] = useState(t("composer.speech.ready"));
+  const { t } = useI18n();
+  const { enabled, blocked, scope } = input;
+  const microphoneSupported = typeof AudioContext === "function" &&
+    typeof navigator.mediaDevices?.getUserMedia === "function";
+  const [available, setAvailable] = useState(false);
+  const [status, setStatus] = useState<"ready" | "starting" | "listening" | "finishing" | "fallback" | "error">("ready");
+  const [errorCode, setErrorCode] = useState("");
+  const active = useRef<DictationSession | null>(null);
+  const latest = useRef(input);
+  latest.current = input;
+  const draft = useRef(input.inputValue);
+  draft.current = input.inputValue;
 
-	const mergeSpeechText = useCallback((base: string, append: string) => {
-		if (!append) return base;
-		return `${base}${append}`;
-	}, [t]);
+  useEffect(() => {
+    if (!enabled || !microphoneSupported) return;
+    const controller = new AbortController();
+    const load = () => {
+      void getDictationAvailability(controller.signal)
+        .then(value => { if (!controller.signal.aborted) setAvailable(value); })
+        .catch(() => { if (!controller.signal.aborted) setAvailable(false); });
+    };
+    load();
+    window.addEventListener("online", load);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", load);
+    };
+  }, [enabled, microphoneSupported]);
 
-	useEffect(() => {
-		const supported = Boolean(getSpeechConstructor());
-		setSpeechSupported(supported);
-		setSpeechState(supported ? "ready" : "unsupported");
-		setSpeechStatus(
-			supported
-				? t("composer.speech.ready")
-				: t("composer.speech.unsupported"),
-		);
-	}, []);
+  const cancelSpeechInput = useCallback(() => {
+    const session = active.current;
+    active.current = null;
+    session?.cancel();
+    setStatus("ready");
+  }, []);
 
-	const stopSpeechInput = useCallback(() => {
-		speechListeningRef.current = false;
-		setSpeechListening(false);
-		setSpeechState("ready");
-		setSpeechStatus(t("composer.speech.ready"));
-		const recognition = speechRecognitionRef.current;
-		if (!recognition) return;
-		try {
-			recognition.stop();
-		} catch {
-			/* no-op */
-		}
-	}, []);
+  useEffect(() => {
+    cancelSpeechInput();
+    return () => {
+      const session = active.current;
+      active.current = null;
+      session?.cancel();
+    };
+  }, [scope, enabled, blocked, cancelSpeechInput]);
 
-	const startSpeechInput = useCallback(() => {
-		const ctor = getSpeechConstructor();
+  const speechSupported = enabled && microphoneSupported && available;
+  const startSpeechInput = useCallback(() => {
+    if (!speechSupported || blocked || active.current) return;
+    setStatus("starting");
+    let baseText = draft.current;
+    let lastWritten: string | undefined;
+    let draftEdited = false;
+    const session = new DictationSession(
+      (next, detail) => {
+        if (active.current !== session || latest.current.scope !== scope) return;
+        if (next === "error" || next === "complete") active.current = null;
+        setErrorCode(detail || "");
+        setStatus(next === "complete" ? "ready" : next);
+      },
+      text => {
+        const current = latest.current;
+        if (active.current !== session || current.scope !== scope || current.blocked || draftEdited) return;
+        if (lastWritten === undefined) baseText = draft.current;
+        else if (draft.current !== lastWritten) {
+          draftEdited = true;
+          return;
+        }
+        const next = baseText + text;
+        draft.current = lastWritten = next;
+        current.setInputValue(next);
+        current.setSlashDismissed(false);
+        current.updateMentionSuggestions(next);
+      },
+    );
+    active.current = session;
+    void session.start();
+  }, [blocked, scope, speechSupported]);
 
-		if (!ctor) {
-			setSpeechState("unsupported");
-			setSpeechStatus(t("composer.speech.unsupported"));
-			return;
-		}
+  const stopSpeechInput = useCallback(() => active.current?.stop(), []);
+  const toggleSpeechInput = useCallback(() => {
+    if (active.current) stopSpeechInput();
+    else startSpeechInput();
+  }, [startSpeechInput, stopSpeechInput]);
 
-		if (!speechRecognitionRef.current) {
-			const recognition = new ctor();
-			recognition.lang = locale;
-			recognition.continuous = true;
-			recognition.interimResults = true;
-			recognition.onstart = () => {
-				speechListeningRef.current = true;
-				setSpeechListening(true);
-				setSpeechState("listening");
-				setSpeechStatus(t("composer.speech.listening"));
-			};
-			recognition.onend = () => {
-				speechListeningRef.current = false;
-				setSpeechListening(false);
-				setSpeechState("ready");
-				setSpeechStatus(t("composer.speech.ready"));
-			};
-			recognition.onerror = (event) => {
-				const msg = String(event?.error || "recognition failed");
-				speechListeningRef.current = false;
-				setSpeechListening(false);
-				setSpeechState("error");
-				setSpeechStatus(t("composer.speech.error", { detail: msg }));
-			};
-			recognition.onresult = (event) => {
-				let finalDelta = "";
-				let interimDelta = "";
-				for (let i = event.resultIndex; i < event.results.length; i += 1) {
-					const chunk = event.results[i]?.[0]?.transcript || "";
-					if (!chunk) continue;
-					if (event.results[i].isFinal) {
-						finalDelta += chunk;
-					} else {
-						interimDelta += chunk;
-					}
-				}
-				if (finalDelta) {
-					speechFinalBufferRef.current += finalDelta;
-				}
-				const next = mergeSpeechText(
-					speechBaseValueRef.current,
-					`${speechFinalBufferRef.current}${interimDelta}`,
-				);
-				input.setInputValue(next);
-				input.setSlashDismissed(false);
-				input.updateMentionSuggestions(next);
-			};
-			speechRecognitionRef.current = recognition;
-		}
+  let speechStatus = t("composer.speech.ready");
+  if (!microphoneSupported) speechStatus = t("composer.speech.unsupported");
+  else if (!speechSupported) speechStatus = t("composer.actions.voiceUnavailable");
+  else if (status === "starting") speechStatus = t("composer.speech.starting");
+  else if (status === "listening") speechStatus = t("composer.speech.listening");
+  else if (status === "finishing") speechStatus = t("composer.speech.finishing");
+  else if (status === "fallback") speechStatus = t("composer.speech.fallback");
+  else if (status === "error") speechStatus = errorCode
+    ? t("composer.speech.error", { detail: errorCode }) : t("composer.speech.retry");
 
-		speechBaseValueRef.current = input.inputValue;
-		speechFinalBufferRef.current = "";
-		speechRecognitionRef.current.lang = locale;
-		try {
-			speechRecognitionRef.current.start();
-		} catch {
-			setSpeechState("error");
-			setSpeechStatus(t("composer.speech.retry"));
-		}
-	}, [input, locale, mergeSpeechText, t]);
-
-	const toggleSpeechInput = useCallback(() => {
-		if (speechListeningRef.current) {
-			stopSpeechInput();
-		} else {
-			startSpeechInput();
-		}
-	}, [startSpeechInput, stopSpeechInput]);
-
-	useEffect(() => {
-		return () => {
-			const recognition = speechRecognitionRef.current;
-			if (!recognition) return;
-			try {
-				recognition.stop();
-			} catch {
-				/* no-op */
-			}
-		};
-	}, []);
-
-	return {
-		speechSupported,
-		speechListening,
-		speechState,
-		speechStatus,
-		startSpeechInput,
-		toggleSpeechInput,
-		stopSpeechInput,
-	};
+  return {
+    speechSupported,
+    speechListening: status !== "ready" && status !== "error",
+    speechState: speechSupported ? status : "unsupported",
+    speechStatus,
+    startSpeechInput,
+    toggleSpeechInput,
+    stopSpeechInput,
+    cancelSpeechInput,
+  };
 }

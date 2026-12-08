@@ -1,0 +1,87 @@
+/** @jest-environment jsdom */
+import { DictationSession } from "./dictationSession";
+import { requestDictationTicket } from "@/shared/data/api/requests/dictation";
+
+let mockSendAudio: (pcm: Uint8Array) => void;
+const mockFrame = new Uint8Array(640);
+const mockTail = new Uint8Array(2);
+const mockCapture = {
+  prepare: jest.fn(async () => undefined),
+  start: jest.fn(),
+  stop: jest.fn((flush: boolean) => { if (flush) mockSendAudio(mockTail); }),
+  close: jest.fn(),
+};
+
+jest.mock("@/features/voice/lib/voiceAudioCapture", () => ({
+  VoiceAudioCapture: jest.fn((send: typeof mockSendAudio) => {
+    mockSendAudio = send;
+    return mockCapture;
+  }),
+}));
+jest.mock("@/shared/data/api/requests/dictation", () => ({
+  dictationWebSocketPath: "/api/dictation/ws",
+  requestDictationTicket: jest.fn(async () => "ticket-1"),
+}));
+
+class TestSocket {
+  static OPEN = 1;
+  static current: TestSocket | undefined;
+  readonly send = jest.fn();
+  readonly close = jest.fn();
+  readonly bufferedAmount = 0;
+  readonly readyState = TestSocket.OPEN;
+  onopen?: () => void;
+  onmessage?: (event: { data: string }) => void;
+
+  constructor(readonly url: URL) {
+    TestSocket.current = this;
+  }
+
+  receive(message: Record<string, unknown>) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+}
+
+describe("DictationSession", () => {
+  const originalSocket = globalThis.WebSocket;
+
+  beforeEach(() => {
+    globalThis.WebSocket = TestSocket as unknown as typeof WebSocket;
+    TestSocket.current = undefined;
+    jest.clearAllMocks();
+  });
+  afterEach(() => { globalThis.WebSocket = originalSocket; });
+
+  it("sends buffered PCM and its tail before stop, then waits for final", async () => {
+    const status = jest.fn();
+    const transcript = jest.fn();
+    const session = new DictationSession(status, transcript);
+    await session.start();
+    const socket = TestSocket.current!;
+    socket.onopen?.();
+    expect(socket.url.pathname).toBe("/api/dictation/ws");
+    expect(socket.url.search).toBe("");
+    mockSendAudio(mockFrame);
+    session.stop();
+    expect(socket.send.mock.calls).toEqual([[JSON.stringify({ type: "start", version: 1, ticket: "ticket-1" })]]);
+    socket.receive({ type: "ready" });
+    expect(socket.send.mock.calls.slice(1)).toEqual([[mockFrame], [mockTail], [JSON.stringify({ type: "stop" })]]);
+    socket.receive({ type: "partial", revision: 2, text: "partial" });
+    socket.receive({ type: "partial", revision: 1, text: "stale" });
+    expect(socket.close).not.toHaveBeenCalled();
+    socket.receive({ type: "final", revision: 3, text: "" });
+    expect(transcript.mock.calls).toEqual([["partial"], [""]]);
+    expect(status).toHaveBeenLastCalledWith("complete");
+    expect(socket.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases a pending microphone and never requests a ticket when cancelled early", async () => {
+    const session = new DictationSession(jest.fn(), jest.fn());
+    const started = session.start();
+    session.cancel();
+    await started;
+    expect(mockCapture.close).toHaveBeenCalled();
+    expect(requestDictationTicket).not.toHaveBeenCalled();
+    expect(TestSocket.current).toBeUndefined();
+  });
+});

@@ -33,6 +33,10 @@ export function isVoiceEnabled(): boolean {
   return !isEmbedMode() && isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("VOICE_ENABLED"));
 }
 
+export function isDictationEnabled(): boolean {
+  return !isEmbedMode() && isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("DICTATION_ENABLED"));
+}
+
 export function isMemoryEnabled(): boolean {
   return true;
 }

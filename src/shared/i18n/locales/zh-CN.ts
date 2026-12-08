@@ -1473,7 +1473,7 @@ export const zhCNMessages = {
   "composer.reference.url.newChatOnly": "网页链接只能随新聊天的首条消息发送。",
   "composer.reference.remove": "移除引用 {name}",
   "composer.reference.skillDetail": "查看技能详情",
-  "composer.actions.voiceInput": "语音输入",
+  "composer.actions.voiceInput": "输入法语音",
   "composer.actions.voiceInputDisabled.frontendActive":
     "前端工具处理中，暂时不能语音输入。",
   "composer.actions.voiceUnavailable": "语音输入不可用",
@@ -1582,6 +1582,9 @@ export const zhCNMessages = {
   "composer.speech.holding": "正在说话，松开结束",
   "composer.speech.listening": "正在听写...",
   "composer.speech.ready": "点击开始听写",
+  "composer.speech.starting": "正在连接听写服务…",
+  "composer.speech.finishing": "正在生成听写定稿…",
+  "composer.speech.fallback": "正在听写（本次使用通用词库）",
   "composer.speech.retry": "语音识别未启动，请重试",
   "composer.speech.unsupported": "当前浏览器不支持语音输入",
   "composer.steer.cancel": "取消",

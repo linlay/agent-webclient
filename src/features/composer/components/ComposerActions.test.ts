@@ -46,7 +46,7 @@ describe("ComposerActions", () => {
     editingMode: false,
     canUseEditingMode: false,
     currentChatId: "",
-    voiceEnabled: true,
+    dictationEnabled: true,
     hasUploadingAttachments: false,
     canCaptureDesktopScreenshot: false,
     isCapturingDesktopScreenshot: false,
