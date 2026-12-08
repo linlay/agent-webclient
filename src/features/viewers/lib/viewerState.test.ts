@@ -1,6 +1,10 @@
 import { getDocumentPreviewTabKey, type DocumentPreviewTabState } from "./documentPreview";
 import { getViewerTargetKey, type ViewerTarget } from "./viewerTarget";
-import { createInitialViewersState, reduceViewersState } from "./viewerState";
+import {
+  createInitialViewersState,
+  reduceViewersState,
+  switchRightSidebarChat,
+} from "./viewerState";
 
 const target: ViewerTarget = { type: "file", agentKey: "coder", path: "report.xlsx", name: "report.xlsx", contentKind: "office" };
 const preview: DocumentPreviewTabState = {
@@ -62,4 +66,79 @@ test("VIEW tabs coexist with files, reuse their identity, and update without ste
   expect(closed.rightSidebarOpenTab).toBe("overview");
   expect(closed.viewerTabs).toEqual([target]);
   expect(reduceViewersState(closed, { type: "UPDATE_VIEW_PREVIEW", preview })).toBe(closed);
+});
+
+test("isolates and restores right sidebar tabs per chatId", () => {
+  const base = { ...createInitialViewersState(), chatId: "chat_a" };
+  const fileA: ViewerTarget = { type: "file", agentKey: "coder", path: "a.ts", name: "a.ts", contentKind: "text" };
+  const fileB: ViewerTarget = { type: "file", agentKey: "coder", path: "b.ts", name: "b.ts", contentKind: "text" };
+
+  const withA = reduceViewersState(base, {
+    type: "OPEN_RIGHT_SIDEBAR",
+    tab: "viewer",
+    viewerTarget: fileA,
+  });
+  const pinnedA = reduceViewersState(withA, {
+    type: "TOGGLE_PIN_RIGHT_SIDEBAR_TAB",
+    tabKey: `viewer:${getViewerTargetKey(fileA)}`,
+  });
+
+  // Switch chat_a -> chat_b
+  const atB = {
+    ...pinnedA,
+    ...switchRightSidebarChat(pinnedA, "chat_a", "chat_b"),
+    chatId: "chat_b",
+  };
+  expect(atB.viewerTabs).toEqual([]);
+  expect(atB.pinnedRightSidebarTabKeys).toEqual([]);
+
+  const withB = reduceViewersState(atB, {
+    type: "OPEN_RIGHT_SIDEBAR",
+    tab: "viewer",
+    viewerTarget: fileB,
+  });
+
+  // Switch chat_b -> chat_a and confirm chat_a tabs and pin state are restored
+  const backAtA = {
+    ...withB,
+    ...switchRightSidebarChat(withB, "chat_b", "chat_a"),
+    chatId: "chat_a",
+  };
+  expect(backAtA.viewerTabs).toEqual([fileA]);
+  expect(backAtA.pinnedRightSidebarTabKeys).toEqual([`viewer:${getViewerTargetKey(fileA)}`]);
+  expect(backAtA.rightSidebarOpenTab).toBe("viewer");
+});
+
+test("closes other tabs while keeping pinned tabs and toggling overview visibility", () => {
+  const file1: ViewerTarget = { type: "file", agentKey: "coder", path: "1.ts", name: "1.ts", contentKind: "text" };
+  const file2: ViewerTarget = { type: "file", agentKey: "coder", path: "2.ts", name: "2.ts", contentKind: "text" };
+  const file3: ViewerTarget = { type: "file", agentKey: "coder", path: "3.ts", name: "3.ts", contentKind: "text" };
+
+  let state = createInitialViewersState();
+  state = reduceViewersState(state, { type: "OPEN_RIGHT_SIDEBAR", tab: "viewer", viewerTarget: file1 });
+  state = reduceViewersState(state, { type: "OPEN_RIGHT_SIDEBAR", tab: "viewer", viewerTarget: file2 });
+  state = reduceViewersState(state, { type: "OPEN_RIGHT_SIDEBAR", tab: "viewer", viewerTarget: file3 });
+  state = reduceViewersState(state, {
+    type: "TOGGLE_PIN_RIGHT_SIDEBAR_TAB",
+    tabKey: `viewer:${getViewerTargetKey(file1)}`,
+  });
+
+  const afterCloseOthers = reduceViewersState(state, {
+    type: "CLOSE_OTHER_RIGHT_SIDEBAR_TABS",
+    keepTabKey: `viewer:${getViewerTargetKey(file2)}`,
+  });
+  expect(afterCloseOthers.viewerTabs).toEqual([file1, file2]);
+  expect(afterCloseOthers.rightSidebarOpenTab).toBe("viewer");
+
+  const hiddenOverview = reduceViewersState(afterCloseOthers, {
+    type: "SET_RIGHT_SIDEBAR_OVERVIEW_HIDDEN",
+    hidden: true,
+  });
+  expect(hiddenOverview.overviewTabHidden).toBe(true);
+
+  const restoredOverview = reduceViewersState(hiddenOverview, {
+    type: "OPEN_RIGHT_SIDEBAR",
+    tab: "overview",
+  });
+  expect(restoredOverview.overviewTabHidden).toBe(false);
 });

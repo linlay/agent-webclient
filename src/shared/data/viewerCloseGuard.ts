@@ -10,6 +10,10 @@ export function registerViewerCloseGuard(key: string, guard: () => boolean) {
   };
 }
 
+export function hasViewerCloseGuard(key: string): boolean {
+  return guards.has(String(key || "").trim());
+}
+
 export function confirmViewerClose(key: string): boolean {
   const guard = guards.get(String(key || "").trim());
   return guard ? guard() : true;

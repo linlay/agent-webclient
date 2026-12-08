@@ -21,6 +21,11 @@ export const BtwTabContextMenu: React.FC<{
   onOpenStandalone: () => void;
   onNewBranch: () => boolean;
   onClose: () => void;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  canCloseOthers?: boolean;
+  onCloseOthers?: () => void;
+  onCopyTitle?: () => void;
 }> = ({
   chatId,
   session,
@@ -28,6 +33,11 @@ export const BtwTabContextMenu: React.FC<{
   onOpenStandalone,
   onNewBranch,
   onClose,
+  isPinned = false,
+  onTogglePin,
+  canCloseOthers = false,
+  onCloseOthers,
+  onCopyTitle,
 }) => {
   const { t } = useI18n();
   const message = useAppMessage();
@@ -83,13 +93,32 @@ export const BtwTabContextMenu: React.FC<{
       disabled: running || !canReset,
       onClick: handleNewBranch,
     },
+    ...(onCopyTitle ? [{
+      key: "copyTitle",
+      label: t("rightSidebar.tabs.copyTitle"),
+      icon: <MaterialIcon name="content_copy" className="tw:opacity-[0.5]" />,
+      onClick: onCopyTitle,
+    }] : []),
     { type: "divider", key: "close-divider" },
-    {
+    ...(onTogglePin ? [{
+      key: "togglePin",
+      label: t(isPinned ? "rightSidebar.tabs.unpin" : "rightSidebar.tabs.pin"),
+      icon: <MaterialIcon name={isPinned ? "keep_fill" : "push_pin"} className="tw:opacity-[0.5]" />,
+      onClick: onTogglePin,
+    }] : []),
+    ...(!isPinned ? [{
       key: "close",
       label: t("rightSidebar.web.contextMenu.close"),
       icon: <MaterialIcon name="close" className="tw:opacity-[0.5]" />,
       onClick: onClose,
-    },
+    }] : []),
+    ...(onCloseOthers ? [{
+      key: "closeOthers",
+      label: t("rightSidebar.tabs.closeOthers"),
+      icon: <MaterialIcon name="close" className="tw:opacity-[0.5]" />,
+      disabled: !canCloseOthers,
+      onClick: onCloseOthers,
+    }] : []),
   ];
 
   return (

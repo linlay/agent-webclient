@@ -1,3 +1,7 @@
+import {
+	createEmptyRightSidebarFields,
+	restoreRightSidebarWorkspace,
+} from "@/features/viewers/lib/viewerState";
 import type { AppState } from "@/app/state/types";
 
 export function buildConversationResetState(
@@ -5,11 +9,13 @@ export function buildConversationResetState(
 	options: { preserveWorkerContext?: boolean; preserveVoiceSession?: boolean } = {},
 ): AppState {
 	const preserveWorkerContext = Boolean(options.preserveWorkerContext);
-	const stableRightSidebarTab =
-		state.rightSidebarOpenTab === "overview" ||
-		state.rightSidebarOpenTab === "debug"
-			? state.rightSidebarOpenTab
-			: null;
+	const currentChatId = String(state.chatId || "").trim();
+	const savedWorkspace = currentChatId
+		? state.rightSidebarByChatId[currentChatId]
+		: undefined;
+	const rightSidebarFields = savedWorkspace
+		? restoreRightSidebarWorkspace(savedWorkspace)
+		: createEmptyRightSidebarFields(state);
 	return {
 		...state,
 		currentChatActiveRun: null,
@@ -63,18 +69,8 @@ export function buildConversationResetState(
 		pendingAwaitings: [],
 		usageSnapshot: null,
 		usagePopoverOpen: false,
-		rightSidebarOpenTab: stableRightSidebarTab,
-		activeSourceDetail: null,
-		planningPreviews: [],
-		webPreviews: [],
-		webPreviewRefreshRevisionByUrl: new Map(),
-		activeWebPreviewUrl: "",
-		viewPreviews: [],
-		activeViewPreviewKey: "",
-		viewerTabs: [],
-		documentPreviewTabs: [],
-		activeDocumentPreviewKey: "",
-		activeViewerKey: "",
+		...rightSidebarFields,
+		rightSidebarByChatId: state.rightSidebarByChatId,
 		inputMode: options.preserveVoiceSession ? state.inputMode : "text",
 		voiceChat: options.preserveVoiceSession ? state.voiceChat : {
 			...state.voiceChat,

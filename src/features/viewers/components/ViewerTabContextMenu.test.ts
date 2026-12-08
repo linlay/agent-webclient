@@ -72,7 +72,11 @@ describe("standalone viewer tab menu", () => {
     jest.mocked(getStandaloneFileCapabilities).mockReturnValue(checking.promise);
     await render();
     await openMenu();
-    expect(items().map((entry) => entry.key)).toEqual(["refresh", "fullscreen", "external-divider", "reveal", "open-default", "close-divider", "close"]);
+    expect(items().map((entry) => entry.key)).toEqual([
+      "fullscreen", "refresh", "external-divider", "download", "open-default", "reveal", "close-divider", "close",
+    ]);
+    expect(item("refresh").label).toBe("刷新预览");
+    expect(item("download").label).toBe("下载产物文件");
     expect(item("external-divider")).toMatchObject({ type: "divider" });
     expect(item("close-divider")).toMatchObject({ type: "divider" });
     expect(item("reveal").disabled).toBe(true);
@@ -86,9 +90,31 @@ describe("standalone viewer tab menu", () => {
       await act(async () => item(action).onClick());
       expect(openStandaloneViewerTarget).toHaveBeenLastCalledWith(action, target, { chatId: "chat-1", teamChat: true }, capabilities);
     }
-    ["refresh", "fullscreen", "close"].forEach((key) => item(key).onClick());
-    [callbacks.onRefresh, callbacks.onFullscreen, callbacks.onClose].forEach((callback) => expect(callback).toHaveBeenCalledTimes(1));
-    expect(callbacks.onDownload).not.toHaveBeenCalled();
+    ["refresh", "download", "fullscreen", "close"].forEach((key) => item(key).onClick());
+    [callbacks.onRefresh, callbacks.onDownload, callbacks.onFullscreen, callbacks.onClose]
+      .forEach((callback) => expect(callback).toHaveBeenCalledTimes(1));
+  });
+
+  it("matches Desktop download labels for artifacts, references, images, and workspace files", async () => {
+    const cases: Array<[ViewerTarget, string]> = [
+      [target, "下载产物文件"],
+      [{
+        type: "resource", name: "guide.pdf", url: "@chat/references/guide.pdf",
+        downloadUrl: "@chat/references/guide.pdf", contentKind: "pdf",
+      }, "下载资源文件"],
+      [{
+        type: "resource", name: "photo.png", url: "artifacts/run-1/photo.png",
+        downloadUrl: "artifacts/run-1/photo.png", contentKind: "image",
+      }, "下载图片"],
+      [{
+        type: "file", name: "report.docx", agentKey: "coder", path: "report.docx", contentKind: "office",
+      }, "另存为"],
+    ];
+    for (const [candidate, expectedLabel] of cases) {
+      await render(candidate);
+      await openMenu();
+      expect(item("download").label).toBe(expectedLabel);
+    }
   });
 
   it("offers a per-tab text edit mode toggle", async () => {
@@ -123,7 +149,7 @@ describe("standalone viewer tab menu", () => {
     jest.mocked(canUseStandaloneFileActions).mockReturnValue(false);
     await render();
     await openMenu();
-    expect(items().map((entry) => entry.key)).toEqual(["download", "fullscreen", "close"]);
+    expect(items().map((entry) => entry.key)).toEqual(["fullscreen", "refresh", "external-divider", "download", "close-divider", "close"]);
     expect(getStandaloneFileCapabilities).not.toHaveBeenCalled();
   });
 
@@ -194,5 +220,42 @@ describe("standalone viewer tab menu", () => {
     jest.mocked(openStandaloneViewerTarget).mockRejectedValueOnce(new Error("file not found"));
     await act(async () => item("open-default").onClick());
     expect(message.error).toHaveBeenCalledWith("file not found");
+  });
+
+  it("supports copy title, copy path, pin toggle, and close others callbacks", async () => {
+    const onCopyTitle = jest.fn();
+    const onCopyPath = jest.fn();
+    const onTogglePin = jest.fn();
+    const onCloseOthers = jest.fn();
+    await act(async () => root.render(React.createElement(
+      I18nProvider, { locale: "zh-CN", persistLocale: false },
+      React.createElement(ViewerTabContextMenu, {
+        ...callbacks,
+        target,
+        chatId: "chat-1",
+        isPinned: false,
+        canCloseOthers: true,
+        onCopyTitle,
+        onCopyPath,
+        onTogglePin,
+        onCloseOthers,
+        children: React.createElement("span", null, target.name),
+      }),
+    )));
+    await openMenu();
+    expect(item("copy-title").label).toBe("复制标题");
+    expect(item("copy-path").label).toBe("复制路径");
+    expect(item("toggle-pin").label).toBe("固定标签");
+    expect(item("close-others").label).toBe("关闭其他标签");
+    await act(async () => {
+      item("copy-title").onClick();
+      item("copy-path").onClick();
+      item("toggle-pin").onClick();
+      item("close-others").onClick();
+    });
+    expect(onCopyTitle).toHaveBeenCalledTimes(1);
+    expect(onCopyPath).toHaveBeenCalledTimes(1);
+    expect(onTogglePin).toHaveBeenCalledTimes(1);
+    expect(onCloseOthers).toHaveBeenCalledTimes(1);
   });
 });

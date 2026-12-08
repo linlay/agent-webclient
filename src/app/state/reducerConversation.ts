@@ -1,5 +1,6 @@
 import { initializeChatModel, updateComposerModel, syncChatModel } from "@/features/composer/lib/composerModelSelection";
 import { resolveComposerAccessScope, updateComposerAccessLevel } from "@/features/composer/lib/composerAccessLevel";
+import { switchRightSidebarChat } from "@/features/viewers/lib/viewerState";
 import type { AppAction } from "@/app/state/actions";
 import type { AppState } from "@/app/state/types";
 import {
@@ -145,6 +146,7 @@ export function reduceConversationState(
 			return {
 				...state,
 				...switchComposerChat(state, state.chatId, action.chatId),
+				...switchRightSidebarChat(state, state.chatId, action.chatId),
 				chatId: action.chatId,
 				currentChatActiveRun: isNewChatId ? null : state.currentChatActiveRun,
 				pendingNewChatAgentKey: action.chatId
