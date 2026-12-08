@@ -8,7 +8,6 @@ const ts = require('typescript');
 
 const port = Number(process.env.PORT || 11948);
 const apiTarget = String(process.env.BASE_URL || '').trim();
-const asrTarget = String(process.env.ASR_BASE_URL || '').trim() || apiTarget;
 const allowedHostsEnv = String(process.env.DEV_SERVER_ALLOWED_HOSTS || 'all').trim();
 const allowedHosts = allowedHostsEnv === 'all'
   ? 'all'
@@ -310,21 +309,7 @@ module.exports = (env, argv) => {
           changeOrigin: true,
           ws: true,
         },
-        ...(asrTarget ? [{
-          context: ['/api/dictation/capabilities', '/api/dictation/ws'],
-          target: asrTarget,
-          changeOrigin: true,
-          ws: true,
-          onProxyReq(proxyReq) {
-            proxyReq.removeHeader('Cookie');
-            proxyReq.removeHeader('Authorization');
-          },
-          onProxyReqWs(proxyReq, req) {
-            proxyReq.removeHeader('Cookie');
-            proxyReq.removeHeader('Authorization');
-            rewriteSameOrigin(proxyReq, req, asrTarget);
-          },
-        }] : []),
+        createSameOriginWsProxyRule('/api/dictation/ws'),
         createSameOriginWsProxyRule('/api/voice/ws'),
         createSameOriginWsProxyRule('/api/terminal/ws'),
         {

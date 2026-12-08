@@ -71,7 +71,8 @@
           "MEMORY_ENABLED",
           "CONVERSATION_EXPORT_ASSET_ORIGIN",
           "BRAND_ID",
-          "VOICE_ENABLED"
+          "VOICE_ENABLED",
+          "DICTATION_ENABLED"
         ]
       },
       "spaRoutes": [
@@ -98,6 +99,18 @@
         "/memory"
       ],
       "proxyRoutes": [
+        {
+          "match": "exact",
+          "path": "/api/dictation/ws",
+          "targetEnv": "BASE_URL",
+          "http": false,
+          "websocket": true,
+          "auth": "agent-platform-access-token",
+          "stripRequestHeaders": [
+            "sec-websocket-extensions",
+            "cookie"
+          ]
+        },
         {
           "match": "exact",
           "path": "/api/voice/ws",

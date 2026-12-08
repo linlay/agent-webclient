@@ -46,11 +46,11 @@ describe('webpack devServer proxy', () => {
     expect(voiceApiRule).toBeUndefined();
   });
 
-  it('enables websocket proxying for terminal endpoint before /api with same-origin Origin rewriting', () => {
+  it.each(['/api/terminal/ws', '/api/dictation/ws'])('proxies %s before /api with same-origin Origin rewriting', path => {
     const { config } = loadApiProxyRule();
     const proxyRules = Array.isArray(config.devServer?.proxy) ? config.devServer.proxy : [];
     const terminalIndex = proxyRules.findIndex((rule: { context?: string[] }) =>
-      Array.isArray(rule.context) && rule.context.includes('/api/terminal/ws'));
+      Array.isArray(rule.context) && rule.context.includes(path));
     const apiIndex = proxyRules.findIndex((rule: { context?: string[] }) =>
       Array.isArray(rule.context) && rule.context.includes('/api'));
 

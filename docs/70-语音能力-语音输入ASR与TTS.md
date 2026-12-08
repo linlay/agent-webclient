@@ -1,6 +1,6 @@
 # 实时语音
 
-输入法语音由 `DICTATION_ENABLED` 控制。开发代理的 `ASR_BASE_URL` 指向独立 ASR，同域 `GET /api/dictation/capabilities` 和 `WS /api/dictation/ws` 由 ASR 处理。WebClient 将现有登录 access token 放在 WebSocket 的 Bearer 子协议中，由 ASR 用 Platform 公钥验签。使用 PCM 帧录音，整段定稿只写当前草稿。部署时为 WebClient 宿主配置两条 ASR 路径。
+输入法语音由 `DICTATION_ENABLED=true` 和同源 Platform 能力探测共同启用。开发与发布宿主都将 `GET /api/dictation/capabilities` 和精确 `WS /api/dictation/ws` 转到 Platform。Standalone 以登录 Bearer 查询能力，握手提议 `dictation.v1, bearer.<token>`。Desktop 内嵌页与系统浏览器只提议 `dictation.v1`，后者通过 HttpOnly 会话识别。宿主向本机 Platform 提供 App JWT，Platform 在升级时读取 SSO 业务凭据访问固定 ASR。协商成功后发送 start 与 PCM，partial/final 只更新当前草稿。
 
 
 ## 状态与入口

@@ -16,3 +16,4 @@ Runtime notes:
 - Desktop supplies host-managed values such as `PORT`, `DESKTOP_APP`,
   and `BASE_URL` at start time. Optional `VOICE_ENABLED=true` in `.env` enables the entry only when Platform
   capabilities are ready. Voice HTTP and the exact media WebSocket use `BASE_URL`.
+- DICTATION_ENABLED=true enables composer dictation when Platform advertises dictation.v1. Both capability and media requests use BASE_URL.

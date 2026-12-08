@@ -27,6 +27,7 @@ class TestSocket {
   static current: TestSocket | undefined;
   readonly send = jest.fn();
   readonly close = jest.fn();
+  protocol = "dictation.v1";
   readonly bufferedAmount = 0;
   readonly readyState = TestSocket.OPEN;
   onopen?: () => void;
@@ -73,6 +74,25 @@ describe("DictationSession", () => {
     expect(transcript.mock.calls).toEqual([["partial"], [""]]);
     expect(status).toHaveBeenLastCalledWith("complete");
     expect(socket.close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["DESKTOP_APP", "DESKTOP_BROWSER_SESSION"])("leaves authentication to %s", async flag => {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { [flag]: "true" };
+    try {
+      const status = jest.fn();
+      const session = new DictationSession(status, jest.fn());
+      await session.start();
+      const socket = TestSocket.current!;
+      expect(ensureAccessToken).not.toHaveBeenCalled();
+      expect(socket.protocols).toEqual(["dictation.v1"]);
+      socket.protocol = "";
+      socket.onopen?.();
+      expect(status).toHaveBeenLastCalledWith("error", undefined);
+      expect(mockCapture.close).toHaveBeenCalled();
+      expect(socket.send).not.toHaveBeenCalled();
+    } finally {
+      delete globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+    }
   });
 
   it("releases a pending microphone and does not read the access token when cancelled early", async () => {

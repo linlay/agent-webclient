@@ -1,12 +1,19 @@
 import { dataEndpoints } from "@/shared/data/api/endpoints";
+import { requestWithAuth } from "@/shared/data/api/http";
+import { readRuntimeConfigValue } from "@/shared/config/runtimeConfig";
+import { isDesktopAppMode } from "@/shared/utils/routing";
+
+export function usesDictationHostAuth(): boolean {
+  return isDesktopAppMode() || readRuntimeConfigValue("DESKTOP_BROWSER_SESSION") === "true";
+}
 
 export const dictationWebSocketPath = "/api/dictation/ws";
 
 export async function getDictationAvailability(signal: AbortSignal): Promise<boolean> {
-  const response = await fetch(dataEndpoints.dictationCapabilities.path, {
+  const response = await requestWithAuth(dataEndpoints.dictationCapabilities.path, {
     signal,
     cache: "no-store",
-    credentials: "omit",
+    includePlatformAuth: !usesDictationHostAuth(),
     redirect: "error",
   });
   if (!response.ok) return false;
