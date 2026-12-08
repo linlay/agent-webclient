@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { DictationSession } from "./dictationSession";
-import { requestDictationTicket } from "@/shared/data/api/requests/dictation";
+import { ensureAccessToken } from "@/shared/data/api/http";
 
 let mockSendAudio: (pcm: Uint8Array) => void;
 const mockFrame = new Uint8Array(640);
@@ -18,9 +18,8 @@ jest.mock("@/features/voice/lib/voiceAudioCapture", () => ({
     return mockCapture;
   }),
 }));
-jest.mock("@/shared/data/api/requests/dictation", () => ({
-  dictationWebSocketPath: "/api/dictation/ws",
-  requestDictationTicket: jest.fn(async () => "ticket-1"),
+jest.mock("@/shared/data/api/http", () => ({
+  ensureAccessToken: jest.fn(async () => "existing-access-token"),
 }));
 
 class TestSocket {
@@ -33,7 +32,7 @@ class TestSocket {
   onopen?: () => void;
   onmessage?: (event: { data: string }) => void;
 
-  constructor(readonly url: URL) {
+  constructor(readonly url: URL, readonly protocols: string[]) {
     TestSocket.current = this;
   }
 
@@ -61,9 +60,10 @@ describe("DictationSession", () => {
     socket.onopen?.();
     expect(socket.url.pathname).toBe("/api/dictation/ws");
     expect(socket.url.search).toBe("");
+    expect(socket.protocols).toEqual(["dictation.v1", "bearer.existing-access-token"]);
     mockSendAudio(mockFrame);
     session.stop();
-    expect(socket.send.mock.calls).toEqual([[JSON.stringify({ type: "start", version: 1, ticket: "ticket-1" })]]);
+    expect(socket.send.mock.calls).toEqual([[JSON.stringify({ type: "start", version: 1 })]]);
     socket.receive({ type: "ready" });
     expect(socket.send.mock.calls.slice(1)).toEqual([[mockFrame], [mockTail], [JSON.stringify({ type: "stop" })]]);
     socket.receive({ type: "partial", revision: 2, text: "partial" });
@@ -75,13 +75,13 @@ describe("DictationSession", () => {
     expect(socket.close).toHaveBeenCalledTimes(1);
   });
 
-  it("releases a pending microphone and never requests a ticket when cancelled early", async () => {
+  it("releases a pending microphone and does not read the access token when cancelled early", async () => {
     const session = new DictationSession(jest.fn(), jest.fn());
     const started = session.start();
     session.cancel();
     await started;
     expect(mockCapture.close).toHaveBeenCalled();
-    expect(requestDictationTicket).not.toHaveBeenCalled();
+    expect(ensureAccessToken).not.toHaveBeenCalled();
     expect(TestSocket.current).toBeUndefined();
   });
 });

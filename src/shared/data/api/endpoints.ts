@@ -1118,12 +1118,6 @@ export const dataEndpoints = createEndpointRegistry({
     method: "GET",
     transport: "http",
   }),
-  dictationTicket: defineEndpoint({
-    key: "dictation.ticket",
-    path: "/api/dictation/ticket",
-    method: "POST",
-    transport: "http",
-  }),
   voiceCapabilities: defineEndpoint({
     key: "voice.capabilities",
     path: "/api/voice/capabilities",

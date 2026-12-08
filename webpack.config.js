@@ -325,14 +325,6 @@ module.exports = (env, argv) => {
             rewriteSameOrigin(proxyReq, req, asrTarget);
           },
         }] : []),
-        {
-          context: ['/api/dictation/ticket'],
-          target: apiTarget,
-          changeOrigin: true,
-          onProxyReq(proxyReq, req) {
-            rewriteSameOrigin(proxyReq, req, apiTarget);
-          }
-        },
         createSameOriginWsProxyRule('/api/voice/ws'),
         createSameOriginWsProxyRule('/api/terminal/ws'),
         {

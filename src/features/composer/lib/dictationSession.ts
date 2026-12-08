@@ -1,12 +1,12 @@
 import { VoiceAudioCapture } from "@/features/voice/lib/voiceAudioCapture";
-import { dictationWebSocketPath, requestDictationTicket } from "@/shared/data/api/requests/dictation";
+import { dictationWebSocketPath } from "@/shared/data/api/requests/dictation";
+import { ensureAccessToken } from "@/shared/data/api/http";
 
 type DictationStatus = "listening" | "finishing" | "fallback" | "complete" | "error";
 
 const maxBufferedBytes = 256_000;
 
 export class DictationSession {
-  private readonly abort = new AbortController();
   private readonly capture = new VoiceAudioCapture(
     pcm => this.sendAudio(pcm),
     () => this.fail(),
@@ -33,13 +33,17 @@ export class DictationSession {
       this.capture.start();
       this.recording = true;
       this.scheduleTimeout(15_000);
-      const ticket = await requestDictationTicket(this.abort.signal);
+      const token = await ensureAccessToken();
       if (this.closed) return;
+      if (!token) {
+        this.fail("invalid_access_token");
+        return;
+      }
 
       const url = new URL(dictationWebSocketPath, window.location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = this.socket = new WebSocket(url);
-      socket.onopen = () => this.sendControl({ type: "start", version: 1, ticket });
+      const socket = this.socket = new WebSocket(url, ["dictation.v1", `bearer.${token}`]);
+      socket.onopen = () => this.sendControl({ type: "start", version: 1 });
       socket.onmessage = event => this.receive(event.data);
       socket.onerror = () => this.fail();
       socket.onclose = () => this.fail();
@@ -170,7 +174,6 @@ export class DictationSession {
   private close(): void {
     if (this.closed) return;
     this.closed = true;
-    this.abort.abort();
     window.clearTimeout(this.timer);
     this.capture.close();
     this.socket?.close();
