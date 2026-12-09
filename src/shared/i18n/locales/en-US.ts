@@ -2682,6 +2682,8 @@ export const enUSMessages = {
   "chatPreview.status.reconnecting": "Read-only · Connecting",
   "chatPreview.status.running": "Read-only · Live",
   "chatPreview.status.history": "Read-only · History",
+  "chatElement.reconnecting": "Reconnecting…",
+  "chatElement.disconnected": "Connection lost",
   "surface.loading": "Loading…",
   "surface.replayExpired": "The live view replay has expired. Please retry.",
   "surface.retry": "Retry",

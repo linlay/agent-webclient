@@ -74,7 +74,7 @@ function routeStreamEvent(
 		type === "content.view" ||
 		isAwaitingAnswerStreamEvent(type)
 	) {
-		return processContentEvent(event, state);
+		return processContentEvent(event, state, config.projectNotice);
 	}
 
 	if (

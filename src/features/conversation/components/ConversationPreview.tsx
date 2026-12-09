@@ -17,7 +17,7 @@ import { serializeRunTranscript } from "@/features/timeline/lib/runTranscript";
 import { copyWebText } from "@/shared/utils/webClipboard";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
-import { useI18n } from "@/shared/i18n";
+import { useI18n, type Locale } from "@/shared/i18n";
 import type { MarkdownContentProps } from "@/features/viewers/components/MarkdownContent";
 import styles from "./ConversationPreview.module.css";
 const presentationClasses = bindCssModuleClasses({ ...timelinePresentation });
@@ -38,6 +38,7 @@ export interface ConversationPreviewProps {
   startAtBottom?: boolean;
   ariaLabel?: string;
   emptyLabel?: string;
+  timeLocale?: Locale;
   renderMarkdown?: (props: MarkdownContentProps) => React.ReactNode;
   renderAttachment?: TimelineInteractionValue["renderAttachment"];
   openTarget?: TimelineInteractionValue["openTarget"];
@@ -50,7 +51,7 @@ export interface ConversationPreviewProps {
 
 export const ConversationPreview: React.FC<ConversationPreviewProps> = ({
   data, agents, agentKey = "", teamChat = false,
-  startAtBottom = false, ariaLabel, emptyLabel, renderMarkdown, renderAttachment,
+  startAtBottom = false, ariaLabel, emptyLabel, timeLocale, renderMarkdown, renderAttachment,
   openTarget, getChatHref, copyText = copyWebText, onCopyResult, viewportMode = "container", renderRunHeader,
 }) => {
   const { t } = useI18n();
@@ -115,8 +116,12 @@ export const ConversationPreview: React.FC<ConversationPreviewProps> = ({
     {emptyLabel || t("automationHistory.chat.empty")}
   </div>;
 
+  const formatTime = (ts?: number) => formatTimelineTime(ts, timeLocale, timeLocale ? {
+    today: t("timeline.time.today"),
+    yesterday: t("timeline.time.yesterday"),
+  } : undefined);
   const queryMeta = (item: Extract<TimelineDisplayItem, { kind: "query" }>) => {
-    const time = formatTimelineTime(item.node.ts);
+    const time = formatTime(item.node.ts);
     const timeNode = time.short && <div className={presentationClasses("timeline-row-time tw:ml-auto tw:shrink-0 tw:pl-2 tw:text-[12px] tw:leading-none tw:text-ink-muted")} title={time.full}>{time.short}</div>;
     // Agent-delivered input is not the user's to copy; previews keep its time only,
     // matching the live stage's meta row.
@@ -129,7 +134,7 @@ export const ConversationPreview: React.FC<ConversationPreviewProps> = ({
     </div>;
   };
   const runMeta = (item: Extract<TimelineDisplayItem, { kind: "run" }>, duration: string) => {
-    const time = formatTimelineTime(item.completedAt);
+    const time = formatTime(item.completedAt);
     return <div className="timeline-run-meta tw:flex tw:min-w-0 tw:flex-nowrap tw:items-center tw:gap-3 tw:mt-[4px]">
       {item.terminalType === "run.complete" && duration && <MaterialIcon name="stop_circle" aria-hidden="true" className="tw:text-ink-muted" />}
       {time.short && <div className="timeline-run-time tw:text-[12px] tw:text-ink-muted" title={time.full}>{time.short}</div>}

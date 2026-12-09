@@ -12,10 +12,9 @@ import {
   reduceAwaitingRuntime,
 } from '@/features/tools/lib/awaitingRuntime';
 import { readRunAgentKeyFromEvent } from '@/features/runs/lib/runAgentIdentity';
-import type { EventCommand, EventProcessorState } from '@/features/events/lib/eventProcessorTypes';
+import type { EventCommand, EventProcessorState, ProjectEventNotice } from '@/features/events/lib/eventProcessorTypes';
 import { processStreamEvent } from '@/features/events/lib/eventProcessor';
-import { MAX_EVENTS } from '@/app/state/constants';
-import { appendVisibleDebugEvent } from '@/features/events/lib/debugEventDisplay';
+import { appendVisibleDebugEvent, MAX_EVENTS } from '@/features/events/lib/debugEventDisplay';
 import { readEpochMillis } from '@/shared/utils/platformTime';
 
 export interface ReplayState {
@@ -376,16 +375,18 @@ function applyReplayEventCommand(rs: ReplayState, command: EventCommand): void {
   }
 }
 
-export function replayEvent(rs: ReplayState, event: AgentEvent): void {
-  projectReadOnlyEvent(rs, event, 'replay');
+export function replayEvent(rs: ReplayState, event: AgentEvent, projectNotice?: ProjectEventNotice): void {
+  projectReadOnlyEvent(rs, event, 'replay', projectNotice);
 }
 
 /** Stream projection applies display commands only; it never runs effects or submits HITL. */
-export function applyReadOnlyStreamEvent(rs: ReplayState, event: AgentEvent): void {
-  projectReadOnlyEvent(rs, event, 'live');
+export function applyReadOnlyStreamEvent(rs: ReplayState, event: AgentEvent, projectNotice?: ProjectEventNotice): void {
+  projectReadOnlyEvent(rs, event, 'live', projectNotice);
 }
 
-function projectReadOnlyEvent(rs: ReplayState, event: AgentEvent, mode: 'live' | 'replay'): void {
+function projectReadOnlyEvent(
+  rs: ReplayState, event: AgentEvent, mode: 'live' | 'replay', projectNotice?: ProjectEventNotice,
+): void {
   const binding = readRunAgentKeyFromEvent(event);
   if (binding) {
     rs.runAgentById.set(binding.runId, binding.agentKey);
@@ -424,6 +425,7 @@ function projectReadOnlyEvent(rs: ReplayState, event: AgentEvent, mode: 'live' |
     // Observers have no optimistic Composer message; render request.query from the stream.
     mode: event.type === 'request.query' ? 'replay' : mode,
     reasoningExpandedDefault: false,
+    projectNotice,
   });
   for (const command of commands) {
     applyReplayEventCommand(rs, command);

@@ -34,7 +34,8 @@ export function parseEChartsOption(text: string): EChartsOption {
 export const MarkdownECharts: React.FC<{
   code: string;
   streamStatus?: "loading" | "done";
-}> = ({ code, streamStatus }) => {
+  diagramTheme?: "light" | "dark";
+}> = ({ code, streamStatus, diagramTheme }) => {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [renderFailed, setRenderFailed] = useState(false);
@@ -75,7 +76,7 @@ export const MarkdownECharts: React.FC<{
 
       chart = echartsModule.init(
           container,
-          document.documentElement.dataset.theme === "dark" ? "dark" : null,
+          (diagramTheme ?? document.documentElement.dataset.theme) === "dark" ? "dark" : null,
           { renderer: "svg" },
         );
       chart.setOption(payload.value, true);
@@ -90,7 +91,7 @@ export const MarkdownECharts: React.FC<{
       disposed = true;
       dispose();
     };
-  }, [payload.value]);
+  }, [payload.value, diagramTheme]);
 
   if (!payload.value) {
     // 流式接收中 JSON 天然不完整，用墨流占位而不是报错盒子；

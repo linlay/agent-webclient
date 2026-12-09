@@ -22,6 +22,8 @@ export const MERMAID_ZOOM_MIN = 0.5;
 export const MERMAID_ZOOM_MAX = 3;
 const MERMAID_ZOOM_STEP = 0.25;
 const MERMAID_STREAM_RENDER_DELAY_MS = 400;
+// The host's Mermaid library shares its configuration between embedded chats.
+let embeddedRenderQueue = Promise.resolve();
 export const MERMAID_SECURITY_CONFIG = Object.freeze({
   securityLevel: "strict" as const,
   suppressErrorRendering: true,
@@ -112,7 +114,8 @@ export function mermaidSvgWithStyleNonce(svg: string, nonce?: string): string {
 export const MarkdownMermaid: React.FC<{
   code: string;
   streamStatus?: "loading" | "done";
-}> = ({ code, streamStatus }) => {
+  diagramTheme?: "light" | "dark";
+}> = ({ code, streamStatus, diagramTheme }) => {
   const { t } = useI18n();
   const { csp } = useContext(ConfigProvider.ConfigContext);
   const styleNonce = csp?.nonce;
@@ -131,7 +134,8 @@ export const MarkdownMermaid: React.FC<{
   const [state, setState] = useState<RenderState>(() =>
     code.trim() ? { status: "loading" } : { status: "empty" },
   );
-  const [theme, setTheme] = useState<"default" | "dark">(getMermaidTheme);
+  const [pageTheme, setPageTheme] = useState(getMermaidTheme);
+  const theme = diagramTheme === "light" ? "default" : (diagramTheme ?? pageTheme);
   const [zoom, setZoom] = useState(MERMAID_ZOOM_DEFAULT);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -197,17 +201,18 @@ export const MarkdownMermaid: React.FC<{
   };
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (diagramTheme || typeof document === "undefined") return;
 
+    setPageTheme(getMermaidTheme());
     const observer = new MutationObserver(() => {
-      setTheme(getMermaidTheme());
+      setPageTheme(getMermaidTheme());
     });
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
     return () => observer.disconnect();
-  }, []);
+  }, [diagramTheme]);
 
   useEffect(() => {
     const source = code.trim();
@@ -237,34 +242,40 @@ export const MarkdownMermaid: React.FC<{
 
     const renderTimer = window.setTimeout(() => {
       void import("mermaid")
-        .then(async (module) => {
-          if (disposed) return;
-
+        .then((module) => {
           const mermaid = module.default;
-          mermaid.initialize(getMermaidRenderConfig(theme));
-          const parseResult = await mermaid.parse(source, {
-            suppressErrors: true,
-          });
-          if (!parseResult) {
-            throw new Error(t("mermaid.status.parseFailed"));
-          }
-          if (disposed) return;
+          const render = async () => {
+            if (disposed) return;
+            const hostConfig = diagramTheme ? mermaid.mermaidAPI?.getSiteConfig?.() : undefined;
+            try {
+              mermaid.initialize(getMermaidRenderConfig(theme));
+              const parseResult = await mermaid.parse(source, { suppressErrors: true });
+              if (!parseResult) throw new Error(t("mermaid.status.parseFailed"));
+              if (disposed) return;
 
-          renderCount.current += 1;
-          const result = await mermaid.render(
-            `${renderBaseId.current}-${renderCount.current}`,
-            source,
-          );
+              renderCount.current += 1;
+              const result = await mermaid.render(
+                `${renderBaseId.current}-${renderCount.current}`,
+                source,
+              );
 
-          if (!disposed) {
-            const readyState: ReadyRenderState = {
-              status: "ready",
-              svg: mermaidSvgWithStyleNonce(result.svg, styleNonce),
-            };
-            lastReadyState.current = readyState;
-            renderedKeyRef.current = renderKey;
-            setState(readyState);
-          }
+              if (!disposed) {
+                const readyState: ReadyRenderState = {
+                  status: "ready",
+                  svg: mermaidSvgWithStyleNonce(result.svg, styleNonce),
+                };
+                lastReadyState.current = readyState;
+                renderedKeyRef.current = renderKey;
+                setState(readyState);
+              }
+            } finally {
+              if (hostConfig) mermaid.initialize(hostConfig);
+            }
+          };
+          if (!diagramTheme) return render();
+          const pending = embeddedRenderQueue.then(render);
+          embeddedRenderQueue = pending.catch(() => undefined);
+          return pending;
         })
         .catch(() => {
           if (disposed) return;
@@ -282,7 +293,7 @@ export const MarkdownMermaid: React.FC<{
       disposed = true;
       window.clearTimeout(renderTimer);
     };
-  }, [code, streamStatus, styleNonce, theme, t]);
+  }, [code, diagramTheme, streamStatus, styleNonce, theme, t]);
 
   const visibleState = getVisibleMermaidRenderState(
     state,

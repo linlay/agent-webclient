@@ -4,6 +4,7 @@ import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type {
   EventCommand,
   EventProcessorState,
+  ProjectEventNotice,
 } from "@/features/events/lib/eventProcessorTypes";
 import { parseContentSegments } from "@/features/events/lib/contentSegments";
 import {
@@ -14,8 +15,8 @@ import { toText } from "@/shared/utils/eventUtils";
 import {
   applyTaskBindingToNode,
   ensureMappedNode,
+  formatEventNotice,
 } from "@/features/events/lib/processors/eventProcessorShared";
-import { t } from "@/shared/i18n";
 import type { ContentViewBinding } from "@/shared/contracts/contentSegments";
 import { readViewReference } from "@/shared/contracts/view";
 
@@ -37,6 +38,7 @@ function readViewBindings(values: unknown[]): ContentViewBinding[] {
 export function processContentEvent(
   event: AgentEvent,
   state: EventProcessorState,
+  projectNotice: ProjectEventNotice = formatEventNotice,
 ): EventCommand[] {
   const commands: EventCommand[] = [];
   const timestamp = event.timestamp ?? 0;
@@ -232,6 +234,7 @@ export function processContentEvent(
       ? `awaiting_answer_${runId || "run"}_${awaitingId}`
       : `awaiting_answer_${state.nextCounter()}`;
     const existing = state.getTimelineNode(nodeId);
+    const answer = readAwaitingAnswerText(event);
 
     if (!existing) {
       commands.push({ cmd: "APPEND_TIMELINE_ORDER", nodeId });
@@ -246,8 +249,10 @@ export function processContentEvent(
         delegatedLevel: existing?.delegatedLevel,
         ...applyTaskBindingToNode(event, state, existing),
         awaitingId,
-        title: awaitingAnswerTitle(event),
-        text: readAwaitingAnswerText(event) || t("timeline.awaitingAnswer.noAnswer"),
+        ...projectNotice(nodeId, (t) => ({
+          title: awaitingAnswerTitle(event, t),
+          text: answer || t("timeline.awaitingAnswer.noAnswer"),
+        })),
         status: "completed",
         ...streamEndFailure(event, existing),
         expanded: existing?.expanded ?? false,

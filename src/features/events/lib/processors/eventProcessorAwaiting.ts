@@ -108,28 +108,28 @@ export function readAwaitingAnswerText(event: AgentEvent): string {
 	);
 }
 
-export function awaitingAnswerTitle(event: AgentEvent): string {
+export function awaitingAnswerTitle(event: AgentEvent, translate: typeof t = t): string {
 	if (!isAwaitingAnswerStreamEvent(event.type)) {
-		return t("timeline.awaitingAnswer.submitted");
+		return translate("timeline.awaitingAnswer.submitted");
 	}
 	if (event.status === "answered") {
-		return t("timeline.awaitingAnswer.submitted");
+		return translate("timeline.awaitingAnswer.submitted");
 	}
 	if (event.status !== "error") {
-		return t("timeline.awaitingAnswer.submitted");
+		return translate("timeline.awaitingAnswer.submitted");
 	}
 	const errorCode = readAwaitingAnswerErrorInfo(
 		event as Record<string, unknown>,
 	).code;
 	switch (errorCode) {
 		case "user_dismissed":
-			return t("timeline.awaitingAnswer.canceled");
+			return translate("timeline.awaitingAnswer.canceled");
 		case "timeout":
-			return t("timeline.awaitingAnswer.timeout");
+			return translate("timeline.awaitingAnswer.timeout");
 		case "invalid_submit":
-			return t("timeline.awaitingAnswer.submitFailed");
+			return translate("timeline.awaitingAnswer.submitFailed");
 		default:
-			return t("timeline.awaitingAnswer.error");
+			return translate("timeline.awaitingAnswer.error");
 	}
 }
 

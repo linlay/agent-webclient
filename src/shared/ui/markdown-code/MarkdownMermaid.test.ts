@@ -17,6 +17,7 @@ jest.mock("mermaid", () => ({
     initialize: jest.fn(),
     parse: jest.fn(),
     render: jest.fn(),
+    mermaidAPI: { getSiteConfig: jest.fn() },
   },
 }));
 
@@ -137,4 +138,32 @@ it("shows a localized failure for a genuine syntax error", async () => {
   expect(container.querySelector('[data-mermaid-status="error"]')?.textContent).toBe("Mermaid 图表渲染失败。");
   expect(container.textContent).not.toContain("internal parser diagnostic");
   expect(mockedRender).not.toHaveBeenCalled();
+});
+
+it("renders simultaneous embedded diagrams with their own themes", async () => {
+  const hostConfig = { theme: "neutral" };
+  const initialize = jest.mocked(mermaid.initialize);
+  const getSiteConfig = jest.mocked(mermaid.mermaidAPI.getSiteConfig);
+  initialize.mockClear();
+  getSiteConfig.mockReturnValue(hostConfig as ReturnType<typeof getSiteConfig>);
+  let completeFirst!: (value: { svg: string }) => void;
+  mockedRender.mockImplementationOnce(() => new Promise(resolve => { completeFirst = resolve; }));
+  mockedRender.mockResolvedValueOnce({ svg: '<svg data-fake="dark"></svg>' });
+
+  try {
+    await act(async () => root.render(React.createElement(
+      I18nProvider,
+      { locale: "zh-CN", scope: "instance" },
+      React.createElement(MarkdownMermaid, { code: "flowchart LR\nA --> B", diagramTheme: "light" }),
+      React.createElement(MarkdownMermaid, { code: "flowchart LR\nC --> D", diagramTheme: "dark" }),
+    )));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(initialize.mock.calls.map(([config]) => config?.theme)).toEqual(["default"]);
+    expect(mockedRender).toHaveBeenCalledTimes(1);
+    await act(async () => completeFirst({ svg: '<svg data-fake="light"></svg>' }));
+    expect(initialize.mock.calls.map(([config]) => config?.theme)).toEqual(["default", "neutral", "dark", "neutral"]);
+    expect(container.querySelectorAll(".markdown-mermaid svg[data-fake]")).toHaveLength(2);
+  } finally {
+    getSiteConfig.mockReset();
+  }
 });

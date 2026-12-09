@@ -5,18 +5,20 @@ import type { ConversationPreviewProps } from "../components/ConversationPreview
 
 /** Adapts live or loaded replay state at the application boundary. */
 export function conversationPreviewDataFromReplay(
-  chat: ChatDetailResponse,
-  projection: ChatReplayProjection,
+  chat: Pick<ChatDetailResponse, "chatId" | "activeRun"> | undefined,
+  { state }: Pick<ChatReplayProjection, "state">,
 ): ConversationPreviewProps["data"] {
-  const state = projection.state;
+  const terminals = collectRunTerminals(state.events);
   return {
-    chatId: String(chat.chatId || state.chatId || ""),
+    chatId: String(chat?.chatId || state.chatId || ""),
     nodes: state.timelineOrder.flatMap((id) => {
       const node = state.timelineNodes.get(id);
       return node ? [node] : [];
     }),
-    terminals: collectRunTerminals(state.events),
+    terminals,
     tasks: state.taskItemsById,
-    hasActiveRun: Boolean(chat.activeRun?.runId),
+    hasActiveRun: chat
+      ? Boolean(chat.activeRun?.runId)
+      : Boolean(state.runId && !terminals.some((item) => item.runId === state.runId)),
   };
 }

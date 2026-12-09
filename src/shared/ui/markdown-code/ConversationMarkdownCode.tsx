@@ -20,10 +20,15 @@ import styles from "./index.module.css";
 import { useHighlightCode } from "./useHighlight";
 import "./highlight-theme.css";
 
+declare const __QFC_AI_CHAT_HOST_DIAGRAMS__: boolean | undefined;
+
+const diagramsFromHost = typeof __QFC_AI_CHAT_HOST_DIAGRAMS__ !== "undefined" && __QFC_AI_CHAT_HOST_DIAGRAMS__;
+
 export type ConversationMarkdownCodeProps = ComponentProps<{
   copyCode?: (text: string) => void | Promise<void>;
   extraActions?: React.ReactNode;
   htmlPreview?: boolean;
+  diagramTheme?: "light" | "dark";
 }>;
 
 const CODE_COLLAPSE_CLASS_NAME = [
@@ -43,12 +48,6 @@ export function isEChartsLanguage(lang?: string): boolean {
 export function isMermaidLanguage(lang?: string): boolean {
   const language = getMarkdownCodeLanguage(lang);
   return language === "mermaid" || language === "mmd" || language === "mermind";
-}
-
-function getDefaultActiveKey(language: string): string {
-  return isEChartsLanguage(language) || isMermaidLanguage(language)
-    ? ""
-    : language;
 }
 
 export function textFromReactNode(node: React.ReactNode): string {
@@ -73,12 +72,19 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
   copyCode,
   extraActions,
   htmlPreview = false,
+  diagramTheme,
   ...rest
 }) => {
   const { t } = useI18n();
   const isStreaming = useMarkdownStreaming();
   const language = useMemo(() => getMarkdownCodeLanguage(lang), [lang]);
   const text = useMemo(() => textFromReactNode(children), [children]);
+  const host = typeof window === "undefined" ? undefined : window as Window & {
+    echarts?: { init?: unknown };
+    mermaid?: { render?: unknown };
+  };
+  const showECharts = isEChartsLanguage(language) && (!diagramsFromHost || typeof host?.echarts?.init === "function");
+  const showMermaid = isMermaidLanguage(language) && (!diagramsFromHost || typeof host?.mermaid?.render === "function");
   // highlight.js escapes source text and emits only span wrappers.
   const highlightedHtml = useHighlightCode(text, language);
   const canPreviewHtml = htmlPreview && language === "html" && streamStatus === "done";
@@ -116,11 +122,11 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
 
   return (
     <Flex vertical gap={10}>
-      {isEChartsLanguage(language) ? (
-        <MarkdownECharts code={text} streamStatus={streamStatus} />
+      {showECharts ? (
+        <MarkdownECharts code={text} streamStatus={streamStatus} diagramTheme={diagramTheme} />
       ) : null}
-      {isMermaidLanguage(language) ? (
-        <MarkdownMermaid code={text} streamStatus={streamStatus} />
+      {showMermaid ? (
+        <MarkdownMermaid code={text} streamStatus={streamStatus} diagramTheme={diagramTheme} />
       ) : null}
       {canPreviewHtml ? <MarkdownHtmlPreview code={text} autoStart={autoPreviewHtml} /> : null}
       {receivingHtml ? <MarkdownHtmlReceiving /> : null}
@@ -137,7 +143,7 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       ) : null}
       <Collapse
         className={CODE_COLLAPSE_CLASS_NAME}
-        activeKey={activeKey ?? (svgLoaded || autoPreviewHtml || receivingHtml ? "" : getDefaultActiveKey(language))}
+        activeKey={activeKey ?? (showECharts || showMermaid || svgLoaded || autoPreviewHtml || receivingHtml ? "" : language)}
         onChange={setActiveKey}
         ghost
         expandIcon={({ isActive }) => (

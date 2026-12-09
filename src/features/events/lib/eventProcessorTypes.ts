@@ -4,6 +4,7 @@ import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState"
 import type { TaskItemMeta } from "@/features/tasks/lib/tasksState";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import type { ToolState } from "@/features/tools/lib/toolsState";
+import type { t } from "@/shared/i18n";
 
 export interface EventProcessorState {
 	getContentNodeId(contentId: string): string | undefined;
@@ -28,7 +29,17 @@ export interface EventProcessorState {
 export interface EventProcessorConfig {
 	mode: "live" | "replay";
 	reasoningExpandedDefault: boolean;
+	projectNotice?: ProjectEventNotice;
 }
+
+export interface EventNotice {
+	text: string;
+	title?: string;
+	tooltip?: string;
+}
+
+export type EventNoticeFormatter = (translate: typeof t) => EventNotice;
+export type ProjectEventNotice = (nodeId: string, format: EventNoticeFormatter) => EventNotice;
 
 export type EventCommand =
 	| { cmd: "SET_MODEL_RETRY"; node?: TimelineNode }
