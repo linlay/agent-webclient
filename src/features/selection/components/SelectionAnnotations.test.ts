@@ -326,6 +326,50 @@ it("keeps the marker when the quoted row is unmounted and rendered again by a ch
   }
 });
 
+it("keeps an uncommitted draft when the marker scrolls out of view and back", async () => {
+  Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});
+  const text=document.createElement("p"); text.textContent="selected passage"; document.body.append(text);
+  const root=createRoot(document.createElement("div"));
+  const rect={left:100,top:200,right:260,bottom:224,width:160,height:24};
+  const previous=Object.getOwnPropertyDescriptor(Range.prototype,"getClientRects");
+  // 滚出视口：矩形被滚动容器裁掉，标记和编辑器一起消失。
+  let inView=true;
+  Object.defineProperty(Range.prototype,"getClientRects",{configurable:true,value:function(this:Range){
+    return inView && this.toString().trim()==="selected passage" ? [rect] : [];
+  }});
+  const range=document.createRange(); range.selectNodeContents(text);
+  const fragment=createSelectedTextFragment({text:"selected passage",targetId:"m1",sourceKind:"message"})!;
+  rememberSelectedTextAnchor(fragment.reference.id,range,fragment.reference.text);
+  const change=jest.fn();
+  const render=()=>root.render(React.createElement(SelectionAnnotations,{fragments:[fragment],onAnnotationChange:change,onRemove:jest.fn()}));
+  const scroll=()=>act(()=>{document.dispatchEvent(new Event("scroll"));});
+  const settleFrame=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,50));});
+  try {
+    act(render);
+    const input=document.querySelector("textarea")!;
+    act(()=>{input.value="unsaved";Simulate.change(input);});
+    expect(change).not.toHaveBeenCalled();
+
+    inView=false;
+    scroll();
+    await settleFrame();
+    expect(document.querySelectorAll("[data-selection-marker]")).toHaveLength(0);
+    expect(document.querySelector("textarea")).toBeNull();
+
+    // 滚回来：编辑器重新挂载，没确认的输入必须原样还在。
+    inView=true;
+    scroll();
+    await settleFrame();
+    expect(document.querySelector("textarea")!.value).toBe("unsaved");
+    expect(change).not.toHaveBeenCalled();
+  } finally {
+    act(()=>root.unmount()); text.remove();
+    if(previous) Object.defineProperty(Range.prototype,"getClientRects",previous);
+    else delete (Range.prototype as any).getClientRects;
+    delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
 it("reveals and highlights a reference when the quote list asks to locate it", () => {
   Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});
   const text=document.createElement("p"); text.textContent="selected passage"; document.body.append(text);

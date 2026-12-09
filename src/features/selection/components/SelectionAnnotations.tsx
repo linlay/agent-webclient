@@ -151,10 +151,12 @@ export function SelectionAnnotations({
   const marker = markers.find((item) => item.id === activeId);
   // Highlights stay hidden until the fragment's marker is opened, and follow the editor exactly.
   const openId = active && marker ? activeId : null;
-  // 草稿跟着"打开的是哪一条"走：换一条或关掉就重新取已存批注，同一条开着时保留正在输入的内容。
-  if (draftFor !== openId) {
-    setDraftFor(openId);
-    setDraft(openId ? active?.reference.annotation || "" : "");
+  // 草稿跟着"正在编辑哪一条"走：换一条或关掉就重新取已存批注，同一条开着时保留正在输入的内容。
+  // 不能跟 openId 走：引用滚出视口时矩形被滚动容器裁掉，openId 会短暂变成 null，
+  // 按它重置的话，未确认的输入会在滚回来时被已存批注（空）覆盖掉。
+  if (draftFor !== activeId) {
+    setDraftFor(activeId);
+    setDraft(activeId ? active?.reference.annotation || "" : "");
   }
   // 回车和确认按钮走这里：没改动就不必再写一遍，空草稿会按协议清掉原有批注。
   const commitDraft = () => {
