@@ -4,7 +4,9 @@ import { ensureAccessToken } from "@/shared/data/api/http";
 
 type DictationStatus = "listening" | "finishing" | "fallback" | "complete" | "error";
 
-const maxBufferedBytes = 256_000;
+const startupSeconds = 15;
+// Mono PCM16 at 16 kHz. The initial flush can queue the entire startup window.
+const maxBufferedBytes = startupSeconds * 16_000 * 2;
 
 export class DictationSession {
   private readonly capture = new VoiceAudioCapture(
@@ -32,7 +34,7 @@ export class DictationSession {
       if (this.closed) return;
       this.capture.start();
       this.recording = true;
-      this.scheduleTimeout(15_000);
+      this.scheduleTimeout(startupSeconds * 1000);
       const hosted = usesDictationHostAuth();
       const token = hosted ? "" : await ensureAccessToken();
       if (this.closed) return;
