@@ -3,9 +3,11 @@ import type { AppAction } from "@/app/state/actions";
 import {
   archiveChats,
   deleteChat,
+  deleteChats,
   downloadChatExport,
   downloadConversationHtmlExport,
   renameChat,
+  type DeleteChatResult,
 } from "@/shared/data";
 
 // Confirmation dialogs and notifications belong to each entry point.
@@ -64,6 +66,19 @@ export function useChatOperations(
       clearActiveChatIfNeeded(chatId);
     });
 
+  const removeMany = (chatIds: string[], onDeleted?: (chatId: string) => void) =>
+    run("delete chats", async () => {
+      const response = await deleteChats({ chatIds });
+      const results: DeleteChatResult[] = response.data?.results ?? [];
+      for (const result of results) {
+        if (!result.success) continue;
+        dispatch({ type: "CHAT_DELETED", chatId: result.chatId });
+        onDeleted?.(result.chatId);
+        clearActiveChatIfNeeded(result.chatId);
+      }
+      return results;
+    });
+
   const rename = (chatId: string, chatName: string) =>
     run("rename chat", async () => {
       const response = await renameChat({ chatId, chatName });
@@ -83,5 +98,5 @@ export function useChatOperations(
       }
     });
 
-  return { pending, archive, remove, rename, exportChat };
+  return { pending, archive, remove, removeMany, rename, exportChat };
 }

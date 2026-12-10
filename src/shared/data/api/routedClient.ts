@@ -41,6 +41,7 @@ import {
 import {
   deriveChat as deriveChatHttp,
   deleteChat as deleteChatHttp,
+  deleteChats as deleteChatsHttp,
   searchGlobal as searchGlobalHttp,
   getChat as getChatHttp,
   getChatSystemPrompt as getChatSystemPromptHttp,
@@ -112,6 +113,7 @@ import type {
 	ChatSystemPromptResponse,
 	DeriveChatRequest,
 	DeriveChatResponse,
+	DeleteChatsResponse,
 	FeedbackParams,
 	GetChatsOptions,
 	GlobalSearchParams,
@@ -575,6 +577,19 @@ export function submitFeedback(params: FeedbackParams): Promise<ApiResponse> {
 
 export function deleteChat(params: { chatId: string }): Promise<ApiResponse> {
 	return routeEndpoint(dataEndpoints.chatDelete, params, () => deleteChatHttp(params)).then((response) => {
+		invalidateRouteEndpoints(dataEndpoints.chats);
+		return response;
+	});
+}
+
+export function deleteChats(
+	params: { chatIds: string[] },
+): Promise<ApiResponse<DeleteChatsResponse>> {
+	return routeEndpoint<DeleteChatsResponse, { chatIds: string[] }>(
+		dataEndpoints.chatDelete,
+		params,
+		() => deleteChatsHttp(params),
+	).then((response) => {
 		invalidateRouteEndpoints(dataEndpoints.chats);
 		return response;
 	});

@@ -42,6 +42,22 @@ export interface RenameChatResponse {
   updated: boolean;
 }
 
+export interface DeleteChatParams {
+  chatId?: string;
+  chatIds?: string[];
+}
+
+export interface DeleteChatResult {
+  chatId: string;
+  success: boolean;
+  code?: string;
+  error?: string;
+}
+
+export interface DeleteChatsResponse {
+  results: DeleteChatResult[];
+}
+
 export interface ChatUsageTokenDetails {
   cacheHitTokens?: number;
   cacheMissTokens?: number;
