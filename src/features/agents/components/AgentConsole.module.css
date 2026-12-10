@@ -1671,7 +1671,8 @@ html[data-theme="dark"] :global(.agent-console-detail) {
     position: relative;
 }
 
-:global(.agent-console.is-mobile) :global(.agent-console-body) {
+:global(.agent-console.is-mobile) :global(.agent-console-body),
+:global(.agent-console.is-single-agent) :global(.agent-console-body) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;

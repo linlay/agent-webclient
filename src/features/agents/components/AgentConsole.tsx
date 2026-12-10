@@ -151,6 +151,8 @@ export interface AgentConsoleProps {
   titleBarVariant?: "default" | "drawer";
   onDirtyChange?: (dirty: boolean) => void;
   embedded?: boolean;
+  /** Render only the selected agent's editor without the left list pane. */
+  singleAgentOnly?: boolean;
   /** Mobile shell presentation: the list moves into a drawer over the detail. */
   mobile?: boolean;
 }
@@ -209,6 +211,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
   titleBarVariant = "default",
   onDirtyChange,
   embedded = false,
+  singleAgentOnly = false,
   mobile = false,
 }) => {
   const { t } = useI18n();
@@ -217,7 +220,9 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
   const assistant = useResourceAssistant();
   const [internalSelectedKey, setInternalSelectedKey] = useState("");
   const effectiveSelectedKey = selectedAgentKey || internalSelectedKey;
-  const mobileListLayout = mobile && !embedded;
+  const singleAgentEditorLayout = singleAgentOnly && Boolean(selectedAgentKey);
+  const mobileListLayout = mobile && !embedded && !singleAgentEditorLayout;
+  const hideAgentList = mobileListLayout || singleAgentEditorLayout;
   const [mobileListOpen, setMobileListOpen] = useState(false);
   const [sectionActionsOpen, setSectionActionsOpen] = useState(false);
   const consoleRootRef = useRef<HTMLDivElement>(null);
@@ -1502,7 +1507,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
   return (
     <div
       ref={consoleRootRef}
-      className={`${embedded ? "command-modal-section" : "management-page-console"} ${AGENT_CONSOLE_CLASS_NAME} ${embedded ? "is-embedded" : ""} ${mobileListLayout ? "is-mobile" : ""}`}
+      className={`${embedded ? "command-modal-section" : "management-page-console"} ${AGENT_CONSOLE_CLASS_NAME} ${embedded ? "is-embedded" : ""} ${mobileListLayout ? "is-mobile" : ""}${singleAgentEditorLayout ? " is-single-agent" : ""}`}
     >
       {embedded ? (
         <ModalTitleBar
@@ -1637,7 +1642,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
         className={AGENT_BODY_CLASS_NAME}
         style={{ "--agent-list-col": `${listWidth}px` } as React.CSSProperties}
       >
-        {mobileListLayout ? null : (
+        {hideAgentList ? null : (
           <div className={AGENT_LIST_PANE_CLASS_NAME}>
             {agentListPane}
             <button
