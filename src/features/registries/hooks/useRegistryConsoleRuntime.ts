@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { message } from "antd";
 import {
   isRegistryEditableCategory,
   defaultRegistryFileName,
@@ -42,7 +43,6 @@ export function useRegistryConsoleRuntime() {
   const [dirty, setDirty] = useState(false);
   const [newDraft, setNewDraft] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
   const [toolItems, setToolItems] = useState<AdminToolSummary[]>([]);
   const [selectedTool, setSelectedTool] = useState<AdminToolSummary | null>(null);
@@ -217,7 +217,6 @@ export function useRegistryConsoleRuntime() {
     if (!confirmDiscard()) return;
     const isTool = String(item.category) === "tools";
     const key = isTool ? `tools/${item.file}` : registryItemKey(item);
-    setMessage("");
     setSelectedKey(key);
     if (isTool) {
       detailRequestRef.current += 1;
@@ -235,7 +234,6 @@ export function useRegistryConsoleRuntime() {
   const switchCategory = useCallback((category: RegistryConsoleTab) => {
     if (category === activeCategory || !confirmDiscard()) return;
     setActiveCategory(category);
-    setMessage("");
     setNewDraft(false);
     setDirty(false);
     detailRequestRef.current += 1;
@@ -281,7 +279,7 @@ export function useRegistryConsoleRuntime() {
     setDraft(content);
     setDirty(true);
     setNewDraft(true);
-    setMessage(t("registryConsole.message.newDraft"));
+    message.info(t("registryConsole.message.newDraft"));
     setError("");
   }, [activeCategory, confirmDiscard, isToolsTab, items, t]);
 
@@ -306,11 +304,9 @@ export function useRegistryConsoleRuntime() {
             }
           : current,
       );
-      setMessage(
-        response.data.status === "invalid"
-          ? t("registryConsole.message.validationInvalid")
-          : t("registryConsole.message.validationReady"),
-      );
+      if (response.data.status === "invalid")
+        message.error(t("registryConsole.message.validationInvalid"));
+      else message.success(t("registryConsole.message.validationReady"));
     } catch (validationError) {
       setError(
         validationError instanceof Error
@@ -354,7 +350,7 @@ export function useRegistryConsoleRuntime() {
       setNewDraft(false);
       setSelectedKey(registryItemKey(nextDetail));
       setItems(refreshedItems);
-      setMessage(t("registryConsole.message.savedWaiting"));
+      message.success(t("registryConsole.message.savedWaiting"));
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : String(saveError));
     } finally {
@@ -370,7 +366,6 @@ export function useRegistryConsoleRuntime() {
   const updateDraft = useCallback((value: string) => {
     setDraft(value);
     setDirty(true);
-    setMessage("");
   }, []);
 
   return {
@@ -386,7 +381,6 @@ export function useRegistryConsoleRuntime() {
     isToolsTab,
     loading,
     loadRegistries,
-    message,
     newDraft,
     refreshCurrent,
     saveDraft,

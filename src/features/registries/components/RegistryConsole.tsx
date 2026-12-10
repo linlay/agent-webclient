@@ -28,8 +28,6 @@ const CONSOLE_CLASS_NAME =
   "management-page-console automation-console registry-console tw:overflow-hidden";
 const ERROR_CLASS_NAME =
   "automation-console-error tw:flex tw:items-center tw:justify-between tw:gap-3 tw:rounded-control tw:border tw:px-2.5 tw:py-2 tw:text-xs tw:text-accent-danger tw:[border-color:color-mix(in_srgb,var(--accent-danger)_42%,var(--line-soft))]";
-const MESSAGE_CLASS_NAME =
-  "registry-console-message tw:rounded-control tw:border tw:px-2.5 tw:py-2 tw:text-xs tw:text-ink-1 tw:[border-color:color-mix(in_srgb,var(--accent-electric)_28%,var(--line-soft))] tw:bg-[color-mix(in_srgb,var(--accent-electric)_7%,transparent)]";
 const BODY_CLASS_NAME =
   "automation-console-body tw:grid tw:min-h-0 tw:flex-auto tw:grid-cols-[var(--registry-list-col,280px)_minmax(0,1fr)] tw:overflow-hidden tw:max-[860px]:grid-cols-1 tw:max-[860px]:overflow-auto";
 const LIST_PANE_CLASS_NAME =
@@ -354,9 +352,6 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
             {t("registryConsole.action.retry")}
           </UiButton>
         </div>
-      ) : null}
-      {runtime.message && !runtime.error ? (
-        <div className={MESSAGE_CLASS_NAME}>{runtime.message}</div>
       ) : null}
       <div
         className={BODY_CLASS_NAME}

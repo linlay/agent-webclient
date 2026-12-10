@@ -47,6 +47,12 @@ jest.mock("antd", () => {
     Dropdown: ({ children }: any) => React.createElement(React.Fragment, null, children),
     Input,
     Spin: ({ children }: any) => React.createElement(React.Fragment, null, children),
+    message: {
+      info: jest.fn(),
+      success: jest.fn(),
+      error: jest.fn(),
+      warning: jest.fn(),
+    },
   };
 });
 

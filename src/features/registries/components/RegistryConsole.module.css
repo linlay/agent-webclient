@@ -358,15 +358,6 @@ html[data-theme="dark"] .registryIcon[data-monochrome="true"] {
     margin-top: 12px;
 }
 
-:global(.registry-console-message) {
-    border: 1px solid color-mix(in srgb, var(--accent-electric) 28%, var(--line-soft));
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--accent-electric) 7%, transparent);
-    color: var(--ink-1);
-    font-size: 12px;
-    padding: 8px 10px;
-}
-
 :global(.registry-meta-grid) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
