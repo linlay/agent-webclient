@@ -1,5 +1,5 @@
 import { CreateMenuButton } from "@/shared/ui/CreateMenuButton";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Spin } from "antd";
 import type { MenuProps } from "antd";
 import {
@@ -22,7 +22,9 @@ import type {
   RegistryConsoleTab,
 } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
+import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
+import { RowMoreMenu } from "@/shared/ui/RowMoreMenu";
 import { SearchFilterBar } from "@/shared/ui/SearchFilterBar";
 import { UiButton } from "@/shared/ui/UiButton";
 import { UiTag } from "@/shared/ui/UiTag";
@@ -116,6 +118,10 @@ export interface RegistryListPaneProps {
   statusDropdownOpen: boolean;
   statusFilter: RegistryStatusFilter;
   toolsLoading: boolean;
+  /** 移动端：行内「更多」改用 BottomSheet 动作面板。 */
+  mobile?: boolean;
+  /** 行内动作进行中（保存、校验、删除、载入详情）时禁用菜单。 */
+  actionsDisabled?: boolean;
   onCreate: () => void;
   onCreateConversation?: () => void;
   onRefresh: () => void;
@@ -123,6 +129,9 @@ export interface RegistryListPaneProps {
   onSelect: (item: AdminRegistryListItem) => void;
   onStatusDropdownOpenChange: (open: boolean) => void;
   onStatusFilterChange: (status: RegistryStatusFilter) => void;
+  onEditConversation?: (item: AdminRegistryListItem) => void;
+  onValidate?: (item: AdminRegistryListItem) => void;
+  onDelete?: (item: AdminRegistryListItem) => void;
 }
 
 export function RegistryCategoryTabs({
@@ -175,8 +184,68 @@ export function RegistryCategoryTabs({
 
 export function RegistryListPane(props: RegistryListPaneProps) {
   const { t } = useI18n();
+  const [actionsItem, setActionsItem] = useState<AdminRegistryListItem | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const isFiltered = props.searchText.trim().length > 0 ||
     (!props.isToolsTab && props.statusFilter !== "all");
+  const moreLabel = t("leftSidebar.moreActions");
+  const hasRowActions =
+    !props.isToolsTab &&
+    Boolean(props.onEditConversation || props.onValidate || props.onDelete);
+  const rowMenuItems: MenuProps["items"] = useMemo(
+    () => [
+      ...(props.onEditConversation
+        ? [
+            {
+              key: "edit-conversation",
+              icon: <MaterialIcon name="question_answer" />,
+              label: t("resourceAssistant.conversationEdit"),
+            },
+          ]
+        : []),
+      ...(props.onValidate
+        ? [
+            {
+              key: "validate",
+              icon: <MaterialIcon name="rule" />,
+              label: t("registryConsole.action.validate"),
+            },
+          ]
+        : []),
+      ...(props.onDelete
+        ? [
+            { type: "divider" as const },
+            {
+              key: "delete",
+              icon: <MaterialIcon name="delete" />,
+              label: t("registryConsole.action.delete"),
+              danger: true,
+            },
+          ]
+        : []),
+    ],
+    [props.onDelete, props.onEditConversation, props.onValidate, t],
+  );
+  const runRowAction = (key: string, item: AdminRegistryListItem) => {
+    if (key === "edit-conversation") props.onEditConversation?.(item);
+    else if (key === "validate") props.onValidate?.(item);
+    else if (key === "delete") props.onDelete?.(item);
+  };
+  const openActions = (item: AdminRegistryListItem) => {
+    setActionsItem(item);
+    setActionsOpen(true);
+  };
+  const runSheetAction = (action: "edit" | "validate" | "delete") => {
+    const item = actionsItem;
+    setActionsOpen(false);
+    if (!item) return;
+    if (action === "edit") props.onEditConversation?.(item);
+    else if (action === "validate") props.onValidate?.(item);
+    else props.onDelete?.(item);
+  };
+  const actionsName = actionsItem
+    ? registryListTitle(actionsItem) || actionsItem.file
+    : "";
   const statusMenu: MenuProps = useMemo(
     () => ({
       onClick: (info) =>
@@ -278,7 +347,7 @@ export function RegistryListPane(props: RegistryListPaneProps) {
                   const capabilityTitle = chips
                     .map((chip) => t(chip.labelKey))
                     .join(", ");
-                  return (
+                  const row = (
                     <button
                       type="button"
                       key={itemKey}
@@ -330,11 +399,76 @@ export function RegistryListPane(props: RegistryListPaneProps) {
                       </RegistryListItemMeta>
                     </button>
                   );
+                  if (!hasRowActions) return row;
+                  return (
+                    <RowMoreMenu
+                      key={itemKey}
+                      items={rowMenuItems}
+                      onSelect={(info) => {
+                        info.domEvent.stopPropagation();
+                        runRowAction(info.key, item);
+                      }}
+                      label={moreLabel}
+                      ariaLabel={`${registryListTitle(item) || item.file}: ${moreLabel}`}
+                      disabled={props.actionsDisabled}
+                      className="registry-list-item-wrap"
+                      onMoreClick={
+                        props.mobile ? () => openActions(item) : undefined
+                      }
+                    >
+                      {row}
+                    </RowMoreMenu>
+                  );
                 })}
               </div>
             )}
           </Spin>
         </div>
+        {props.mobile && hasRowActions ? (
+          <BottomSheet
+            open={actionsOpen}
+            onClose={() => setActionsOpen(false)}
+            ariaLabel={moreLabel}
+            getContainer=".layout-mobile"
+          >
+            <div className="registry-actions-list">
+              <div className="registry-actions-sheet-title">{actionsName}</div>
+              {props.onEditConversation ? (
+                <button
+                  type="button"
+                  className="registry-actions-row"
+                  disabled={props.actionsDisabled}
+                  onClick={() => runSheetAction("edit")}
+                >
+                  <MaterialIcon name="question_answer" />
+                  <span>{t("resourceAssistant.conversationEdit")}</span>
+                </button>
+              ) : null}
+              {props.onValidate ? (
+                <button
+                  type="button"
+                  className="registry-actions-row"
+                  disabled={props.actionsDisabled}
+                  onClick={() => runSheetAction("validate")}
+                >
+                  <MaterialIcon name="rule" />
+                  <span>{t("registryConsole.action.validate")}</span>
+                </button>
+              ) : null}
+              {props.onDelete ? (
+                <button
+                  type="button"
+                  className="registry-actions-row is-danger"
+                  disabled={props.actionsDisabled}
+                  onClick={() => runSheetAction("delete")}
+                >
+                  <MaterialIcon name="delete" />
+                  <span>{t("registryConsole.action.delete")}</span>
+                </button>
+              ) : null}
+            </div>
+          </BottomSheet>
+        ) : null}
       </div>
   );
 }

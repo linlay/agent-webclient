@@ -324,6 +324,32 @@ html[data-theme="dark"] .registryIcon[data-monochrome="true"] {
     gap: 5px;
 }
 
+/* 行容器承接共享 RowMoreMenu 的「更多」按钮；按钮浮现时淡出被它覆盖的右侧内容。 */
+:global(.registry-list-item-wrap) {
+    width: 100%;
+}
+
+:global(.registry-list-item-wrap) :global(.automation-list-item-head) :global(.ui-tag),
+:global(.registry-list-item-wrap) :global(.registry-capability-chips) {
+    transition: opacity 0.12s ease;
+}
+
+:global(.registry-list-item-wrap)[data-has-actions]:hover :global(.automation-list-item-head) :global(.ui-tag),
+:global(.registry-list-item-wrap)[data-has-actions]:has(:focus-visible) :global(.automation-list-item-head) :global(.ui-tag),
+:global(.registry-list-item-wrap)[data-has-actions][data-menu-open] :global(.automation-list-item-head) :global(.ui-tag),
+:global(.registry-list-item-wrap)[data-has-actions]:hover :global(.registry-capability-chips),
+:global(.registry-list-item-wrap)[data-has-actions]:has(:focus-visible) :global(.registry-capability-chips),
+:global(.registry-list-item-wrap)[data-has-actions][data-menu-open] :global(.registry-capability-chips) {
+    opacity: 0;
+}
+
+/* 触屏没有 hover，行尾「更多」按钮常驻；给行留出按钮宽度，避免压住状态标签。 */
+@media (hover: none) {
+    :global(.registry-list-item-wrap)[data-has-actions] :global(.automation-list-item) {
+        padding-right: 32px;
+    }
+}
+
 :global(.automation-detail-head) {
     display: flex;
     justify-content: space-between;
@@ -569,4 +595,12 @@ html[data-theme="dark"] .registryIcon[data-monochrome="true"] {
 
 :global(.registry-actions-row) + :global(.registry-actions-row) {
     border-top: 1px solid color-mix(in srgb, var(--line-soft) 72%, transparent);
+}
+
+:global(.registry-actions-row):global(.is-danger) {
+    color: var(--accent-danger);
+}
+
+:global(.registry-actions-row):global(.is-danger) :global(.material-icon) {
+    color: inherit;
 }

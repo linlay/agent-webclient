@@ -7,12 +7,15 @@ import {
   normalizeToolToSummary,
   registryDetailFromSource,
   registryItemKey,
+  registryListTitle,
   registryTemplateForCategory,
   toolSearchHaystack,
   type RegistryEditableCategory,
   type RegistryStatusFilter,
 } from "@/features/registries/lib/registryConsole";
 import {
+  ApiError,
+  deleteAdminSource,
   getAdminRegistries,
   getAdminSource,
   getAdminTools,
@@ -40,6 +43,7 @@ export function useRegistryConsoleRuntime() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [newDraft, setNewDraft] = useState(false);
   const [error, setError] = useState("");
@@ -133,16 +137,18 @@ export function useRegistryConsoleRuntime() {
           category: item.category,
           file: item.file,
         });
-        if (request !== detailRequestRef.current) return;
+        if (request !== detailRequestRef.current) return null;
         const nextDetail = registryDetailFromSource(response.data, item);
         setDetail(nextDetail);
         setDraft(nextDetail.content || "");
         setDirty(false);
         setNewDraft(false);
+        return nextDetail;
       } catch (loadError) {
         if (request === detailRequestRef.current) {
           setError(loadError instanceof Error ? loadError.message : String(loadError));
         }
+        return null;
       } finally {
         if (request === detailRequestRef.current) setDetailLoading(false);
       }
@@ -213,23 +219,36 @@ export function useRegistryConsoleRuntime() {
     [dirty, t],
   );
 
-  const selectItem = useCallback((item: AdminRegistryListItem) => {
-    if (!confirmDiscard()) return;
-    const isTool = String(item.category) === "tools";
-    const key = isTool ? `tools/${item.file}` : registryItemKey(item);
-    setSelectedKey(key);
-    if (isTool) {
-      detailRequestRef.current += 1;
-      setDetailLoading(false);
-      setSelectedTool(
-        toolItems.find(
-          (tool) => (tool.key || tool.name || "unknown") === item.file,
-        ) || null,
-      );
-    } else {
-      void loadDetail(item);
-    }
-  }, [confirmDiscard, loadDetail, toolItems]);
+  // 行内菜单对任意行生效：先按该行切换选中并载入详情，再由调用方继续执行动作。
+  const openItem = useCallback(
+    async (
+      item: AdminRegistryListItem,
+    ): Promise<AdminRegistryDetailResponse | null> => {
+      if (!confirmDiscard()) return null;
+      const isTool = String(item.category) === "tools";
+      const key = isTool ? `tools/${item.file}` : registryItemKey(item);
+      setSelectedKey(key);
+      if (isTool) {
+        detailRequestRef.current += 1;
+        setDetailLoading(false);
+        setSelectedTool(
+          toolItems.find(
+            (tool) => (tool.key || tool.name || "unknown") === item.file,
+          ) || null,
+        );
+        return null;
+      }
+      return loadDetail(item);
+    },
+    [confirmDiscard, loadDetail, toolItems],
+  );
+
+  const selectItem = useCallback(
+    (item: AdminRegistryListItem) => {
+      void openItem(item);
+    },
+    [openItem],
+  );
 
   const switchCategory = useCallback((category: RegistryConsoleTab) => {
     if (category === activeCategory || !confirmDiscard()) return;
@@ -283,40 +302,141 @@ export function useRegistryConsoleRuntime() {
     setError("");
   }, [activeCategory, confirmDiscard, isToolsTab, items, t]);
 
+  const runValidate = useCallback(
+    async (
+      category: AdminRegistryListItem["category"],
+      file: string,
+      content: string,
+    ) => {
+      setValidating(true);
+      setError("");
+      try {
+        const response = await validateAdminRegistry({
+          category,
+          file,
+          content,
+        });
+        setDetail((current) =>
+          current && current.category === category && current.file === file
+            ? {
+                ...current,
+                status: response.data.status,
+                diagnostics: response.data.diagnostics,
+                summary: response.data.summary,
+                parsed: response.data.parsed,
+              }
+            : current,
+        );
+        if (response.data.status === "invalid")
+          message.error(t("registryConsole.message.validationInvalid"));
+        else message.success(t("registryConsole.message.validationReady"));
+      } catch (validationError) {
+        setError(
+          validationError instanceof Error
+            ? validationError.message
+            : String(validationError),
+        );
+      } finally {
+        setValidating(false);
+      }
+    },
+    [t],
+  );
+
   const validateDraft = useCallback(async () => {
     if (!detail || isToolsTab) return;
-    setValidating(true);
-    setError("");
-    try {
-      const response = await validateAdminRegistry({
-        category: detail.category,
-        file: detail.file,
-        content: draft,
-      });
-      setDetail((current) =>
-        current
-          ? {
-              ...current,
-              status: response.data.status,
-              diagnostics: response.data.diagnostics,
-              summary: response.data.summary,
-              parsed: response.data.parsed,
-            }
-          : current,
-      );
-      if (response.data.status === "invalid")
-        message.error(t("registryConsole.message.validationInvalid"));
-      else message.success(t("registryConsole.message.validationReady"));
-    } catch (validationError) {
-      setError(
-        validationError instanceof Error
-          ? validationError.message
-          : String(validationError),
-      );
-    } finally {
-      setValidating(false);
-    }
-  }, [detail, draft, isToolsTab, t]);
+    await runValidate(detail.category, detail.file, draft);
+  }, [detail, draft, isToolsTab, runValidate]);
+
+  const validateItem = useCallback(
+    async (item: AdminRegistryListItem) => {
+      if (isToolsTab) return;
+      const current = detail;
+      if (
+        current &&
+        !newDraft &&
+        current.category === item.category &&
+        current.file === item.file
+      ) {
+        await validateDraft();
+        return;
+      }
+      const opened = await openItem(item);
+      if (!opened) return;
+      await runValidate(opened.category, opened.file, opened.content || "");
+    },
+    [detail, isToolsTab, newDraft, openItem, runValidate, validateDraft],
+  );
+
+  const deleteItem = useCallback(
+    async (item: AdminRegistryListItem) => {
+      if (isToolsTab || deleting) return;
+      const { category, file } = item;
+      setDeleting(true);
+      setError("");
+      try {
+        const source = await getAdminSource({
+          type: "registry",
+          category,
+          file,
+        });
+        await deleteAdminSource({
+          target: { type: "registry", category, file },
+          baseSha256: source.data.sha256,
+        });
+        const refreshed = await getAdminRegistries();
+        const nextItems = (refreshed.data.items || []).filter((entry) =>
+          isRegistryEditableCategory(entry.category),
+        );
+        setItems(nextItems);
+        const current = detail;
+        if (
+          current &&
+          !newDraft &&
+          current.category === category &&
+          current.file === file
+        ) {
+          detailRequestRef.current += 1;
+          setDetailLoading(false);
+          setDetail(null);
+          setDraft("");
+          setDirty(false);
+          setSelectedKey("");
+          const next = nextItems.find((entry) => entry.category === category);
+          if (next) {
+            setSelectedKey(registryItemKey(next));
+            await loadDetail(next);
+          }
+        }
+        message.success(
+          t("registryConsole.message.deleted", {
+            name: registryListTitle(item) || file,
+          }),
+        );
+      } catch (deleteError) {
+        const apiError = deleteError instanceof ApiError ? deleteError : null;
+        const code = apiError
+          ? String(apiError.platformError?.code || apiError.code || "")
+          : "";
+        if (code === "registry_in_use") {
+          message.error(
+            `${t("registryConsole.message.deleteInUse")} ${apiError?.message || ""}`.trim(),
+          );
+        } else if (code === "conflict") {
+          message.error(t("registryConsole.message.deleteConflict"));
+        } else {
+          setError(
+            deleteError instanceof Error
+              ? deleteError.message
+              : String(deleteError),
+          );
+        }
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [deleting, detail, isToolsTab, loadDetail, newDraft, t],
+  );
 
   const saveDraft = useCallback(async () => {
     if (!detail || isToolsTab) return;
@@ -372,6 +492,8 @@ export function useRegistryConsoleRuntime() {
     activeCategory,
     categoryCounts,
     currentCategoryItems,
+    deleteItem,
+    deleting,
     detail,
     detailLoading,
     dirty,
@@ -382,6 +504,7 @@ export function useRegistryConsoleRuntime() {
     loading,
     loadRegistries,
     newDraft,
+    openItem,
     refreshCurrent,
     saveDraft,
     saving,
@@ -399,6 +522,7 @@ export function useRegistryConsoleRuntime() {
     toolsLoading,
     updateDraft,
     validateDraft,
+    validateItem,
     validating,
   };
 }

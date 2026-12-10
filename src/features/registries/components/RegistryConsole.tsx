@@ -1,5 +1,6 @@
 import { useResourceAssistant } from "@/features/resource-assistant/hooks/useResourceAssistant";
 import React, { useEffect, useRef, useState } from "react";
+import { Modal } from "antd";
 import { useOptionalAppContext } from "@/app/state/AppContext";
 import { RegistryDetailPane } from "@/features/registries/components/RegistryDetailPane";
 import {
@@ -14,11 +15,11 @@ import {
   translateWithFallback,
   type RegistryEditableCategory,
 } from "@/features/registries/lib/registryConsole";
+import type { AdminRegistryListItem } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { usePanelResize } from "@/shared/ui/usePanelResize";
-import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { MobileSwipeDrawer, type MobileSwipeDrawerHandle } from "@/shared/ui/MobileSwipeDrawer";
 import { useMobileSwipeGestures } from "@/shared/ui/hooks/useMobileSwipeGestures";
 import { useMobilePageHeaderAction } from "@/shared/ui/MobilePageHeaderAction";
@@ -50,7 +51,6 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
   const listDrawerRef = useRef<MobileSwipeDrawerHandle>(null);
   const emptyPanelRef = useRef<MobileSwipeDrawerHandle>(null);
   const [mobileListOpen, setMobileListOpen] = useState(false);
-  const [categoryActionsOpen, setCategoryActionsOpen] = useState(false);
   const mobileListLayout = Boolean(mobile);
   const listStartWidthRef = useRef(280);
   const { handlePointerDown: handleListResize } = usePanelResize({
@@ -86,6 +86,56 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
         target: { id: detail.file, name: detail.name || detail.key },
       });
     }
+  };
+
+  const isCurrentItem = (item: AdminRegistryListItem) => {
+    const detail = runtime.detail;
+    return Boolean(
+      detail &&
+        !runtime.newDraft &&
+        detail.category === item.category &&
+        detail.file === item.file,
+    );
+  };
+
+  // 行内菜单对未选中行同样生效：先切到该行并载入详情，再执行动作。
+  const runEditConversation = async (item: AdminRegistryListItem) => {
+    if (mobileListLayout) setMobileListOpen(false);
+    if (runtime.saving || assistant.opening) return;
+    if (!isCurrentItem(item) && !(await runtime.openItem(item))) return;
+    void assistant.open({
+      kind: "registry",
+      category: item.category,
+      target: {
+        id: item.file,
+        name: registryListTitle(item) || item.key || item.file,
+      },
+    });
+  };
+
+  const runValidate = (item: AdminRegistryListItem) => {
+    if (mobileListLayout) setMobileListOpen(false);
+    void runtime.validateItem(item);
+  };
+
+  const requestDelete = (item: AdminRegistryListItem) => {
+    if (mobileListLayout) setMobileListOpen(false);
+    const name = registryListTitle(item) || item.key || item.file;
+    const discardNote =
+      isCurrentItem(item) && runtime.dirty
+        ? ` ${t("registryConsole.confirm.deleteUnsaved")}`
+        : "";
+    Modal.confirm({
+      title: t("registryConsole.confirm.deleteTitle"),
+      content: `${t("registryConsole.confirm.deleteContent", {
+        name,
+        file: `${item.category}/${item.file}`,
+      })}${discardNote}`,
+      okText: t("registryConsole.confirm.deleteOk"),
+      cancelText: t("registryConsole.confirm.deleteCancel"),
+      okButtonProps: { danger: true },
+      onOk: () => runtime.deleteItem(item),
+    });
   };
 
   const categoryLabel = translateWithFallback(
@@ -179,10 +229,26 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
         size="sm"
         variant="ghost"
         iconOnly
-        aria-label={t("registryConsole.mobile.tabsMore")}
-        onClick={() => setCategoryActionsOpen(true)}
+        onClick={refresh}
+        disabled={
+          runtime.isToolsTab
+            ? runtime.loading || runtime.toolsLoading
+            : runtime.detail
+              ? runtime.newDraft || runtime.detailLoading
+              : runtime.loading
+        }
+        title={t(
+          runtime.isToolsTab
+            ? "registryConsole.action.refresh"
+            : "registryConsole.action.refreshFile",
+        )}
+        aria-label={t(
+          runtime.isToolsTab
+            ? "registryConsole.action.refresh"
+            : "registryConsole.action.refreshFile",
+        )}
       >
-        <MaterialIcon name="more_horiz" />
+        <MaterialIcon name="refresh" />
       </UiButton>
       {!runtime.isToolsTab && runtime.detail ? (
         <UiButton
@@ -219,34 +285,6 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
               {t("registryConsole.message.unsaved")}
             </span>
           ) : null}
-          {!runtime.newDraft && (
-            <UiButton
-              size="sm"
-              variant="ghost"
-              iconOnly
-              onClick={handleEditConversation}
-              disabled={
-                runtime.saving ||
-                runtime.detailLoading ||
-                assistant.opening
-              }
-              title={t("resourceAssistant.conversationEdit")}
-              aria-label={t("resourceAssistant.conversationEdit")}
-            >
-              <MaterialIcon name="question_answer" />
-            </UiButton>
-          )}
-          <UiButton
-            size="sm"
-            variant="ghost"
-            iconOnly
-            onClick={() => void runtime.validateDraft()}
-            disabled={runtime.validating || runtime.saving}
-            title={t("registryConsole.action.validate")}
-            aria-label={t("registryConsole.action.validate")}
-          >
-            <MaterialIcon name="rule" />
-          </UiButton>
           <UiButton
             size="sm"
             variant="ghost"
@@ -300,6 +338,14 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
         statusDropdownOpen={runtime.statusDropdownOpen}
         statusFilter={runtime.statusFilter}
         toolsLoading={runtime.toolsLoading}
+        mobile={mobileListLayout}
+        actionsDisabled={
+          runtime.saving ||
+          runtime.deleting ||
+          runtime.validating ||
+          runtime.detailLoading ||
+          assistant.opening
+        }
         onCreate={() => {
           if (mobileListLayout) setMobileListOpen(false);
           runtime.startNew();
@@ -321,6 +367,9 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
         }}
         onStatusDropdownOpenChange={runtime.setStatusDropdownOpen}
         onStatusFilterChange={runtime.setStatusFilter}
+        onEditConversation={(item) => void runEditConversation(item)}
+        onValidate={runValidate}
+        onDelete={requestDelete}
       />
       {mobileListLayout ? null : (
         <button
@@ -392,72 +441,6 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
         >
           {listPane}
         </MobileSwipeDrawer>
-      ) : null}
-      {mobileListLayout ? (
-        <BottomSheet
-          open={categoryActionsOpen}
-          onClose={() => setCategoryActionsOpen(false)}
-          ariaLabel={t("registryConsole.mobile.tabsMore")}
-          getContainer=".layout-mobile"
-        >
-          <div className="registry-actions-list">
-            <div className="registry-actions-sheet-title">
-              {t("registryConsole.mobile.tabsMore")}
-            </div>
-            {!runtime.isToolsTab && runtime.detail && !runtime.newDraft ? (
-              <button
-                type="button"
-                className="registry-actions-row"
-                disabled={runtime.saving || runtime.detailLoading || assistant.opening}
-                onClick={() => {
-                  setCategoryActionsOpen(false);
-                  handleEditConversation();
-                }}
-              >
-                <MaterialIcon name="question_answer" />
-                <span>{t("resourceAssistant.conversationEdit")}</span>
-              </button>
-            ) : null}
-            {!runtime.isToolsTab && runtime.detail ? (
-              <button
-                type="button"
-                className="registry-actions-row"
-                disabled={runtime.validating || runtime.saving}
-                onClick={() => {
-                  setCategoryActionsOpen(false);
-                  void runtime.validateDraft();
-                }}
-              >
-                <MaterialIcon name="rule" />
-                <span>{t("registryConsole.action.validate")}</span>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="registry-actions-row"
-              disabled={
-                runtime.isToolsTab
-                  ? runtime.loading || runtime.toolsLoading
-                  : runtime.detail
-                    ? runtime.newDraft || runtime.detailLoading
-                    : runtime.loading
-              }
-              onClick={() => {
-                setCategoryActionsOpen(false);
-                refresh();
-              }}
-            >
-              <MaterialIcon name="refresh" />
-              <span>
-                {t(
-                  runtime.isToolsTab
-                    ? "registryConsole.action.refresh"
-                    : "registryConsole.action.refreshFile",
-                )}
-              </span>
-            </button>
-          </div>
-        </BottomSheet>
       ) : null}
     </div>
   );

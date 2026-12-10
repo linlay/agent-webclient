@@ -1316,8 +1316,8 @@ export const zhCNMessages = {
   "automationConsole.worker.agent": "智能体 · {id}",
   "automationConsole.worker.team": "团队 · {id}",
   "registryConsole.action.create": "创建配置",
+  "registryConsole.action.delete": "删除",
   "registryConsole.action.new": "新建",
-  "registryConsole.mobile.tabsMore": "更多操作",
   "registryConsole.mobile.listTitle": "注册项列表",
   "registryConsole.mobile.switcherAriaLabel": "切换注册项，当前为 {name}",
   "registryConsole.action.refresh": "刷新",
@@ -1332,6 +1332,12 @@ export const zhCNMessages = {
   "registryConsole.category.providers": "供应商",
   "registryConsole.category.tools": "工具",
   "registryConsole.confirm.discard": "当前 YAML 有未保存修改，确定丢弃吗？",
+  "registryConsole.confirm.deleteTitle": "删除配置？",
+  "registryConsole.confirm.deleteContent":
+    "确定删除“{name}”（{file}）吗？该文件将从磁盘移除且不可恢复。",
+  "registryConsole.confirm.deleteUnsaved": "当前未保存的修改也会丢弃。",
+  "registryConsole.confirm.deleteOk": "删除",
+  "registryConsole.confirm.deleteCancel": "取消",
   "registryConsole.detail.empty": "请选择或新建 registry 配置。",
   "registryConsole.detail.titleCreate": "新建 registry 配置",
   "registryConsole.editor.label": "YAML 配置",
@@ -1348,6 +1354,10 @@ export const zhCNMessages = {
   "registryConsole.list.count": "配置 {count} 个",
   "registryConsole.list.count.filtered": "筛选 {count} 个",
   "registryConsole.message.catalogUpdated": "配置已更新",
+  "registryConsole.message.deleted": "配置 {name} 已删除",
+  "registryConsole.message.deleteConflict":
+    "删除失败：文件已被修改，请刷新后重试。",
+  "registryConsole.message.deleteInUse": "删除失败：该配置仍被引用。",
   "registryConsole.message.newDraft": "已创建草稿",
   "registryConsole.message.savedWaiting":
     "已保存，watcher 会自动生效，可刷新查看",

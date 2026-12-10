@@ -46,6 +46,7 @@ jest.mock("antd", () => {
         : null,
     Dropdown: ({ children }: any) => React.createElement(React.Fragment, null, children),
     Input,
+    Modal: { confirm: jest.fn() },
     Spin: ({ children }: any) => React.createElement(React.Fragment, null, children),
     message: {
       info: jest.fn(),
@@ -57,6 +58,8 @@ jest.mock("antd", () => {
 });
 
 jest.mock("@/shared/data", () => ({
+  ApiError: class ApiError extends Error {},
+  deleteAdminSource: jest.fn(),
   getAdminRegistries: jest.fn(),
   getAdminSource: jest.fn(),
   updateAdminSource: jest.fn(),
@@ -129,7 +132,6 @@ describe("RegistryConsole", () => {
     expect(html).toContain("registry-mobile-list-drawer");
     expect(html).toContain("registry-console-list-pane");
     expect(html).toContain("registry-console-detail-region");
-    expect(html).toContain('aria-label="更多操作"');
     expect(html).not.toContain("registry-console-resize-handle");
   });
 
@@ -317,7 +319,31 @@ describe("RegistryConsole", () => {
     expect(source).toContain("getAdminSource");
     expect(source).toContain("validateAdminRegistry");
     expect(source).toContain("updateAdminSource");
+    expect(source).toContain("deleteAdminSource");
     expect(source).toContain("setDirty(true)");
     expect(source).toContain("window.confirm");
+  });
+
+  it("wires row actions and delete into the list pane and console", () => {
+    const listPane = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "src/features/registries/components/RegistryListPane.tsx",
+      ),
+      "utf8",
+    );
+    const console = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "src/features/registries/components/RegistryConsole.tsx",
+      ),
+      "utf8",
+    );
+
+    expect(listPane).toContain("RowMoreMenu");
+    expect(listPane).toContain("registryConsole.action.delete");
+    expect(console).toContain("runtime.deleteItem");
+    expect(console).toContain("runtime.validateItem");
+    expect(console).toContain("Modal.confirm");
   });
 });
