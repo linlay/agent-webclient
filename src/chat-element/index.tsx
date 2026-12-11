@@ -10,7 +10,7 @@ import "@/shared/styles/globals.css";
 import "katex/dist/katex.min.css";
 import { Transcript, type LocalizedNotice, type TranscriptProps } from "./Transcript";
 import type { ChatEvent, ChatFeed, ChatResource, ChatSession, ChatTheme, ConnectionState } from "./types";
-import "./qfc-ai-chat.css";
+import "./ai-chat.css";
 
 export type { ChatEvent, ChatFeed, ChatResource, ChatSession, ChatTheme, ConnectionState } from "./types";
 
@@ -55,7 +55,7 @@ function rememberResources(records: unknown, resources: Map<string, ChatResource
   }
 }
 
-export class QfcAiChat extends HTMLElement {
+export class AiChat extends HTMLElement {
   static observedAttributes = ["lang", "theme"];
 
   readonly #shadow = this.attachShadow({ mode: "open" });
@@ -75,16 +75,16 @@ export class QfcAiChat extends HTMLElement {
     super();
     const styles = this.ownerDocument.createElement("link");
     styles.rel = "stylesheet";
-    styles.href = new URL("./qfc-ai-chat.css", import.meta.url).href;
+    styles.href = new URL("./ai-chat.css", import.meta.url).href;
     this.#stylesReady = new Promise((resolve, reject) => {
       styles.addEventListener("load", () => resolve(), { once: true });
-      styles.addEventListener("error", () => reject(new Error("Unable to load qfc-ai-chat.css")), { once: true });
+      styles.addEventListener("error", () => reject(new Error("Unable to load ai-chat.css")), { once: true });
     });
     void this.#stylesReady.catch(() => undefined);
     this.#status.setAttribute("role", "status");
-    this.#status.className = "qfc-chat-connection";
+    this.#status.className = "ai-chat-connection";
     this.#status.lang = DEFAULT_LOCALE;
-    this.#mount.className = "qfc-chat-theme";
+    this.#mount.className = "ai-chat-theme";
     this.#mount.lang = DEFAULT_LOCALE;
     this.#mount.dataset.theme = this.#theme;
     this.#mount.hidden = true;
@@ -141,7 +141,7 @@ export class QfcAiChat extends HTMLElement {
 
   async setSession<Event extends ChatEvent>({ chatId, history = [], onDownload, theme }: ChatSession<Event>): Promise<ChatFeed> {
     if (typeof chatId !== "string" || !chatId.trim()) throw new TypeError("chatId must be a non-empty string");
-    if (!this.isConnected) throw new DOMException("Connect qfc-ai-chat before setting a session", "InvalidStateError");
+    if (!this.isConnected) throw new DOMException("Connect ai-chat before setting a session", "InvalidStateError");
     if (theme !== undefined && theme !== "light" && theme !== "dark") throw new TypeError('theme must be "light" or "dark"');
 
     this.#reset();
@@ -184,7 +184,7 @@ export class QfcAiChat extends HTMLElement {
         signal.throwIfAborted();
         return onDownload({ chatId, resource });
       }).catch((error: unknown) => {
-        if (!signal.aborted) this.dispatchEvent(new CustomEvent("qfc-chat-download-error", {
+        if (!signal.aborted) this.dispatchEvent(new CustomEvent("ai-chat-download-error", {
           detail: { chatId, resource, error }, bubbles: true, composed: true,
         }));
       });
@@ -241,8 +241,8 @@ export class QfcAiChat extends HTMLElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    "qfc-ai-chat": QfcAiChat;
+    "ai-chat": AiChat;
   }
 }
 
-if (!customElements.get("qfc-ai-chat")) customElements.define("qfc-ai-chat", QfcAiChat);
+if (!customElements.get("ai-chat")) customElements.define("ai-chat", AiChat);

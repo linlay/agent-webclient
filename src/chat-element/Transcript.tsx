@@ -72,7 +72,7 @@ function TranscriptContent({ chatId, state, notices, resources, download }: Pick
     },
   }), [download, resources]);
   return <>
-    <div className="qfc-chat-messages">
+    <div className="ai-chat-messages">
       <ConversationPreview key={chatId} startAtBottom agents={[]}
         data={data} timeLocale={locale}
         renderMarkdown={({ content, isStreaming }) => <ConversationMarkdown content={content}
@@ -84,7 +84,7 @@ function TranscriptContent({ chatId, state, notices, resources, download }: Pick
             : <span>{attachment.name}</span>;
         }} />
     </div>
-    {state.artifacts.length > 0 && <ul className="qfc-chat-artifacts" aria-label={t("rightSidebar.overview.artifacts.title")}>
+    {state.artifacts.length > 0 && <ul className="ai-chat-artifacts" aria-label={t("rightSidebar.overview.artifacts.title")}>
       {state.artifacts.map(({ artifactId, artifact }) => <li key={artifactId}>
         {download
           ? <UiButton size="sm" onClick={() => download({ ...artifact, artifactId })}>{artifact.name}</UiButton>

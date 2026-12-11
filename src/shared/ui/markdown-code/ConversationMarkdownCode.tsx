@@ -20,9 +20,9 @@ import styles from "./index.module.css";
 import { useHighlightCode } from "./useHighlight";
 import "./highlight-theme.css";
 
-declare const __QFC_AI_CHAT_HOST_DIAGRAMS__: boolean | undefined;
+declare const __AI_CHAT_HOST_DIAGRAMS__: boolean | undefined;
 
-const diagramsFromHost = typeof __QFC_AI_CHAT_HOST_DIAGRAMS__ !== "undefined" && __QFC_AI_CHAT_HOST_DIAGRAMS__;
+const diagramsFromHost = typeof __AI_CHAT_HOST_DIAGRAMS__ !== "undefined" && __AI_CHAT_HOST_DIAGRAMS__;
 
 export type ConversationMarkdownCodeProps = ComponentProps<{
   copyCode?: (text: string) => void | Promise<void>;

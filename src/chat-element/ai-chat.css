@@ -7,7 +7,7 @@
 
 [hidden] { display: none !important; }
 
-.qfc-chat-theme {
+.ai-chat-theme {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -17,9 +17,9 @@
   font: 14px/1.55 var(--font-sans);
 }
 
-.qfc-chat-messages { flex: 1; min-height: 0; }
+.ai-chat-messages { flex: 1; min-height: 0; }
 
-.qfc-chat-artifacts {
+.ai-chat-artifacts {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -31,7 +31,7 @@
   border-top: 1px solid var(--line-soft);
 }
 
-.qfc-chat-connection:not(:empty) {
+.ai-chat-connection:not(:empty) {
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
@@ -42,6 +42,6 @@
   pointer-events: none;
 }
 
-.qfc-chat-connection:empty { display: none; }
+.ai-chat-connection:empty { display: none; }
 
-.qfc-chat-messages .ant-collapse-content-hidden { display: none; }
+.ai-chat-messages .ant-collapse-content-hidden { display: none; }

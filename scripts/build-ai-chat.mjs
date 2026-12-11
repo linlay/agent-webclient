@@ -10,9 +10,9 @@ const { EsbuildPlugin } = require("esbuild-loader");
 const { target, resolve, module: { rules } } = require("../webpack.export.config.js");
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const output = path.join(root, "build/qfc-ai-chat");
-const javascript = "qfc-ai-chat.js";
-const stylesheet = "qfc-ai-chat.css";
+const output = path.join(root, "build/ai-chat");
+const javascript = "ai-chat.js";
+const stylesheet = "ai-chat.css";
 const MAX_OUTPUT_BYTES = 3_000_000;
 
 class ChatOutputPlugin {
@@ -34,8 +34,8 @@ class ChatOutputPlugin {
             return;
           }
           rule.selectors = selectors.map((selector) => selector
-            .replace(/(^|[\s(,])html(?=[\s>+~.[#:),]|$)/gu, "$1.qfc-chat-theme")
-            .replace(/(^|[\s(,]):root(?![\w-])/gu, "$1.qfc-chat-theme"));
+            .replace(/(^|[\s(,])html(?=[\s>+~.[#:),]|$)/gu, "$1.ai-chat-theme")
+            .replace(/(^|[\s(,]):root(?![\w-])/gu, "$1.ai-chat-theme"));
         });
         sheet.walkAtRules("font-face", (font) => {
           // The component's ES-module browsers support WOFF2. Keep one copy of each KaTeX font.
@@ -96,7 +96,7 @@ const compiler = webpack({
   },
   plugins: [
     new MiniCssExtractPlugin({ filename: stylesheet }),
-    new webpack.DefinePlugin({ __QFC_AI_CHAT_HOST_DIAGRAMS__: true }),
+    new webpack.DefinePlugin({ __AI_CHAT_HOST_DIAGRAMS__: true }),
     new webpack.NormalModuleReplacementPlugin(/^\.\/sprite$/u, (resource) => {
       if (resource.context === path.join(root, "src/shared/icons/material")) {
         resource.request = path.join(root, "src/chat-element/materialIconHref.ts");

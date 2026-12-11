@@ -9,7 +9,7 @@
     "build": "npm run check:boundaries && npm run check:desktop-contract && npm run typecheck && npm run build:web",
     "build:web": "dotenv -e .env -- webpack --mode production",
     "typecheck": "tsc --noEmit --pretty false",
-    "build:qfc-ai-chat": "node scripts/build-qfc-ai-chat.mjs",
+    "build:ai-chat": "node scripts/build-ai-chat.mjs",
     "build:conversation-export": "node ./scripts/build-conversation-export-template.js",
     "preview:conversation-export": "webpack serve --config qa/webpack.conversation-export.cjs",
     "release:conversation-export": "npm run build:conversation-export && npm run check:conversation-export && node ./scripts/package-conversation-export.js",

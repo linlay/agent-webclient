@@ -38,7 +38,7 @@ it("downloads the selected artifact when two artifacts share a URL", () => {
       mount={mount} shadow={shadow} cache={createCache()} resources={new Map([[common.url, {
         ...second, storageType: "chat",
       }]])} download={download} />));
-    const buttons = mount.querySelectorAll(".qfc-chat-artifacts button");
+    const buttons = mount.querySelectorAll(".ai-chat-artifacts button");
     expect([...buttons].map((button) => button.textContent)).toEqual(["First", "Second"]);
     act(() => buttons[0].dispatchEvent(new MouseEvent("click", { bubbles: true })));
     act(() => buttons[1].dispatchEvent(new MouseEvent("click", { bubbles: true })));

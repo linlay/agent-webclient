@@ -52,7 +52,7 @@ Thumbs.db
 /build/image-generation/
 /build/markdown-html/
 /build/management/
-/build/qfc-ai-chat/
+/build/ai-chat/
 
 # Private production source maps, grouped by diagnostic build ID
 /diagnostics/
