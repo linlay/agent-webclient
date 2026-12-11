@@ -22,34 +22,40 @@ describe("HtmlElementReviewToolbar", () => {
     delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
   });
 
-  async function render(listOpen: boolean) {
+  async function render(input: { count?: number } = {}) {
     await act(async () => {
       root.render(
         React.createElement(
           I18nProvider,
           { locale: "zh-CN", persistLocale: false },
           React.createElement(HtmlElementReviewToolbar, {
-            listOpen,
-            count: 2,
-            onBack: () => undefined,
-            onToggleList: () => undefined,
+            count: input.count ?? 2,
+            canHandoff: true,
+            handoffBusy: false,
+            onClearAll: () => undefined,
             onRefresh: () => undefined,
-            listContent: React.createElement("div", null, "LIST-CONTENT"),
+            onHandoff: () => undefined,
+            onExit: () => undefined,
           }),
         ),
       );
     });
   }
 
-  it("keeps the count button and icon-only refresh together", async () => {
-    await render(false);
-    expect(container.textContent).toMatch(/批\s*注 2\/50/);
-    expect(container.querySelector("button[aria-label]")?.getAttribute("aria-label")).toContain("刷新");
-    expect(container.textContent).not.toContain("刷新");
+  it("keeps drag, delete-all, refresh, handoff and exit in one floating bar", async () => {
+    await render();
+    expect(container.textContent).toContain("正在批注");
+    expect(container.textContent).toContain("2");
+    expect(container.textContent).toContain("交给智能体");
+    for (const label of ["拖动工具栏", "删除全部", "刷新", "退出批注"]) {
+      expect(container.querySelector(`button[aria-label="${label}"]`)).not.toBeNull();
+    }
   });
 
-  it("shows the list content in a controlled popover when open", async () => {
-    await render(true);
-    expect(document.body.textContent).toContain("LIST-CONTENT");
+  it("disables delete-all while there is no annotation", async () => {
+    await render({ count: 0 });
+    expect(
+      container.querySelector('button[aria-label="删除全部"]')?.hasAttribute("disabled"),
+    ).toBe(true);
   });
 });

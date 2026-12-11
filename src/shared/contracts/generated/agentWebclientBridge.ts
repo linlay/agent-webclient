@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:950188146a7d096bef1d3517e9c4cf76cc371e3a3fdb5861473932de67b8b504
+// sha256:b2841d5d8e70045dc1f5e8d610ae258dbf942d1de91ad791e677af485e12b412
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -372,6 +372,8 @@ export type AgentWebclientBridgeFailure = {
 
 
 export type AgentPlatformRequestFrame = {
+  /** Link target for native payload IDs. Desktop returns device-qualified stream identities. */
+  targetDeviceId?: string;
   frame: "request";
   type: string;
   id: string;

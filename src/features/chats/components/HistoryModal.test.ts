@@ -16,6 +16,7 @@ const mockConfirm = jest.fn();
 const mockDispatch = jest.fn();
 const mockArchiveChats = jest.fn();
 const mockDeleteChat = jest.fn();
+const mockWarning = jest.fn();
 const mockExportMarkdown = jest.fn();
 const mockExportHtml = jest.fn();
 const mockSuccess = jest.fn();
@@ -80,6 +81,7 @@ jest.mock("antd/es/app/useApp", () => ({
       error: (...args: unknown[]) => mockError(...args),
       success: (...args: unknown[]) => mockSuccess(...args),
       info: (...args: unknown[]) => mockInfo(...args),
+      warning: (...args: unknown[]) => mockWarning(...args),
     },
     modal: {
       confirm: (...args: unknown[]) => mockConfirm(...args),
@@ -277,7 +279,7 @@ describe("HistoryModal", () => {
     expect(html).not.toContain("history-filter-popover");
     expect(html).not.toContain("ant-range-picker");
     expect(html).toContain('data-material-icon="refresh"');
-    expect(html).toContain("共 1 条对话");
+    expect(html).not.toContain("共 1 条对话");
   });
 
   it("only lists chats that belong to the selected worker", () => {
@@ -320,8 +322,6 @@ describe("HistoryModal", () => {
       expect(mockGetChats).toHaveBeenLastCalledWith({});
       expect(container.textContent).toContain("Beta history");
       expect(container.textContent).toContain("A compact history title");
-      expect(container.querySelector(".history-modal-count")?.textContent).toBe("2");
-      expect(container.querySelector(".history-modal-count")?.getAttribute("aria-label")).toBe("共 2 条对话");
     } finally {
       act(() => root.unmount());
       HTMLElement.prototype.scrollIntoView = scrollIntoView;
@@ -402,12 +402,11 @@ describe("HistoryModal", () => {
     }
   });
 
-  it("renders an accessible mark-all-read icon beside the numeric count", () => {
+  it("renders mark-all-read as a text button without a numeric count", () => {
     const html = renderHistoryModal([createHistoryChat()]);
 
     expect(html).not.toContain("command-history-toolbar");
-    expect(html).toContain("history-modal-count");
-    expect(html).toContain('aria-label="一键已读"');
+    expect(html).not.toContain("history-modal-count");
     expect(html).toContain("一键已读");
   });
 
@@ -488,5 +487,114 @@ describe("HistoryModal", () => {
     const html = renderHistoryModal([]);
 
     expect(html).toContain("当前对象暂无匹配历史对话。");
+  });
+
+  const renderInteractiveHistoryModal = async (chats: Chat[]) => {
+    stateChats.length = 0;
+    stateChats.push(...chats);
+    const scrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = jest.fn();
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => root.render(React.createElement(I18nProvider,
+      { locale: "zh-CN", persistLocale: false },
+      React.createElement(HistoryModal, { onSelectChat: jest.fn() }),
+    )));
+    return {
+      container,
+      cleanup: async () => {
+        await act(async () => root.unmount());
+        HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      },
+    };
+  };
+
+  const enterSelectMode = async (container: HTMLElement) => {
+    const toggle = mockButtons.find((props) => String(props.className || "").includes("history-batch-toggle"));
+    expect(toggle).toBeDefined();
+    await act(async () => { toggle?.onClick({ stopPropagation: jest.fn() }); });
+    expect(container.querySelector(".history-batch-bar")).not.toBeNull();
+  };
+
+  const clickBatchButton = async (container: HTMLElement, label: string) => {
+    const button = Array.from(container.querySelectorAll(".history-batch-bar button"))
+      .find((item) => item.textContent?.includes(label) || item.getAttribute("aria-label")?.includes(label));
+    expect(button).toBeDefined();
+    await act(async () => { Simulate.click(button!); });
+  };
+
+  it("deletes the selected chats one by one and keeps skipped chats selected", async () => {
+    mockDeleteChat.mockImplementation(async ({ chatId }: { chatId: string }) => {
+      if (chatId === "chat-2") {
+        throw Object.assign(new Error("active run found for chat"), { status: 409 });
+      }
+      return { data: { chatId, deleted: true } };
+    });
+    const { container, cleanup } = await renderInteractiveHistoryModal([
+      createHistoryChat(),
+      createHistoryChat({ chatId: "chat-2", chatName: "Running chat", hasActiveRun: true }),
+    ]);
+    try {
+      await enterSelectMode(container);
+      expect(container.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
+      expect(container.querySelector(".history-list-actions")).toBeNull();
+
+      await clickBatchButton(container, "全选");
+      expect(container.querySelectorAll('[role="checkbox"][aria-checked="true"]')).toHaveLength(2);
+
+      await clickBatchButton(container, "删除");
+      expect(mockDeleteChat).not.toHaveBeenCalled();
+      const config = mockConfirm.mock.calls[0][0];
+      expect(Boolean(config.okButtonProps?.danger)).toBe(true);
+      await act(async () => { await config.onOk(); });
+
+      expect(mockDeleteChat.mock.calls.map(([params]) => params)).toEqual([
+        { chatId: "chat-1" },
+        { chatId: "chat-2" },
+      ]);
+      expect(mockDispatch.mock.calls.map(([action]) => action)).toContainEqual({ type: "CHAT_DELETED", chatId: "chat-1" });
+      expect(mockDispatch.mock.calls.map(([action]) => action)).not.toContainEqual({ type: "CHAT_DELETED", chatId: "chat-2" });
+      expect(mockWarning).toHaveBeenCalledWith("已删除 1 条，1 条运行中已跳过");
+      expect(container.querySelectorAll('[role="checkbox"][aria-checked="true"]')).toHaveLength(1);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("limits select-all and batch delete to the currently filtered chats", async () => {
+    mockDeleteChat.mockResolvedValue({ data: { chatId: "chat-1", deleted: true } });
+    const { container, cleanup } = await renderInteractiveHistoryModal([
+      createHistoryChat(),
+      createHistoryChat({ chatId: "chat-beta", chatName: "Beta history", agentKey: "beta" }),
+    ]);
+    try {
+      await enterSelectMode(container);
+      expect(container.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
+
+      await clickBatchButton(container, "全选");
+      await clickBatchButton(container, "删除");
+      await act(async () => { await mockConfirm.mock.calls[0][0].onOk(); });
+
+      expect(mockDeleteChat).toHaveBeenCalledTimes(1);
+      expect(mockDeleteChat).toHaveBeenCalledWith({ chatId: "chat-1" });
+      expect(mockSuccess).toHaveBeenCalledWith("已删除 1 条对话");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("toggles a single chat selection instead of opening it in select mode", async () => {
+    const { container, cleanup } = await renderInteractiveHistoryModal([createHistoryChat()]);
+    try {
+      await enterSelectMode(container);
+      const row = container.querySelector('[role="checkbox"]')!;
+      await act(async () => { Simulate.click(row); });
+      expect(row.getAttribute("aria-checked")).toBe("true");
+      await act(async () => { Simulate.click(row); });
+      expect(row.getAttribute("aria-checked")).toBe("false");
+      expect(mockDeleteChat).not.toHaveBeenCalled();
+    } finally {
+      await cleanup();
+    }
   });
 });

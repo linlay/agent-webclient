@@ -1,4 +1,7 @@
 import React from "react";
+import { linkResponse } from "@/shared/data/api/linkIdentity";
+import { buildWorkerRows } from "@/features/workers/lib/workerListFormatter";
+import type { Agent } from "@/features/agents/lib/agentState";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createInitialState } from "@/app/state/AppContext";
 import type { TaskItemMeta } from "@/features/tasks/lib/tasksState";
@@ -800,6 +803,19 @@ describe("ConversationStage", () => {
     expect(html).not.toContain("${agent}");
     expect(html).not.toContain("与 小宅 对话");
     expect(html).not.toContain("timeline-agent-switcher-trigger");
+  });
+
+  it("shows separate New Chat options for the local and Cloud Bot zenmi", () => {
+    const agents = linkResponse("/api/agents", [
+      { key: "zenmi", name: "小宅", deviceName: "ZenMind Desktop" },
+      { key: "zenmi", name: "小宅", source: "remote", deviceId: "2a", deviceName: "Cloud Bot" },
+      { key: "botLumi", name: "露米", source: "remote", deviceId: "2a", deviceName: "Cloud Bot" },
+    ]) as Agent[];
+    const workerRows = buildWorkerRows({ agents, chats: [] });
+    const options = buildTimelineAgentOptions({ agents, workerRows, currentWorker: null });
+    expect(options.map(({ key, name }) => [key, name])).toEqual([
+      ["zenmi", "小宅"], ["~2a~zenmi", "小宅 @Cloud Bot"], ["~2a~botLumi", "露米 @Cloud Bot"],
+    ]);
   });
 
   it("filters the agent switch menu by role and renders the empty result", () => {

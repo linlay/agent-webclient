@@ -19,6 +19,24 @@ const FILE_DIFF_PATH_TEXT_CLASS_NAME =
   "tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:text-xs tw:text-ink-muted tw:font-medium";
 const FILE_DIFF_PATH_CLICKABLE_CLASS_NAME =
   "tw:hover:underline tw:cursor-pointer";
+// 库的滚动条在 shadow root 里，默认透明、hover 才显色，与全局 overlay 拇指不一致。
+const FILE_DIFF_SCROLLBAR_CSS = `
+[data-code]::-webkit-scrollbar {
+  height: var(--app-scrollbar-size, 6px);
+}
+[data-code]::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-code]::-webkit-scrollbar-thumb {
+  background-color: var(--app-scrollbar-thumb, rgba(148, 163, 184, 0.45));
+  background-clip: border-box;
+  border: 0;
+  border-radius: 999px;
+}
+[data-code]::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.7);
+}
+`;
 
 export const FileDiffView: React.FC<{
   filePath: string;
@@ -121,6 +139,7 @@ export const FileDiffView: React.FC<{
         options={{
           diffStyle: "unified",
           disableFileHeader: true,
+          unsafeCSS: FILE_DIFF_SCROLLBAR_CSS,
         }}
         style={
           {

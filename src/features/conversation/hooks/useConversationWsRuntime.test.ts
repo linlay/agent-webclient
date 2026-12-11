@@ -241,7 +241,7 @@ describe("createConversationPushHandler", () => {
 	});
 
 
-  it.each(["chats.order.changed", "chat.primary.changed"])("refreshes navigation after %s from another client", (type) => {
+  it.each(["agents.changed", "chats.order.changed", "chat.primary.changed"])("refreshes navigation after %s from another client", (type) => {
     const invalidate = jest.spyOn(dataQueryCache, "invalidatePrefix");
     const dispatchEvent = jest.fn();
     Object.defineProperty(globalThis, "window", { value: { dispatchEvent }, configurable: true, writable: true });
@@ -255,6 +255,15 @@ describe("createConversationPushHandler", () => {
     expect(invalidate).toHaveBeenCalledWith("request:agents.list");
     invalidate.mockRestore();
   });
+
+	it("publishes a new device-qualified row when rename is its first notification", () => {
+		const onPush = createConversationPushHandler({ dispatch, stateRef: { current: createState() }, handleEvent });
+		const chatId = "~b~chat";
+		const summary = { chatId, chatName: "Remote", agentKey: "~b~agent", updatedAt: EPOCH_MS, createdAt: EPOCH_MS };
+		onPush({ frame: "push", type: "chat.renamed", data: { deviceId: "b", chatId, chatName: "Remote", summary } });
+		expect(dispatch).toHaveBeenNthCalledWith(1, { type: "UPSERT_CHAT", chat: summary });
+		expect(dispatch).toHaveBeenNthCalledWith(2, { type: "CHAT_RENAMED", chatId, chatName: "Remote" });
+	});
 
 	it("reads current chat state on every push and ignores heartbeat and invalid updates", () => {
 		const stateRef = { current: createState({ chatId: "chat_1" }) };

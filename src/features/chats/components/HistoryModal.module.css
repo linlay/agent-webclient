@@ -204,12 +204,12 @@
 }
 
 .historyPanel :global(.history-modal-title) :global(.sidebar-static-icon),
-.historyPanel :global(.history-modal-title) :global(.ui-btn-label) {
+.historyPanel :global(.history-modal-title) :global(.ui-btn.is-icon-only) :global(.ui-btn-label) {
     font-size: 16px;
     line-height: 1;
 }
 
-.historyPanel :global(.history-modal-title) > :global(.ui-btn) {
+.historyPanel :global(.history-modal-title) > :global(.ui-btn.is-icon-only) {
     flex: 0 0 24px;
     width: 24px;
     height: 24px;
@@ -217,19 +217,9 @@
     padding: 0;
 }
 
-.historyPanel :global(.history-modal-count) {
+.historyPanel :global(.history-modal-title) > :global(.ui-btn):not(:global(.is-icon-only)) {
     flex: 0 0 auto;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 5px;
-    border-radius: 10px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 20px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .historyPanel :global(.history-list-item) {
@@ -268,4 +258,79 @@
     border: 1px solid var(--line-soft);
     border-radius: 6px;
     background: var(--control-popover-bg, var(--bg-base));
+}
+
+:global(.history-batch-bar) {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+:global(.history-batch-bar) :global(.ui-btn) {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* 批量组里的纯图标按钮与标题栏其它图标按钮保持同一尺寸。 */
+.historyPanel :global(.history-batch-bar) :global(.ui-btn.is-icon-only) {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+
+:global(.history-batch-count) {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* 复选框贴在整条 item 的左侧并垂直居中，标题与预览整体右移。 */
+:global(.history-list-checkbox) {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--ink-muted);
+    border-radius: 4px;
+    background: var(--bg-base);
+}
+
+:global(.history-list-checkbox) :global(.material-icon),
+:global(.history-list-checkbox) :global(.material-icon-svg) {
+    width: 14px;
+    height: 14px;
+    font-size: 14px;
+}
+
+:global(.history-list-item.is-checked) :global(.history-list-checkbox) {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--bg-base);
+}
+
+/* 选择模式不渲染行内操作，右侧不再预留操作区宽度；左侧让出复选框位置。 */
+.historyPanel :global(.history-list-item.is-selectable) {
+    padding-inline-start: 40px;
+    padding-inline-end: 12px;
+}
+
+/* 承载历史面板的弹窗收紧内边距。 */
+:global(.ant-modal):global(.worker-history-modal) :global(.ant-modal-content),
+:global(.ant-modal):global(.command-modal):not(:global(.is-automation-console)) :global(.ant-modal-content) {
+    padding: 8px 10px;
+}
+
+/* 批量管理开关激活态需要一眼可辨。 */
+.historyPanel :global(.ui-btn.ui-btn-ghost.history-batch-toggle.is-active) {
+    background: var(--accent-soft);
+    color: var(--accent);
 }

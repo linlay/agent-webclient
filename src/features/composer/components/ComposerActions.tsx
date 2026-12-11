@@ -541,20 +541,18 @@ const ComposerActionsPure: React.FC<
               onAccessLevelChange={onAccessLevelChange}
               onModelOverrideChange={onModelOverrideChange}
             />
-            {dictationEnabled ? (
+            {dictationEnabled && speechSupported ? (
               <UiButton
                 className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}
                 variant="secondary"
                 size="sm"
                 iconOnly
-                disabled={interactionDisabled || isFrontendActive || !speechSupported}
+                disabled={interactionDisabled || isFrontendActive}
                 onClick={toggleSpeechInput}
                 aria-label={
-                  !speechSupported
-                    ? t("composer.actions.voiceUnavailable")
-                    : speechListening
-                      ? t("composer.actions.stopVoiceInput")
-                      : t("composer.actions.voiceInput")
+                  speechListening
+                    ? t("composer.actions.stopVoiceInput")
+                    : t("composer.actions.voiceInput")
                 }
                 title={
                   isFrontendActive

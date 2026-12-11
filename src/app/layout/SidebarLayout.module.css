@@ -307,6 +307,12 @@
     flex: 0 0 auto;
 }
 
+/* 关闭按钮只在激活 tab hover 时出现，徽标要让出位置，避免从关闭图标后面透出来。 */
+:global(.right-sidebar-tabs):global(.ant-tabs-top)>:global(.ant-tabs-nav) :global(.ant-tabs-tab-active):hover :global(.right-sidebar-tab-badge),
+:global(.right-sidebar-tabs):global(.ant-tabs-top)>:global(.ant-tabs-nav) :global(.ant-tabs-tab-active):hover :global(.right-sidebar-tab-dirty-dot) {
+    visibility: hidden;
+}
+
 @keyframes right-sidebar-file-change-jump {
     0% {
         transform: translateY(0) scale(1);

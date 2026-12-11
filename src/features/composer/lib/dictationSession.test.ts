@@ -76,6 +76,28 @@ describe("DictationSession", () => {
     expect(socket.close).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves nine seconds of PCM while waiting for a slow upgrade", async () => {
+    const status = jest.fn();
+    const session = new DictationSession(status, jest.fn());
+    await session.start();
+    const socket = TestSocket.current!;
+    for (let i = 0; i < 450; i++) mockSendAudio(mockFrame);
+    socket.onopen?.();
+    socket.receive({ type: "ready" });
+    expect(status).toHaveBeenLastCalledWith("listening");
+    expect(socket.send).toHaveBeenCalledTimes(451);
+    session.cancel();
+  });
+
+  it("bounds pending PCM to the startup window", async () => {
+    const status = jest.fn();
+    const session = new DictationSession(status, jest.fn());
+    await session.start();
+    for (let i = 0; i < 751; i++) mockSendAudio(mockFrame);
+    expect(status).toHaveBeenLastCalledWith("error", undefined);
+    expect(mockCapture.close).toHaveBeenCalled();
+  });
+
   it.each(["DESKTOP_APP", "DESKTOP_BROWSER_SESSION"])("leaves authentication to %s", async flag => {
     globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { [flag]: "true" };
     try {

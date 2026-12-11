@@ -1,5 +1,5 @@
 import { dataEndpoints } from "@/shared/data/api/endpoints";
-import { requestWithAuth } from "@/shared/data/api/http";
+import { ApiError, requestWithAuth } from "@/shared/data/api/http";
 import { readRuntimeConfigValue } from "@/shared/config/runtimeConfig";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 
@@ -16,7 +16,7 @@ export async function getDictationAvailability(signal: AbortSignal): Promise<boo
     includePlatformAuth: !usesDictationHostAuth(),
     redirect: "error",
   });
-  if (!response.ok) return false;
+  if (!response.ok) throw new ApiError("Dictation capability request failed", { status: response.status });
   const { code, data } = await response.json();
   return code === 0 && data?.enabled === true && data.version === 1 &&
     data.websocketPath === dictationWebSocketPath && data.codec === "pcm_s16le" &&

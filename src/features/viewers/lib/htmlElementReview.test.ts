@@ -90,10 +90,7 @@ describe("html element review", () => {
     expect(state.annotating).toBe(true);
 
     const first = normalizeHtmlElementSelection(selection())!;
-    state = htmlElementReviewReducer(state, { type: "SET_LIST", open: true });
-    expect(state.listOpen).toBe(true);
     state = htmlElementReviewReducer(state, { type: "SELECT", selection: first, viewportRect: { x: 10, y: 20, width: 200, height: 40 } });
-    expect(state.listOpen).toBe(false);
     expect(state.pending?.selection.fullXPath).toBe("/html/body/main/h2");
     state = htmlElementReviewReducer(state, { type: "SELECT", selection: first, viewportRect: { x: 10, y: 20, width: 200, height: 40 } });
     expect(state.annotations).toHaveLength(0);
@@ -103,7 +100,6 @@ describe("html element review", () => {
     state = htmlElementReviewReducer(state, { type: "PENDING_REQUIREMENT", value: "改成 12 字" });
     state = htmlElementReviewReducer(state, { type: "CONFIRM_PENDING", id: "a1" });
     expect(state.annotations).toEqual([expect.objectContaining({ id: "a1", number: 1, requirement: "改成 12 字" })]);
-    expect(state.listOpen).toBe(false);
 
     state = htmlElementReviewReducer(state, { type: "START" });
     state = htmlElementReviewReducer(state, { type: "SELECT", selection: first, viewportRect: { x: 10, y: 20, width: 200, height: 40 } });
@@ -116,7 +112,6 @@ describe("html element review", () => {
 
     state = htmlElementReviewReducer(state, { type: "STOP" });
     expect(state.annotating).toBe(false);
-    expect(state.listOpen).toBe(false);
     expect(state.annotations).toHaveLength(1);
   });
 

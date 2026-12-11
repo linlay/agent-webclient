@@ -10,11 +10,13 @@ export const AgentsPage = () => {
   const selectedAgentKey = String(params.agentKey || "").trim();
   const routeSearch = location.search || "";
   const mobile = isMobilePath(location.pathname);
+  const singleAgentOnly = new URLSearchParams(routeSearch).get("officeEditor") === "1";
 
   return (
     <main className="agents-page">
       <AgentConsole
         mobile={mobile}
+        singleAgentOnly={singleAgentOnly}
         selectedAgentKey={selectedAgentKey}
         onSelectAgentKey={(agentKey) => {
           navigate(`/agents/${encodeURIComponent(agentKey)}${routeSearch}`);

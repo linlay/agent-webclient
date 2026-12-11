@@ -6,15 +6,17 @@ const navigateMock = jest.fn();
 let locationMock = { pathname: "/agents", search: "?lang=en" };
 let agentConsoleProps: {
   mobile?: boolean;
+  singleAgentOnly?: boolean;
   selectedAgentKey?: string;
   onSelectAgentKey?: (agentKey: string) => void;
   onClearSelection?: () => void;
 } = {};
+let paramsMock: { agentKey?: string } = { agentKey: "" };
 
 jest.mock("react-router-dom", () => ({
   useLocation: () => locationMock,
   useNavigate: () => navigateMock,
-  useParams: () => ({ agentKey: "" }),
+  useParams: () => paramsMock,
 }));
 
 jest.mock("@/features/agents/components/AgentConsole", () => ({
@@ -28,6 +30,7 @@ describe("AgentsPage", () => {
   beforeEach(() => {
     navigateMock.mockClear();
     locationMock = { pathname: "/agents", search: "?lang=en" };
+    paramsMock = { agentKey: "" };
     agentConsoleProps = {};
   });
 
@@ -50,5 +53,13 @@ describe("AgentsPage", () => {
     const mobileHtml = renderToStaticMarkup(React.createElement(AgentsPage));
     expect(agentConsoleProps.mobile).toBe(true);
     expect(mobileHtml).toContain('class="agents-page"');
+  });
+
+  it("enables singleAgentOnly when officeEditor=1 is present", () => {
+    locationMock = { pathname: "/agents/worker_a", search: "?officeEditor=1" };
+    paramsMock = { agentKey: "worker_a" };
+    renderToStaticMarkup(React.createElement(AgentsPage));
+    expect(agentConsoleProps.singleAgentOnly).toBe(true);
+    expect(agentConsoleProps.selectedAgentKey).toBe("worker_a");
   });
 });

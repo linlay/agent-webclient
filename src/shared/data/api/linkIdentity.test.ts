@@ -18,3 +18,11 @@ it("keeps the target in detail, streaming and replayed identities", () => {
   expect(linkResponse("/api/chat", { chatId: "chat", events: [event] }, "2"))
     .toEqual({ chatId: "~2~chat", events: [scoped] });
 });
+
+it("never collapses a malformed peer into a local owner or mixes devices in a control request", () => {
+  const local = { key: "zenmi" };
+  expect(linkResponse("/api/agents", [local, { ...local, source: "remote", deviceId: "0" }])).toEqual([local]);
+  expect(() => linkRequest({ agentKey: "zenmi", chatId: "~2~c" })).toThrow("Conflicting local and remote identities");
+  expect(() => linkRequest({ agentKey: "~2~zenmi", runId: "r" })).toThrow("Conflicting local and remote identities");
+  expect(() => linkRequest({ agentKey: "~0~zenmi" })).toThrow("Invalid Link identity");
+});

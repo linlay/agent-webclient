@@ -51,6 +51,8 @@ export function useHtmlElementReview(input: {
   );
   const [ready, setReady] = React.useState(false);
   const [bridgeFailed, setBridgeFailed] = React.useState(false);
+  const [shakeSeq, setShakeSeq] = React.useState(0);
+  const dismissWarnedRef = React.useRef(false);
 
   const token = React.useMemo(createToken, []);
   const srcDoc = React.useMemo(
@@ -171,7 +173,46 @@ export function useHtmlElementReview(input: {
           width: selection.rect.width,
           height: selection.rect.height,
         };
-        dispatch({ type: "SELECT", selection, viewportRect });
+        dismissWarnedRef.current = false;
+        // Selecting an element that already has an annotation re-opens it for
+        // editing instead of creating a duplicate.
+        const existing = current.annotations.find(
+          (annotation) => annotation.fullXPath === selection.fullXPath,
+        );
+        dispatch({
+          type: "SELECT",
+          selection,
+          viewportRect,
+          requirement: existing?.requirement,
+          annotationId: existing?.id,
+        });
+        return;
+      }
+
+      if (eventName === "outside-click") {
+        const current = stateRef.current;
+        const pending = current.pending;
+        if (!pending) return;
+        // An untouched marker closes on the first outside click; a filled one
+        // shakes once to warn about losing the text, then closes on the next.
+        // A re-opened annotation only counts as filled once it was edited.
+        const original = pending.annotationId
+          ? current.annotations.find((annotation) => annotation.id === pending.annotationId)?.requirement ?? ""
+          : "";
+        const untouched = pending.annotationId
+          ? pending.requirement === original
+          : !pending.requirement.trim();
+        if (untouched) {
+          dispatch({ type: "CANCEL_PENDING" });
+          return;
+        }
+        if (!dismissWarnedRef.current) {
+          dismissWarnedRef.current = true;
+          setShakeSeq((value) => value + 1);
+          return;
+        }
+        dismissWarnedRef.current = false;
+        dispatch({ type: "CANCEL_PENDING" });
         return;
       }
 
@@ -245,10 +286,6 @@ export function useHtmlElementReview(input: {
 
   const stop = React.useCallback(() => dispatch({ type: "STOP" }), []);
   const reset = React.useCallback(() => dispatch({ type: "RESET" }), []);
-  const toggleList = React.useCallback(() => {
-    dispatch({ type: "SET_LIST", open: !stateRef.current.listOpen });
-  }, []);
-  const closeList = React.useCallback(() => dispatch({ type: "SET_LIST", open: false }), []);
   const setPendingRequirement = React.useCallback((value: string) => {
     dispatch({ type: "PENDING_REQUIREMENT", value });
   }, []);
@@ -261,6 +298,9 @@ export function useHtmlElementReview(input: {
   }, []);
   const removeAnnotation = React.useCallback((id: string) => {
     dispatch({ type: "REMOVE", id });
+  }, []);
+  const clearAnnotations = React.useCallback(() => {
+    dispatch({ type: "CLEAR_ANNOTATIONS" });
   }, []);
 
   const submittable = React.useMemo(
@@ -293,9 +333,9 @@ export function useHtmlElementReview(input: {
     bridgeFailed,
     annotating: state.annotating,
     pending: state.pending,
+    shakeSeq,
     annotations: state.annotations,
     invalidIds: state.invalidIds,
-    listOpen: state.listOpen,
     count: state.annotations.length,
     protectionCount,
     submittableCount: submittable.length,
@@ -306,13 +346,12 @@ export function useHtmlElementReview(input: {
     start,
     stop,
     reset,
-    toggleList,
-    closeList,
     setPendingRequirement,
     confirmPending,
     cancelPending,
     updateRequirement,
     removeAnnotation,
+    clearAnnotations,
     prepareHandoff,
     completeHandoff,
   };

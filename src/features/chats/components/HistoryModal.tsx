@@ -111,7 +111,7 @@ export const HistoryModal: React.FC<{
   const historyItemRefs = useRef<Array<HTMLElement | null>>([]);
   const { state, dispatch } = useAppContext();
   const { t } = useI18n();
-  const { pending, archive, remove, exportChat } = useChatOperations(
+  const { pending, archive, remove, removeMany, exportChat } = useChatOperations(
     state.chatId, dispatch, t,
   );
   const [remoteHistoryRows, setRemoteHistoryRows] = useState<Chat[] | null>(
@@ -121,6 +121,8 @@ export const HistoryModal: React.FC<{
   const [historySearch, setHistorySearch] = useState("");
   const [historyIndex, setHistoryIndex] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedChatIds, setSelectedChatIds] = useState<string[]>([]);
   const [selectedAgentKey, setSelectedAgentKey] = useState(
     () => initialAgentKey ?? resolveCurrentAgentKey(state),
   );
@@ -238,6 +240,29 @@ export const HistoryModal: React.FC<{
     (count, chat) => count + (isChatUnread(chat) ? 1 : 0),
     0,
   );
+  // 删除范围只取当前筛选结果里仍可见的选中项，避免删到列表外的对话。
+  const selectedRows = historyRows.filter((chat) =>
+    selectedChatIds.includes(chat.chatId),
+  );
+  const allVisibleSelected =
+    historyRows.length > 0 && selectedRows.length === historyRows.length;
+
+  const toggleSelectMode = () => {
+    if (selectMode) setSelectedChatIds([]);
+    setSelectMode(!selectMode);
+  };
+
+  const toggleChatSelected = (chatId: string) => {
+    setSelectedChatIds((ids) =>
+      ids.includes(chatId)
+        ? ids.filter((id) => id !== chatId)
+        : [...ids, chatId],
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedChatIds(allVisibleSelected ? [] : historyRows.map((chat) => chat.chatId));
+  };
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -350,6 +375,10 @@ export const HistoryModal: React.FC<{
       if (!target) return;
       event.preventDefault();
       event.stopPropagation();
+      if (selectMode) {
+        toggleChatSelected(target.chatId);
+        return;
+      }
       onSelectChat(target.chatId);
     }
   };
@@ -446,6 +475,42 @@ export const HistoryModal: React.FC<{
       },
     });
   };
+  const handleBatchDelete = () => {
+    if (pending || selectedRows.length === 0) return;
+    const chatIds = selectedRows.map((chat) => chat.chatId);
+    modal.confirm({
+      title: t("history.batchDelete.title"),
+      content: t("history.batchDelete.content", { count: chatIds.length }),
+      okText: t("chatActions.delete.ok"),
+      okButtonProps: { danger: true },
+      cancelText: t("chatActions.cancel"),
+      onOk: async () => {
+        const results = await removeMany(chatIds, removeRemoteHistoryRow);
+        const resultByChatId = new Map(
+          results.map((result) => [result.chatId, result]),
+        );
+        let deleted = 0;
+        let skipped = 0;
+        let failed = 0;
+        for (const chatId of chatIds) {
+          const result = resultByChatId.get(chatId);
+          if (result?.success) deleted += 1;
+          else if (result?.code === "active_run") skipped += 1;
+          else failed += 1;
+        }
+        setSelectedChatIds(
+          chatIds.filter((chatId) => !resultByChatId.get(chatId)?.success),
+        );
+        if (failed > 0) {
+          message.error(t("history.batchDelete.partial", { deleted, skipped, failed }));
+        } else if (skipped > 0) {
+          message.warning(t("history.batchDelete.skipped", { deleted, skipped }));
+        } else {
+          message.success(t("history.batchDelete.success", { count: deleted }));
+        }
+      },
+    });
+  };
   return (
     <div className={`command-modal-section ${styles.historyPanel}`}>
       <ModalTitleBar
@@ -473,6 +538,46 @@ export const HistoryModal: React.FC<{
             setHistoryIndex(0);
           }}
         />
+        {selectMode ? (
+          <div className="history-batch-bar">
+            <span className="history-batch-count">
+              {t("history.batchSelected", { count: selectedRows.length })}
+            </span>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              disabled={historyRows.length === 0}
+              onClick={toggleSelectAllVisible}
+            >
+              {t(allVisibleSelected ? "history.batchClearSelection" : "history.batchSelectAll")}
+            </UiButton>
+            <Tooltip title={t("history.batchDelete.action")}>
+              <UiButton
+                className="ui-icon-hover-24"
+                variant="ghost"
+                color="danger"
+                size="sm"
+                iconOnly
+                loading={pending}
+                disabled={selectedRows.length === 0}
+                aria-label={t("history.batchDelete.action")}
+                onClick={handleBatchDelete}
+              >
+                <MaterialIcon name="delete" />
+              </UiButton>
+            </Tooltip>
+          </div>
+        ) : null}
+        <UiButton
+          className="history-batch-toggle"
+          size="sm"
+          variant="ghost"
+          active={selectMode}
+          aria-pressed={selectMode}
+          onClick={toggleSelectMode}
+        >
+          {t(selectMode ? "history.batchCancel" : "history.batchManage")}
+        </UiButton>
         {titleBarVariant === "drawer" ? null : (
           <HistoryFilter
             agentKey={selectedAgentKey}
@@ -485,24 +590,15 @@ export const HistoryModal: React.FC<{
             onReset={handleResetFilters}
           />
         )}
-        <Tooltip title={t("leftSidebar.historyCount", { count: historyRows.length })}>
-          <div className="history-modal-count" aria-label={t("leftSidebar.historyCount", { count: historyRows.length })}>
-            {historyRows.length}
-          </div>
-        </Tooltip>
         {unreadCount > 0 && (
-          <Tooltip title={t("history.markAllRead")}>
-            <UiButton
-              className="ui-icon-hover-24"
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label={t("history.markAllRead")}
-              onClick={handleMarkAllRead}
-            >
-              <MaterialIcon name="done_all" />
-            </UiButton>
-          </Tooltip>
+          <UiButton
+            variant="ghost"
+            color="accent"
+            size="sm"
+            onClick={handleMarkAllRead}
+          >
+            {t("history.markAllRead")}
+          </UiButton>
         )}
         <Tooltip title={t("history.refresh")}>
           <UiButton
@@ -525,25 +621,36 @@ export const HistoryModal: React.FC<{
           ref={historyListRef}
           className="command-modal-list command-modal-list-focusable history-list-container"
           tabIndex={0}
-          role="listbox"
+          role={selectMode ? "group" : "listbox"}
           aria-label={t("history.ariaLabel")}
           onKeyDown={handleHistoryKeyDown}
         >
           {historyRows.map((chat, index) => {
             const historyTitle = getHistoryTitle(chat);
             const agentName = resolveAgentName(chat);
+            const checked = selectMode && selectedChatIds.includes(chat.chatId);
             return (
               <UiListItem
                 ref={(element) => {
                   historyItemRefs.current[index] = element;
                 }}
                 key={chat.chatId}
-                className={`command-list-item history-list-item ${index === activeIndex ? "is-active" : ""}`}
+                className={`command-list-item history-list-item ${index === activeIndex ? "is-active" : ""} ${selectMode ? "is-selectable" : ""} ${checked ? "is-checked" : ""}`}
                 selected={index === activeIndex}
-                role="option"
-                aria-selected={index === activeIndex}
-                onClick={() => onSelectChat(chat.chatId)}
+                role={selectMode ? "checkbox" : "option"}
+                aria-selected={selectMode ? undefined : index === activeIndex}
+                aria-checked={selectMode ? checked : undefined}
+                onClick={() =>
+                  selectMode
+                    ? toggleChatSelected(chat.chatId)
+                    : onSelectChat(chat.chatId)
+                }
               >
+                {selectMode ? (
+                  <span className="history-list-checkbox" aria-hidden="true">
+                    {checked ? <MaterialIcon name="check" /> : null}
+                  </span>
+                ) : null}
                 <Flex align="center" gap={6} className="history-list-summary">
                   <span className="history-list-title">{historyTitle}</span>
                   {isChatUnread(chat) ? (
@@ -564,75 +671,77 @@ export const HistoryModal: React.FC<{
                     {formatChatTimeLabel(readEpochMillis(chat.updatedAt))}
                   </span>
                 </Flex>
-                <Flex align="center" className="history-list-actions">
-                  <Tooltip title={t("history.action.export")}>
-                    <UiButton
-                      className="ui-icon-hover-24"
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      loading={pending}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleExport(chat.chatId, "markdown");
-                      }}
-                    >
-                      <MaterialIcon
-                        name="export"
-                        style={{ color: "var(--accent)" }}
-                      />
-                    </UiButton>
-                  </Tooltip>
-                  <Tooltip title={t("history.action.exportHtml")}>
-                    <UiButton
-                      className="ui-icon-hover-24"
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      loading={pending}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleExport(chat.chatId, "html");
-                      }}
-                    >
-                      <MaterialIcon
-                        name="html"
-                        style={{ color: "var(--accent)" }}
-                      />
-                    </UiButton>
-                  </Tooltip>
-                  <Tooltip title={t("history.action.archive")}>
-                    <UiButton
-                      className="ui-icon-hover-24"
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleArchive(chat);
-                      }}
-                    >
-                      <MaterialIcon name="inventory_2" />
-                    </UiButton>
-                  </Tooltip>
-                  <Tooltip title={t("history.action.delete")}>
-                    <UiButton
-                      className="ui-icon-hover-24"
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDelete(chat);
-                      }}
-                    >
-                      <MaterialIcon
-                        name="delete"
-                        style={{ color: "var(--accent-danger)" }}
-                      />
-                    </UiButton>
-                  </Tooltip>
-                </Flex>
+                {selectMode ? null : (
+                  <Flex align="center" className="history-list-actions">
+                    <Tooltip title={t("history.action.export")}>
+                      <UiButton
+                        className="ui-icon-hover-24"
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        loading={pending}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleExport(chat.chatId, "markdown");
+                        }}
+                      >
+                        <MaterialIcon
+                          name="export"
+                          style={{ color: "var(--accent)" }}
+                        />
+                      </UiButton>
+                    </Tooltip>
+                    <Tooltip title={t("history.action.exportHtml")}>
+                      <UiButton
+                        className="ui-icon-hover-24"
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        loading={pending}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleExport(chat.chatId, "html");
+                        }}
+                      >
+                        <MaterialIcon
+                          name="html"
+                          style={{ color: "var(--accent)" }}
+                        />
+                      </UiButton>
+                    </Tooltip>
+                    <Tooltip title={t("history.action.archive")}>
+                      <UiButton
+                        className="ui-icon-hover-24"
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleArchive(chat);
+                        }}
+                      >
+                        <MaterialIcon name="inventory_2" />
+                      </UiButton>
+                    </Tooltip>
+                    <Tooltip title={t("history.action.delete")}>
+                      <UiButton
+                        className="ui-icon-hover-24"
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDelete(chat);
+                        }}
+                      >
+                        <MaterialIcon
+                          name="delete"
+                          style={{ color: "var(--accent-danger)" }}
+                        />
+                      </UiButton>
+                    </Tooltip>
+                  </Flex>
+                )}
                 <div className="command-list-preview">
                   {chat.searchSnippet ||
                     chat.lastRunContent ||

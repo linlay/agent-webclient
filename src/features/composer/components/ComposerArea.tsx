@@ -958,10 +958,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const showSpeechHint =
     dictationEnabled &&
     !isVoiceMode &&
-    (!speechSupported ||
-      speechState === "error" ||
-      speechState === "fallback" ||
-      speechState === "unsupported");
+    speechSupported &&
+    (speechState === "error" || speechState === "fallback");
   // 运行中的发送按钮（引导当前 Run）只在输入区确实有可引导文本或有效引用时出现。
   const hasSteerableContent = hasSendableContent(inputValue, combinedSendReferences, true);
   const sendDisabled =

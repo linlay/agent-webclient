@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, Input } from "antd";
+import { Input } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import { useI18n } from "@/shared/i18n";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
@@ -7,159 +7,9 @@ import {
   HTML_ELEMENT_REQUIREMENT_MAX,
   HTML_REVIEW_EDITOR_WIDTH,
   placeHtmlReviewEditor,
-  type HtmlElementReviewAnnotation,
   type HtmlElementReviewPending,
 } from "../lib/htmlElementReview";
 import { UiButton } from "@/shared/ui/UiButton";
-
-function NumberBadge({ number }: { number: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="tw:inline-flex tw:h-5 tw:w-5 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:bg-[var(--accent-danger)] tw:text-xs tw:text-white"
-    >
-      {number}
-    </span>
-  );
-}
-
-/**
- * The annotation list lives in its own Popover. Each row is only the sequence
- * number, the requirement input and the delete button; the element locator is
- * carried by the bridge and never repeated here.
- */
-export const HtmlElementReviewPanel: React.FC<{
-  annotations: readonly HtmlElementReviewAnnotation[];
-  invalidIds: readonly string[];
-  canHandoff: boolean;
-  submittableCount: number;
-  onUpdateRequirement: (id: string, value: string) => void;
-  onRemove: (id: string) => void;
-  onClose: () => void;
-  onHandoff: () => void;
-}> = ({
-  annotations,
-  invalidIds,
-  canHandoff,
-  submittableCount,
-  onUpdateRequirement,
-  onRemove,
-  onClose,
-  onHandoff,
-}) => {
-  const { t } = useI18n();
-
-  return (
-    <div
-      role="dialog"
-      aria-label={t("contentViewer.htmlReview.listLabel")}
-      style={{
-        width: "min(368px, calc(100vw - 32px))",
-        maxHeight: "min(70vh, 560px)",
-      }}
-      className="tw:flex tw:flex-col tw:overflow-hidden tw:rounded-xl tw:bg-bg-elev-1"
-    >
-      <div className="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:px-3 tw:py-2.5">
-        <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
-          <span className="tw:truncate tw:text-sm tw:font-semibold tw:text-ink-1">
-            {t("contentViewer.htmlReview.panelTitle")}
-          </span>
-          <span
-            className="tw:shrink-0 tw:text-xs tw:text-ink-muted"
-            aria-live="polite"
-          >
-            {t("contentViewer.htmlReview.listTotal", {
-              count: annotations.length,
-            })}
-          </span>
-        </div>
-        <Button
-          size="small"
-          type="text"
-          aria-label={t("contentViewer.htmlReview.closePanel")}
-          title={t("contentViewer.htmlReview.closePanel")}
-          icon={<MaterialIcon name="close" />}
-          onClick={onClose}
-        />
-      </div>
-
-      <div className="tw:min-h-0 tw:flex-1 tw:overflow-auto tw:px-3 tw:py-3 tw:space-y-3">
-        {annotations.length === 0 ? (
-          <div className="tw:flex tw:min-h-40 tw:flex-col tw:items-center tw:justify-center tw:gap-1 tw:text-center">
-            <span className="tw:text-sm tw:font-semibold tw:text-ink-1">
-              {t("contentViewer.htmlReview.empty")}
-            </span>
-            <span className="tw:text-xs tw:text-ink-muted">
-              {t("contentViewer.htmlReview.emptyHint")}
-            </span>
-          </div>
-        ) : null}
-
-        {annotations.map((annotation) => {
-          const invalid = invalidIds.includes(annotation.id);
-          return (
-            <div
-              key={annotation.id}
-              aria-label={t("contentViewer.htmlReview.annotationLabel", {
-                number: annotation.number,
-              })}
-              className="tw:grid tw:grid-cols-[auto_1fr_auto] tw:items-start tw:gap-2"
-            >
-              <span className="tw:mt-1">
-                <NumberBadge number={annotation.number} />
-              </span>
-              <Input.TextArea
-                value={annotation.requirement}
-                maxLength={HTML_ELEMENT_REQUIREMENT_MAX}
-                disabled={invalid}
-                autoSize={{ minRows: 1, maxRows: 3 }}
-                placeholder={
-                  invalid
-                    ? t("contentViewer.htmlReview.invalid")
-                    : t("contentViewer.htmlReview.requirementPlaceholder")
-                }
-                aria-label={t("contentViewer.htmlReview.requirementLabel", {
-                  number: annotation.number,
-                })}
-                onChange={(event) =>
-                  onUpdateRequirement(annotation.id, event.target.value)
-                }
-              />
-              <UiButton
-                size="mini"
-                variant="ghost"
-                color="danger"
-                aria-label={t("contentViewer.htmlReview.remove")}
-                title={t("contentViewer.htmlReview.remove")}
-                className="tw:mt-1"
-                iconOnly
-                onClick={() => onRemove(annotation.id)}
-              >
-                <MaterialIcon name="delete" />
-              </UiButton>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="tw:flex tw:shrink-0 tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-line-soft tw:px-2 tw:py-2">
-        <span className="tw:text-xs tw:text-ink-muted">
-          {t("contentViewer.htmlReview.handoffCount", {
-            count: submittableCount,
-          })}
-        </span>
-        <Button
-          type="primary"
-          size="small"
-          disabled={!canHandoff}
-          onClick={onHandoff}
-        >
-          {t("contentViewer.htmlReview.handoff")}
-        </Button>
-      </div>
-    </div>
-  );
-};
 
 /**
  * The inline editor is anchored next to the selected element inside the
@@ -170,14 +20,17 @@ export const HtmlElementReviewPanel: React.FC<{
 export const HtmlElementReviewEditor: React.FC<{
   pending: HtmlElementReviewPending;
   frameRef: React.RefObject<HTMLIFrameElement>;
+  shakeKey?: number;
   onRequirementChange: (value: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
-}> = ({ pending, frameRef, onRequirementChange, onConfirm, onCancel }) => {
+}> = ({ pending, frameRef, shakeKey = 0, onRequirementChange, onConfirm, onCancel }) => {
   const { t } = useI18n();
   const inputRef = React.useRef<TextAreaRef>(null);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const [cardHeight, setCardHeight] = React.useState<number | null>(null);
+  const [shaking, setShaking] = React.useState(false);
+  const previousShakeKeyRef = React.useRef(shakeKey);
   const [frameBox, setFrameBox] = React.useState<{
     left: number;
     top: number;
@@ -238,13 +91,17 @@ export const HtmlElementReviewEditor: React.FC<{
     return () => observer?.disconnect();
   }, []);
 
+  // A filled marker shakes once before an outside click is allowed to close it.
   React.useEffect(() => {
-    if (cardHeight === null) return;
+    if (shakeKey === previousShakeKeyRef.current) return;
+    previousShakeKeyRef.current = shakeKey;
+    setShaking(false);
     const frame = window.requestAnimationFrame(() => {
+      setShaking(true);
       inputRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [pending.selection.fullXPath, cardHeight]);
+  }, [shakeKey]);
 
   const width = frameBox
     ? Math.min(
@@ -261,13 +118,35 @@ export const HtmlElementReviewEditor: React.FC<{
         })
       : null;
   const canConfirm = pending.requirement.trim().length > 0;
+  const placed = Boolean(placement && frameBox);
+
+  // Selecting an element in the preview must land the caret in the input. The
+  // click happens inside the iframe, which keeps focus on the frame element, so
+  // blur the frame first and retry on the following ticks.
+  React.useEffect(() => {
+    if (!placed) return;
+    const focusInput = () => {
+      const frame = frameRef.current;
+      if (frame && document.activeElement === frame) frame.blur();
+      inputRef.current?.focus({ preventScroll: true });
+    };
+    const frame = window.requestAnimationFrame(focusInput);
+    const first = window.setTimeout(focusInput, 0);
+    const second = window.setTimeout(focusInput, 80);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+    };
+  }, [frameRef, pending.selection.fullXPath, placed]);
+
 
   return (
     <div
       ref={cardRef}
       role="dialog"
       aria-label={t("contentViewer.htmlReview.editorTitle")}
-      className="tw:absolute tw:z-20 tw:flex tw:items-center tw:gap-1 tw:rounded-xl tw:border tw:border-line-soft tw:bg-bg-elev-2 tw:px-1 tw:py-1 tw:shadow-elevated"
+      className={`tw:absolute tw:z-20 tw:flex tw:items-center tw:gap-1 tw:rounded-xl tw:border tw:border-line-soft tw:bg-bg-elev-2 tw:px-1 tw:py-1 tw:shadow-elevated${shaking ? " ui-shake" : ""}`}
       style={
         placement && frameBox
           ? {
@@ -284,6 +163,7 @@ export const HtmlElementReviewEditor: React.FC<{
               visibility: "hidden" as const,
             }
       }
+      onAnimationEnd={() => setShaking(false)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

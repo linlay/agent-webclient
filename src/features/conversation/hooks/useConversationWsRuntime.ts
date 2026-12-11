@@ -846,6 +846,14 @@ export function createConversationPushHandler(
 		const type = String(liveEvent.type || "");
 		const currentChatId = String(options.stateRef.current.chatId || "").trim();
 		const eventChatId = String(liveEvent.chatId || "").trim();
+		// A Link peer can first publish a Chat on rename, run start or a read
+		// update. Apply its public row before the usual incremental handler.
+		const row = liveEvent.summary;
+		if (type !== "archive.restored" && typeof liveEvent.deviceId === "string" &&
+			eventChatId.startsWith(`~${liveEvent.deviceId}~`) && isObjectRecord(row) && row.chatId === eventChatId) {
+			options.dispatch({ type: "UPSERT_CHAT", chat: { ...row, chatId: eventChatId } });
+		}
+
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function" &&
         ["run.start", "run.complete", "run.cancel", "run.error", "chat.updated"].includes(type) && eventChatId) {
       window.dispatchEvent(new CustomEvent("agent:chat-runtime-updated", {detail: {chatId: eventChatId}}));
@@ -863,7 +871,7 @@ export function createConversationPushHandler(
 			return;
 		}
 
-		if (type === "chats.order.changed" || type === "chat.primary.changed") {
+		if (type === "agents.changed" || type === "chats.order.changed" || type === "chat.primary.changed") {
 			invalidateChatNavigationCache();
 			if (typeof window !== "undefined") {
 				window.dispatchEvent(new CustomEvent("agent:refresh-worker-data"));

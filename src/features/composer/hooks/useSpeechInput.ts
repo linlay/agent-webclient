@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
-import { getDictationAvailability } from "@/shared/data/api/requests/dictation";
+import { watchDictationAvailability } from "../lib/dictationAvailability";
 import { DictationSession } from "../lib/dictationSession";
 
 export function useSpeechInput(input: {
@@ -26,19 +26,9 @@ export function useSpeechInput(input: {
   draft.current = input.inputValue;
 
   useEffect(() => {
+    setAvailable(false);
     if (!enabled || !microphoneSupported) return;
-    const controller = new AbortController();
-    const load = () => {
-      void getDictationAvailability(controller.signal)
-        .then(value => { if (!controller.signal.aborted) setAvailable(value); })
-        .catch(() => { if (!controller.signal.aborted) setAvailable(false); });
-    };
-    load();
-    window.addEventListener("online", load);
-    return () => {
-      controller.abort();
-      window.removeEventListener("online", load);
-    };
+    return watchDictationAvailability(setAvailable);
   }, [enabled, microphoneSupported]);
 
   const cancelSpeechInput = useCallback(() => {
