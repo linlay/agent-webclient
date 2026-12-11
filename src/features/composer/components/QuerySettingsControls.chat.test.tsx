@@ -156,3 +156,65 @@ it("selects a remote new Chat model without mutating local or remote Agent defau
   expect(container.textContent).toContain("New Model");
   expect(readComposerModel(mockContext.state, {scope:resolveComposerAccessScope(mockContext.state.accessToken), chatId:"", agentKey:"agent"})).toMatchObject({key:"new-model",reasoningEffort:"HIGH"});
 });
+
+describe("New Chat selection takes effect before the Agent default is saved", () => {
+  const newChat = () => readComposerModel(mockContext.state, { scope: resolveComposerAccessScope(mockContext.state.accessToken), chatId: "", agentKey: "agent" });
+  function deferredSave() {
+    let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(() => promise);
+    return { resolve: (data: object) => act(async () => resolve({ data: { agentKey: "agent", ...data } })), reject: (message: string) => act(async () => reject(new Error(message))) };
+  }
+
+  it("shows and sends the choice while the save is in flight, then follows the server result", async () => {
+    await act(async () => root.render(<Harness />));
+    const save = deferredSave();
+    await click("model");
+    expect(container.textContent).toContain("New Model");
+    expect(container.textContent).not.toContain("composer.query.model.saving");
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
+    expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
+    expect(mockSuccess).not.toHaveBeenCalled();
+    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
+    expect(mockContext.state.pendingAgentModel).toBeNull();
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
+    expect(mockSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the confirmed default when the save fails", async () => {
+    await act(async () => root.render(<Harness />));
+    const save = deferredSave();
+    await click("model");
+    expect(newChat().key).toBe("new-model");
+    await save.reject("save failed");
+    expect(mockError).toHaveBeenCalledWith("save failed");
+    expect(container.textContent).toContain("Old Model");
+    expect(mockContext.state.pendingAgentModel).toBeNull();
+    expect(newChat()).toEqual({ key: "old-model", reasoningEffort: "LOW" });
+  });
+
+  it("builds each further choice on the previous one and reports only the last save", async () => {
+    await act(async () => root.render(<Harness />));
+    const first = deferredSave();
+    await click("model"); await click("reasoning");
+    expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "HIGH" });
+    await first.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
+    expect(updateAgentModelConfig).toHaveBeenLastCalledWith(expect.objectContaining({ modelKey: "new-model", reasoningEffort: "HIGH" }));
+    expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
+    expect(mockContext.state.pendingAgentModel).toBeNull();
+    expect(mockSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the newer choice when an earlier save fails", async () => {
+    await act(async () => root.render(<Harness />));
+    const first = deferredSave();
+    await click("model"); await click("reasoning");
+    await first.reject("stale failure");
+    expect(mockError).not.toHaveBeenCalled();
+    expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
+    expect(mockSuccess).toHaveBeenCalledTimes(1);
+  });
+});

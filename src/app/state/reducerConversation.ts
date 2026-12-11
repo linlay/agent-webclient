@@ -1,4 +1,4 @@
-import { initializeChatModel, updateComposerModel, syncChatModel } from "@/features/composer/lib/composerModelSelection";
+import { initializeChatModel, setPendingAgentModel, updateComposerModel, syncChatModel } from "@/features/composer/lib/composerModelSelection";
 import { resolveComposerAccessScope, updateComposerAccessLevel } from "@/features/composer/lib/composerAccessLevel";
 import { switchRightSidebarChat } from "@/features/viewers/lib/viewerState";
 import type { AppAction } from "@/app/state/actions";
@@ -298,6 +298,8 @@ export function reduceConversationState(
 			}, action.value);
 		case "SET_COMPOSER_MODEL":
 			return updateComposerModel(state, action.target, action.value, action.initializeOnly);
+		case "SET_PENDING_AGENT_MODEL":
+			return setPendingAgentModel(state, action.target, action.value);
 		case "SET_COMPOSER_ACCESS_LEVEL":
 			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value, action.initializeOnly) };
 		case "SYNC_COMPOSER_ACCESS_LEVEL": {

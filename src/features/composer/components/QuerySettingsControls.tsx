@@ -41,6 +41,7 @@ import {
   normalizeOptionalModelServiceTier,
   serviceTierSupportedByModel,
 } from "@/features/model-config/lib/modelOptions";
+import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
 const presentationClasses = bindCssModuleClasses({ ...modelPresentation });
 
 
@@ -432,12 +433,14 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const [modelOptionsStatus, setModelOptionsStatus] =
     useState<ModelOptionsStatus>("idle");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [modelConfigSaving, setModelConfigSaving] = useState(false);
   const [modelRefreshFailed, setModelRefreshFailed] = useState(false);
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const forceRefreshRef = useRef(false);
   const manualRefreshAgentKeyRef = useRef<string | null>(null);
+  // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
+  const modelSaveSeqRef = useRef(0);
+  const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
 
 
   useEffect(() => {
@@ -629,11 +632,11 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     ? [
         t("composer.query.model.title"),
         selectedModelLabel,
-        modelConfigSaving ? t("composer.query.model.saving") : selectedReasoningLabel,
+        selectedReasoningLabel,
         modelErrorText,
       ].filter(Boolean).join(" · ")
     : modelErrorText || t("composer.query.model.title");
-  const modelButtonDisabled = disabled || modelConfigSaving;
+  const modelButtonDisabled = disabled;
   // 手机上没有真正的 hover：点按直接打开底部面板，tooltip 会长时间停留并盖住面板，
   // 因此移动端不挂提示层；桌面端在菜单展开期间也收起，避免提示压在下拉之上。
   const modelTooltip = compact &&
@@ -667,25 +670,38 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       onModelOverrideChange(persistedOverride);
       return;
     }
-    setModelConfigSaving(true);
-    try {
-      const response = await updateAgentModelConfig({
-        agentKey: toAgentConfigKey(agentKey),
-        modelKey: nextModelKey,
-        reasoningEffort: nextReasoningEffort,
-        serviceTier: nextOverride.serviceTier || null,
-      });
-      const detail = response.data;
-      const updated = currentAgentFromModelConfig(state.currentAgent || undefined, detail);
-      dispatch({ type: "PATCH_CURRENT_AGENT", agentKey: detail.agentKey || agentKey, patch: {
-        modelKey: updated.modelKey, reasoningEffort: updated.reasoningEffort, serviceTier: updated.serviceTier,
-      } });
-      void messageApi.success(t("composer.query.model.savedAsDefault"));
-    } catch (error) {
-      void messageApi.error((error as Error).message);
-    } finally {
-      setModelConfigSaving(false);
-    }
+    // 选择立即生效：保存期间 Composer 展示并发送这次选择，currentAgent 仍只由服务端确认的结果更新；
+    // 保存失败时撤销这次选择，回到服务端确认的默认配置。
+    const configKey = toAgentConfigKey(agentKey);
+    const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey: configKey };
+    const currentAgent = state.currentAgent || undefined;
+    const seq = ++modelSaveSeqRef.current;
+    dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: persistedOverride });
+    const save = async () => {
+      if (seq !== modelSaveSeqRef.current) return;
+      try {
+        const response = await updateAgentModelConfig({
+          agentKey: configKey,
+          modelKey: nextModelKey,
+          reasoningEffort: nextReasoningEffort,
+          serviceTier: nextOverride.serviceTier || null,
+        });
+        const detail = response.data;
+        const updated = currentAgentFromModelConfig(currentAgent, detail);
+        dispatch({ type: "PATCH_CURRENT_AGENT", agentKey: detail.agentKey || agentKey, patch: {
+          modelKey: updated.modelKey, reasoningEffort: updated.reasoningEffort, serviceTier: updated.serviceTier,
+        } });
+        if (seq !== modelSaveSeqRef.current) return;
+        dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
+        void messageApi.success(t("composer.query.model.savedAsDefault"));
+      } catch (error) {
+        if (seq !== modelSaveSeqRef.current) return;
+        dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
+        void messageApi.error((error as Error).message);
+      }
+    };
+    modelSaveChainRef.current = modelSaveChainRef.current.then(save);
+    await modelSaveChainRef.current;
   };
 
   const modelItems = useMemo<MenuProps["items"]>(
@@ -705,7 +721,6 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
             ? {
                 label: t("composer.query.model.refresh"),
                 busy: modelsLoading,
-                disabled: modelConfigSaving,
                 onTrigger: handleRefreshModels,
               }
             : undefined,
@@ -714,7 +729,6 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     [
       agentKey,
       handleRefreshModels,
-      modelConfigSaving,
       modelOverride,
       modelOptionsStatus,
       models,
@@ -730,7 +744,6 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   );
 
   const onModelMenuClick: MenuProps["onClick"] = ({ key }) => {
-    if (modelConfigSaving) return;
     const textKey = String(key);
     if (textKey.startsWith("model:")) {
       const encoded = textKey.slice("model:".length);
@@ -909,12 +922,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                     >
                       {modelUnavailable ? modelUnavailableText : selectedModelLabel}
                     </span>
-                    {modelUnavailable && !modelConfigSaving ? null : (
-                      <span>
-                        {modelConfigSaving
-                          ? t("composer.query.model.saving")
-                          : selectedReasoningLabel}
-                      </span>
+                    {modelUnavailable ? null : (
+                      <span>{selectedReasoningLabel}</span>
                     )}
                     <MaterialIcon name="expand_more" />
                   </>
