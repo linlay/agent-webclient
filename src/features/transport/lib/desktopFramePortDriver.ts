@@ -8,7 +8,10 @@ import type {
   RealtimeConnectionStatus,
   StatusListener,
 } from "@/features/transport/contracts/realtimeTransport";
-import { PlatformFrameClient } from "@/features/transport/lib/platformFrameClient";
+import { linkRequest } from "@/shared/data/api/linkIdentity";
+import type { ApiResponse } from "@/shared/data/api/dto/common";
+import { LinkedPlatformRequests } from "./linkedChatList";
+import { PlatformFrameClient, type PlatformRequestOptions } from "@/features/transport/lib/platformFrameClient";
 
 type ConnectionWaiter = {
   resolve(): void;
@@ -50,6 +53,7 @@ function toRealtimeStatus(state: DesktopPlatformConnectionState): RealtimeConnec
  * replaced once automatically, then on demand or when the surface becomes active.
  */
 export class DesktopFramePortDriver extends PlatformFrameClient {
+  private readonly linkedRequests = new LinkedPlatformRequests();
   private readonly statusListeners = new Set<StatusListener>();
   private readonly connectionWaiters = new Set<ConnectionWaiter>();
   private readonly unsubscribers: Array<() => void> = [];
@@ -156,12 +160,20 @@ export class DesktopFramePortDriver extends PlatformFrameClient {
     this.statusListeners.clear();
   }
 
+  override request<T>(options: PlatformRequestOptions): Promise<ApiResponse<T>> {
+    return this.linkedRequests.request<T>(options, opts => super.request(opts), true);
+  }
+
 	protected sendRequestFrame(frame: AgentPlatformRequestFrame): void {
 		if (this.disposed || this.closeError) {
 			throw this.closeError || new DesktopFramePortClosedError();
 		}
 		if (this.status !== "connected" || !this.session) throw new PlatformConnectionUnavailableError();
-		this.session.send(frame);
+		const route = linkRequest(frame.payload);
+		if (frame.targetDeviceId && route.targetDeviceId && frame.targetDeviceId !== route.targetDeviceId) {
+			throw new Error("Conflicting target devices");
+		}
+		this.session.send(route.targetDeviceId ? { ...frame, ...route } : frame);
 	}
 
   private openSession(): void {
@@ -191,7 +203,9 @@ export class DesktopFramePortDriver extends PlatformFrameClient {
         if (isCurrent()) this.handleClose(event);
       }),
       session.onFrame((frame) => {
-        if (isCurrent() && !this.closeError) this.dispatchPlatformFrame(frame);
+        if (!isCurrent() || this.closeError) return;
+        if (frame.frame === "push" && frame.type === "agents.changed") this.linkedRequests.clearDirectory();
+        this.dispatchPlatformFrame(frame);
       }),
       session.onState((state) => {
         if (isCurrent()) this.handleState(state);
@@ -275,6 +289,7 @@ export class DesktopFramePortDriver extends PlatformFrameClient {
 
   private setStatus(status: RealtimeConnectionStatus): void {
     if (this.status === status) return;
+    if (status !== "connected") this.linkedRequests.clearDirectory();
     this.status = status;
     for (const listener of this.statusListeners) listener(status);
   }

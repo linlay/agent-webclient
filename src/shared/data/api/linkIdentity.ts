@@ -11,15 +11,23 @@ export function linkRequest(payload: unknown): { payload: unknown; targetDeviceI
   if (!record(payload)) return { payload };
   let targetDeviceId: string | undefined;
   let native = payload;
+  let localOwner = false;
   for (const field of identityFields) {
     const value = payload[field];
     const match = typeof value === "string" && remoteId.exec(value);
-    if (!match) continue;
+    if (!match) {
+      if (typeof value === "string" && value) {
+        if (value.trim().startsWith("~")) throw new Error("Invalid Link identity");
+        if (field === "agentKey" || field === "chatId" || field === "runId") localOwner = true;
+      }
+      continue;
+    }
     if (targetDeviceId && targetDeviceId !== match[1]) throw new Error("Conflicting target devices");
     targetDeviceId = match[1];
     if (native === payload) native = { ...payload };
     native[field] = match[2];
   }
+  if (targetDeviceId && localOwner) throw new Error("Conflicting local and remote identities");
   return targetDeviceId ? { targetDeviceId, payload: native } : { payload };
 }
 
@@ -32,11 +40,22 @@ export function linkIdentities<T>(value: T, device: string): T {
   return result as T;
 }
 
+export function hasRemoteDevice(row: unknown): row is Record<string, unknown> & { deviceId: string } {
+  return record(row) && row.source === "remote" && typeof row.deviceId === "string" &&
+    /^[1-9a-z][0-9a-z]{0,31}$/.test(row.deviceId);
+}
+
 export function linkResponse(type: string, data: unknown, device?: string): unknown {
   if (type === "/api/agents" && Array.isArray(data)) {
-    return data.map(row => record(row) && row.source === "remote" &&
-      typeof row.deviceId === "string" && /^[1-9a-z][0-9a-z]{0,31}$/.test(row.deviceId) && typeof row.key === "string"
-      ? { ...row, key: `~${row.deviceId}~${row.key}` } : row);
+    return data.flatMap(row => {
+      if (!record(row) || row.source !== "remote") return [row];
+      // Never let a malformed peer overwrite the local row with the same key.
+      if (!hasRemoteDevice(row) || typeof row.key !== "string" || !row.key || row.key.startsWith("~")) return [];
+      const scoped = linkIdentities(row, row.deviceId);
+      if (record(row.primaryChat)) scoped.primaryChat = linkIdentities(row.primaryChat, row.deviceId);
+      if (Array.isArray(row.chats)) scoped.chats = row.chats.map(chat => linkResponse("/api/chats", chat, row.deviceId));
+      return [{ ...scoped, key: `~${row.deviceId}~${row.key}` }];
+    });
   }
   if (!device) return data;
   if (Array.isArray(data)) return data.map(row => linkResponse(type, row, device));

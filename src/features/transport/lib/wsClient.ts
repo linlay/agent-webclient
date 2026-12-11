@@ -1,7 +1,7 @@
 import { recordWorkspaceHandshake } from "@/shared/data/auth/storageIdentity";
 import { isPlatformBackendMode } from "@/shared/config/backendMode";
-import { listLinkedChats, isGlobalChatFilter, remoteDeviceIds } from "./linkedChatList";
-import { linkRequest, linkResponse, linkIdentities } from "@/shared/data/api/linkIdentity";
+import { LinkedPlatformRequests } from "./linkedChatList";
+import { linkRequest, linkIdentities } from "@/shared/data/api/linkIdentity";
 import type { PlatformRequestOptions, PlatformStreamOptions } from "./platformFrameClient";
 import type { ApiResponse } from "@/shared/data/api/dto/common";
 import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
@@ -437,7 +437,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 	private heartbeatTimeoutMs: number;
 	private readonly configuredHeartbeatTimeoutMs?: number;
 	private platformSessionId = "";
-	private catalogDevices?: Promise<string[] | undefined>;
+	private readonly linkedRequests = new LinkedPlatformRequests();
 	private supportsObservationReceipt = false;
 	private lastHeartbeatSequence = 0;
 	private readonly reconnectBaseDelayMs: number;
@@ -573,7 +573,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 		this.socket = null;
 		this.connectPromise = null;
 		this.platformSessionId = "";
-		this.catalogDevices = undefined;
+		this.linkedRequests.clearDirectory();
 		this.lastHeartbeatSequence = 0;
 		this.reconnectAttempt = 0;
 		this.setStatus("disconnected");
@@ -977,7 +977,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 			return;
 		}
 		this.lastSeenAt = Date.now();
-		if (frame.frame === "push" && frame.type === "agents.changed") this.catalogDevices = undefined;
+		if (frame.frame === "push" && frame.type === "agents.changed") this.linkedRequests.clearDirectory();
 		if (frame.frame === "push" && frame.type === "connected") {
 			try {
 				this.socket?.close(1002, "duplicate connected handshake");
@@ -1036,7 +1036,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 		this.socket = null;
 		this.connectPromise = null;
 		this.platformSessionId = "";
-		this.catalogDevices = undefined;
+		this.linkedRequests.clearDirectory();
 		this.lastHeartbeatSequence = 0;
 
 		if (this.disposed || this.expectedClose) {
@@ -1162,26 +1162,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 	}
 
 	override async request<T>(options: PlatformRequestOptions): Promise<ApiResponse<T>> {
-		const { targetDeviceId } = linkRequest(options.payload);
-		if (options.type === "/api/chats" && !options.targetDeviceId && isPlatformBackendMode() && isGlobalChatFilter(options.payload)) {
-			const devices = options.reuseAgentDirectory ? await this.catalogDevices : undefined;
-			const result = await listLinkedChats(options.payload ?? {}, opts => super.request({ ...opts, signal: options.signal }), devices);
-			return result as ApiResponse<T>;
-		}
-		const pending = super.request<T>(options);
-		if (options.type === "/api/agents" && !options.targetDeviceId && !targetDeviceId) {
-			const filters = options.payload as Record<string, unknown> | undefined;
-			if (!filters?.mode && filters?.hasWorkspace === undefined && (!filters?.scope || filters.scope === "all")) {
-				// Install at request time so an older reply cannot overwrite a new directory or a disconnect.
-				this.catalogDevices = pending.then(
-					response => Array.isArray(response.data) ? remoteDeviceIds(response.data) : undefined,
-					() => undefined,
-				);
-			}
-		}
-		const response = await pending;
-		if (!targetDeviceId && options.type !== "/api/agents") return response;
-		return { ...response, data: linkResponse(options.type, response.data, targetDeviceId) as T };
+		return this.linkedRequests.request<T>(options, opts => super.request(opts), isPlatformBackendMode());
 	}
 
 	protected override requestsObservationReceipt(options: PlatformStreamOptions): boolean {

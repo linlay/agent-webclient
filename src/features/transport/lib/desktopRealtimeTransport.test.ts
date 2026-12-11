@@ -406,6 +406,53 @@ describe("DesktopRealtimeTransport", () => {
     expect(createSession).toHaveBeenCalledTimes(2);
   });
 
+  it("routes equal local and linked Agent keys, history, queries and controls through one port", async () => {
+    const session = new FakeDesktopPlatformSession();
+    const transport = new DesktopRealtimeTransport({ transportVersion: 2, createSession: () => session });
+    const client = getDesktopPlatformFrameClient()!;
+    session.connected();
+    const respond = (request: Record<string, unknown>, data: unknown) =>
+      session.frame({ frame: "response", id: request.id, code: 0, status: 200, msg: "ok", data });
+    const directory = client.request({ type: "/api/agents", payload: { scope: "all" } });
+    await flush();
+    const local = { key: "zenmi", name: "小宅", deviceName: "ZenMind Desktop" };
+    const peer = { key: "zenmi", name: "小宅", source: "remote", deviceName: "Cloud Bot", deviceId: "2a" };
+    respond(session.sent[0], [local, peer]);
+    expect((await directory).data).toEqual([local, { ...peer, key: "~2a~zenmi" }]);
+
+    const detail = client.request({ type: "/api/agent", payload: { agentKey: "~2a~zenmi" } });
+    await flush();
+    expect(session.sent[1]).toMatchObject({ targetDeviceId: "2a", payload: { agentKey: "zenmi" } });
+    respond(session.sent[1], { key: "zenmi" });
+    expect((await detail).data).toEqual({ key: "~2a~zenmi" });
+
+    const history = client.request({ type: "/api/chats", reuseAgentDirectory: true });
+    await flush();
+    respond(session.sent[2], [{ chatId: "c", agentKey: "zenmi", updatedAt: 1 }]);
+    await flush();
+    expect(session.sent.slice(2).map(frame => frame.targetDeviceId)).toEqual([undefined, "2a"]);
+    respond(session.sent[3], [{ chatId: "c", agentKey: "zenmi", updatedAt: 2 }]);
+    expect((await history).data).toEqual([
+      { chatId: "~2a~c", agentKey: "~2a~zenmi", updatedAt: 2 },
+      { chatId: "c", agentKey: "zenmi", updatedAt: 1 },
+    ]);
+
+    const onEvent = jest.fn();
+    const query = client.stream({ type: "/api/query", payload: { agentKey: "~2a~zenmi", message: "~2a~literal" }, onEvent });
+    await flush();
+    expect(session.sent[4]).toMatchObject({ targetDeviceId: "2a", payload: { agentKey: "zenmi", message: "~2a~literal" } });
+    const event = { type: "run.start", chatId: "~2a~c", runId: "~2a~r", agentKey: "~2a~zenmi", seq: 1, timestamp: 1788000000000 };
+    session.frame({ frame: "stream", id: query.requestId, event });
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining(event));
+    const interrupt = client.request({ type: "/api/interrupt", payload: { chatId: "~2a~c", runId: "~2a~r" } });
+    await flush();
+    expect(session.sent[5]).toMatchObject({ targetDeviceId: "2a", payload: { chatId: "c", runId: "r" } });
+    respond(session.sent[5], { runId: "r" });
+    expect((await interrupt).data).toEqual({ runId: "~2a~r" });
+    session.frame({ frame: "stream", id: query.requestId, reason: "done", lastSeq: 1 });
+    transport.dispose();
+  });
+
   it("registers the Frame Port client for ordinary Platform requests", async () => {
     const session = new FakeDesktopPlatformSession();
     const transport = new DesktopRealtimeTransport({
