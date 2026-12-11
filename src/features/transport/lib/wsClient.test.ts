@@ -663,6 +663,33 @@ describe("WsClient", () => {
 		expect(error.message).not.toMatch(/access token|令牌/i);
 	});
 
+	it("attaches the Gateway page to a running Desktop chat and delivers qualified live deltas", async () => {
+		(globalThis as typeof globalThis & {
+			__AGENT_WEBCLIENT_RUNTIME_CONFIG__?: Record<string, unknown>;
+		}).__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { BACKEND_MODE: "gateway" };
+		const { PlatformRunTransport } = await import("./platformRunTransport");
+		const client = createClient({ accessToken: "", allowAnonymous: true });
+		const onEvent = jest.fn();
+		const execution = new PlatformRunTransport(async () => client).subscribe({
+			chatId: "~2~chat", runId: "~2~run", owner: { kind: "agent", agentKey: "~2~agent" }, lastSeq: 3, onEvent,
+		});
+		await waitForSocketCount(1);
+		const socket = MockWebSocket.instances[0];
+		socket.open(true, true);
+		const request = JSON.parse(await waitForSentFrame(socket));
+		expect(request).toMatchObject({ type: "/api/attach", targetDeviceId: "2",
+			payload: { chatId: "chat", runId: "run", agentKey: "agent", lastSeq: 3 } });
+		const stream = { frame: "stream", id: request.id, streamId: "source" };
+		for (const seq of [4, 5]) {
+			socket.message(JSON.stringify({ ...stream, event: { type: "content.delta", chatId: "chat",
+				runId: "run", delta: String(seq), seq, timestamp: 1786890000000 + seq } }));
+			expect(onEvent).toHaveBeenCalledTimes(seq - 3);
+			expect(onEvent).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "~2~chat", runId: "~2~run", seq }));
+		}
+		socket.message(JSON.stringify({ ...stream, reason: "done", lastSeq: 5 }));
+		await expect(execution.completion).resolves.toMatchObject({ reason: "done", lastSeq: 5 });
+	});
+
 	it("accepts a silent attach on an older Platform without waiting for a receipt", async () => {
 		const { PlatformRunTransport } = await import("./platformRunTransport");
 		const client = createClient();

@@ -160,6 +160,7 @@ export function buildBTWPayload(options: BTWStreamParams): Record<string, unknow
 }
 
 export function buildAttachPayload(options: AttachStreamParams): {
+  chatId?: string;
   runId: string;
   agentKey?: string;
 
@@ -167,6 +168,8 @@ export function buildAttachPayload(options: AttachStreamParams): {
 } {
   const lastSeq = Number(options.lastSeq ?? 0);
   return {
+    // Link requires the Chat as well as the Run. Local attach uses the existing Run binding.
+    ...(options.chatId?.startsWith("~") ? { chatId: options.chatId } : {}),
     runId: String(options.runId || "").trim(),
     ...runOwnerPayload(options.owner),
     lastSeq: Number.isFinite(lastSeq) && lastSeq >= 0 ? lastSeq : 0,

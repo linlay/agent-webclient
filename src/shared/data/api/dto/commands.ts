@@ -117,6 +117,7 @@ export interface BTWStreamParams {
 }
 
 export interface AttachStreamParams {
+  chatId?: string;
   runId: string;
   owner: RunOwner;
   lastSeq?: number;

@@ -395,6 +395,7 @@ export class PlatformRunTransport implements RunTransport {
       owner: input.owner,
       endpoint: dataEndpoints.attach.path,
       payload: buildAttachPayload({
+        chatId: input.chatId,
         runId: input.runId,
         owner: input.owner,
         lastSeq: input.lastSeq,
