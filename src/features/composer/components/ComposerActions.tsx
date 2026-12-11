@@ -1,4 +1,3 @@
-import { isEmbedMode } from "@/shared/config/embed";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import timelinePresentation from "@/features/timeline/components/TimelinePresentation.module.css";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
@@ -117,7 +116,7 @@ interface ComposerActionsProps extends Omit<
 
 export const ComposerActions: React.FC<ComposerActionsProps> = (props) => {
   const hasAppContext = Boolean(useOptionalAppContext());
-  if (isEmbedMode() || !props.currentAgentKey || !hasAppContext || props.interactionConfig?.connectors === false) {
+  if (!props.currentAgentKey || !hasAppContext || props.interactionConfig?.connectors === false) {
     return <ComposerActionsPure {...props} />;
   }
   return (

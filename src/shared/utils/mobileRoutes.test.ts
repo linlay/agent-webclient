@@ -27,18 +27,16 @@ describe("mobile route handoffs", () => {
   it.each(["https://example.com/path", "//example.com/path", "#section", "../files"])("preserves non-app navigation: %s", target => {
     expect(toMobileRoute(target)).toBe(target);
   });
-  it("does not confuse embed or Copilot with the full client", () => {
+  it("does not count Copilot as part of the full client", () => {
     expect(isFullClientPath("/")).toBe(true);
     expect(isFullClientPath("/mobile/project/demo")).toBe(true);
     expect(isMobilePath("/mobile-other")).toBe(false);
     expect(isFullClientPath("/copilot/demo")).toBe(false);
-    expect(isFullClientPath("/embed/demo")).toBe(false);
   });
   it("keeps the software keyboard closed for automatic focus on mobile only", () => {
     expect(allowsComposerAutoFocus("/mobile")).toBe(false);
     expect(allowsComposerAutoFocus("/mobile/project/demo")).toBe(false);
     expect(allowsComposerAutoFocus("/")).toBe(true);
     expect(allowsComposerAutoFocus("/copilot/demo")).toBe(true);
-    expect(allowsComposerAutoFocus("/embed/demo")).toBe(true);
   });
 });

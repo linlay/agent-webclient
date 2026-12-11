@@ -1,5 +1,5 @@
 import { recordWorkspaceHandshake } from "@/shared/data/auth/storageIdentity";
-import { isPlatformBackendMode } from "@/shared/config/backendMode";
+import { isGatewayBackendMode, isPlatformBackendMode } from "@/shared/config/backendMode";
 import { LinkedPlatformRequests } from "./linkedChatList";
 import { linkRequest, linkIdentities } from "@/shared/data/api/linkIdentity";
 import type { PlatformRequestOptions, PlatformStreamOptions } from "./platformFrameClient";
@@ -10,7 +10,6 @@ import { getI18nRuntimeConfig } from "@/shared/i18n/runtime";
 import { createCompactId } from "@/shared/utils/compactId";
 import { getClientDeviceId } from "@/shared/data/clientDeviceId";
 import { getClientSurfaceId } from "@/shared/data/clientSurfaceId";
-import { usesGatewaySession } from "@/shared/config/authMode";
 import {
 	handleFinalUnauthorized,
 	isWsAuthenticationRequired,
@@ -391,7 +390,7 @@ function buildWsUrl(accessToken = ""): string {
 	const protocol =
 		window.location.protocol === "https:" ? "wss:" : "ws:";
 	const url = new URL(`${protocol}//${window.location.host}/ws`);
-	if (usesGatewaySession()) {
+	if (isGatewayBackendMode()) {
 		return url.toString();
 	}
 	const normalizedToken = String(accessToken || "").trim();
@@ -877,7 +876,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 						resolve();
 						return;
 					}
-					if (usesGatewaySession() && Number(event?.code) === 4401) {
+					if (isGatewayBackendMode() && Number(event?.code) === 4401) {
 						handleFinalUnauthorized("ws");
 						this.socket = null;
 						this.connectPromise = null;
@@ -1044,7 +1043,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 			this.setStatus("disconnected");
 			return;
 		}
-		if (usesGatewaySession() && Number(event?.code) === 4401) {
+		if (isGatewayBackendMode() && Number(event?.code) === 4401) {
 			handleFinalUnauthorized("ws");
 			this.setStatus("error");
 			this.failPlatformFrames(createDisconnectErrorFromClose(event));
@@ -1217,7 +1216,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 	private shouldRefreshTokenForClose(
 		event?: Pick<CloseEvent, "code" | "reason">,
 	): boolean {
-		if (usesGatewaySession()) {
+		if (isGatewayBackendMode()) {
 			return false;
 		}
 		if (isHeartbeatTimeoutClose(event)) {

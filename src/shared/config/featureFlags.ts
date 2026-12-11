@@ -1,4 +1,3 @@
-import { isEmbedMode } from "./embed";
 import { readRuntimeConfigValue } from "@/shared/config/runtimeConfig";
 import { isPlatformBackendMode } from "@/shared/config/backendMode";
 import { isDesktopAppMode } from "@/shared/utils/routing";
@@ -22,19 +21,19 @@ export function isDeltaLogsEnabled(): boolean {
 }
 
 export function isSettingsMenuEnabled(): boolean {
-  return !isEmbedMode() && !isDesktopAppMode() && parseFeatureFlag(readRuntimeConfigValue("SETTINGS_MENU_ENABLED"));
+  return !isDesktopAppMode() && parseFeatureFlag(readRuntimeConfigValue("SETTINGS_MENU_ENABLED"));
 }
 
 export function isQuickActionsEnabled(): boolean {
-  return !isEmbedMode() && !isDesktopAppMode() && parseFeatureFlag(readRuntimeConfigValue("QUICK_ACTIONS_ENABLED"));
+  return !isDesktopAppMode() && parseFeatureFlag(readRuntimeConfigValue("QUICK_ACTIONS_ENABLED"));
 }
 
 export function isVoiceEnabled(): boolean {
-  return !isEmbedMode() && isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("VOICE_ENABLED"));
+  return isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("VOICE_ENABLED"));
 }
 
 export function isDictationEnabled(): boolean {
-  return !isEmbedMode() && isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("DICTATION_ENABLED"));
+  return isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("DICTATION_ENABLED"));
 }
 
 export function isMemoryEnabled(): boolean {

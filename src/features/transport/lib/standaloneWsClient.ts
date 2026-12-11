@@ -1,6 +1,5 @@
-import { isEmbedMode } from "@/shared/config/embed";
 import { ensureAccessToken, getCurrentAccessToken } from "@/shared/data/api/http";
-import { usesGatewaySession } from "@/shared/config/authMode";
+import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import {
 	getWsClient,
 	initWsClient,
@@ -14,8 +13,7 @@ import type {
 export async function resolveStandaloneAccessToken(
   reason: WsAccessTokenRefreshReason = "missing",
 ): Promise<string> {
-  if (isEmbedMode()) return ensureAccessToken(reason);
-  if (usesGatewaySession()) return "";
+  if (isGatewayBackendMode()) return "";
   let token = String(getCurrentAccessToken() || "").trim();
   if (!token || reason === "unauthorized") {
     token = String(await ensureAccessToken(reason)).trim();
@@ -27,8 +25,8 @@ export async function ensureStandaloneWsClient(): Promise<WsClient> {
   const accessToken = await resolveStandaloneAccessToken();
   const options = {
     accessToken,
-    allowAnonymous: usesGatewaySession() || (!isEmbedMode() && !accessToken),
-    resolveAccessToken: usesGatewaySession()
+    allowAnonymous: isGatewayBackendMode() || !accessToken,
+    resolveAccessToken: isGatewayBackendMode()
       ? undefined
       : resolveStandaloneAccessToken,
   };

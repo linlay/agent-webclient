@@ -1,4 +1,3 @@
-import { isEmbedMode } from "@/shared/config/embed";
 import React, { useState } from "react";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import { openDesktopAgentConfiguration } from "@/shared/data/desktop/desktopAgentConfiguration";
@@ -11,7 +10,6 @@ export function AgentConfigurationLink({ agentKey }: { agentKey: string }) {
   const navigatePage = useClientPageNavigation();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (isEmbedMode()) return <span>{t("composer.agent.unavailable")}</span>;
   if (!isDesktopAppMode()) {
     const target = `/agents/${encodeURIComponent(agentKey)}`;
     return <a href={navigatePage ? toMobileRoute(target) : target} className="tw:underline"

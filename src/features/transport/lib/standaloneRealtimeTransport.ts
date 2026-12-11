@@ -10,7 +10,7 @@ import { TerminalSocketTransport } from "@/features/transport/lib/terminalSocket
 import { StandaloneTerminalStatusSubscriber } from "@/features/transport/lib/terminalStatusSubscriber";
 import { resolveStandaloneAccessToken } from "@/features/transport/lib/standaloneWsClient";
 import { StandaloneBtwStreamClient } from "@/features/transport/lib/standaloneBtwStreamClient";
-import { usesGatewaySession } from "@/shared/config/authMode";
+import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { getClientDeviceId } from "@/shared/data/clientDeviceId";
 import {
   destroyWsClient,
@@ -26,7 +26,7 @@ export class StandaloneRealtimeTransport implements RealtimeTransport {
   readonly push = new PlatformPushTransport();
   readonly inbound = new StandaloneInboundRequestTransport();
   readonly terminal = new TerminalSocketTransport({
-    resolveAccessToken: usesGatewaySession() ? undefined : resolveStandaloneAccessToken,
+    resolveAccessToken: isGatewayBackendMode() ? undefined : resolveStandaloneAccessToken,
     getDeviceId: getClientDeviceId,
     subscribeStatus: (listener) => this.terminalStatus.subscribe(listener),
     disposeStatus: () => this.terminalStatus.dispose(),

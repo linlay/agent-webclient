@@ -1,5 +1,4 @@
 import { hasUrlReference } from "@/shared/contracts/references";
-import { useEmbedComposer } from "../hooks/useEmbedComposer";
 import { usesMailboxSend } from "@/features/composer/lib/messageEntry";
 import { locateSelectedTextReference } from "@/shared/data/desktop/selectedTextLocate";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
@@ -89,7 +88,6 @@ import { useDesktopSelectionActions } from "@/features/composer/hooks/useDesktop
 import { BrowserSelectionToolbar } from "@/features/selection/components/BrowserSelectionToolbar";
 import { BrowserSelectionPanels } from "@/features/composer/components/BrowserSelectionPanels";
 import { isDesktopAppMode } from "@/shared/utils/routing";
-import { isEmbedMode } from "@/shared/config/embed";
 import { ComposerCamera } from "./ComposerCamera";
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
 import { useSelectedTextFragments } from "@/features/selection/hooks/useSelectedTextFragments";
@@ -973,11 +971,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     hasFailedAttachments ||
     !(isMainChatRunning ? hasSteerableContent : hasSendableQuery(inputValue, combinedSendReferences, hasQueryHistory(state), canContinueChat(state)));
 
-  useEmbedComposer({ value: inputValue, setValue: value => { setInputValue(value); setSlashDismissed(true); },
-    disabled: inputDisabled || (!usesMailboxSend(currentWorker?.raw?.mode) && (isFrontendActive || isAwaitingActive)) || isVoiceMode || interactionPending,
-    sendDisabled, busy: isMainChatRunning, hasAttachments: attachments.length > 0,
-    submit: handleSend, interrupt: interruptCurrentRun });
-
   const handleKeyDown = useComposerKeyboard({
     // Desktop stages the draft, while the mobile hardware shortcut submits it immediately.
     onSubmitQueuedSteer: isMainChatRunning && !isFrontendActive && !chatTransitionBlocking
@@ -1018,7 +1011,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     textareaRef,
   });
 
-  const canTakePhoto = fileDropAllowed && !isMainChatRunning && !isEmbedMode() &&
+  const canTakePhoto = fileDropAllowed && !isMainChatRunning &&
     typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
   const cameraScope = JSON.stringify([currentAgentKey, state.chatId, attachmentResetVersion]);
   const [openCameraScope, setOpenCameraScope] = useState<string | null>(null);

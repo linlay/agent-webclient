@@ -1,4 +1,3 @@
-import { isEmbedMode } from "@/shared/config/embed";
 import { getClientStorage } from "@/shared/utils/clientStorage";
 import { APPEARANCE_STORAGE_KEY, THEME_STORAGE_KEY, readBootAppearance, readThemeModeFromUrl, type ThemeMode, type ThemePreference } from "@/shared/styles/appearance/bootstrap";
 import type { DesktopAppearanceSnapshot } from "@/shared/contracts/desktopAppearance";
@@ -32,7 +31,7 @@ export function createAppearanceController() {
   let snapshot: AppearanceSnapshot = {
     ...boot, preference: boot.preference, selectedSkinId: boot.desktop ? "default" : readSkinPreference(),
     skin: DESKTOP_SKINS[0], backgroundMode: boot.desktop ? "host-fallback" : "standalone",
-    hostReady: false, assetsLoading: !boot.desktop && !isEmbedMode(), busy: false, error: "", backgroundName: "", installedSkins: [],
+    hostReady: false, assetsLoading: !boot.desktop, busy: false, error: "", backgroundName: "", installedSkins: [],
   };
   let host: DesktopAppearanceSnapshot | null = null;
   let lastHost: DesktopAppearanceSnapshot | null = null;
@@ -153,7 +152,7 @@ export function createAppearanceController() {
         const mediaChange = () => { systemDark = media?.matches === true; publish(); };
         media?.addEventListener("change", mediaChange);
         const storageChange = (event: StorageEvent) => {
-          if (isEmbedMode() || snapshot.desktop || (event.key && ![THEME_STORAGE_KEY, APPEARANCE_STORAGE_KEY].includes(event.key))) return;
+          if (snapshot.desktop || (event.key && ![THEME_STORAGE_KEY, APPEARANCE_STORAGE_KEY].includes(event.key))) return;
           snapshot = { ...snapshot, preference: readBootAppearance().preference, selectedSkinId: readSkinPreference() };
           publish();
         };
@@ -163,7 +162,7 @@ export function createAppearanceController() {
           if (value) lastHost = value;
           publish();
         }) : undefined;
-        if (!snapshot.desktop && !isEmbedMode()) {
+        if (!snapshot.desktop) {
           assetLoad = appearanceAssetStore().then((loaded) => {
             if (current !== generation) return;
             // Treat corrupt/missing local assets as recoverable, never a boot failure.

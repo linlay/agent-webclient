@@ -1,5 +1,3 @@
-import { isEmbedMode } from "@/shared/config/embed";
-
 function memoryStorage(): Storage {
   const entries = new Map<string, string>();
   return {
@@ -13,10 +11,8 @@ function memoryStorage(): Storage {
 }
 const localMemory = memoryStorage();
 const sessionMemory = memoryStorage();
-/** Embedded preferences/drafts never read or write the standalone identity's storage. */
 export function getClientStorage(kind: "local" | "session"): Storage {
   const fallback = kind === "local" ? localMemory : sessionMemory;
-  if (isEmbedMode()) return fallback;
   try {
     const key = kind === "local" ? "localStorage" : "sessionStorage";
     const storage = (typeof window !== "undefined" ? window[key] : undefined) || globalThis[key];

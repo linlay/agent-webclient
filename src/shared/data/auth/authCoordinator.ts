@@ -1,6 +1,4 @@
-import { isEmbedMode } from "@/shared/config/embed";
-import { emitEmbedEvent } from "@/shared/data/embed/embedSession";
-import { usesGatewaySession } from "@/shared/config/authMode";
+import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { DEFAULT_GATEWAY_LOGIN_PATH, getGatewaySession } from "@/shared/data/auth/gatewaySession";
 
 export type AuthFailureSource = "json" | "sse" | "ws" | "download";
@@ -74,8 +72,7 @@ export function isWsAuthenticationRequired(input: {
 }
 
 export function handleFinalUnauthorized(source: AuthFailureSource): boolean {
-  if (isEmbedMode()) { emitEmbedEvent("auth.required", { source }); return true; }
-	if (!usesGatewaySession() || navigationStarted) {
+	if (!isGatewayBackendMode() || navigationStarted) {
 		return false;
 	}
 	navigationStarted = true;
