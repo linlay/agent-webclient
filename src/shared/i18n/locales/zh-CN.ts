@@ -1570,7 +1570,7 @@ export const zhCNMessages = {
   "composer.query.model.loading": "正在加载模型...",
   "composer.query.model.refresh": "刷新模型列表",
   "composer.query.model.refreshFailed": "刷新模型列表失败",
-  "composer.query.model.savedAsDefault": "已保存为默认",
+  "composer.query.model.switching": "模型切换中",
   "composer.query.model.unavailable": "当前模型不可用",
   "composer.query.model.title": "选择模型和思考深度",
   "composer.query.reasoning.HIGH": "高",
