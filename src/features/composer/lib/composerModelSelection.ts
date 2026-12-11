@@ -15,6 +15,8 @@ export interface ComposerModelState {
   modelByChatId: Record<string, QueryModelOverride>;
   modelRunIdByChatId: Record<string, string>;
   modelOverridesByChatId: Record<string, ModelOverride>;
+  /** Native New Chat choice shown and sent while its save to the Agent default is in flight. Memory-only. */
+  pendingAgentModel: { scope: string; agentKey: string; model: QueryModelOverride } | null;
 }
 const STORAGE_KEY = "agent-webclient.composer-model.v1";
 const MAX_OVERRIDES = 100;
@@ -42,9 +44,18 @@ export function readComposerModel(state: ComposerModelState & { currentAgent?: A
     const draft = state.modelOverridesByChatId[JSON.stringify([target.scope, "new-chat", target.agentKey])];
     if (draft && Date.now() - draft.updatedAt < MAX_AGE_MS) return draft.model;
   }
-  const model = normalizeRunModel({ key: agent.modelKey, reasoningEffort: agent.reasoningEffort, serviceTier: agent.serviceTier });
+  const pending = state.pendingAgentModel;
+  const model = pending && pending.scope === target.scope && pending.agentKey === target.agentKey ? { ...pending.model }
+    : normalizeRunModel({ key: agent.modelKey, reasoningEffort: agent.reasoningEffort, serviceTier: agent.serviceTier });
   if (model.serviceTier === "STANDARD") delete model.serviceTier;
   return model;
+}
+
+/** A null value settles the save: the choice is then read from the server-confirmed currentAgent again. */
+export function setPendingAgentModel<S extends ComposerModelState>(state: S, target: ComposerAccessTarget, value: QueryModelOverride | null): S {
+  if (value) return { ...state, pendingAgentModel: { scope: target.scope, agentKey: target.agentKey, model: normalizeRunModel(value) } };
+  const pending = state.pendingAgentModel;
+  return pending && pending.scope === target.scope && pending.agentKey === target.agentKey ? { ...state, pendingAgentModel: null } : state;
 }
 
 export function updateComposerModel<S extends ComposerModelState & { currentAgent?: Agent | null }>(state: S, target: ComposerAccessTarget,
@@ -96,7 +107,7 @@ export function removeChatModel<S extends ComposerModelState>(state: S, scope: s
 }
 
 export function restoreComposerModels(): ComposerModelState {
-  const empty = { modelByChatId: {}, modelRunIdByChatId: {}, modelOverridesByChatId: {} };
+  const empty = { modelByChatId: {}, modelRunIdByChatId: {}, modelOverridesByChatId: {}, pendingAgentModel: null };
   try {
     const value = JSON.parse(getClientStorage("session").getItem(STORAGE_KEY) || "{}");
     const raw = value?.modelOverridesByChatId;

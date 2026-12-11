@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import React, { act, useCallback, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
+import { MODEL_SWITCH_FEEDBACK_MS, QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
 import type { AppState } from "@/app/state/types";
@@ -31,12 +31,12 @@ jest.mock("@/shared/data", () => ({
 }));
 jest.mock("antd", () => {
   const React = jest.requireActual("react");
-  return { ...jest.requireActual("antd"), Dropdown: ({ menu, children }: any) => { if (menu.selectedKeys) mockAccessMenu = menu; return React.createElement("div", null, children,
+  return { ...jest.requireActual("antd"), Dropdown: ({ menu, disabled, open, children }: any) => { if (menu.selectedKeys) mockAccessMenu = menu; return React.createElement("div", { "data-dropdown-disabled": disabled ? "true" : "false", "data-dropdown-open": open ? "true" : "false" }, children,
     !menu.selectedKeys && React.createElement("button", { "data-test": "model", onClick: () => menu.onClick({key:"model:new-model"}) }, "select model"),
     !menu.selectedKeys && React.createElement("button", { "data-test": "reasoning", onClick: () => menu.onClick({key:"reasoning:HIGH"}) }, "select reasoning")); } };
 });
 
-function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval", mode = "GENERAL" }: { mode?: "GENERAL" | "CHANNEL"; access?: import("@/shared/data").QueryAccessLevel; defaultLevel?: import("@/shared/data").QueryAccessLevel } = {}) {
+function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval", mode = "GENERAL", compact = false }: { mode?: "GENERAL" | "CHANNEL"; access?: import("@/shared/data").QueryAccessLevel; defaultLevel?: import("@/shared/data").QueryAccessLevel; compact?: boolean } = {}) {
   const [state, dispatch] = useReducer(appReducer, undefined, () => ({ ...createInitialState(),
     agents: [{ key: "agent", name: "Agent", mode, modelKey: "old-model", reasoningEffort: "LOW" as const }],
     currentAgent: { key: "agent", name: "Agent", mode, modelKey: "old-model", reasoningEffort: "LOW" as const },
@@ -44,21 +44,24 @@ function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval
   mockContext = { state, dispatch };
   const target = useMemo(() => ({ scope: resolveComposerAccessScope(state.accessToken), chatId: state.chatId, agentKey: "agent" }), [state.chatId, state.accessToken]);
   const onChange = useCallback((value: QueryModelOverride) => dispatch({ type: "SET_COMPOSER_MODEL", target, value }), [target]);
-  return <QuerySettingsControls accessLevel={access} defaultAccessLevel={defaultLevel} modelOverride={readComposerModel(state, target)}
+  return <QuerySettingsControls accessLevel={access} defaultAccessLevel={defaultLevel} compact={compact} modelOverride={readComposerModel(state, target)}
     onAccessLevelChange={() => {}} onModelOverrideChange={onChange} interactionConfig={{...interactionDefaults("GENERAL"), model: mockModelAllowed}} />;
 }
 let container: HTMLDivElement;
 let root: Root;
 beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
+  jest.useFakeTimers();
   mockModelAllowed = true;
   mockSuccess.mockClear(); mockError.mockClear();
   sessionStorage.clear(); clearCoderModelOptionsCacheForTest();
   (updateAgentModelConfig as jest.Mock).mockReset().mockImplementation(async input => ({ data: { agentKey: "agent", ...input } }));
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
 });
-afterEach(() => { act(() => root.unmount()); container.remove(); });
+afterEach(() => { act(() => root.unmount()); container.remove(); jest.useRealTimers(); });
 async function click(name: string) { await act(async () => container.querySelector<HTMLButtonElement>(`[data-test="${name}"]`)!.click()); }
+async function finishSwitchCooldown() { await act(async () => { jest.advanceTimersByTime(MODEL_SWITCH_FEEDBACK_MS); }); }
+const modelButton = () => container.querySelector<HTMLButtonElement>(".query-model-btn")!;
 async function loadOld() {
   await act(async () => mockContext.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
     ...createInitialState(), chatId: "old-chat", events: [{ type: "request.query", chatId: "old-chat", runId: "old-run", model: { key: "old-model", reasoningEffort: "LOW" } }],
@@ -66,7 +69,10 @@ async function loadOld() {
 }
 it("keeps old Chat model/effort after New Chat changes, and edits old Chat without changing Agent defaults", async () => {
   await act(async () => root.render(<Harness />));
-  await click("model"); await click("reasoning");
+  await click("model");
+  await finishSwitchCooldown();
+  await click("reasoning");
+  await finishSwitchCooldown();
   expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
   await loadOld();
   expect(container.textContent).toContain("Old Model");
@@ -120,6 +126,11 @@ it("uses server-confirmed New Chat settings without writing a Composer model cop
   } });
   await click("reasoning");
   expect(updateAgentModelConfig).toHaveBeenCalledWith(expect.objectContaining({ agentKey: "agent", reasoningEffort: "HIGH" }));
+  expect(modelButton().disabled).toBe(true);
+  expect(modelButton().textContent).toContain("composer.query.model.switching");
+  expect(modelButton().textContent).not.toContain("New Model");
+  await finishSwitchCooldown();
+  expect(modelButton().disabled).toBe(false);
   expect(container.textContent).toContain("New Model");
   expect(container.textContent).toContain("composer.query.reasoning.LOW");
   expect(readComposerModel(mockContext.state, { scope: "", chatId: "", agentKey: "agent" })).toEqual({
@@ -129,22 +140,26 @@ it("uses server-confirmed New Chat settings without writing a Composer model cop
   expect(mockContext.state).not.toHaveProperty("newChatModelByAgentKey");
 });
 
-it("shows a saved-default hint only after a successful New Chat save", async () => {
+it("does not show a toast popup after a successful New Chat save", async () => {
   await act(async () => root.render(<Harness />));
-  await click("model"); await click("reasoning");
-  expect(mockSuccess).toHaveBeenCalledTimes(2);
-  expect(mockSuccess).toHaveBeenLastCalledWith("composer.query.model.savedAsDefault");
+  await click("model");
+  await finishSwitchCooldown();
+  await click("reasoning");
+  await finishSwitchCooldown();
+  expect(mockSuccess).not.toHaveBeenCalled();
   await loadOld(); await click("reasoning");
-  expect(mockSuccess).toHaveBeenCalledTimes(2);
+  expect(mockSuccess).not.toHaveBeenCalled();
 });
 
-it("does not show a saved-default hint when saving fails", async () => {
+it("clears switching feedback and does not show a success toast when saving fails", async () => {
   (updateAgentModelConfig as jest.Mock).mockRejectedValueOnce(new Error("save failed"));
   await act(async () => root.render(<Harness />));
   await click("model");
   expect(mockSuccess).not.toHaveBeenCalled();
   expect(mockError).toHaveBeenCalledWith("save failed");
+  expect(modelButton().disabled).toBe(false);
   expect(container.textContent).toContain("Old Model");
+  expect(container.textContent).not.toContain("composer.query.model.switching");
 });
 
 
@@ -155,4 +170,131 @@ it("selects a remote new Chat model without mutating local or remote Agent defau
   expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
   expect(container.textContent).toContain("New Model");
   expect(readComposerModel(mockContext.state, {scope:resolveComposerAccessScope(mockContext.state.accessToken), chatId:"", agentKey:"agent"})).toMatchObject({key:"new-model",reasoningEffort:"HIGH"});
+});
+
+describe("New Chat selection takes effect before the Agent default is saved", () => {
+  const newChat = () => readComposerModel(mockContext.state, { scope: resolveComposerAccessScope(mockContext.state.accessToken), chatId: "", agentKey: "agent" });
+  function deferredSave() {
+    let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(() => promise);
+    return { resolve: (data: object) => act(async () => resolve({ data: { agentKey: "agent", ...data } })), reject: (message: string) => act(async () => reject(new Error(message))) };
+  }
+
+  it("shows switching state and disables selection for 1s before revealing the new model while save is in flight", async () => {
+    await act(async () => root.render(<Harness />));
+    const save = deferredSave();
+    await click("model");
+    expect(modelButton().disabled).toBe(true);
+    expect(modelButton().textContent).toContain("composer.query.model.switching");
+    expect(modelButton().textContent).not.toContain("New Model");
+    expect(modelButton().textContent).not.toContain("composer.query.reasoning.LOW");
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
+    expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
+    // 1 秒内不能再次选择。
+    await click("reasoning");
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
+    expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
+
+    await act(async () => { jest.advanceTimersByTime(MODEL_SWITCH_FEEDBACK_MS - 1); });
+    expect(modelButton().disabled).toBe(true);
+    expect(modelButton().textContent).toContain("composer.query.model.switching");
+
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(modelButton().disabled).toBe(false);
+    expect(modelButton().textContent).toContain("New Model");
+    expect(modelButton().textContent).not.toContain("composer.query.model.switching");
+    expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
+    expect(mockSuccess).not.toHaveBeenCalled();
+
+    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
+    expect(mockContext.state.pendingAgentModel).toBeNull();
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
+    expect(mockSuccess).not.toHaveBeenCalled();
+  });
+
+  it("keeps switching state for the full 1s even when the save finishes earlier", async () => {
+    await act(async () => root.render(<Harness />));
+    const save = deferredSave();
+    await click("model");
+    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
+    expect(modelButton().disabled).toBe(true);
+    expect(modelButton().textContent).toContain("composer.query.model.switching");
+    expect(mockSuccess).not.toHaveBeenCalled();
+
+    await finishSwitchCooldown();
+    expect(modelButton().disabled).toBe(false);
+    expect(modelButton().textContent).toContain("New Model");
+  });
+
+  it("exposes switching feedback in compact mode while disabled", async () => {
+    await act(async () => root.render(<Harness compact />));
+    const save = deferredSave();
+    await click("model");
+    expect(modelButton().disabled).toBe(true);
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
+    await finishSwitchCooldown();
+    expect(modelButton().disabled).toBe(false);
+    expect(modelButton().getAttribute("aria-label")).toContain("New Model");
+    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+  });
+
+  it("returns to the confirmed default when the save fails during or after the 1s feedback", async () => {
+    await act(async () => root.render(<Harness />));
+    const firstFail = deferredSave();
+    await click("model");
+    expect(newChat().key).toBe("new-model");
+    expect(modelButton().disabled).toBe(true);
+    await firstFail.reject("save failed");
+    expect(mockError).toHaveBeenCalledWith("save failed");
+    expect(modelButton().disabled).toBe(false);
+    expect(container.textContent).toContain("Old Model");
+    expect(mockContext.state.pendingAgentModel).toBeNull();
+    expect(newChat()).toEqual({ key: "old-model", reasoningEffort: "LOW" });
+
+    const lateFail = deferredSave();
+    await click("model");
+    await finishSwitchCooldown();
+    expect(container.textContent).toContain("New Model");
+    await lateFail.reject("late failure");
+    expect(mockError).toHaveBeenCalledWith("late failure");
+    expect(container.textContent).toContain("Old Model");
+    expect(newChat()).toEqual({ key: "old-model", reasoningEffort: "LOW" });
+  });
+
+  it("builds each further choice after cooldown on the previous one without success popups", async () => {
+    await act(async () => root.render(<Harness />));
+    const first = deferredSave();
+    await click("model");
+    await finishSwitchCooldown();
+    await click("reasoning");
+    expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
+    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "HIGH" });
+    await first.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
+    expect(updateAgentModelConfig).toHaveBeenLastCalledWith(expect.objectContaining({ modelKey: "new-model", reasoningEffort: "HIGH" }));
+    expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
+    expect(mockContext.state.pendingAgentModel).toBeNull();
+    await finishSwitchCooldown();
+    expect(modelButton().disabled).toBe(false);
+    expect(mockSuccess).not.toHaveBeenCalled();
+  });
+
+  it("keeps the newer choice and its switching feedback when an earlier save fails", async () => {
+    await act(async () => root.render(<Harness />));
+    const first = deferredSave();
+    await click("model");
+    await finishSwitchCooldown();
+    await click("reasoning");
+    expect(modelButton().disabled).toBe(true);
+    await first.reject("stale failure");
+    expect(mockError).not.toHaveBeenCalled();
+    expect(modelButton().disabled).toBe(true);
+    expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
+    await finishSwitchCooldown();
+    expect(modelButton().disabled).toBe(false);
+    expect(mockSuccess).not.toHaveBeenCalled();
+  });
 });
