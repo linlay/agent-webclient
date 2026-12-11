@@ -10,6 +10,8 @@ export {
   shouldDisplayDebugEvent,
 } from '@/features/events/lib/debugEventVisibility';
 
+export const MAX_EVENTS = 1000;
+
 const toolSnapshotPassthroughTypes = new Set([
   'tool.start',
   'tool.args',

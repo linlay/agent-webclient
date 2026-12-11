@@ -7,6 +7,7 @@ export interface ResourceFile {
   sizeBytes: number;
   type: "file";
   url: string;
+  storageType?: "chat" | "pan";
 }
 
 export interface ArtifactFile extends ResourceFile {

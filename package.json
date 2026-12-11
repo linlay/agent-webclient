@@ -9,6 +9,7 @@
     "build": "npm run check:boundaries && npm run check:desktop-contract && npm run typecheck && npm run build:web",
     "build:web": "dotenv -e .env -- webpack --mode production",
     "typecheck": "tsc --noEmit --pretty false",
+    "build:ai-chat": "node scripts/build-ai-chat.mjs",
     "build:conversation-export": "node ./scripts/build-conversation-export-template.js",
     "preview:conversation-export": "webpack serve --config qa/webpack.conversation-export.cjs",
     "release:conversation-export": "npm run build:conversation-export && npm run check:conversation-export && node ./scripts/package-conversation-export.js",
@@ -25,6 +26,7 @@
     "build:appearance-preview": "webpack --config qa/webpack.appearance.cjs --mode development"
   },
   "dependencies": {
+    "@ant-design/cssinjs": "1.24.0",
     "@ant-design/x-markdown": "2.8.0",
     "@dnd-kit/core": "6.0.8",
     "@dnd-kit/sortable": "7.0.2",

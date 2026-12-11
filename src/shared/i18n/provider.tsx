@@ -18,7 +18,7 @@ import {
   resolveI18nTerms,
   translateMessage,
 } from "@/shared/i18n/runtime";
-import { I18N_LOCALE_STORAGE_KEY } from "@/shared/i18n/types";
+import { DEFAULT_LOCALE, I18N_LOCALE_STORAGE_KEY } from "@/shared/i18n/types";
 
 export interface I18nProviderProps {
   children: React.ReactNode;
@@ -27,6 +27,7 @@ export interface I18nProviderProps {
   locales?: Partial<I18nLocaleMap>;
   terms?: Partial<I18nTerms>;
   persistLocale?: boolean;
+  scope?: "document" | "instance";
 }
 
 export interface I18nContextValue {
@@ -46,24 +47,27 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
   locales,
   terms,
   persistLocale = true,
+  scope = "document",
 }) => {
+  const documentScope = scope === "document";
   const initialConfig = useMemo(
     () =>
       buildI18nRuntimeConfig({
-        locale,
+        locale: locale ?? (documentScope ? undefined : DEFAULT_LOCALE),
         fallbackLocale,
         locales,
         terms,
       }),
-    [fallbackLocale, locale, locales, terms],
+    [documentScope, fallbackLocale, locale, locales, terms],
   );
-  const [currentLocale, setCurrentLocale] = useState<Locale>(
+  const [selectedLocale, setCurrentLocale] = useState<Locale>(
     initialConfig.locale,
   );
+  const currentLocale = documentScope ? selectedLocale : locale ?? selectedLocale;
   const handleSetLocale = React.useCallback(
     (nextLocale: Locale, options: { persist?: boolean } = {}) => {
       if (
-        persistLocale &&
+        documentScope && persistLocale &&
         options.persist !== false &&
         typeof window !== "undefined"
       ) {
@@ -71,17 +75,18 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
       }
       setCurrentLocale(nextLocale);
     },
-    [persistLocale],
+    [documentScope, persistLocale],
   );
 
   const value = useMemo<I18nContextValue>(() => {
     const nextTerms = resolveI18nTerms(currentLocale, terms);
-    const config = configureI18nRuntime({
+    const localConfig = {
       locale: currentLocale,
       fallbackLocale: initialConfig.fallbackLocale,
       locales: initialConfig.locales,
       terms: nextTerms,
-    });
+    };
+    const config = documentScope ? configureI18nRuntime(localConfig) : localConfig;
 
     return {
       locale: config.locale,
@@ -92,6 +97,7 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
     };
   }, [
     currentLocale,
+    documentScope,
     handleSetLocale,
     initialConfig.fallbackLocale,
     initialConfig.locales,
@@ -99,20 +105,21 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
   ]);
 
   useEffect(() => {
+    if (!documentScope) return;
     configureI18nRuntime({
       locale: value.locale,
       fallbackLocale: value.fallbackLocale,
       locales: initialConfig.locales,
       terms: value.terms,
     });
-  }, [initialConfig.locales, value.fallbackLocale, value.locale, value.terms]);
+  }, [documentScope, initialConfig.locales, value.fallbackLocale, value.locale, value.terms]);
 
   useEffect(() => {
-    if (typeof document === "undefined") {
+    if (!documentScope || typeof document === "undefined") {
       return;
     }
     document.documentElement.lang = value.locale;
-  }, [value.locale]);
+  }, [documentScope, value.locale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 };

@@ -1,0 +1,47 @@
+:host {
+  display: block;
+  height: 32rem;
+  min-height: 0;
+  position: relative;
+}
+
+[hidden] { display: none !important; }
+
+.ai-chat-theme {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-base);
+  color: var(--ink-1);
+  font: 14px/1.55 var(--font-sans);
+}
+
+.ai-chat-messages { flex: 1; min-height: 0; }
+
+.ai-chat-artifacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 30%;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 16px;
+  list-style: none;
+  border-top: 1px solid var(--line-soft);
+}
+
+.ai-chat-connection:not(:empty) {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  padding: 4px 12px;
+  color: #412e12;
+  background: #ffedbd;
+  text-align: center;
+  pointer-events: none;
+}
+
+.ai-chat-connection:empty { display: none; }
+
+.ai-chat-messages .ant-collapse-content-hidden { display: none; }

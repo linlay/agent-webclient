@@ -9,10 +9,9 @@ import type {
 } from "@/features/events/lib/eventProcessorTypes";
 import { hasTimelineAttachmentContent, normalizeTimelineAttachments } from "@/features/events/lib/timelineAttachments";
 import { safeText, toText } from "@/shared/utils/eventUtils";
-import { applyTaskBindingToNode } from "@/features/events/lib/processors/eventProcessorShared";
-import { t } from "@/shared/i18n";
+import { applyTaskBindingToNode, formatEventNotice } from "@/features/events/lib/processors/eventProcessorShared";
 import { formatCompactStats } from "@/shared/utils/contextCompactStats";
-import { formatPlatformErrorForDisplay } from "@/shared/data/errors/platformError";
+import { formatPlatformErrorForDisplay, normalizePlatformError } from "@/shared/data/errors/platformError";
 
 export function processRunEvent(
   event: AgentEvent,
@@ -22,6 +21,7 @@ export function processRunEvent(
   const commands: EventCommand[] = [];
   const timestamp = event.timestamp ?? 0;
   const type = toText(event.type);
+  const projectNotice = config.projectNotice ?? formatEventNotice;
 
   if (type === "run.activity") {
     const retry = event.retry as Record<string, unknown> | undefined;
@@ -51,12 +51,15 @@ export function processRunEvent(
       ? retry.error as Record<string, unknown>
       : {code: reason.startsWith("stream_ended_") ? "provider_stream_failed" : reason === "model_stream_idle_timeout" ? "provider_timeout" : reason,
          diagnostics: {reason}};
-    const display = formatPlatformErrorForDisplay({...error, retryable: false});
+    const tooltip = normalizePlatformError(error).technicalText;
     commands.push({cmd: "SET_MODEL_RETRY", node: {
       id: MODEL_RETRY_NODE_ID, kind: "message", role: "system", systemMessageLevel: "info",
       runId: toText(event.runId) || state.runId, taskId: toText(event.taskId), ts: timestamp,
-      text: `${display.message} ${t("modelRetry.waiting", {attempt: attempt - 1, total: maxAttempts - 1, seconds: delayMs / 1000})}`,
-      tooltip: formatPlatformErrorForDisplay(error).technicalText,
+      ...projectNotice(MODEL_RETRY_NODE_ID, (t) => {
+        const display = formatPlatformErrorForDisplay({...error, retryable: false}, t);
+        const waiting = t("modelRetry.waiting", {attempt: attempt - 1, total: maxAttempts - 1, seconds: delayMs / 1000});
+        return { text: `${display.message} ${waiting}`, tooltip };
+      }),
     }});
     return commands;
   }
@@ -130,29 +133,29 @@ export function processRunEvent(
     if (state.getTimelineNode(nodeId)) return commands;
     const source = toText(event.summarySource) || "unknown";
     const level = toText(event.level) || "summary";
-    const textParts = [
-      level === "l1_tools"
-        ? t("contextCompact.toolsCompleted")
-        : t("contextCompact.summaryCompleted"),
-    ];
-    if (level === "summary") {
-      textParts.push(t("contextCompact.summarySource", {
-        source:
-          source === "deterministic_fallback"
-            ? t("contextCompact.source.deterministicFallback")
-            : t("contextCompact.source.model"),
-      }));
-    }
-    const stats = formatCompactStats(event as AIContextCompactEvent, t);
-    textParts.push(...stats);
     commands.push({
       cmd: "SYSTEM_MESSAGE",
       variant: "compact",
       nodeId,
-      text: textParts.join(" · "),
-      ...(stats.length > 0
-        ? { tooltip: t("contextCompact.reductionTooltip") }
-        : {}),
+      ...projectNotice(nodeId, (t) => {
+        const textParts = [
+          level === "l1_tools"
+            ? t("contextCompact.toolsCompleted")
+            : t("contextCompact.summaryCompleted"),
+        ];
+        if (level === "summary") {
+          textParts.push(t("contextCompact.summarySource", {
+            source: source === "deterministic_fallback"
+              ? t("contextCompact.source.deterministicFallback")
+              : t("contextCompact.source.model"),
+          }));
+        }
+        const stats = formatCompactStats(event as AIContextCompactEvent, t);
+        return {
+          text: [...textParts, ...stats].join(" · "),
+          ...(stats.length > 0 ? { tooltip: t("contextCompact.reductionTooltip") } : {}),
+        };
+      }),
       ts: timestamp,
     });
     return commands;
@@ -165,16 +168,18 @@ export function processRunEvent(
     commands.push({
       cmd: "SYSTEM_ERROR",
       nodeId,
-      text: t("contextCompact.failed", {
-        detail:
-          toText((event as AIContextCompactEvent).error?.message) ||
-          (event.detail === "summary_input_too_large"
-            ? t("contextCompact.summaryInputTooLargeDetail")
-            : safeText((event as Record<string, unknown>).detail)) ||
-          safeText((event as Record<string, unknown>).error) ||
-          t("contextCompact.unknownError"),
-      }),
-      errorDetail: event.error ? formatPlatformErrorForDisplay(event).error : undefined,
+      ...projectNotice(nodeId, (t) => ({
+        text: t("contextCompact.failed", {
+          detail:
+            toText((event as AIContextCompactEvent).error?.message) ||
+            (event.detail === "summary_input_too_large"
+              ? t("contextCompact.summaryInputTooLargeDetail")
+              : safeText((event as Record<string, unknown>).detail)) ||
+            safeText((event as Record<string, unknown>).error) ||
+            t("contextCompact.unknownError"),
+        }),
+      })),
+      errorDetail: event.error ? normalizePlatformError(event) : undefined,
       ts: timestamp,
     });
     return commands;
@@ -199,12 +204,12 @@ export function processRunEvent(
 
   if (type === "run.error" || type === "run.complete" || type === "run.cancel") {
     if (type === "run.error" && event.error) {
-      const display = formatPlatformErrorForDisplay(event);
+      const nodeId = `sys_${config.mode === "replay" ? state.nextCounter() : Date.now()}`;
       commands.push({
         cmd: "SYSTEM_ERROR",
-        nodeId: `sys_${config.mode === "replay" ? state.nextCounter() : Date.now()}`,
-        text: display.message,
-        errorDetail: display.error,
+        nodeId,
+        ...projectNotice(nodeId, (t) => ({ text: formatPlatformErrorForDisplay(event, t).message })),
+        errorDetail: normalizePlatformError(event),
         ts: timestamp,
       });
     }

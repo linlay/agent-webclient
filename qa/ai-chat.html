@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聊天消息区接入示例</title>
+<style>
+  body { max-width: 58rem; margin: 2rem auto; padding: 0 1rem; font: 16px/1.6 system-ui; }
+  ai-chat { border: 1px solid #8886; margin: 1rem 0; }
+  pre { overflow: auto; }
+</style>
+<h1>聊天消息区接入示例</h1>
+<button id="append">用 append 逐条推送</button>
+<button id="consume">用 consume 接收流</button>
+<p id="status" role="status"></p>
+<h2>可切换语言和主题的实例</h2>
+<label>组件语言
+  <select id="language"><option value="zh-CN">中文</option><option value="en-US">English</option></select>
+</label>
+<label><input id="dark" type="checkbox"> 深色</label>
+<ai-chat id="configurable" lang="zh-CN" theme="light">
+  <p slot="empty">选择一种接法来回放示例对话。</p>
+</ai-chat>
+<h2>英文深色实例</h2>
+<ai-chat id="english" lang="en-US" theme="dark">
+  <p slot="empty">Choose append or consume to replay the example.</p>
+</ai-chat>
+
+<h2>接入接口</h2>
+<pre><code>import './ai-chat.js';
+
+const feed = await element.setSession({ chatId, history, onDownload });
+element.lang = 'en-US';
+element.setAttribute('theme', 'dark');
+await feed.append(event);
+await feed.consume(signal =&gt; gateway.subscribe({ chatId, signal }));
+feed.setConnectionState('connected');</code></pre>
+<ul>
+  <li>元素的 <code>lang</code> 接受 <code>zh-CN</code> 或 <code>en-US</code>，默认中文。<code>theme</code> 接受 <code>light</code> 或 <code>dark</code>，默认亮色。修改属性会更新当前元素里的预设文案或主题，继续使用已有 <code>ChatFeed</code> 和订阅。消息正文、文件名和宿主提供的空状态提示保留原文。</li>
+  <li><code>setSession</code> 要求非空 <code>chatId</code>。<code>history</code> 是按源顺序排列的完整网关事件，可省略。CSS 和历史加载后返回当前会话的 <code>ChatFeed</code>。兼容旧接法 <code>setSession({ chatId, theme })</code>，其中 <code>theme</code> 优先用于初始化。此后设置有效 <code>theme</code> 属性会即时覆盖，移除属性会回到会话初始选项或亮色。</li>
+  <li><code>append</code> 按调用顺序处理事件，返回 <code>Promise&lt;void&gt;</code>。<code>consume</code> 接受返回 <code>AsyncIterable</code> 的宿主订阅函数，逐条调用同一处理入口。切换会话或移除元素会使旧 feed 失效，订阅收到取消信号。历史读取、续接游标和去重由宿主管理。</li>
+  <li><code>setConnectionState</code> 接受 <code>connected</code>、<code>reconnecting</code> 或 <code>disconnected</code>，返回 <code>void</code>。连接提示会保留已显示的消息。</li>
+  <li><code>onDownload({ chatId, resource })</code> 可省略。资源至少包含 <code>url</code>、<code>name</code>、<code>mimeType</code> 和 <code>sizeBytes</code>，产物列表还会提供对应的 <code>artifactId</code>。宿主鉴权并保存，返回 <code>'saved'</code> 或 <code>'cancelled'</code>。回调抛错时在元素上监听 <code>ai-chat-download-error</code>，其 <code>detail</code> 包含 <code>chatId</code>、<code>resource</code> 和 <code>error</code>。</li>
+  <li>宿主在渲染消息前提供 <code>window.mermaid</code> 或 <code>window.echarts</code> 即可显示对应图表。否则代码块展示可复制的图表源码。</li>
+</ul>
+
+<script type="module">
+  import '../build/ai-chat/ai-chat.js';
+
+  const configurable = document.querySelector('#configurable');
+  const chats = document.querySelectorAll('ai-chat');
+  const status = document.querySelector('#status');
+  const run = { runId: 'example-run', timestamp: Date.now() };
+  const body = { ...run, taskId: '', contentId: 'example-content' };
+  const resource = { name: 'example.txt', mimeType: 'text/plain', sizeBytes: 7, url: 'example.txt' };
+  const history = [{
+    ...run, type: 'request.query', requestId: 'example-request', agentKey: 'example', message: '请展示一份示例报告。',
+  }];
+  const live = [
+    { ...run, type: 'run.start' },
+    { ...run, type: 'compact.complete', compactId: 'example-compact', level: 'l1_tools' },
+    { ...run, type: 'run.activity', retry: { attempt: 2, maxAttempts: 3, delayMs: 1500, reason: 'provider_timeout' } },
+    { ...body, type: 'content.start' },
+    { ...body, type: 'content.delta', delta: '## 统计\n\n| 项目 | 数量 |\n| --- | ---: |\n' },
+    { ...body, type: 'content.delta', delta: '| 报告 | 1 |\n\n```js\nconst total = 1;\n```' },
+    { ...body, type: 'content.end' },
+    { ...run, type: 'artifact.publish', artifacts: [resource] },
+    { ...run, type: 'run.complete' },
+  ];
+
+  async function* exampleStream(signal) {
+    for (const event of live) {
+      await new Promise(resolve => setTimeout(resolve, event.type === 'content.start' ? 1500 : 250));
+      signal?.throwIfAborted();
+      yield event;
+    }
+  }
+
+  async function show(chat, useConsume) {
+    const chatId = `example-${chat.id}`;
+    try {
+      const feed = await chat.setSession({ chatId, history,
+        async onDownload({ resource }) {
+          const url = URL.createObjectURL(new Blob(['sample\n'], { type: resource.mimeType }));
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = resource.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          return 'saved';
+        },
+      });
+      feed.setConnectionState('reconnecting');
+      if (useConsume) await feed.consume(signal => exampleStream(signal));
+      else for await (const event of exampleStream()) await feed.append(event);
+      feed.setConnectionState('connected');
+    } catch (error) {
+      if (error.name !== 'AbortError') status.textContent = error.message;
+    }
+  }
+
+  function play(useConsume) {
+    status.textContent = '';
+    for (const chat of chats) void show(chat, useConsume);
+  }
+
+  document.querySelector('#language').onchange = ({ target }) => { configurable.lang = target.value; };
+  document.querySelector('#dark').onchange = ({ target }) => {
+    configurable.setAttribute('theme', target.checked ? 'dark' : 'light');
+  };
+  document.querySelector('#append').onclick = () => play(false);
+  document.querySelector('#consume').onclick = () => play(true);
+  document.addEventListener('ai-chat-download-error', ({ detail }) => { status.textContent = detail.error.message; });
+</script>
+</html>

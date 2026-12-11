@@ -6,7 +6,9 @@ import type { ToolState } from "@/features/tools/lib/toolsState";
 import type {
   EventCommand,
   EventProcessorState,
+  ProjectEventNotice,
 } from "@/features/events/lib/eventProcessorTypes";
+import { t } from "@/shared/i18n";
 import {
   readSubAgentKey,
   readTaskGroupId,
@@ -16,6 +18,8 @@ import {
   pickToolName,
   resolveViewKey,
 } from "@/features/events/lib/toolEvent";
+
+export const formatEventNotice: ProjectEventNotice = (_nodeId, format) => format(t);
 
 interface ResolvedTaskBinding {
   taskId: string;
@@ -152,6 +156,7 @@ function normalizeArtifactRecord(
   }
 
   const rawSize = Number(record.sizeBytes ?? record.size);
+  const storageType = record.storageType;
   return {
     artifactId,
     artifact: {
@@ -161,6 +166,7 @@ function normalizeArtifactRecord(
       sizeBytes: Number.isFinite(rawSize) && rawSize >= 0 ? rawSize : 0,
       type: "file",
       url,
+      ...(storageType === "chat" || storageType === "pan" ? { storageType } : {}),
     },
     timestamp,
   };

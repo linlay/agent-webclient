@@ -156,6 +156,18 @@ make test
 make build
 ```
 
+### 独立聊天消息区
+
+在 `agent-webclient` 根目录安装仓库锁定的 npm 依赖后，执行 `npm run build:ai-chat`。依赖已安装时也可直接执行 `node scripts/build-ai-chat.mjs`。输出为 `build/ai-chat/ai-chat.js` 和 `build/ai-chat/ai-chat.css`。将同次生成的两个文件放在同一 URL 目录，页面用 ES Module 导入 JS，组件会自行加载同目录 CSS。
+
+构建检查 JS 和 CSS 原始体积，合计上限为 3,000,000 字节。需要交互式图表的宿主可在渲染消息前加载图库，让页面提供 `window.mermaid` 或 `window.echarts`。缺少相应图库时，图表围栏显示为可复制的源码。
+
+宿主可在每个 `<ai-chat>` 上设置 `lang="zh-CN"` 或 `lang="en-US"`，以及 `theme="light"` 或 `theme="dark"`，默认中文和亮色。初始化时继续接受 `setSession({ theme })`，且该选项优先于当时的属性。会话开始后修改属性即可原地切换，历史、当前消息、`ChatFeed` 和订阅继续使用。语言只影响组件预设文案。
+
+打开 [普通 HTML 接入示例](qa/ai-chat.html) 可查看入参和返回值，并验证同页两个不同设置的实例、实时切换、历史回放、两种实时接法和文件下载。通过静态 HTTP 服务访问示例，服务根目录设为本仓根目录。Agent Lab 用 `--cdk-chat-dir` 指定本次构建的 `build/ai-chat` 目录。
+
+### 主站及分享模板
+
 普通构建产物输出到 `dist/`，不构建分享渲染包。需要更新 Tunnel 渲染资源时单独执行 `npm run release:conversation-export`；该命令构建并校验 `dist/export/`，输出 `dist/conversation-export.zip`；不读取或修改 Hub 仓库。管理员上传后手动启用，历史资源集保留。
 
 assetSet 是 HTML 与静态资源完整内容的 SHA-256；manifest 的 `build.commit` / `build.dirty` 仅记录构建开始时的来源，null 表示未知，来源变化不改变内容版本。`npm run sync:conversation-export` 和 `npm run check:conversation-export-sync` 只用于维护 Hub 内置初始包，普通校验与发布不执行源码同步。

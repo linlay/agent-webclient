@@ -2825,6 +2825,8 @@ export const zhCNMessages = {
   "chatPreview.status.reconnecting": "只读 · 正在连接",
   "chatPreview.status.running": "只读 · 实时更新",
   "chatPreview.status.history": "只读 · 历史记录",
+  "chatElement.reconnecting": "正在重新连接…",
+  "chatElement.disconnected": "连接已断开",
   "surface.loading": "加载中…",
   "surface.replayExpired": "实时视图回放已过期，请重试。",
   "surface.retry": "重试",

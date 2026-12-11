@@ -214,11 +214,11 @@ export function normalizePlatformError(input: unknown): PlatformError {
   };
 }
 
-function translateIfAvailable(key: string): string {
+function translateIfAvailable(key: string, translate: typeof t): string {
   if (!key) {
     return "";
   }
-  const translated = t(key);
+  const translated = translate(key);
   return translated && translated !== key ? translated : "";
 }
 
@@ -244,51 +244,53 @@ function isChannelNotConnectedError(error: PlatformError): boolean {
 
 export function formatPlatformErrorForDisplay(
   input: unknown,
+  translate: typeof t = t,
 ): PlatformErrorDisplay {
   const error = normalizePlatformError(input);
+  const translated = (key: string) => translateIfAvailable(key, translate);
   const record = isObjectRecord(input) ? input : null;
   const explicitMsg =
     record?.frame === "error" ? readString(record.msg) : "";
   const retryHint =
     error.retryable === true
-      ? translateIfAvailable("platformError.retryableHint")
+      ? translated("platformError.retryableHint")
       : "";
   const diagnostics = isObjectRecord(error.diagnostics) ? error.diagnostics : null;
   const streamReason = error.code === "provider_stream_failed"
     ? readString(diagnostics?.reason) : "";
   const streamReasonMessage = ["stream_ended_before_output", "stream_ended_before_completion"].includes(streamReason)
-    ? translateIfAvailable(`platformError.reason.${streamReason}`) : "";
+    ? translated(`platformError.reason.${streamReason}`) : "";
   const overloadedMessage = error.code === "provider_unavailable" &&
     [diagnostics?.upstreamCode, diagnostics?.upstreamType].includes("overloaded_error")
-    ? translateIfAvailable("platformError.reason.overloaded_error") : "";
+    ? translated("platformError.reason.overloaded_error") : "";
   const baseMessage =
     overloadedMessage ||
     streamReasonMessage ||
     (isChannelNotConnectedError(error)
-      ? translateIfAvailable("platformError.special.channelNotConnected")
+      ? translated("platformError.special.channelNotConnected")
       : "") ||
     // A retired Desktop Session is replaced automatically; only a terminal close
     // keeps the generic closed message.
     (error.code === "DESKTOP_FRAME_PORT_CLOSED" && error.retryable === true
-      ? translateIfAvailable("platformError.special.desktopFramePortRecovering")
+      ? translated("platformError.special.desktopFramePortRecovering")
       : "") ||
-    translateIfAvailable(
+    translated(
       error.code ? `platformError.code.${error.code}` : "",
     ) ||
     explicitMsg ||
     error.message ||
-    translateIfAvailable(
+    translated(
       error.category ? `platformError.category.${error.category}` : "",
     ) ||
-    translateIfAvailable("platformError.generic") ||
+    translated("platformError.generic") ||
     GENERIC_MESSAGE_ZH;
   const activeStream = isObjectRecord(diagnostics?.activeStream) ? diagnostics.activeStream : null;
   const occupancyHint = error.code === "active_stream_exists" && activeStream
-    ? t("platformError.activeStreamOwner", {
+    ? translate("platformError.activeStreamOwner", {
         lane: readString(diagnostics?.lane) || readString(activeStream.lane) || "?",
-        run: readString(activeStream.runId) || t("platformError.streamReserving"),
+        run: readString(activeStream.runId) || translate("platformError.streamReserving"),
         request: readString(activeStream.requestId) || "?",
-        source: readString(activeStream.consumerId) || t("platformError.streamSourceUnknown"),
+        source: readString(activeStream.consumerId) || translate("platformError.streamSourceUnknown"),
       }) : "";
   const describedMessage = occupancyHint ? `${baseMessage} ${occupancyHint}` : baseMessage;
   const message =
@@ -303,7 +305,7 @@ export function formatPlatformErrorForDisplay(
     attempt != null && maxAttempts != null &&
     Number.isInteger(attempt) && Number.isInteger(maxAttempts) &&
     maxAttempts > 1 && attempt >= maxAttempts
-      ? t("platformError.attemptsExhausted", { count: attempt })
+      ? translate("platformError.attemptsExhausted", { count: attempt })
       : "";
 
   return {
