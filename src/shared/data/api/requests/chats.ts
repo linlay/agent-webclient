@@ -15,7 +15,6 @@ import type {
   ChatSystemPromptResponse,
   DeriveChatRequest,
   DeriveChatResponse,
-  DeleteChatsResponse,
   MarkChatReadParams,
   FeedbackParams,
   RenameChatRequest,
@@ -147,14 +146,6 @@ export function deleteChat(params: { chatId: string }): Promise<ApiResponse> {
   return requestJson(withQuery(dataEndpoints.chatDelete.path, query), {
     method: "POST",
     body: JSON.stringify({}),
-  });
-}
-
-export function deleteChats(
-  params: { chatIds: string[] },
-): Promise<ApiResponse<DeleteChatsResponse>> {
-  return postJson<DeleteChatsResponse>(dataEndpoints.chatDelete.path, {
-    chatIds: params.chatIds,
   });
 }
 

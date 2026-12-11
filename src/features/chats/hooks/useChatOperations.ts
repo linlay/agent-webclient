@@ -3,12 +3,41 @@ import type { AppAction } from "@/app/state/actions";
 import {
   archiveChats,
   deleteChat,
-  deleteChats,
   downloadChatExport,
   downloadConversationHtmlExport,
   renameChat,
-  type DeleteChatResult,
 } from "@/shared/data";
+
+interface RemoveResult {
+  chatId: string;
+  success: boolean;
+  code?: string;
+}
+
+// 单条删除在 HTTP 与 WS 两条通道上分别用 message/status 和 type/code 表达运行中冲突。
+function isActiveRunConflict(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as {
+    type?: unknown;
+    code?: unknown;
+    message?: unknown;
+    platformError?: { code?: unknown; message?: unknown } | null;
+  };
+  const markers = [
+    candidate.type,
+    candidate.code,
+    candidate.message,
+    candidate.platformError?.code,
+    candidate.platformError?.message,
+  ];
+  return markers.some(
+    (marker) =>
+      typeof marker === "string" &&
+      ["active_run", "active run"].some((text) =>
+        marker.toLowerCase().includes(text),
+      ),
+  );
+}
 
 // Confirmation dialogs and notifications belong to each entry point.
 export function useChatOperations(
@@ -68,15 +97,23 @@ export function useChatOperations(
 
   const removeMany = (chatIds: string[], onDeleted?: (chatId: string) => void) =>
     run("delete chats", async () => {
-      const response = await deleteChats({ chatIds });
-      const results: DeleteChatResult[] = response.data?.results ?? [];
-      for (const result of results) {
-        if (!result.success) continue;
-        dispatch({ type: "CHAT_DELETED", chatId: result.chatId });
-        onDeleted?.(result.chatId);
-        clearActiveChatIfNeeded(result.chatId);
-      }
-      return results;
+      const outcomes = await Promise.allSettled(
+        chatIds.map((chatId) => deleteChat({ chatId })),
+      );
+      return outcomes.map((outcome, index): RemoveResult => {
+        const chatId = chatIds[index];
+        if (outcome.status === "fulfilled") {
+          dispatch({ type: "CHAT_DELETED", chatId });
+          onDeleted?.(chatId);
+          clearActiveChatIfNeeded(chatId);
+          return { chatId, success: true };
+        }
+        return {
+          chatId,
+          success: false,
+          code: isActiveRunConflict(outcome.reason) ? "active_run" : "failed",
+        };
+      });
     });
 
   const rename = (chatId: string, chatName: string) =>

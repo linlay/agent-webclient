@@ -16,7 +16,7 @@ import type {
   QueryStreamParams,
   BTWStreamParams,
 } from "@/shared/data/api/dto/commands";
-import type { DeriveChatRequest, DeleteChatParams, GetChatsOptions, ChatSystemPromptRequest } from "@/shared/data/api/dto/chats";
+import type { DeriveChatRequest, GetChatsOptions, ChatSystemPromptRequest } from "@/shared/data/api/dto/chats";
 import type { GetAgentsOptions } from "@/shared/data/api/dto/agents";
 import type {
   AgentFileRequest,
@@ -766,13 +766,13 @@ export const dataEndpoints = createEndpointRegistry({
     transport: "auto",
     wsBackends: PLATFORM_AND_GATEWAY_WS_BACKENDS,
   }),
-  chatDelete: defineEndpoint<DeleteChatParams, DeleteChatParams>({
+  chatDelete: defineEndpoint<{ chatId: string }, { chatId: string }>({
     key: "chat.delete",
     path: "/api/chat/delete",
     method: "POST",
     transport: "auto",
     wsBackends: PLATFORM_AND_GATEWAY_WS_BACKENDS,
-    payload: ({ chatId, chatIds }) => compactPayload({ chatId, chatIds }),
+    payload: ({ chatId }) => ({ chatId }),
   }),
   chatDerive: defineEndpoint<DeriveChatRequest, Record<string, unknown>>({
     key: "chat.derive",

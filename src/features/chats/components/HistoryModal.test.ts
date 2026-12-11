@@ -16,7 +16,6 @@ const mockConfirm = jest.fn();
 const mockDispatch = jest.fn();
 const mockArchiveChats = jest.fn();
 const mockDeleteChat = jest.fn();
-const mockDeleteChats = jest.fn();
 const mockWarning = jest.fn();
 const mockExportMarkdown = jest.fn();
 const mockExportHtml = jest.fn();
@@ -42,7 +41,6 @@ jest.mock("@/shared/data", () => ({
   searchGlobal: (...args: unknown[]) => mockSearchGlobal(...args),
   archiveChats: (...args: unknown[]) => mockArchiveChats(...args),
   deleteChat: (...args: unknown[]) => mockDeleteChat(...args),
-  deleteChats: (...args: unknown[]) => mockDeleteChats(...args),
   downloadChatExport: (...args: unknown[]) => mockExportMarkdown(...args),
   downloadConversationHtmlExport: (...args: unknown[]) => mockExportHtml(...args),
 }));
@@ -189,7 +187,6 @@ describe("HistoryModal", () => {
     jest.clearAllMocks();
     mockArchiveChats.mockReset();
     mockDeleteChat.mockReset();
-    mockDeleteChats.mockReset();
     mockExportHtml.mockReset().mockResolvedValue({ status: "saved" });
     mockExportMarkdown.mockReset().mockResolvedValue({ status: "saved" });
     mockButtons.length = 0;
@@ -526,11 +523,13 @@ describe("HistoryModal", () => {
     await act(async () => { Simulate.click(button!); });
   };
 
-  it("deletes the selected chats in one request and keeps skipped chats selected", async () => {
-    mockDeleteChats.mockResolvedValue({ data: { results: [
-      { chatId: "chat-1", success: true },
-      { chatId: "chat-2", success: false, code: "active_run", error: "active run conflict" },
-    ] } });
+  it("deletes the selected chats one by one and keeps skipped chats selected", async () => {
+    mockDeleteChat.mockImplementation(async ({ chatId }: { chatId: string }) => {
+      if (chatId === "chat-2") {
+        throw Object.assign(new Error("active run found for chat"), { status: 409 });
+      }
+      return { data: { chatId, deleted: true } };
+    });
     const { container, cleanup } = await renderInteractiveHistoryModal([
       createHistoryChat(),
       createHistoryChat({ chatId: "chat-2", chatName: "Running chat", hasActiveRun: true }),
@@ -544,13 +543,15 @@ describe("HistoryModal", () => {
       expect(container.querySelectorAll('[role="checkbox"][aria-checked="true"]')).toHaveLength(2);
 
       await clickBatchButton(container, "删除");
-      expect(mockDeleteChats).not.toHaveBeenCalled();
+      expect(mockDeleteChat).not.toHaveBeenCalled();
       const config = mockConfirm.mock.calls[0][0];
       expect(Boolean(config.okButtonProps?.danger)).toBe(true);
       await act(async () => { await config.onOk(); });
 
-      expect(mockDeleteChats).toHaveBeenCalledTimes(1);
-      expect(mockDeleteChats).toHaveBeenCalledWith({ chatIds: ["chat-1", "chat-2"] });
+      expect(mockDeleteChat.mock.calls.map(([params]) => params)).toEqual([
+        { chatId: "chat-1" },
+        { chatId: "chat-2" },
+      ]);
       expect(mockDispatch.mock.calls.map(([action]) => action)).toContainEqual({ type: "CHAT_DELETED", chatId: "chat-1" });
       expect(mockDispatch.mock.calls.map(([action]) => action)).not.toContainEqual({ type: "CHAT_DELETED", chatId: "chat-2" });
       expect(mockWarning).toHaveBeenCalledWith("已删除 1 条，1 条运行中已跳过");
@@ -561,7 +562,7 @@ describe("HistoryModal", () => {
   });
 
   it("limits select-all and batch delete to the currently filtered chats", async () => {
-    mockDeleteChats.mockResolvedValue({ data: { results: [{ chatId: "chat-1", success: true }] } });
+    mockDeleteChat.mockResolvedValue({ data: { chatId: "chat-1", deleted: true } });
     const { container, cleanup } = await renderInteractiveHistoryModal([
       createHistoryChat(),
       createHistoryChat({ chatId: "chat-beta", chatName: "Beta history", agentKey: "beta" }),
@@ -574,7 +575,8 @@ describe("HistoryModal", () => {
       await clickBatchButton(container, "删除");
       await act(async () => { await mockConfirm.mock.calls[0][0].onOk(); });
 
-      expect(mockDeleteChats).toHaveBeenCalledWith({ chatIds: ["chat-1"] });
+      expect(mockDeleteChat).toHaveBeenCalledTimes(1);
+      expect(mockDeleteChat).toHaveBeenCalledWith({ chatId: "chat-1" });
       expect(mockSuccess).toHaveBeenCalledWith("已删除 1 条对话");
     } finally {
       await cleanup();
@@ -590,7 +592,7 @@ describe("HistoryModal", () => {
       expect(row.getAttribute("aria-checked")).toBe("true");
       await act(async () => { Simulate.click(row); });
       expect(row.getAttribute("aria-checked")).toBe("false");
-      expect(mockDeleteChats).not.toHaveBeenCalled();
+      expect(mockDeleteChat).not.toHaveBeenCalled();
     } finally {
       await cleanup();
     }
