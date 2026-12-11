@@ -23,7 +23,7 @@ import {
 } from "@/shared/contracts/generated/agentWebclientBridge";
 import { useHtmlElementReview } from "../hooks/useHtmlElementReview";
 import { HTML_ELEMENT_REVIEW_MAX } from "../lib/htmlElementReview";
-import { HtmlElementReviewEditor, HtmlElementReviewPanel } from "./HtmlElementReviewPanel";
+import { HtmlElementReviewEditor } from "./HtmlElementReviewPanel";
 import { HtmlElementReviewToolbar } from "./HtmlElementReviewToolbar";
 
 /**
@@ -448,13 +448,13 @@ export const DocumentTextEditor: React.FC<{
   };
 
   const startHtmlReview = () => {
+    if (htmlReview.annotating) {
+      htmlReview.stop();
+      return;
+    }
     if (!htmlReview.ready || htmlReview.bridgeFailed) return;
     if (mode !== "preview") setMode("preview");
     htmlReview.start();
-  };
-
-  const closeHtmlReviewPanel = () => {
-    htmlReview.closeList();
   };
 
   const dispatchHtmlReviewDraft = (action: AgentWebclientComposerDraftAction) =>
@@ -573,31 +573,9 @@ export const DocumentTextEditor: React.FC<{
     </div>
   );
 
-  const htmlReviewList = htmlReview.annotating ? (
-    <HtmlElementReviewPanel
-      annotations={htmlReview.annotations}
-      invalidIds={htmlReview.invalidIds}
-      canHandoff={htmlReview.canHandoff && !htmlHandoffBusy}
-      submittableCount={htmlReview.submittableCount}
-      onUpdateRequirement={htmlReview.updateRequirement}
-      onRemove={htmlReview.removeAnnotation}
-      onClose={closeHtmlReviewPanel}
-      onHandoff={handoffHtmlReview}
-    />
-  ) : null;
-
   return (
     <div className="tw:flex tw:min-h-[420px] tw:flex-1 tw:flex-col tw:overflow-hidden">
-      {editing && htmlReview.annotating ? (
-        <HtmlElementReviewToolbar
-          listOpen={htmlReview.listOpen}
-          count={htmlReview.count}
-          onBack={htmlReview.stop}
-          onToggleList={htmlReview.toggleList}
-          onRefresh={onReload}
-          listContent={htmlReviewList}
-        />
-      ) : editing ? (
+      {editing ? (
         <div className="tw:flex tw:items-center tw:justify-between tw:border-b tw:border-line-soft tw:px-2 tw:py-1.5">
           <Space size={4}>
             {previewable ? documentViewModes(markdown).map((item) => (
@@ -614,6 +592,8 @@ export const DocumentTextEditor: React.FC<{
               <Button
                 ref={annotateButtonRef}
                 size="small"
+                type={htmlReview.annotating ? "primary" : "default"}
+                aria-pressed={htmlReview.annotating}
                 disabled={disabled || !htmlReview.ready || htmlReview.bridgeFailed}
                 title={htmlReview.bridgeFailed
                   ? t("contentViewer.htmlReview.annotateUnavailable")
@@ -622,9 +602,7 @@ export const DocumentTextEditor: React.FC<{
                     : t("contentViewer.htmlReview.annotatePreparing")}
                 onClick={startHtmlReview}
               >
-                {htmlReview.count > 0
-                  ? t("contentViewer.htmlReview.annotateCount", { count: htmlReview.count })
-                  : t("contentViewer.htmlReview.annotate")}
+                {t("contentViewer.htmlReview.annotate")}
               </Button>
             ) : null}
             {editing && ((!isHtml && (!markdown || mode === "preview")) || (isHtml && mode === "source")) ? (
@@ -703,9 +681,21 @@ export const DocumentTextEditor: React.FC<{
               <HtmlElementReviewEditor
                 pending={htmlReview.pending}
                 frameRef={htmlReview.frameRef}
+                shakeKey={htmlReview.shakeSeq}
                 onRequirementChange={htmlReview.setPendingRequirement}
                 onConfirm={htmlReview.confirmPending}
                 onCancel={htmlReview.cancelPending}
+              />
+            ) : null}
+            {htmlReview.annotating ? (
+              <HtmlElementReviewToolbar
+                count={htmlReview.count}
+                canHandoff={htmlReview.canHandoff && !htmlHandoffBusy}
+                handoffBusy={htmlHandoffBusy}
+                onClearAll={htmlReview.clearAnnotations}
+                onRefresh={onReload}
+                onHandoff={handoffHtmlReview}
+                onExit={htmlReview.stop}
               />
             ) : null}
           </div>

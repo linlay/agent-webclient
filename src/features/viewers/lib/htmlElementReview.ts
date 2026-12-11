@@ -76,7 +76,6 @@ export type HtmlElementReviewState = {
   pending: HtmlElementReviewPending | null;
   annotations: HtmlElementReviewAnnotation[];
   invalidIds: string[];
-  listOpen: boolean;
 };
 
 export type HtmlElementReviewAction =
@@ -89,9 +88,9 @@ export type HtmlElementReviewAction =
   | { type: "CANCEL_PENDING" }
   | { type: "UPDATE_REQUIREMENT"; id: string; value: string }
   | { type: "REMOVE"; id: string }
+  | { type: "CLEAR_ANNOTATIONS" }
   | { type: "INVALIDATE"; id: string }
   | { type: "VALIDATE"; id: string }
-  | { type: "SET_LIST"; open: boolean }
   | { type: "RESET" };
 
 export type HtmlElementReviewPayload = {
@@ -117,7 +116,6 @@ export function createInitialHtmlElementReviewState(): HtmlElementReviewState {
     pending: null,
     annotations: [],
     invalidIds: [],
-    listOpen: false,
   };
 }
 
@@ -136,10 +134,10 @@ export function htmlElementReviewReducer(
   switch (action.type) {
     case "START":
       if (state.annotating) return state;
-      return { ...state, annotating: true, pending: null, listOpen: false };
+      return { ...state, annotating: true, pending: null };
     case "STOP":
       if (!state.annotating && !state.pending) return state;
-      return { ...state, annotating: false, pending: null, listOpen: false };
+      return { ...state, annotating: false, pending: null };
     case "SELECT": {
       if (!state.annotating || state.pending) return state;
       if (state.annotations.length >= HTML_ELEMENT_REVIEW_MAX) return state;
@@ -150,9 +148,6 @@ export function htmlElementReviewReducer(
           requirement: "",
           viewportRect: action.viewportRect,
         },
-        // The inline editor is its own surface; selecting an element must not
-        // open (or keep open) the annotation list.
-        listOpen: false,
       };
     }
     case "PENDING_RECT": {
@@ -210,6 +205,9 @@ export function htmlElementReviewReducer(
         invalidIds: state.invalidIds.filter((id) => id !== action.id),
       };
     }
+    case "CLEAR_ANNOTATIONS":
+      if (state.annotations.length === 0 && state.invalidIds.length === 0) return state;
+      return { ...state, annotations: [], invalidIds: [] };
     case "INVALIDATE": {
       if (state.invalidIds.includes(action.id)) return state;
       if (!state.annotations.some((annotation) => annotation.id === action.id)) return state;
@@ -219,9 +217,6 @@ export function htmlElementReviewReducer(
       if (!state.invalidIds.includes(action.id)) return state;
       return { ...state, invalidIds: state.invalidIds.filter((id) => id !== action.id) };
     }
-    case "SET_LIST":
-      if (state.listOpen === action.open) return state;
-      return { ...state, listOpen: action.open };
     case "RESET":
       return createInitialHtmlElementReviewState();
     default:
@@ -811,8 +806,14 @@ export function buildHtmlElementReviewScript(token: string) {
     event.stopImmediatePropagation();
     const start = pointerDown;
     pointerDown = null;
-    if (!start || start.button !== 0 || event.button !== 0 || locked) return;
+    if (!start || start.button !== 0 || event.button !== 0) return;
     if (Math.abs(event.clientX - start.x) > 8 || Math.abs(event.clientY - start.y) > 8) return;
+    if (locked) {
+      // The host decides whether a click elsewhere dismisses the pending marker.
+      event.preventDefault();
+      emit({ event: "outside-click" });
+      return;
+    }
     const element = targetAt(event.clientX, event.clientY);
     const inspected = element ? inspect(element) : null;
     if (!inspected) return;
@@ -923,6 +924,8 @@ export function buildHtmlElementReviewScript(token: string) {
 
   const onMouseBlocked = (event) => {
     if (!enabled) return;
+    // Keep focus in the host so the inline editor input stays focused.
+    event.preventDefault();
     event.stopImmediatePropagation();
   };
 
