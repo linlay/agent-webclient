@@ -174,16 +174,35 @@ export function useHtmlElementReview(input: {
           height: selection.rect.height,
         };
         dismissWarnedRef.current = false;
-        dispatch({ type: "SELECT", selection, viewportRect });
+        // Selecting an element that already has an annotation re-opens it for
+        // editing instead of creating a duplicate.
+        const existing = current.annotations.find(
+          (annotation) => annotation.fullXPath === selection.fullXPath,
+        );
+        dispatch({
+          type: "SELECT",
+          selection,
+          viewportRect,
+          requirement: existing?.requirement,
+          annotationId: existing?.id,
+        });
         return;
       }
 
       if (eventName === "outside-click") {
         const current = stateRef.current;
-        if (!current.pending) return;
+        const pending = current.pending;
+        if (!pending) return;
         // An untouched marker closes on the first outside click; a filled one
         // shakes once to warn about losing the text, then closes on the next.
-        if (!current.pending.requirement.trim()) {
+        // A re-opened annotation only counts as filled once it was edited.
+        const original = pending.annotationId
+          ? current.annotations.find((annotation) => annotation.id === pending.annotationId)?.requirement ?? ""
+          : "";
+        const untouched = pending.annotationId
+          ? pending.requirement === original
+          : !pending.requirement.trim();
+        if (untouched) {
           dispatch({ type: "CANCEL_PENDING" });
           return;
         }

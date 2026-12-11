@@ -140,18 +140,6 @@ export const HtmlElementReviewEditor: React.FC<{
     };
   }, [frameRef, pending.selection.fullXPath, placed]);
 
-  // While the editor is open the preview must not keep the caret: whenever the
-  // frame grabs focus, hand it straight back to the input.
-  React.useEffect(() => {
-    const frame = frameRef.current;
-    if (!frame || !placed) return;
-    const handleFrameFocus = () => {
-      frame.blur();
-      inputRef.current?.focus({ preventScroll: true });
-    };
-    frame.addEventListener("focus", handleFrameFocus);
-    return () => frame.removeEventListener("focus", handleFrameFocus);
-  }, [frameRef, placed]);
 
   return (
     <div

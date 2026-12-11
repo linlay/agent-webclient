@@ -63,6 +63,8 @@ export type HtmlElementReviewAnnotation = HtmlElementSelection & {
 export type HtmlElementReviewPending = {
   selection: HtmlElementSelection;
   requirement: string;
+  /** Set when the selected element already has an annotation being re-edited. */
+  annotationId?: string;
   /**
    * Selected element in iframe viewport coordinates (negative values when the
    * element is partly scrolled out). The host anchors the inline editor here,
@@ -81,7 +83,13 @@ export type HtmlElementReviewState = {
 export type HtmlElementReviewAction =
   | { type: "START" }
   | { type: "STOP" }
-  | { type: "SELECT"; selection: HtmlElementSelection; viewportRect: HtmlElementReviewRect }
+  | {
+      type: "SELECT";
+      selection: HtmlElementSelection;
+      viewportRect: HtmlElementReviewRect;
+      requirement?: string;
+      annotationId?: string;
+    }
   | { type: "PENDING_RECT"; rect: HtmlElementReviewRect }
   | { type: "PENDING_REQUIREMENT"; value: string }
   | { type: "CONFIRM_PENDING"; id: string }
@@ -145,8 +153,9 @@ export function htmlElementReviewReducer(
         ...state,
         pending: {
           selection: action.selection,
-          requirement: "",
+          requirement: action.requirement ?? "",
           viewportRect: action.viewportRect,
+          annotationId: action.annotationId,
         },
       };
     }
@@ -168,9 +177,25 @@ export function htmlElementReviewReducer(
       return { ...state, pending: { ...state.pending, requirement } };
     }
     case "CONFIRM_PENDING": {
-      if (!state.pending || state.annotations.length >= HTML_ELEMENT_REVIEW_MAX) return state;
+      if (!state.pending) return state;
       const requirement = state.pending.requirement.trim();
       if (!requirement) return state;
+      // Re-selecting an annotated element edits that annotation in place.
+      const editingId = state.pending.annotationId;
+      if (editingId) {
+        if (!state.annotations.some((annotation) => annotation.id === editingId)) {
+          return { ...state, pending: null };
+        }
+        return {
+          ...state,
+          pending: null,
+          annotations: state.annotations.map((annotation) =>
+            annotation.id === editingId
+              ? { ...annotation, requirement: clampText(requirement, HTML_ELEMENT_REQUIREMENT_MAX) }
+              : annotation),
+        };
+      }
+      if (state.annotations.length >= HTML_ELEMENT_REVIEW_MAX) return state;
       const annotation: HtmlElementReviewAnnotation = {
         ...state.pending.selection,
         id: action.id,
@@ -734,7 +759,10 @@ export function buildHtmlElementReviewScript(token: string) {
     if (pendingElement && pendingElement.isConnected) {
       const measured = pendingElement.getBoundingClientRect();
       if (measured.width > 0 && measured.height > 0) {
-        boxes.push({ rect: measured, number: annotations.length + 1 });
+        // Re-editing an annotated element keeps its own numbered box.
+        if (!annotations.some((annotation) => annotation.fullXPath === pendingPath)) {
+          boxes.push({ rect: measured, number: annotations.length + 1 });
+        }
         syncPendingRect(pendingElement);
       }
     }
