@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   AGENT_WEBCLIENT_BRIDGE_VERSION,
@@ -22,9 +21,7 @@ import {
 } from "./agentWebclientBridge";
 
 describe("generated Agent WebClient bridge contract", () => {
-  it("keeps the canonical version, globals, source header and mirror hash", () => {
-    const source = readFileSync(join(__dirname, "agentWebclientBridge.ts"), "utf8");
-    const canonicalSource = source.replace(/\r\n/gu, "\n");
+  it("keeps the canonical versions, globals and action names", () => {
     expect(AGENT_WEBCLIENT_BRIDGE_VERSION).toBe(6);
     expect(AGENT_WEBCLIENT_PLATFORM_FRAME_PORT_TRANSPORT_VERSION).toBe(2);
     expect(AGENT_WEBCLIENT_PLATFORM_FRAME_PORT_GLOBAL).toBe(
@@ -52,12 +49,6 @@ describe("generated Agent WebClient bridge contract", () => {
       "workPanel.composer.insertDraft",
     );
     expect(isAgentWebclientSurfaceKind("agent-management")).toBe(true);
-    expect(source).toContain(
-      "sha256:c0305b252f03a71496e59cd61cdf2e89bc9e5fd99dd788a6188edef88928a8f9",
-    );
-    expect(createHash("sha256").update(canonicalSource).digest("hex")).toBe(
-      "e31780d1539fd46e4d7a3e80a3a475de19e523440cc09e8f30fbd0a12f57d948",
-    );
   });
 
   it("accepts only versioned file locations with positive integer lines and revisions", () => {
@@ -91,36 +82,27 @@ describe("generated Agent WebClient bridge contract", () => {
     expect(isAgentWebclientSurfaceKind("agent-selection-explain")).toBe(true);
   });
 
-  it("accepts CRLF vendored and Desktop mirror copies", () => {
+  it("accepts CRLF mirrors but rejects matching copies with the source hash removed", () => {
     const fixtureRoot = mkdtempSync(join(tmpdir(), "agent-webclient-contract-"));
     try {
-      const fixtureScript = join(fixtureRoot, "scripts", "check-agent-webclient-contract.js");
-      const fixtureVendored = join(
-        fixtureRoot,
-        "src",
-        "shared",
-        "contracts",
-        "generated",
-        "agentWebclientBridge.ts",
-      );
-      const fixtureMirror = join(fixtureRoot, "desktop-mirror.ts");
+      const script = "scripts/check-agent-webclient-contract.js";
+      const vendored = join(fixtureRoot, "src/shared/contracts/generated/agentWebclientBridge.ts");
+      const mirror = join(fixtureRoot, "desktop-mirror.ts");
       const source = readFileSync(join(__dirname, "agentWebclientBridge.ts"), "utf8");
-      const normalized = source.replace(/\r\n/gu, "\n");
-      const crlf = normalized.replace(/\n/gu, "\r\n");
+      const crlf = source.replace(/\r?\n/gu, "\r\n");
+      mkdirSync(dirname(vendored), { recursive: true });
+      cpSync(join(__dirname, "../../../..", script), join(fixtureRoot, script));
 
-      mkdirSync(join(fixtureRoot, "scripts"), { recursive: true });
-      mkdirSync(join(fixtureRoot, "src", "shared", "contracts", "generated"), { recursive: true });
-      cpSync(join(__dirname, "..", "..", "..", "..", "scripts", "check-agent-webclient-contract.js"), fixtureScript);
-      writeFileSync(fixtureVendored, crlf, "utf8");
-      writeFileSync(fixtureMirror, crlf, "utf8");
-
-      const result = spawnSync(process.execPath, [fixtureScript], {
-        cwd: fixtureRoot,
-        env: { ...process.env, AGENT_WEBCLIENT_CONTRACT_PATH: fixtureMirror },
-        encoding: "utf8",
-      });
-
-      expect(result.status).toBe(0);
+      const check = (content: string) => {
+        writeFileSync(vendored, content);
+        writeFileSync(mirror, content);
+        return spawnSync(process.execPath, [script], {
+          cwd: fixtureRoot,
+          env: { ...process.env, AGENT_WEBCLIENT_CONTRACT_PATH: mirror },
+        }).status;
+      };
+      expect(check(crlf)).toBe(0);
+      expect(check(crlf.replace(/^\/\/ sha256:[a-f0-9]{64}$/mu, ""))).toBe(1);
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true });
     }
