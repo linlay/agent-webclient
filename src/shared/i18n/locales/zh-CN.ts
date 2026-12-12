@@ -1,6 +1,9 @@
 import type { I18nMessages } from "@/shared/i18n/types";
 
 export const zhCNMessages = {
+  "keyboard.enter": "Enter",
+  "keyboard.escape": "Esc",
+
   "mobile.content": "内容面板",
   "mobile.openContent": "打开右侧栏",
   "mobile.closeContent": "关闭右侧栏",

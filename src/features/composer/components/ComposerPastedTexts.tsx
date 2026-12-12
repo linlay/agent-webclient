@@ -115,10 +115,10 @@ function PastedTextEditor({ text, disabled, onClose, onSave, onExpand }: PastedT
     width={860} centered className={styles.modal}
     footer={<div className={styles.footer}>
       <span className={styles.hint}>
-        <kbd className={styles.kbd}>{MOD_KEY_LABEL}</kbd><kbd className={styles.kbd}>Enter</kbd>
+        <kbd className={styles.kbd}>{MOD_KEY_LABEL}</kbd><kbd className={styles.kbd}>{t("keyboard.enter")}</kbd>
         <span>{t("composer.pastedText.save")}</span>
         <span className={styles.dot} aria-hidden="true" />
-        <kbd className={styles.kbd}>Esc</kbd>
+        <kbd className={styles.kbd}>{t("keyboard.escape")}</kbd>
         <span>{t("composer.pastedText.cancel")}</span>
       </span>
       <span className={styles.actions}>

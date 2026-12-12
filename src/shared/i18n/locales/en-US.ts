@@ -1,6 +1,9 @@
 import type { I18nMessages } from "@/shared/i18n/types";
 
 export const enUSMessages = {
+  "keyboard.enter": "Enter",
+  "keyboard.escape": "Esc",
+
   "mobile.content": "Content",
   "mobile.openContent": "Open right sidebar",
   "mobile.closeContent": "Close right sidebar",
