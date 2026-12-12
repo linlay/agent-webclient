@@ -9,7 +9,7 @@ Archive 是独立 `features/archive` 领域，不归 Settings。现有组件/run
 
 桌面端使用可拖拽的列表与详情两栏。列表按智能体分组，组内沿用接口顺序，未关联智能体的记录单独分组。搜索框提供智能体、归档日期、创建日期和最后运行日期筛选。嵌入场景仍可按当前 Worker 限定范围。
 
-单条“更多操作”提供还原、还原并打开及删除。分组菜单提供还原全部、删除全部，确认后执行并分别反馈成功与失败。
+单条“更多操作”提供还原、还原并打开及删除。分组菜单的“还原全部”和“删除全部”仅作用于当前搜索和筛选结果中该分组列出的对话。打开确认框时确定操作范围并显示数量，确认后按这批对话执行，分别反馈成功与失败。
 
 ## 详情渲染
 归档只持久化协议事件，不保存渲染结果。`ArchiveDetailPane` 不再自己拼装事件卡片，而是把 `detail.events` 交给 `buildArchiveConversationData`（`lib/archiveConversation.ts`）用 `buildChatReplayProjection` 走一次与 `/api/chat` 回放相同的投影，再以 `ConversationPreview`（内部即 `ConversationStage`）渲染：用户气泡、Run 分组、“已处理 N”折叠、工具胶囊、Markdown 正文、时间与耗时 meta 都与主对话一致，只是 `TimelineInteractionValue.readOnly` 为 `true`、`conversationActive` 为 `false`，历史 HITL 卡片不可提交，也不会出现流式状态。详情不再提供原始事件视图。

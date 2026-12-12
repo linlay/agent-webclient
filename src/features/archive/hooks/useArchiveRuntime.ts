@@ -261,13 +261,15 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     [removeArchiveItems],
   );
 
-  const groupTargets = useCallback(
-    (agentKey: string) => {
-      const normalized = String(agentKey || "").trim();
-      return items.filter((item) => archiveAgentKeyOf(item) === normalized);
-    },
-    [items],
+  const filteredItems = useMemo(
+    () => filterArchives(items, { archivedRange, createdRange, lastRunRange }),
+    [archivedRange, createdRange, items, lastRunRange],
   );
+
+  const groupTargets = (agentKey: string) => {
+    const normalized = String(agentKey || "").trim();
+    return filteredItems.filter((item) => archiveAgentKeyOf(item) === normalized);
+  };
 
   const archiveAgentName = useCallback(
     (agentKey: string) => {
@@ -420,11 +422,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
       },
     });
   };
-
-  const filteredItems = useMemo(
-    () => filterArchives(items, { archivedRange, createdRange, lastRunRange }),
-    [archivedRange, createdRange, items, lastRunRange],
-  );
 
   const resetFilters = useCallback(() => {
     setAgentFilter("");
