@@ -4,24 +4,14 @@ import { createRoot } from "react-dom/client";
 import { useArchiveRuntime } from "@/features/archive/hooks/useArchiveRuntime";
 import { t } from "@/shared/i18n";
 
-const mockPushHandlers = new Map<string, Set<() => void>>();
-const mockReconnectHandlers = new Set<() => void>();
-
+const mockSignals = new Map<string, () => void>();
 jest.mock("@/features/transport/hooks/useRefreshSignals", () => ({
-  usePushSignal: (type: string, callback: () => void) => {
-    let handlers = mockPushHandlers.get(type);
-    if (!handlers) {
-      handlers = new Set();
-      mockPushHandlers.set(type, handlers);
-    }
-    handlers.add(callback);
-  },
-  useReconnectSignal: (callback: () => void) => {
-    mockReconnectHandlers.add(callback);
-  },
+  usePushSignal: (type: string, callback: () => void) => mockSignals.set(type, callback),
+  useReconnectSignal: (callback: () => void) => mockSignals.set("reconnect", callback),
 }));
 
 const mockGetArchives = jest.fn();
+const mockSearchArchives = jest.fn();
 const mockGetArchive = jest.fn();
 const mockRestoreArchives = jest.fn();
 const mockDeleteArchive = jest.fn();
@@ -30,7 +20,7 @@ const mockModalConfirm = jest.fn();
 jest.mock("@/shared/data", () => ({
   getArchives: (...args: unknown[]) => mockGetArchives(...args),
   getAgents: async () => ({ data: [] }),
-  searchArchives: jest.fn(),
+  searchArchives: (...args: unknown[]) => mockSearchArchives(...args),
   getArchive: (chatId: string) => mockGetArchive(chatId),
   restoreArchives: (...args: unknown[]) => mockRestoreArchives(...args),
   deleteArchive: (...args: unknown[]) => mockDeleteArchive(...args),
@@ -56,23 +46,16 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 type ArchiveRuntime = ReturnType<typeof useArchiveRuntime>;
 
-function Probe({ onReady }: { onReady?: (runtime: ArchiveRuntime) => void }) {
-  const runtime = useArchiveRuntime({ active: true, showAgentFilter: true });
-  onReady?.(runtime);
-  return null;
-}
+const flushList = () => act(async () => { jest.advanceTimersByTime(200); });
 
-async function renderProbe(onReady?: (runtime: ArchiveRuntime) => void) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(<Probe onReady={onReady} />);
-  });
-  // The initial list load is debounced by 180ms.
-  await act(async () => {
-    jest.advanceTimersByTime(200);
-  });
+async function renderProbe(onReady: (runtime: ArchiveRuntime) => void) {
+  function Probe() {
+    onReady(useArchiveRuntime({ active: true, showAgentFilter: true }));
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Probe />));
+  await flushList();
   return root;
 }
 
@@ -98,8 +81,8 @@ async function confirmLastDialog() {
 }
 
 beforeEach(() => {
-  mockPushHandlers.clear();
-  mockReconnectHandlers.clear();
+  mockSignals.clear();
+  mockSearchArchives.mockReset();
   mockGetArchive.mockReset();
   mockGetArchives.mockReset();
   mockGetArchives.mockResolvedValue({ data: { items: [], total: 0 } });
@@ -171,61 +154,81 @@ describe("archive detail selection", () => {
   });
 });
 
-describe("useArchiveRuntime archive invalidation", () => {
-  it("reloads the archive list when a Chat is archived elsewhere", async () => {
-    const root = await renderProbe();
-    expect(mockGetArchives).toHaveBeenCalledTimes(1);
+describe("archive list requests", () => {
+  let runtime: ArchiveRuntime;
+  let root: ReturnType<typeof createRoot>;
+  function deferRead(request: jest.Mock) {
+    let finish!: (data: unknown) => void;
+    request.mockReturnValueOnce(new Promise((resolve, reject) => {
+      finish = (data) => data instanceof Error ? reject(data) : resolve({ data });
+    }));
+    return (data: unknown) => act(async () => finish(data));
+  }
+  const search = async (query: string) => {
+    await act(async () => runtime.setQuery(query));
+    await flushList();
+  };
+  beforeEach(async () => {
+    root = await renderProbe((next) => { runtime = next; });
+  });
+  afterEach(async () => { await act(async () => root.unmount()); });
 
-    const handlers = mockPushHandlers.get("chat.archived");
-    expect(handlers?.size).toBeGreaterThan(0);
-    await act(async () => {
-      handlers?.forEach((handler) => handler());
-      jest.advanceTimersByTime(200);
-    });
+  it.each(["chat.archived", "archive.restored", "archive.deleted", "reconnect"])(
+    "coalesces refreshes on %s", async (signal) => {
+      mockSignals.get(signal)!();
+      mockSignals.get("archive.deleted")!();
+      await flushList();
+      expect(mockGetArchives).toHaveBeenCalledTimes(2);
+    },
+  );
 
-    expect(mockGetArchives).toHaveBeenCalledTimes(2);
-    await act(async () => root.unmount());
+  it("keeps the latest search rows and count when results arrive backwards", async () => {
+    const finishOld = deferRead(mockSearchArchives);
+    mockSearchArchives.mockResolvedValueOnce({ data: { results: [archiveRow("new", "a", 2)], count: 7 } });
+    await search("old");
+    await search("new");
+    await finishOld({ results: [archiveRow("old", "a", 1)], count: 1 });
+    expect(runtime.items.map((item) => item.chatId)).toEqual(["new"]);
+    expect(runtime.totalCount).toBe(7);
   });
 
-  it("reloads when an archive is restored or deleted in another surface", async () => {
-    const root = await renderProbe();
-
-    await act(async () => {
-      mockPushHandlers.get("archive.restored")?.forEach((handler) => handler());
-      mockPushHandlers.get("archive.deleted")?.forEach((handler) => handler());
-      jest.advanceTimersByTime(200);
-    });
-
-    // One debounced reload covers both frames.
+  it("ignores a failed manual refresh while another search is loading", async () => {
+    const finishRefresh = deferRead(mockGetArchives);
+    await act(async () => runtime.refresh());
     expect(mockGetArchives).toHaveBeenCalledTimes(2);
-    await act(async () => root.unmount());
+    const finishSearch = deferRead(mockSearchArchives);
+    await search("new");
+    await finishRefresh(new Error("stale"));
+    expect(runtime.loadingList).toBe(true);
+    expect(mockDispatch).not.toHaveBeenCalled();
+    await finishSearch({ results: [], count: 0 });
+    expect(runtime.loadingList).toBe(false);
   });
 
-  it("reloads after a reconnect that may have missed archive pushes", async () => {
-    const root = await renderProbe();
-
-    await act(async () => {
-      mockReconnectHandlers.forEach((handler) => handler());
-      jest.advanceTimersByTime(200);
-    });
-
+  it("stops outdated pagination during debounce and preserves the current selection", async () => {
+    mockGetArchive.mockResolvedValue({ data: { chatId: "selected" } });
+    await act(async () => runtime.selectChat("selected"));
+    const finishPage = deferRead(mockGetArchives);
+    mockSignals.get("reconnect")!();
+    await flushList();
+    await act(async () => runtime.setAgentFilter("b"));
+    await finishPage({ items: [archiveRow("old", "a", 1)], total: 2 });
     expect(mockGetArchives).toHaveBeenCalledTimes(2);
-    await act(async () => root.unmount());
+    expect(runtime.selected).toBe("selected");
+    await flushList();
+    expect(mockGetArchives).toHaveBeenLastCalledWith(expect.objectContaining({ agentKey: "b" }));
   });
 
-  it("reloads the list through the toolbar refresh action", async () => {
-    let runtime: ArchiveRuntime | undefined;
-    const root = await renderProbe((next) => {
-      runtime = next;
-    });
-    expect(mockGetArchives).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      runtime?.refresh();
-    });
-
-    expect(mockGetArchives).toHaveBeenCalledTimes(2);
-    await act(async () => root.unmount());
+  it("clears selection only after a successful push reload confirms the chat is gone", async () => {
+    mockGetArchive.mockResolvedValue({ data: { chatId: "selected" } });
+    await act(async () => runtime.selectChat("selected"));
+    mockGetArchives.mockRejectedValueOnce(new Error("offline"));
+    mockSignals.get("archive.deleted")!();
+    await flushList();
+    expect(runtime.selected).toBe("selected");
+    mockSignals.get("reconnect")!();
+    await flushList();
+    expect(runtime.selected).toBe("");
   });
 });
 

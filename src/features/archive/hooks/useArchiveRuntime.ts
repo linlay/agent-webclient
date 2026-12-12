@@ -30,6 +30,7 @@ import {
 import { t } from "@/shared/i18n";
 
 const ARCHIVE_PAGE_SIZE = 30;
+const ARCHIVE_SEARCH_DEBOUNCE_MS = 180;
 const ARCHIVE_REFRESH_DEBOUNCE_MS = 120;
 
 export type RestoredArchiveChatSummary = Pick<
@@ -77,55 +78,61 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
 
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
-  const reloadTimerRef = useRef<number | undefined>(undefined);
+  const listTimer = useRef<number>();
+  const listVersion = useRef(0);
+  const search = query.trim();
 
-  const loadArchives = useCallback(async (): Promise<
-    ArchivedSummaryResponse[]
-  > => {
-    if (!options.active) return [];
-    setLoadingList(true);
-    try {
-      const trimmedQuery = query.trim();
-      if (trimmedQuery) {
-        const response = await searchArchives({
-          query: trimmedQuery,
-          agentKey: archiveAgentKey || undefined,
-          limit: ARCHIVE_PAGE_SIZE,
-        });
-        const results = (response.data?.results || []).map(asArchiveSummary);
-        setItems(results);
-        setTotal(response.data?.count || results.length);
-        return results;
+  const scheduleList = useCallback((delay: number, onLoaded?: (rows: ArchivedSummaryResponse[]) => void) => {
+    if (!options.active) return;
+    window.clearTimeout(listTimer.current);
+    // Invalidate in-flight pages as soon as a new read is scheduled, before debounce.
+    const version = ++listVersion.current;
+    const load = async () => {
+      setLoadingList(true);
+      const params = { agentKey: archiveAgentKey || undefined, limit: ARCHIVE_PAGE_SIZE };
+      let rows: ArchivedSummaryResponse[] = [];
+      let count: number | undefined;
+      try {
+        if (search) {
+          const { data } = await searchArchives({ ...params, query: search });
+          if (version !== listVersion.current) return;
+          rows = (data?.results || []).map(asArchiveSummary);
+          count = data?.count;
+        } else {
+          while (true) {
+            const { data } = await getArchives({ ...params, offset: rows.length });
+            if (version !== listVersion.current) return;
+            const page = data?.items || [];
+            rows.push(...page);
+            if (!page.length || rows.length >= (data?.total || 0)) break;
+          }
+        }
+        setItems(rows);
+        setTotal(count || rows.length);
+        onLoaded?.(rows);
+      } catch (error) {
+        if (version !== listVersion.current) return;
+        dispatch({ type: "APPEND_DEBUG", line: `[archive list error] ${(error as Error).message}` });
+        setItems([]);
+        setTotal(0);
+      } finally {
+        if (version === listVersion.current) setLoadingList(false);
       }
-      const accumulated: ArchivedSummaryResponse[] = [];
-      let offset = 0;
-      while (true) {
-        const response = await getArchives({
-          agentKey: archiveAgentKey || undefined,
-          limit: ARCHIVE_PAGE_SIZE,
-          offset,
-        });
-        const pageItems = response.data?.items || [];
-        accumulated.push(...pageItems);
-        const pageTotal = response.data?.total || pageItems.length;
-        offset += pageItems.length;
-        if (pageItems.length === 0 || offset >= pageTotal) break;
-      }
-      setItems(accumulated);
-      setTotal(accumulated.length);
-      return accumulated;
-    } catch (error) {
-      dispatch({
-        type: "APPEND_DEBUG",
-        line: `[archive list error] ${(error as Error).message}`,
-      });
-      setItems([]);
-      setTotal(0);
-      return [];
-    } finally {
-      setLoadingList(false);
-    }
-  }, [archiveAgentKey, dispatch, options.active, query]);
+    };
+    if (delay) listTimer.current = window.setTimeout(load, delay);
+    else void load();
+  }, [archiveAgentKey, dispatch, options.active, search]);
+
+  useEffect(() => {
+    setItems([]);
+    setTotal(0);
+    setLoadingList(options.active);
+    scheduleList(ARCHIVE_SEARCH_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(listTimer.current);
+      listVersion.current++;
+    };
+  }, [options.active, scheduleList]);
 
   useEffect(() => {
     if (detailSettled) return;
@@ -183,44 +190,12 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     };
   }, [dispatch, options.active]);
 
-  useEffect(() => {
-    if (!options.active) return;
-    const timer = window.setTimeout(() => void loadArchives(), 180);
-    return () => window.clearTimeout(timer);
-  }, [loadArchives, options.active]);
-
-  /** Manual reload from the list toolbar. */
-  const refresh = useCallback(() => {
-    if (!options.active) return;
-    void loadArchives();
-  }, [loadArchives, options.active]);
-
-  // The conversation shell's Push handler isn't mounted on this route.
-  // Reload directly for changes from other windows and after reconnects.
-  const reloadFromPush = useCallback(() => {
-    if (!options.active) return;
-    if (reloadTimerRef.current !== undefined) {
-      window.clearTimeout(reloadTimerRef.current);
+  // Only a successful refresh for the same selection can clear the detail pane.
+  const reloadFromPush = () => scheduleList(ARCHIVE_REFRESH_DEBOUNCE_MS, (rows) => {
+    if (selected && selectedRef.current === selected && !rows.some((row) => row.chatId === selected)) {
+      updateSelected("");
     }
-    reloadTimerRef.current = window.setTimeout(() => {
-      reloadTimerRef.current = undefined;
-      void loadArchives().then((nextItems) => {
-        const currentSelected = selectedRef.current;
-        if (!currentSelected) return;
-        if (nextItems.some((item) => item.chatId === currentSelected)) return;
-        updateSelected("");
-      });
-    }, ARCHIVE_REFRESH_DEBOUNCE_MS);
-  }, [loadArchives, options.active, updateSelected]);
-  useEffect(
-    () => () => {
-      if (reloadTimerRef.current !== undefined) {
-        window.clearTimeout(reloadTimerRef.current);
-        reloadTimerRef.current = undefined;
-      }
-    },
-    [],
-  );
+  });
   usePushSignal("chat.archived", reloadFromPush, options.active);
   usePushSignal("archive.restored", reloadFromPush, options.active);
   usePushSignal("archive.deleted", reloadFromPush, options.active);
@@ -441,7 +416,7 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     selectedItem,
     conversation,
     usageSummary: formatArchiveUsageSummary(selectedItem),
-    refresh,
+    refresh: () => scheduleList(0),
     selectChat(chatId: string) {
       if (chatId !== selected) updateSelected(chatId);
       else if (detailSettled && !detail) setDetailResult(null);
