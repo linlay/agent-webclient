@@ -1884,9 +1884,9 @@ describe("LeftSidebar", () => {
     expect(dispatchedEvents("agent:start-new-conversation")).toHaveLength(0);
   });
 
-  it("marks conversations created by automation", () => {
+  it.each(["automation", "automation:manual", "automation:scheduled", "automation:daily"])("marks conversations created by %s", (source) => {
     const state = createWorkerState(); state.leftDrawerOpen = true;
-    state.chats[state.chats.length - 1].source = "automation:daily";
+    state.chats[state.chats.length - 1].source = source;
     mockState(state);
     expect(renderSidebar()).toContain('title="自动化创建"');
   });

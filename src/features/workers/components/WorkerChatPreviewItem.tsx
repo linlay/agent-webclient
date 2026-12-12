@@ -30,7 +30,8 @@ export const WorkerChatPreviewItem: React.FC<{
 }> = ({ chat, isActive, loading, onClick, ownerLabel, ownerType, ownerIcon, ownerPosition = "after", dragProps, pinnedLayout = false }) => {
   const { t } = useI18n();
   const previewText = chat.chatName || chat.lastRunContent || t("leftSidebar.noPreview");
-  const showAutomationSource = String(chat.source || "").trim().startsWith("automation:");
+  const source = String(chat.source || "").trim();
+  const showAutomationSource = source === "automation" || source.startsWith("automation:");
   const showAwaiting = Boolean(chat.hasPendingAwaiting);
   const showLoading = !showAwaiting && (loading || isChatActiveRun(chat));
   const showUnread = !showAwaiting && !showLoading && isChatUnread(chat);
