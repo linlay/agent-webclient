@@ -7,7 +7,7 @@ Desktop 主侧栏收起时，宿主在主聊天顶栏左侧展示搜索、后退
 首次文档加载从启动 URL 读取经过有界校验的布局信息；后续折叠变化由顶层 preload 的文档级订阅发送。WebClient 拒绝非法、超界或过期快照，桥撤销时清除预留空间。展示参数只在 Agent Chat 之间生成的 URL 中保留，不传播到 Overview、Copilot 或其他子 Surface；Standalone 不应用 Desktop 布局。快照只表达展示，不授予导航或业务操作权限。契约以 generated Desktop contract 为准，两端同批发布。
 
 ## 当前状态
-WebClient 已消费 v6 canonical generated Desktop contract，通过固定只读全局 `__AGENT_WEBCLIENT_PLATFORM_FRAME_PORT__` 与 `__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__` 接入 Main Broker 和 WorkPanel。Frame Port transport version 固定为 2；现有 Desktop context、截图、文件系统和右键桥接继续服务各自能力，但不作为 realtime fallback。
+WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFORM_FRAME_PORT__` 与 `__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__` 接入 Main Broker 和 WorkPanel。Frame Port 传输版本固定为 2。截图、文件系统和右键菜单使用各自的桥接通道。WebClient 不订阅 `desktopContextChanged`，也不向 `/api/query` 的 `params` 自动注入宿主页面快照。
 
 ## 核心职责
 - 严格判断 `DESKTOP_APP`：只接受布尔 `true` 或精确字符串 `"true"`。
@@ -15,7 +15,6 @@ WebClient 已消费 v6 canonical generated Desktop contract，通过固定只读
 - 缺少 canonical Platform Frame Port 时阻断所有 guest 业务 Surface，避免 guest 直连 Platform。
 - 将 Run 与 Push 交给共享 Platform transport；WebClient 不维护 WorkPanel workspace/tab state。
 - 将 Desktop 截图结果转换为 Composer 可上传文件。
-- 在 query payload 中补充宿主提供的上下文。
 
 ## 核心流程
 Provider 仅在 Desktop Frame Port 结构和 transport version 有效时渲染页面。surface/capability denial 作为相同 request id 的标准 Platform error 留在具体操作中。`DesktopFramePortDriver` 把 Session 的结构化 frame/state/close 交给共享 `PlatformFrameClient`，不依赖 `WsClient`、socket factory 或字符串消息；WorkPanel 保持独立 `getCapabilities()` 宿主查询和逐请求授权。Workspace File、Artifact 和 Reference 统一使用语义化 `openDocument`，成功结果只包含 WorkPanel item 身份与 `native-html | native-image` renderer，不接收 handle、绝对路径、revision 或内部 descriptor。
@@ -92,7 +91,6 @@ Main Chat Composer 只消费 owner Chat 匹配的 `workPanel.composer.insertDraf
 - `../src/shared/data/auth/appAuth.ts`
 - `../src/shared/data/desktop/desktopScreenshot.ts`
 - `../src/shared/data/desktop/desktopFileSystem.ts`
-- `../src/shared/data/desktop/desktopQueryContext.ts`
 - `../src/shared/hooks/useDesktopRouteChange.ts`
 - `../src/shared/data/desktop/desktopContextMenu.ts`
 - `../src/features/transport/components/RealtimeTransportProvider.tsx`

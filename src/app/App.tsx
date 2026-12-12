@@ -18,7 +18,6 @@ import { MobileShell } from "@/app/layout/MobileShell";
 import { CopilotShell } from "@/app/layout/CopilotShell";
 import { AgentChatShell } from "@/app/layout/AgentChatShell";
 import { isDesktopAppMode } from "@/shared/utils/routing";
-import { initializeDesktopQueryContextBridge } from "@/shared/data/desktop/desktopQueryContext";
 import {
   I18nProvider,
   readUrlLocale,
@@ -470,10 +469,6 @@ const App: React.FC<AppProps> = ({ i18n }) => {
     fallbackLocale: "zh-CN",
     ...(i18n || {}),
   };
-
-  useEffect(() => {
-    initializeDesktopQueryContextBridge();
-  }, []);
 
   useEffect(() => initializeDesktopContextMenuBridge(), []);
 

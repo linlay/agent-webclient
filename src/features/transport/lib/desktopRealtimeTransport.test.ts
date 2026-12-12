@@ -226,6 +226,7 @@ describe("DesktopRealtimeTransport", () => {
     expect(newQuery.payload).toMatchObject({ requestId: "new-query", message: "start a new Chat", agentKey: "agent-1" });
     expect(newQuery.payload).not.toHaveProperty("chatId");
     expect(newQuery.payload).not.toHaveProperty("runId");
+    expect(newQuery.payload).not.toHaveProperty("params.desktop");
     second.frame({ frame: "stream", id: newQuery.id, event: {
       type: "chat.start", chatId: "new-chat", agentKey: "agent-1", seq: 1,
       timestamp: 1_786_890_000_002,
