@@ -504,7 +504,7 @@ describe("CopilotShell", () => {
     expect(html).not.toContain("copilot-web-preview-tabs");
   });
 
-  it("starts the first loaded agent conversation on the bare copilot route", () => {
+  it("does not auto-select the first loaded agent when agentKey is absent", () => {
     const dispatch = jest.fn();
     const dispatchEvent = globalWithStorage.window?.dispatchEvent as jest.Mock;
     const useEffectSpy = jest
@@ -512,6 +512,41 @@ describe("CopilotShell", () => {
       .mockImplementation((effect: React.EffectCallback) => {
         effect();
       });
+    useAppState.mockReturnValue({
+      ...createInitialState(),
+      agents: [
+        { key: "first-agent", name: "First Agent" },
+        { key: "second-agent", name: "Second Agent" },
+      ],
+    });
+    useAppDispatch.mockReturnValue(dispatch);
+
+    renderToStaticMarkup(React.createElement(CopilotShell));
+
+    expect(dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SET_WORKER_SELECTION_KEY" }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SET_PENDING_NEW_CHAT_AGENT_KEY" }),
+    );
+    expect(dispatchEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "agent:start-new-conversation" }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+
+    useEffectSpy.mockRestore();
+  });
+
+  it("initializes the route agent conversation on /copilot/:agentKey without navigating", () => {
+    const dispatch = jest.fn();
+    const dispatchEvent = globalWithStorage.window?.dispatchEvent as jest.Mock;
+    const useEffectSpy = jest
+      .spyOn(React, "useEffect")
+      .mockImplementation((effect: React.EffectCallback) => {
+        effect();
+      });
+    useLocation.mockReturnValue({ pathname: "/copilot/first-agent" });
+    useParams.mockReturnValue({ agentKey: "first-agent" });
     useAppState.mockReturnValue({
       ...createInitialState(),
       agents: [
