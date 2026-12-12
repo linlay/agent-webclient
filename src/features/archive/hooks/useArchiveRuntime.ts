@@ -33,6 +33,11 @@ const ARCHIVE_PAGE_SIZE = 30;
 const ARCHIVE_SEARCH_DEBOUNCE_MS = 180;
 const ARCHIVE_REFRESH_DEBOUNCE_MS = 120;
 
+async function deleteArchivedChat(chatId: string) {
+  const { data } = await deleteArchive({ chatId });
+  return data?.deleted === true ? chatId : null;
+}
+
 export type RestoredArchiveChatSummary = Pick<
   ChatSummaryResponse,
   "agentKey" | "chatId"
@@ -201,23 +206,13 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   usePushSignal("archive.deleted", reloadFromPush, options.active);
   useReconnectSignal(reloadFromPush, options.active);
 
-  const removeArchiveItems = useCallback(
-    (chatIds: string[]) => {
-      if (chatIds.length === 0) return;
-      const removed = new Set(chatIds);
-      setItems((current) => current.filter((item) => !removed.has(item.chatId)));
-      setTotal((current) => Math.max(0, current - removed.size));
-      if (selectedRef.current && removed.has(selectedRef.current)) {
-        updateSelected("");
-      }
-    },
-    [updateSelected],
-  );
-
-  const removeArchiveItem = useCallback(
-    (chatId: string) => removeArchiveItems([chatId]),
-    [removeArchiveItems],
-  );
+  const removeArchiveItems = (chatIds: string[]) => {
+    if (!chatIds.length) return;
+    const removed = new Set(chatIds);
+    setItems((current) => current.filter((item) => !removed.has(item.chatId)));
+    setTotal((current) => Math.max(0, current - removed.size));
+    if (selectedRef.current && removed.has(selectedRef.current)) updateSelected("");
+  };
 
   const filteredItems = useMemo(
     () => filterArchives(items, { archivedRange, createdRange, lastRunRange }),
@@ -252,8 +247,9 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
       okButtonProps: { danger: true },
       cancelText: t("archive.action.cancel"),
       onOk: async () => {
-        await deleteArchive({ chatId: normalizedChatId });
-        removeArchiveItem(normalizedChatId);
+        const deletedId = await deleteArchivedChat(normalizedChatId);
+        if (deletedId) removeArchiveItems([deletedId]);
+        setActionResult(deletedId ? "" : t("archive.delete.failed"));
       },
     });
   };
@@ -281,7 +277,7 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
             chat: restored as Partial<Chat> & Pick<Chat, "chatId">,
           });
         window.dispatchEvent(new CustomEvent("agent:refresh-worker-data"));
-        removeArchiveItem(normalizedChatId);
+        removeArchiveItems([normalizedChatId]);
         setActionResult(t("archive.restore.result"));
         if (openAfterRestore && result.summary)
           options.onOpenRestoredChat?.(result.summary);
@@ -353,29 +349,17 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
       okButtonProps: { danger: true },
       cancelText: t("archive.action.cancel"),
       onOk: async () => {
-        const settled = await Promise.allSettled(
-          targets.map((item) => deleteArchive({ chatId: item.chatId })),
+        const settled = await Promise.allSettled(targets.map(({ chatId }) => deleteArchivedChat(chatId)));
+        const deletedIds = settled.flatMap((result) =>
+          result.status === "fulfilled" && result.value ? [result.value] : [],
         );
-        const deletedIds = targets
-          .filter((_item, index) => {
-            const result = settled[index];
-            return (
-              result.status === "fulfilled" &&
-              result.value.data?.deleted !== false
-            );
-          })
-          .map((item) => item.chatId);
         removeArchiveItems(deletedIds);
-        const failed = targets.length - deletedIds.length;
+        const success = deletedIds.length;
+        const failed = targets.length - success;
         setActionResult(
-          failed > 0
-            ? t("archive.group.deleteResultWithFailures", {
-                success: deletedIds.length,
-                failed,
-              })
-            : t("archive.group.deleteResult", {
-                success: deletedIds.length,
-              }),
+          failed
+            ? t("archive.group.deleteResultWithFailures", { success, failed })
+            : t("archive.group.deleteResult", { success }),
         );
       },
     });

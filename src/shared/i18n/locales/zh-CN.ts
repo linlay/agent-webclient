@@ -1835,6 +1835,7 @@ export const zhCNMessages = {
   "archive.action.refresh": "刷新归档列表",
   "archive.action.restore": "还原",
   "archive.action.restoreAndOpen": "还原并打开",
+  "archive.delete.failed": "未能删除归档对话，请刷新列表后重试。",
   "archive.deleteConfirm.title": "删除归档记录",
   "archive.detail.archivedAt": "归档于 {time}",
   "archive.detail.attachmentsUnavailable": "附件信息暂不可用，对话内容仍可预览。",

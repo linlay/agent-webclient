@@ -1742,6 +1742,7 @@ export const enUSMessages = {
   "archive.action.refresh": "Refresh archived chats",
   "archive.action.restore": "Restore",
   "archive.action.restoreAndOpen": "Restore and open",
+  "archive.delete.failed": "Couldn’t delete the archived conversation. Refresh the list and try again.",
   "archive.deleteConfirm.title": "Delete archive record",
   "archive.detail.archivedAt": "Archived at {time}",
   "archive.detail.attachmentsUnavailable": "Attachment information is unavailable. The conversation is still viewable.",
