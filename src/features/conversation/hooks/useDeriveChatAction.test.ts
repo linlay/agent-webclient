@@ -43,6 +43,17 @@ describe("derive chat conversation action", () => {
   });
   afterEach(() => dispatchEvent.mockRestore());
 
+  it("does not fork an external session or apply another agent's restrictions", async () => {
+    mockState.currentAgent = { key: "external", name: "Project", mode: "", engine: "acp" };
+    mockState.chatAgentById.set("chat_1", "external");
+    const action = readAction();
+    expect(action.isDisabled("run_1")).toBe(true);
+    await action.execute("run_1");
+    expect(mockDeriveChat).not.toHaveBeenCalled();
+    mockState.chatAgentById.set("chat_1", "other");
+    expect(readAction().isDisabled("run_1")).toBe(false);
+  });
+
   it("refreshes the directory then opens the created chat with composer focus", async () => {
     await readAction().execute("run_1");
 

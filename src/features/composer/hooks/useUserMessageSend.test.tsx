@@ -124,3 +124,25 @@ it.each([false, true])("routes a first BOT message through Platform with staged 
   expect(mockSend.mock.calls[0][0].primary).toBeUndefined();
   expect(mockQuery).not.toHaveBeenCalled();
 });
+
+it("sends only ACP text and routing identifiers despite stale Native controls", async () => {
+  mockQuery.mockReturnValue({
+    identity: Promise.resolve({chatId: "chat-a", runId: "acp-run", owner: {kind: "agent", agentKey: "agent-a"}}),
+    completion: Promise.resolve({reason: "done", lastSeq: 1}),
+    detach: jest.fn(),
+  });
+  const h = setup("");
+  h.stateRef.current = {
+    ...h.stateRef.current, streaming: false, currentChatActiveRun: null, planningMode: true,
+    currentAgent: {key: "agent-a", name: "ACP", engine: "acp", mode: ""},
+  };
+  await h.actions.sendMessage("with file", [{type: "file", url: "@chat/example"}]);
+  expect(mockQuery).not.toHaveBeenCalled();
+  await h.actions.sendMessage("hello", [], [], {stale: true}, "full_access", {key: "native"}, "chat-a", "agent-a", true, "", "req-acp");
+  expect(mockQuery).toHaveBeenCalledTimes(1);
+  expect(mockQuery.mock.calls[0][0]).toEqual({
+    requestId: "req-acp", message: "hello", chatId: "chat-a", owner: {kind: "agent", agentKey: "agent-a"},
+    signal: expect.anything(), onEvent: expect.any(Function),
+  });
+  expect(mockSend).not.toHaveBeenCalled();
+});

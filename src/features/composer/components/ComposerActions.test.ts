@@ -62,6 +62,21 @@ describe("ComposerActions", () => {
     onAddReference: jest.fn(),
   };
 
+  it.each([true, false])("keeps ACP settings separate from Native controls while streaming=%s", (isStreaming) => {
+    const html = renderToStaticMarkup(React.createElement(ComposerActions, {
+      ...baseProps,
+      isStreaming,
+      sendDisabled: isStreaming,
+      renderSettings: (_compact: boolean, disabled: boolean) =>
+        React.createElement("span", { "data-locked": disabled }, "External settings"),
+    }));
+    expect(html).toContain("External settings");
+    expect(html).not.toContain("query-settings-controls");
+    expect(html).not.toContain("composer-plus-btn");
+    expect(html).not.toContain("controls-form");
+    if (isStreaming) expect(html).toContain("interrupt-btn");
+  });
+
   it("renders permission controls and interrupt while streaming", () => {
     const html = renderToStaticMarkup(
       React.createElement(ComposerActions, {

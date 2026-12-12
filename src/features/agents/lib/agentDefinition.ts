@@ -290,6 +290,8 @@ export function firstAdminAgentDiagnosticMessage(value: unknown): string {
 export function hasEditableAdminDefinition(
   detail: EditableAgentDetail | null,
 ): boolean {
+  // Structured editing always writes Native mode and defaults. Use source for external projects.
+  if (detail?.engine === "acp" || detail?.definition?.engine === "acp") return false;
   if (!detail || !isInvalidAdminAgent(detail)) return true;
   return Boolean(detail.definition);
 }
@@ -440,8 +442,6 @@ export function parseJsonField(
 export function normalizeModeForForm(value: unknown): string {
   switch (toText(value).toUpperCase()) {
     case "PROXY":
-    case "ACP-PROXY":
-    case "ACP_PROXY":
       return "PROXY";
     case "ONESHOT":
     // REACT is the spelling used before the general type was renamed; Agent

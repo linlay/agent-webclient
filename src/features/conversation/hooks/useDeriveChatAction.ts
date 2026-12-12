@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { resolveCurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
 import { useAppContext } from "@/app/state/AppContext";
 import {
   deriveChatFromRun,
@@ -29,13 +30,15 @@ export function dispatchDerivedChatNavigation(chatId: string): void {
 }
 
 export function useDeriveChatAction() {
-  const { state: { chatId }, dispatch } = useAppContext();
+  const { state, dispatch } = useAppContext();
+  const { chatId } = state;
+  const external = state.currentAgent?.engine === "acp" && resolveCurrentWorkerSummary(state)?.raw?.engine === "acp";
   const { t } = useI18n();
   const message = useAppMessage();
 
   const isDisabled = useCallback(
-    (runId: string) => isDeriveChatActionDisabled({ chatId, runId }),
-    [chatId],
+    (runId: string) => external || isDeriveChatActionDisabled({ chatId, runId }),
+    [chatId, external],
   );
 
   const execute = useCallback(

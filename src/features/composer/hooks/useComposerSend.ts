@@ -68,6 +68,7 @@ type ComposerSendAttachmentMeta = {
 };
 
 interface UseComposerSendInput {
+  prepareSend?: () => Promise<boolean>;
   attachmentChatId: string;
   accessLevel?: QueryAccessLevel;
   clearComposerAttachments: () => void;
@@ -146,6 +147,9 @@ interface UseComposerSendInput {
 }
 
 export function useComposerSend(input: UseComposerSendInput) {
+  const { prepareSend } = input;
+  const latestDraft = useRef(input.inputValue);
+  latestDraft.current = input.inputValue;
   const {
     attachmentChatId,
     accessLevel,
@@ -259,7 +263,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     prevMainRuntimeRef.current = { chatId: currentState.chatId, runId, running: mainChatRunning };
     // A temporary restore gate must not consume the running-to-idle edge.
     // Keep its identity until we can send, or a chat/run change invalidates it.
-    if (previous.chatId !== currentState.chatId || mainChatRunning || runtime.running ||
+    if (prepareSend || previous.chatId !== currentState.chatId || mainChatRunning || runtime.running ||
       (runId && runId !== previous.runId)) {
       pendingQueueContinuationRef.current = null;
       return;
@@ -294,7 +298,7 @@ export function useComposerSend(input: UseComposerSendInput) {
         detail: { message: firstQueued.message, chatId: currentState.chatId, ...(firstQueued.references?.length ? { references: firstQueued.references, attachments: normalizeTimelineAttachments(firstQueued.references) } : {}) },
       }),
     );
-  }, [mainChatRunning, state.pendingSteers, state.chatId, state.runId, state.chatTransition, state.chatSurfaceBlocked, state.agentAvailability, dispatch, stateRef, activeQuerySessionRequestIdRef, querySessionsRef, messageApi, t]);
+  }, [prepareSend, mainChatRunning, state.pendingSteers, state.chatId, state.runId, state.chatTransition, state.chatSurfaceBlocked, state.agentAvailability, dispatch, stateRef, activeQuerySessionRequestIdRef, querySessionsRef, messageApi, t]);
 
   const resolveCurrentRunId = useCallback(() => {
     const currentState = stateRef.current || state;
@@ -477,6 +481,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     }
   }, [state.pendingSteers]);
   const handleSteer = useCallback(async (steerId: string, prepared?: PendingSteer) => {
+    if (resolveCurrentWorkerSummary(stateRef.current)?.raw?.engine === "acp") return;
     if (isAgentExecutionBlocked(stateRef.current)) return;
     const currentState = stateRef.current;
     const chatId = String(currentState.chatId || "").trim();
@@ -535,7 +540,8 @@ export function useComposerSend(input: UseComposerSendInput) {
     }
   }, [dispatch, resolveCurrentOwner, runs, messageApi, stateRef, t]);
 
-  const handleSend = useCallback((directSteer = false) => {
+  const handleSend = useCallback(async (directSteer = false) => {
+    if (prepareSend && (mainChatRunning || directSteer || !inputValue.trim() || sendReferences.length)) return;
     directSteer = directSteer || Array.from(stateRef.current.timelineNodes.values()).some(node => node.runId === stateRef.current.runId && node.toolWait && node.status === "running" && !node.result);
     if (isAgentExecutionBlocked(stateRef.current)) return;
     // A BOT Chat queues messages, so only it may send while a question waits.
@@ -546,7 +552,7 @@ export function useComposerSend(input: UseComposerSendInput) {
 
     const currentState = stateRef.current || state;
     const includesUrl = hasUrlReference(sendReferences);
-    const literalDraft = includesUrl || (!currentState.chatId && currentState.literalNewChatDraft);
+    const literalDraft = Boolean(prepareSend) || includesUrl || (!currentState.chatId && currentState.literalNewChatDraft);
     const selectedSlashItem = !literalDraft && !directSteer && showSlashPalette ? selectSlashItem() : null;
     if (selectedSlashItem) {
       if (selectedSlashItem.kind === "command") {
@@ -567,6 +573,14 @@ export function useComposerSend(input: UseComposerSendInput) {
     if (includesUrl && (activeChatId || !message)) {
       if (activeChatId) void messageApi.warning(t("composer.reference.url.newChatOnly"));
       return;
+    }
+    if (prepareSend) {
+      const agentKey = resolveCurrentWorkerSummary(currentState)?.sourceId;
+      const transition = currentState.chatTransition?.seq;
+      if (!(await prepareSend()) || latestDraft.current.trim() !== message ||
+          stateRef.current.chatId !== activeChatId || stateRef.current.chatTransition?.seq !== transition ||
+          resolveCurrentWorkerSummary(stateRef.current)?.sourceId !== agentKey ||
+          resolveMainChatRuntime(stateRef.current, activeQuerySessionRequestIdRef, querySessionsRef).running) return;
     }
     const compactAction = literalDraft ? null : parseCompactSlashInput(message);
     if (compactAction !== null) {
@@ -712,17 +726,20 @@ export function useComposerSend(input: UseComposerSendInput) {
           chatId: pendingChatId || undefined,
           ...(owner?.kind === "agent" ? { agentKey: owner.agentKey } : {}),
 
-          references: sendReferences,
-          attachments: sendAttachmentMeta,
-          accessLevel,
-          model: modelOverride,
-          params: controlParams,
-          editingMode: editingModeAvailable ? currentState.editingMode ?? false : undefined,
-          skillReferenceAgentKey,
+          ...(prepareSend ? {} : {
+            references: sendReferences,
+            attachments: sendAttachmentMeta,
+            accessLevel,
+            model: modelOverride,
+            params: controlParams,
+            editingMode: editingModeAvailable ? currentState.editingMode ?? false : undefined,
+            skillReferenceAgentKey,
+          }),
         },
       }),
     );
   }, [
+    prepareSend,
     attachmentChatId,
     accessLevel,
     clearComposerAttachments,

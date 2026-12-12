@@ -82,6 +82,7 @@ interface ComposerActionsProps extends Omit<
   | "onTogglePlanningMode"
   | "onEditingModeChange"
 > {
+  renderSettings?: (compact: boolean, disabled: boolean) => React.ReactNode;
   accessLevel: QueryAccessLevel;
   defaultAccessLevel?: QueryAccessLevel;
   accessDisabled?: boolean;
@@ -133,6 +134,7 @@ const ComposerActionsPure: React.FC<
   }
 > = ({
   interactionConfig,
+  renderSettings,
   accessLevel,
   defaultAccessLevel,
   accessDisabled,
@@ -342,7 +344,7 @@ const ComposerActionsPure: React.FC<
   );
   return (
     <Flex vertical style={{ width: "100%" }}>
-      {isCopilot && (
+      {isCopilot && !renderSettings && (
         <Flex gap={4} style={{ overflow: "auto" }}>
           <ControlsForm
             disabled={interactionDisabled || isFrontendActive || isStreaming}
@@ -352,7 +354,7 @@ const ComposerActionsPure: React.FC<
       )}
       <div ref={controlRowRef} className={COMPOSER_CONTROL_ROW_CLASS}>
         <div className={COMPOSER_PLUS_WRAP_CLASS}>
-          {statusNotice ?? (
+          {statusNotice ?? (renderSettings ? null : (
             <>
               <AddMenuTrigger
                 interactionConfig={interactionConfig}
@@ -488,22 +490,24 @@ const ComposerActionsPure: React.FC<
                 />
               )}
             </>
-          )}
+          ))}
         </div>
         {isStreaming ? (
           <>
-            <QuerySettingsControls
-              interactionConfig={interactionConfig}
-              accessLevel={accessLevel}
-              defaultAccessLevel={defaultAccessLevel}
-              accessDisabled={accessDisabled}
-              accessPending={accessPending}
-              disabled={true}
-              compact={compact}
-              modelOverride={modelOverride}
-              onAccessLevelChange={onAccessLevelChange}
-              onModelOverrideChange={onModelOverrideChange}
-            />
+            {renderSettings ? renderSettings(compact, true) : (
+              <QuerySettingsControls
+                interactionConfig={interactionConfig}
+                accessLevel={accessLevel}
+                defaultAccessLevel={defaultAccessLevel}
+                accessDisabled={accessDisabled}
+                accessPending={accessPending}
+                disabled={true}
+                compact={compact}
+                modelOverride={modelOverride}
+                onAccessLevelChange={onAccessLevelChange}
+                onModelOverrideChange={onModelOverrideChange}
+              />
+            )}
             {/* 发送与中断互斥占用同一个位置：真能引导时才换成发送按钮，否则保留
                 中断按钮。sendDisabled 在运行中已经包含了“存在可引导内容”这一条件。 */}
             {!sendDisabled && !isVoiceMode ? (
@@ -528,18 +532,20 @@ const ComposerActionsPure: React.FC<
           </>
         ) : !isVoiceMode ? (
           <>
-            <QuerySettingsControls
-              interactionConfig={interactionConfig}
-              accessLevel={accessLevel}
-              defaultAccessLevel={defaultAccessLevel}
-              accessDisabled={accessDisabled}
-              accessPending={accessPending}
-              disabled={interactionDisabled || isFrontendActive}
-              compact={compact}
-              modelOverride={modelOverride}
-              onAccessLevelChange={onAccessLevelChange}
-              onModelOverrideChange={onModelOverrideChange}
-            />
+            {renderSettings ? renderSettings(compact, interactionDisabled || isFrontendActive) : (
+              <QuerySettingsControls
+                interactionConfig={interactionConfig}
+                accessLevel={accessLevel}
+                defaultAccessLevel={defaultAccessLevel}
+                accessDisabled={accessDisabled}
+                accessPending={accessPending}
+                disabled={interactionDisabled || isFrontendActive}
+                compact={compact}
+                modelOverride={modelOverride}
+                onAccessLevelChange={onAccessLevelChange}
+                onModelOverrideChange={onModelOverrideChange}
+              />
+            )}
             {dictationEnabled && speechSupported ? (
               <UiButton
                 className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}

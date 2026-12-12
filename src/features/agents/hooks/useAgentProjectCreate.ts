@@ -1,3 +1,4 @@
+import { getEngineDirectory } from "@/shared/data/api/requests/agentEngine";
 import { listKBases } from "@/shared/data/api/requests/kbases";
 import type { KnowledgeBase } from "@/shared/data/api/dto/kbases";
 import { useRef, useState } from "react";
@@ -24,7 +25,8 @@ const PROBLEM_MESSAGES: Record<ProjectCreationProblem, string> = {
   typeUnavailable: "leftSidebar.createProject.typeUnavailable",
   directoryRequired: "leftSidebar.createProject.directoryRequired",
   modelRequired: "leftSidebar.createProject.modelRequired",
-  acpBridgeRequired: "leftSidebar.createProject.acpRequired",
+  engineUnavailable: "leftSidebar.createProject.engineUnavailable",
+  engineRequired: "leftSidebar.createProject.acpRequired",
 };
 
 function errorMessage(error: unknown): string {
@@ -132,7 +134,7 @@ export function useAgentProjectCreate(options: {
     : null;
 
   const submit = async () => {
-    if (!creationOptions || !selection || submitting) return;
+    if (!creationOptions || !selection || submitting || optionsLoading) return;
     if (problem) {
       setError(t(PROBLEM_MESSAGES[problem]));
       return;
@@ -140,6 +142,22 @@ export function useAgentProjectCreate(options: {
     setSubmitting(true);
     setError("");
     try {
+      // Recheck installations only for external projects. Never silently substitute an engine.
+      if (selection.typeKey === "acp") {
+        const seq = loadSeq.current;
+        const { data: engineDirectory } = await getEngineDirectory();
+        if (seq !== loadSeq.current) return;
+        const latest = {
+          ...creationOptions,
+          types: creationOptions.types.map(type => type.key === "acp" ? { ...type, engineDirectory } : type),
+        };
+        setCreationOptions(latest);
+        const currentProblem = projectCreationProblem(latest, selection, workspaceDir);
+        if (currentProblem) {
+          setError(t(PROBLEM_MESSAGES[currentProblem]));
+          return;
+        }
+      }
       const request = buildProjectCreateRequest(creationOptions, selection, workspaceDir, projectName);
       const choice = libraryChoice || (selection.typeKey === "kbase" ? "__new__" : "");
       if (selection.typeKey !== "acp") {
@@ -193,8 +211,8 @@ export function useAgentProjectCreate(options: {
       updateSelection((current, loaded) => setProjectCreationGroups(loaded, current, groupKeys)),
     setModelKey: (modelKey: string) =>
       updateSelection((current) => ({ ...current, modelKey })),
-    setAcpBridgeId: (acpBridgeId: string) =>
-      updateSelection((current) => ({ ...current, acpBridgeId })),
+    setEngineId: (engineId: string) =>
+      updateSelection((current) => ({ ...current, engineId })),
     openBrowser: () => void openDirectoryBrowser(),
     closeBrowser: directory.close,
     browseTo: directory.browseTo,

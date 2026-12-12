@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Flex, Input, Modal, Radio, Select, Spin } from
 import type { AgentProjectCreateRuntime } from "@/features/agents/hooks/useAgentProjectCreate";
 import {
   findProjectCreationType,
+  isProjectEngineAvailable,
+  projectEngineStatus,
   resolveProjectCreationModel,
 } from "@/features/agents/lib/projectCreation";
 import type { AgentCreationGroupOption, AgentCreationTypeKey } from "@/shared/data";
@@ -52,7 +54,7 @@ export const AgentProjectCreateDialog: React.FC<{
   const { creationOptions: options, selection } = runtime;
   const type = options && selection ? findProjectCreationType(options, selection.typeKey) : undefined;
   const effectiveModelKey = options && selection ? resolveProjectCreationModel(options, selection) : "";
-  const bridges = type?.acpBridges ?? [];
+  const engines = type?.engineDirectory?.engines ?? [];
 
   const capabilityGroups = useMemo(() => {
     const defaults = new Set(type?.defaultGroups ?? []);
@@ -68,7 +70,7 @@ export const AgentProjectCreateDialog: React.FC<{
       open={runtime.open}
       width="min(560px, calc(100vw - 32px))"
       centered
-      onCancel={runtime.close}
+      onCancel={runtime.submitting ? undefined : runtime.close}
       footer={[
         <Button key="cancel" onClick={runtime.close} disabled={runtime.submitting}>
           {t("leftSidebar.createProject.cancel")}
@@ -77,7 +79,7 @@ export const AgentProjectCreateDialog: React.FC<{
           key="create"
           type="primary"
           loading={runtime.submitting}
-          disabled={!options || !selection || Boolean(runtime.problem)}
+          disabled={!options || !selection || runtime.optionsLoading || Boolean(runtime.problem)}
           onClick={runtime.submit}
         >
           {runtime.submitting
@@ -132,7 +134,7 @@ export const AgentProjectCreateDialog: React.FC<{
                     <span className={styles.typeLabel}>
                       <MaterialIcon name={projectTypes[item.key]?.icon ?? "robot_2"} className={styles.typeIcon} />
                       {t(`leftSidebar.createProject.type.${item.key}`)}
-                      {!item.available && <span style={hintStyle}>{item.key === "acp" ? t("leftSidebar.createProject.noAcpProxy") : item.unavailableReason}</span>}
+                      {!item.available && <span style={hintStyle}>{item.key === "acp" ? t("leftSidebar.createProject.noExternalEngine") : item.unavailableReason}</span>}
                     </span>
                   </Radio.Button>
                 ))}
@@ -203,12 +205,25 @@ export const AgentProjectCreateDialog: React.FC<{
               <div>
                 <label style={labelStyle}>{t("leftSidebar.createProject.acpEngine")}</label>
                 <Select
-                  value={selection.acpBridgeId || undefined}
-                  disabled={runtime.submitting || bridges.length === 0}
+                  value={selection.engineId || undefined}
+                  disabled={runtime.submitting || runtime.optionsLoading}
                   style={{ width: "100%" }}
-                  options={bridges.map((bridge) => ({ value: bridge.id, label: bridge.id }))}
-                  placeholder={t("leftSidebar.createProject.noAcpProxy")}
-                  onChange={runtime.setAcpBridgeId}
+                  options={[
+                    ...(selection.engineId && !engines.some(engine => engine.engineId === selection.engineId)
+                      ? [{
+                          value: selection.engineId,
+                          label: `${selection.engineId} — ${t("leftSidebar.createProject.engineUnavailable")}`,
+                          disabled: true,
+                        }]
+                      : []),
+                    ...engines.map(engine => ({
+                      value: engine.engineId,
+                      label: `${engine.engineId} — ${t(`leftSidebar.createProject.engineState.${projectEngineStatus(engine)}`)}`,
+                      disabled: !isProjectEngineAvailable(engine),
+                    })),
+                  ]}
+                  placeholder={t("leftSidebar.createProject.noExternalEngine")}
+                  onChange={runtime.setEngineId}
                 />
               </div>
             ) : null}

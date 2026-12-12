@@ -21,6 +21,7 @@ export interface AgentControl {
 }
 
 export interface Agent {
+  engine?: "native" | "acp";
   deviceName?: string;
   deviceId?: string;
   defaultAccessLevel?: "ask_for_approval" | "auto_approve" | "full_access";

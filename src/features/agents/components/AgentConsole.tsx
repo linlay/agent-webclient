@@ -1867,7 +1867,8 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
             ) : (
               <div className={AGENT_UNEDITABLE_CLASS_NAME}>
                 <MaterialIcon name="warning" />
-                <span>{t("agentConsole.diagnostics.uneditable")}</span>
+                <span>{t(detail?.engine === "acp" || detail?.definition?.engine === "acp"
+                  ? "agentConsole.diagnostics.externalSource" : "agentConsole.diagnostics.uneditable")}</span>
               </div>
             )}
           </Spin>

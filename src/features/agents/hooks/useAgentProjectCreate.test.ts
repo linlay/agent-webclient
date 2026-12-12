@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { loadAgentCreationOptions, listHostDirectories } from "@/shared/data";
+import { getEngineDirectory } from "@/shared/data/api/requests/agentEngine";
+import { createAgent, loadAgentCreationOptions, listHostDirectories } from "@/shared/data";
 import { listKBases } from "@/shared/data/api/requests/kbases";
 import { canUseDesktopFileSystemBridge, selectWorkspaceDirectory } from "@/shared/data/desktop/desktopFileSystem";
 import {
@@ -9,6 +10,7 @@ import {
   type AgentProjectCreateRuntime,
 } from "./useAgentProjectCreate";
 
+jest.mock("@/shared/data/api/requests/agentEngine", () => ({ getEngineDirectory: jest.fn() }));
 jest.mock("@/shared/data", () => ({
   ...jest.requireActual("@/shared/data"),
   createAgent: jest.fn(),
@@ -98,6 +100,32 @@ describe("useAgentProjectCreate host directory browser", () => {
     expect(runtime.workspaceDir).toBe("/home/a/b");
     expect(runtime.projectName).toBe("b");
     expect(runtime.browserOpen).toBe(false);
+  });
+
+  it("checks directory freshness before creating a project without Native defaults", async () => {
+    const entry = { engineId: "example/agent", enabled: true, syncState: "applied", dependencyState: "unknown" };
+    const engineDirectory = { ready: true, engines: [entry] };
+    jest.mocked(loadAgentCreationOptions).mockResolvedValue({
+      types: [{ key: "acp", engine: "acp", available: true, engineDirectory }], groups: [], models: [],
+    } as any);
+    await act(async () => runtime.reloadOptions());
+    act(() => runtime.setWorkspaceDir("/project"));
+    jest.mocked(getEngineDirectory).mockResolvedValueOnce({ code: 0, data: { ready: true, engines: [] } } as any);
+    await act(async () => runtime.submit());
+    expect(createAgent).not.toHaveBeenCalled();
+    expect(runtime.problem).toBe("engineUnavailable");
+    expect(runtime.open).toBe(true);
+    await act(async () => runtime.reloadOptions());
+    jest.mocked(getEngineDirectory).mockResolvedValueOnce({ code: 0, data: engineDirectory } as any);
+    jest.mocked(createAgent).mockResolvedValueOnce({ code: 0, data: { key: "created" } } as any);
+    await act(async () => runtime.submit());
+    expect(createAgent).toHaveBeenCalledWith({
+      isProject: true,
+      definition: {
+        name: "project", engine: "acp",
+        runtimeConfig: { workspaceRoot: "/project", engineId: "example/agent" },
+      },
+    });
   });
 
   it("cannot confirm the previous directory after a failed request", async () => {
