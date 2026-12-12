@@ -6,7 +6,7 @@ import composerPresentation from "@/features/composer/components/ComposerPresent
 import { FailedSubmissions } from "./FailedSubmissions";
 import { readComposerModel } from "../lib/composerModelSelection";
 import { mergeRunAccessLevel, resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
-import { readComposerAccessLevel, readComposerAccessOverride, resolveComposerAccessScope } from "../lib/composerAccessLevel";
+import { readComposerAccessLevel, readComposerQueryAccessLevel, resolveComposerAccessScope } from "../lib/composerAccessLevel";
 import { AgentConfigurationLink } from "@/features/composer/components/AgentConfigurationLink";
 import { setPackageSelection, skillIdentity, toggleSkillSelection } from "../lib/skillPackages";
 import { SelectionAnnotations } from "@/features/selection/components/SelectionAnnotations";
@@ -293,7 +293,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   }, [dispatch, accessTarget]);
   const rawDefaultAccessLevel = currentWorker?.raw?.defaultAccessLevel;
   const defaultAccessLevel: QueryAccessLevel = rawDefaultAccessLevel === "auto_approve" || rawDefaultAccessLevel === "full_access" ? rawDefaultAccessLevel : "ask_for_approval";
-  const accessOverride = readComposerAccessOverride(state, accessTarget);
+  const queryAccessLevel = readComposerQueryAccessLevel(state, accessTarget);
   const observedAccess = state.runtimeAccessLevelByRun?.[JSON.stringify([accessScope, state.chatId, activeRunId])];
   const activeSummary = state.currentChatActiveRun?.chatId === state.chatId ? state.currentChatActiveRun : null;
   const activeAccess = activeSummary && resolveRunAccessLevel({
@@ -806,7 +806,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     interruptCurrentRun,
   } = useComposerSend({
     attachmentChatId,
-    accessLevel: interactionConfig.accessLevel ? accessOverride ?? "default" : "default",
+    accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
     backgroundCommandText: {
       rememberPending: t("composer.background.remember.pending"),
       rememberError: t("composer.background.remember.error"),
@@ -932,7 +932,13 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     isRunActive:
       isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun,
     setAccessLevel,
-    onConfirmed: snapshot => dispatch({ type: "SYNC_COMPOSER_ACCESS_LEVEL", scope: accessScope, chatId: state.chatId, snapshot }),
+    onConfirmed: (snapshot, committed = true) => dispatch({
+      type: "SYNC_COMPOSER_ACCESS_LEVEL",
+      scope: accessScope,
+      chatId: state.chatId,
+      snapshot,
+      mode: committed ? "commit" : "active",
+    }),
     messageApi: message,
     t,
   });

@@ -27,7 +27,7 @@ interface ApplyRuntimeAccessLevelChangeOptions {
   activeRunOwner: RunOwner | null;
   isRunActive: boolean;
   setAccessLevel: SetAccessLevel;
-  onConfirmed: (snapshot: RunAccessLevelSnapshot) => void;
+  onConfirmed: (snapshot: RunAccessLevelSnapshot, committed?: boolean) => void;
   messageApi: RuntimeAccessMessageApi;
   t: Translate;
   requestIdFactory?: () => string;
@@ -91,7 +91,7 @@ export async function applyRuntimeAccessLevelChange({
         (ack.accessLevel !== "ask_for_approval" && ack.accessLevel !== "auto_approve" && ack.accessLevel !== "full_access")) {
       throw new Error(t("composer.accessLevel.invalidReceipt"));
     }
-    onConfirmed({ runId: ack.runId, accessLevel: ack.accessLevel, version: ack.version });
+    onConfirmed({ runId: ack.runId, accessLevel: ack.accessLevel, version: ack.version }, true);
     return true;
   } catch (error) {
     // A lost reply can follow a committed update. Reconcile without replaying the mutation.
@@ -100,8 +100,9 @@ export async function applyRuntimeAccessLevelChange({
       if (data?.activeRun?.runId === activeRunId) {
         const snapshot = resolveRunAccessLevel({ chatId, runId: activeRunId, activeRun: data.activeRun, events: [] });
         if (snapshot) {
-          onConfirmed(snapshot);
-          if (snapshot.accessLevel === nextAccessLevel) return true;
+          const committed = snapshot.accessLevel === nextAccessLevel;
+          onConfirmed(snapshot, committed);
+          if (committed) return true;
         }
       }
     } catch { /* The live event stream can still confirm the state. */ }

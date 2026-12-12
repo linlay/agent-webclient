@@ -12,6 +12,8 @@ import { createSelectedTextFragment, selectedTextReferenceToAttachment } from "@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createInitialState } from "@/app/state/state";
+import { appReducer } from "@/app/state/reducer";
+import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
 import { ComposerArea } from "@/features/composer/components/ComposerArea";
 import * as mobileRoutes from "@/shared/utils/mobileRoutes";
 
@@ -810,6 +812,98 @@ describe("ComposerArea", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("keeps runtime-confirmed auto_approve after the run finishes for both display and next query", () => {
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent",
+      sourceId: "agent_a",
+      relatedChats: [],
+      raw: { mode: "GENERAL", interactionConfig: interactionDefaults("GENERAL") },
+    });
+    const baseState = createInitialState();
+    const scope = resolveComposerAccessScope(baseState.accessToken);
+    let state = appReducer(baseState, {
+      type: "SET_COMPOSER_ACCESS_LEVEL",
+      target: { scope, chatId: "chat_1", agentKey: "" },
+      value: "ask_for_approval",
+      initializeOnly: true,
+    });
+    state = {
+      ...state,
+      chatId: "chat_1",
+      runId: "run_1",
+      streaming: true,
+      currentChatActiveRun: {
+        chatId: "chat_1",
+        runId: "run_1",
+        agentKey: "agent_a",
+        accessLevel: "ask_for_approval",
+        accessLevelVersion: 1,
+      },
+    };
+    const dispatch = jest.fn(action => { state = appReducer(state, action); });
+    useAppState.mockImplementation(() => state);
+    useAppDispatch.mockReturnValue(dispatch);
+    useAppContext.mockImplementation(() => ({ stateRef: { current: state }, dispatch }));
+
+    renderToStaticMarkup(React.createElement(ComposerArea));
+    expect(mockComposerActionsProps[0].accessLevel).toBe("ask_for_approval");
+
+    // Simulate backend confirmation during active run.
+    const runtimeCall = mockUseRuntimeAccessLevel.mock.calls[mockUseRuntimeAccessLevel.mock.calls.length - 1][0];
+    runtimeCall.onConfirmed({ runId: "run_1", accessLevel: "auto_approve", version: 2 }, true);
+
+    // Run finishes: streaming stops and currentChatActiveRun clears.
+    state = { ...state, streaming: false, currentChatActiveRun: null };
+    mockComposerActionsProps.length = 0;
+    mockComposerSendInputs.length = 0;
+
+    renderToStaticMarkup(React.createElement(ComposerArea));
+    expect(mockComposerActionsProps[0].accessLevel).toBe("auto_approve");
+    expect(mockComposerSendInputs[0].accessLevel).toBe("auto_approve");
+  });
+
+  it("inherits last-run permission for completed history Chat without local override, while keeping New Chat on default", () => {
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent",
+      sourceId: "agent_a",
+      relatedChats: [],
+      raw: { mode: "GENERAL", interactionConfig: interactionDefaults("GENERAL") },
+    });
+    const baseState = createInitialState();
+    const scope = resolveComposerAccessScope(baseState.accessToken);
+    let state = appReducer(baseState, {
+      type: "SYNC_COMPOSER_ACCESS_LEVEL",
+      scope,
+      chatId: "history_chat",
+      snapshot: { runId: "run_hist", accessLevel: "auto_approve", version: 1 },
+      mode: "history",
+    });
+    state = { ...state, chatId: "history_chat", streaming: false, currentChatActiveRun: null };
+    useAppState.mockReturnValue(state);
+    useAppContext.mockReturnValue({ stateRef: { current: state } });
+
+    renderToStaticMarkup(React.createElement(ComposerArea));
+    expect(mockComposerActionsProps[0].accessLevel).toBe("auto_approve");
+    expect(mockComposerSendInputs[0].accessLevel).toBe("auto_approve");
+
+    // New Chat without explicit selection displays Agent default while sending "default".
+    mockComposerActionsProps.length = 0;
+    mockComposerSendInputs.length = 0;
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent",
+      sourceId: "agent_a",
+      relatedChats: [],
+      raw: { mode: "GENERAL", defaultAccessLevel: "auto_approve", interactionConfig: interactionDefaults("GENERAL") },
+    });
+    const newChatState = { ...state, chatId: "" };
+    useAppState.mockReturnValue(newChatState);
+    useAppContext.mockReturnValue({ stateRef: { current: newChatState } });
+
+    renderToStaticMarkup(React.createElement(ComposerArea));
+    expect(mockComposerActionsProps[0].accessLevel).toBe("auto_approve");
+    expect(mockComposerSendInputs[0].accessLevel).toBe("default");
   });
 
 });

@@ -10,7 +10,7 @@ import { t } from "@/shared/i18n";
 import { rejectAgentCheck } from "@/features/agents/lib/agentRefresh";
 import { requestSkillsRefresh } from "@/features/skills/lib/skillRefresh";
 import { getDataSessionRevision } from "@/shared/data/auth/dataSession";
-import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
+import { resolveComposerAccessScope, toConcreteAccessLevel } from "@/features/composer/lib/composerAccessLevel";
 import { isAgentExecutionBlocked } from "@/features/agents/lib/agentAvailability";
 import { canContinueChat, hasQueryHistory, hasSendableQuery } from "@/features/composer/lib/sendEligibility";
 import { useCallback, useEffect } from "react";
@@ -43,6 +43,7 @@ import {
   markSessionSnapshotApplied,
   type LiveQuerySession,
 } from "@/features/conversation/lib/conversationSession";
+import { readRunAccessLevelEvent } from "@/features/runs/lib/accessLevel";
 import { readRunAgentKeyFromEvent } from "@/features/runs/lib/runAgentIdentity";
 import {
   resolvePreferredRunOwner,
@@ -546,7 +547,8 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           }
           dispatch({ type: "SET_CHAT_ID", chatId: receipt.chatId });
           dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId: receipt.chatId, agentKey: selectedAgentKey });
-          if (isNewChatQuery && accessLevel) dispatch({ type: "SET_COMPOSER_ACCESS_LEVEL", target: { scope: accessScope, chatId: receipt.chatId, agentKey: "" }, value: accessLevel, initializeOnly: true });
+          const concreteAccessLevel = toConcreteAccessLevel(accessLevel);
+          if (isNewChatQuery && concreteAccessLevel) dispatch({ type: "SET_COMPOSER_ACCESS_LEVEL", target: { scope: accessScope, chatId: receipt.chatId, agentKey: "" }, value: concreteAccessLevel, initializeOnly: true });
           if (isNewChatQuery && model?.key) dispatch({ type: "SET_COMPOSER_MODEL", target: { scope: accessScope, chatId: receipt.chatId, agentKey: "" }, value: model, initializeOnly: true });
           if (isNewChatQuery && (!pendingRoute || pendingRoute === readPendingAgentChatRoute())) notifyNewChatCreated({ chatId: receipt.chatId, agentKey: selectedAgentKey });
           if (typeof window !== "undefined" && receipt.runId && receipt.runId !== stateRef.current.currentChatActiveRun?.runId) {
@@ -651,11 +653,12 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         });
       };
       const initializeChatAccess = (nextChatId: string) => {
-        if (!isNewChatQuery || !nextChatId || !accessLevel) return;
+        const concreteAccessLevel = toConcreteAccessLevel(accessLevel);
+        if (!isNewChatQuery || !nextChatId || !concreteAccessLevel) return;
         dispatch({
           type: "SET_COMPOSER_ACCESS_LEVEL",
           target: { scope: accessScope, chatId: nextChatId, agentKey: "" },
-          value: accessLevel,
+          value: concreteAccessLevel,
           initializeOnly: true,
         });
       };
@@ -791,6 +794,21 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         }
 
         const type = toText(event.type);
+        const incomingAccessLevel = readRunAccessLevelEvent(event);
+        const backgroundChatId = toText(event.chatId) || session.chatId;
+        if (
+          incomingAccessLevel &&
+          backgroundChatId &&
+          (type !== "run.access_level.changed" || !session.runId || session.runId === incomingAccessLevel.runId)
+        ) {
+          dispatch({
+            type: "SYNC_COMPOSER_ACCESS_LEVEL",
+            scope: accessScope,
+            chatId: backgroundChatId,
+            snapshot: incomingAccessLevel,
+            mode: type === "run.access_level.changed" ? "commit" : "active",
+          });
+        }
         const steerConfirmation = readSteerConfirmation(event);
         if (steerConfirmation) {
           dispatch({ type: "CONFIRM_PENDING_STEER", ...steerConfirmation });

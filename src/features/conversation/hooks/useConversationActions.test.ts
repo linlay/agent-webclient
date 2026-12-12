@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { appReducer } from '@/app/state/reducer';
 import { createInitialState } from '@/app/state/state';
-import { readComposerAccessLevel, resolveComposerAccessScope, updateComposerAccessLevel } from '@/features/composer/lib/composerAccessLevel';
+import { readComposerAccessLevel, readComposerQueryAccessLevel, resolveComposerAccessScope, updateComposerAccessLevel } from '@/features/composer/lib/composerAccessLevel';
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { Chat } from "@/features/chats/lib/chatState";
@@ -1661,7 +1661,8 @@ describe('replayEvent tool migration', () => {
         ...(active ? { activeRun: { runId: 'started-run', agentKey: 'cutej', lastSeq: 1 } } : {})
     } });
     await actions.loadChat('started-chat');
-    expect(readComposerAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
+    expect(readComposerAccessLevel(stateRef.current, target)).toBe('auto_approve');
+    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBe('auto_approve');
     expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([scope, 'started-chat', 'started-run'])]?.accessLevel).toBe('auto_approve');
     expect(readComposerAccessLevel(stateRef.current, { scope, chatId: '', agentKey: 'cutej' })).toBe('full_access');
   });
@@ -1677,6 +1678,7 @@ describe('replayEvent tool migration', () => {
     } });
     await actions.loadChat(target.chatId);
     expect(readComposerAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
+    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
   });
 
   it('attaches from activeRun.lastSeq instead of replayed chat event seq', async () => {
