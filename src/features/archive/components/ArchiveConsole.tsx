@@ -13,7 +13,6 @@ import { useMobilePageHeaderAction } from "@/shared/ui/MobilePageHeaderAction";
 import { t } from "@/shared/i18n";
 import "./ArchiveConsole.module.css";
 export type { RestoredArchiveChatSummary } from "@/features/archive/hooks/useArchiveRuntime";
-export { buildArchiveBulkCandidates } from "@/features/archive/lib/archiveViewModel";
 
 const ARCHIVE_LIST_DEFAULT_WIDTH = 280;
 const ARCHIVE_LIST_MIN_WIDTH = 280;

@@ -33,7 +33,6 @@ jest.mock("@/shared/data", () => ({
   getAgents: (...args: unknown[]) => mockGetAgents(...args),
   searchArchives: jest.fn(),
   getArchive: jest.fn(),
-  archiveChats: jest.fn(),
   restoreArchives: (...args: unknown[]) => mockRestoreArchives(...args),
   deleteArchive: (...args: unknown[]) => mockDeleteArchive(...args),
 }));
@@ -51,8 +50,6 @@ jest.mock("@/shared/i18n", () => ({
 const mockState = {
   workerIndexByKey: new Map(),
   workerSelectionKey: "",
-  chats: [],
-  workerRelatedChats: [],
 };
 const mockDispatch = jest.fn();
 

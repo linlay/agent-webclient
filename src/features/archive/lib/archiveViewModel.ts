@@ -1,7 +1,5 @@
 import type { Chat } from "@/features/chats/lib/chatState";
-import type { WorkerConversationRow } from "@/features/workers/lib/workerState";
 import type {
-  ArchiveDetailResponse,
   ArchiveSearchResult,
   ArchivedSummaryResponse,
   ChatSummaryResponse,
@@ -31,39 +29,20 @@ export function formatArchiveTimestamp(value: unknown): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function asArchiveSummary(
-  item: ArchivedSummaryResponse | ArchiveSearchResult | WorkerConversationRow | Chat,
-): ArchivedSummaryResponse {
+export function asArchiveSummary(item: ArchiveSearchResult): ArchivedSummaryResponse {
   return {
     chatId: String(item.chatId || ""),
     chatName: String(item.chatName || item.chatId || ""),
     agentKey: typeof item.agentKey === "string" ? item.agentKey : undefined,
 
-    createdAt: toArchiveTimestamp((item as Partial<ArchivedSummaryResponse>).createdAt),
-    updatedAt: toArchiveTimestamp((item as Partial<ArchivedSummaryResponse>).updatedAt),
+    createdAt: toArchiveTimestamp(item.createdAt),
+    updatedAt: toArchiveTimestamp(item.updatedAt ?? item.lastRunAt),
     lastRunAt: archiveLastRunAt(item),
-    archivedAt: toArchiveTimestamp((item as Partial<ArchivedSummaryResponse>).archivedAt),
+    archivedAt: toArchiveTimestamp(item.archivedAt),
     lastRunId: String(item.lastRunId || ""),
-    lastRunContent: String(item.lastRunContent || ""),
-    hasAttachments: Boolean((item as Partial<ArchivedSummaryResponse>).hasAttachments),
+    lastRunContent: String(item.lastRunContent || item.snippet || ""),
+    hasAttachments: false,
   };
-}
-
-export function buildArchiveBulkCandidates(input: {
-  chats: Chat[];
-  workerRelatedChats: WorkerConversationRow[];
-  workerSelectionKey: string;
-  days: number;
-  nowMs?: number;
-}): ArchivedSummaryResponse[] {
-  const days = Math.max(1, Math.floor(Number(input.days) || 0));
-  const cutoff = (input.nowMs ?? Date.now()) - days * 24 * 60 * 60 * 1000;
-  const rows = input.workerSelectionKey ? input.workerRelatedChats : input.chats;
-  return rows.map(asArchiveSummary).filter((item) => {
-    if (!item.chatId) return false;
-    const lastRunAt = toArchiveTimestamp(item.lastRunAt);
-    return Boolean(lastRunAt && lastRunAt < cutoff);
-  });
 }
 
 export function normalizeRestoredChat(

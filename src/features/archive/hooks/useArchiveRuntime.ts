@@ -8,7 +8,6 @@ import {
   useReconnectSignal,
 } from "@/features/transport/hooks/useRefreshSignals";
 import {
-  archiveChats,
   deleteArchive,
   getAgents,
   getArchive,
@@ -23,7 +22,6 @@ import { buildArchiveConversationData } from "@/features/archive/lib/archiveConv
 import {
   archiveAgentKeyOf,
   asArchiveSummary,
-  buildArchiveBulkCandidates,
   filterArchives,
   formatArchiveUsageSummary,
   normalizeRestoredChat,
@@ -61,8 +59,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   const [internalSelectedChatId, setInternalSelectedChatId] = useState("");
   const [detail, setDetail] = useState<ArchiveDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [bulkDays, setBulkDays] = useState(30);
-  const [bulkResult, setBulkResult] = useState("");
   const [actionResult, setActionResult] = useState("");
 
   const selected =
@@ -75,16 +71,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   const archiveAgentKey = options.showAgentFilter
     ? agentFilter
     : scopedAgentKey;
-  const bulkCandidates = useMemo(
-    () =>
-      buildArchiveBulkCandidates({
-        chats: state.chats,
-        workerRelatedChats: state.workerRelatedChats,
-        workerSelectionKey: state.workerSelectionKey,
-        days: bulkDays,
-      }),
-    [bulkDays, state.chats, state.workerRelatedChats, state.workerSelectionKey],
-  );
 
   const updateSelected = useCallback(
     (chatId: string) => {
@@ -113,14 +99,7 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
           agentKey: archiveAgentKey || undefined,
           limit: ARCHIVE_PAGE_SIZE,
         });
-        const results = (response.data?.results || []).map((item) =>
-          asArchiveSummary({
-            ...item,
-            updatedAt: item.updatedAt ?? item.lastRunAt,
-            lastRunContent: item.lastRunContent || item.snippet,
-            hasAttachments: false,
-          }),
-        );
+        const results = (response.data?.results || []).map(asArchiveSummary);
         setItems(results);
         setTotal(response.data?.count || results.length);
         return results;
@@ -221,11 +200,8 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     void loadArchives();
   }, [loadArchives, options.active]);
 
-  // Archive data is shared with other surfaces: the Desktop sidebar, bulk
-  // archive and other windows archive or restore Chats without touching this
-  // page. The Archive route is a sibling of the conversation shell, so the
-  // chat Push handler is not mounted here — subscribe to the Push transport
-  // directly, and also reload after a reconnect that may have missed one.
+  // The conversation shell's Push handler isn't mounted on this route.
+  // Reload directly for changes from other windows and after reconnects.
   const reloadFromPush = useCallback(() => {
     if (!options.active) return;
     if (reloadTimerRef.current !== undefined) {
@@ -445,41 +421,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     });
   };
 
-  const bulkArchive = () => {
-    if (bulkCandidates.length === 0) return;
-    Modal.confirm({
-      title: t("archive.bulk.confirmTitle"),
-      content: t("archive.bulk.confirmContent", {
-        count: bulkCandidates.length,
-        days: bulkDays,
-      }),
-      okText: t("archive.action.archive"),
-      cancelText: t("archive.action.cancel"),
-      onOk: async () => {
-        const response = await archiveChats({
-          chatIds: bulkCandidates.map((item) => item.chatId),
-        });
-        const results = response.data?.results || [];
-        const succeeded = results
-          .filter((result) => result.success)
-          .map((result) => result.chatId);
-        succeeded.forEach((chatId) =>
-          dispatch({ type: "CHAT_ARCHIVED", chatId }),
-        );
-        const failed = results.length - succeeded.length;
-        setBulkResult(
-          failed > 0
-            ? t("archive.bulk.resultWithFailures", {
-                success: succeeded.length,
-                failed,
-              })
-            : t("archive.bulk.result", { success: succeeded.length }),
-        );
-        void loadArchives();
-      },
-    });
-  };
-
   const filteredItems = useMemo(
     () => filterArchives(items, { archivedRange, createdRange, lastRunRange }),
     [archivedRange, createdRange, items, lastRunRange],
@@ -516,10 +457,7 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     selected,
     detail,
     loadingDetail,
-    bulkDays,
-    setBulkDays,
-    bulkCandidateCount: bulkCandidates.length,
-    resultText: [bulkResult, actionResult].filter(Boolean).join(" · "),
+    resultText: actionResult,
     selectedItem,
     conversation,
     usageSummary: formatArchiveUsageSummary(selectedItem),
@@ -529,6 +467,5 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     restoreSelected,
     restoreGroup,
     deleteGroup,
-    bulkArchive,
   };
 }

@@ -1,6 +1,6 @@
 import type { ArchivedSummaryResponse } from "@/shared/data";
 import {
-  buildArchiveBulkCandidates,
+  asArchiveSummary,
   formatArchiveTimestamp,
   groupArchivesByAgent,
 } from "@/features/archive/lib/archiveViewModel";
@@ -60,86 +60,11 @@ describe("formatArchiveTimestamp", () => {
 	});
 });
 
-describe("buildArchiveBulkCandidates", () => {
-	it("selects chats older than the cutoff", () => {
-		const nowMs = Date.UTC(2026, 3, 29);
-		const candidates = buildArchiveBulkCandidates({
-			chats: [
-				{
-					chatId: "chat_old",
-					chatName: "Quarterly review",
-					updatedAt: nowMs - 2 * 24 * 60 * 60 * 1000,
-					lastRunAt: nowMs - 40 * 24 * 60 * 60 * 1000,
-					lastRunContent: "budget",
-				},
-				{
-					chatId: "chat_recent",
-					chatName: "Quarterly current",
-					updatedAt: nowMs - 100 * 24 * 60 * 60 * 1000,
-					lastRunAt: nowMs - 2 * 24 * 60 * 60 * 1000,
-				},
-				{
-					chatId: "chat_other",
-					chatName: "Unrelated",
-					updatedAt: nowMs - 50 * 24 * 60 * 60 * 1000,
-				},
-			],
-			workerRelatedChats: [],
-			workerSelectionKey: "",
-			days: 30,
-			nowMs,
-		});
-
-		expect(candidates.map((item) => item.chatId)).toEqual([
-			"chat_old",
-			"chat_other",
-		]);
-	});
-
-	it("uses selected worker related chats when a worker is selected", () => {
-		const nowMs = Date.UTC(2026, 3, 29);
-		const candidates = buildArchiveBulkCandidates({
-			chats: [
-				{
-					chatId: "chat_all",
-					updatedAt: nowMs - 100 * 24 * 60 * 60 * 1000,
-				},
-			],
-			workerRelatedChats: [
-				{
-					chatId: "chat_worker",
-					chatName: "Worker chat",
-					updatedAt: nowMs - 100 * 24 * 60 * 60 * 1000,
-					lastRunAt: nowMs - 100 * 24 * 60 * 60 * 1000,
-					lastRunId: "run_1",
-					lastRunContent: "old",
-				},
-			],
-			workerSelectionKey: "agent:a",
-			days: 30,
-			nowMs,
-		});
-
-		expect(candidates.map((item) => item.chatId)).toEqual(["chat_worker"]);
-	});
-
-	it("keeps epoch milliseconds unchanged instead of converting small numbers as seconds", () => {
-		const candidates = buildArchiveBulkCandidates({
-			chats: [
-				{
-					chatId: "chat_epoch_ms",
-					chatName: "Epoch ms",
-					updatedAt: 100,
-					lastRunContent: "tiny timestamp",
-				},
-			],
-			workerRelatedChats: [],
-			workerSelectionKey: "",
-			days: 30,
-			nowMs: Date.UTC(2026, 3, 29),
-		});
-
-		expect(candidates).toHaveLength(1);
-		expect(candidates[0].lastRunAt).toBe(100);
-	});
+it("keeps search timestamps in milliseconds and falls back to the snippet", () => {
+  const hit = { ...summary("a1"), updatedAt: 100, snippet: "match", score: 1 };
+  expect(asArchiveSummary(hit)).toMatchObject({
+    lastRunAt: 100,
+    lastRunContent: "match",
+    hasAttachments: false,
+  });
 });
