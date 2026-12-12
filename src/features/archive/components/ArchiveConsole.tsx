@@ -161,7 +161,7 @@ export const ArchiveConsole: React.FC<ArchiveConsoleProps> = ({
       selectedChatId={runtime.selected}
       onSelect={(chatId) => {
         if (mobileListLayout) setMobileListOpen(false);
-        void runtime.loadArchiveDetail(chatId);
+        runtime.selectChat(chatId);
       }}
       canRestoreAndOpen={Boolean(onOpenRestoredChat)}
       onRestore={(chatId, openAfterRestore) =>

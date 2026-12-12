@@ -8,42 +8,20 @@ const mockResizeOptions: {
   onResize?: (delta: number) => void;
 } = {};
 
-const mockLoadArchiveDetail = jest.fn(async () => undefined);
-
-const mockRuntime = {
-  query: "",
-  setQuery: jest.fn(),
-  agents: [],
-  showAgentFilter: true,
-  agentFilter: "",
-  setAgentFilter: jest.fn(),
-  archivedRange: null,
-  setArchivedRange: jest.fn(),
-  createdRange: null,
-  setCreatedRange: jest.fn(),
-  lastRunRange: null,
-  setLastRunRange: jest.fn(),
-  resetFilters: jest.fn(),
-  items: [],
-  totalCount: 0,
-  loadingList: false,
-  resultText: "",
-  selected: "chat_1",
-  detail: null,
-  loadingDetail: false,
-  selectedItem: undefined,
-  conversation: null,
-  usageSummary: "",
-  refresh: jest.fn(),
-  loadArchiveDetail: mockLoadArchiveDetail,
-  restoreSelected: jest.fn(),
-  deleteSelected: jest.fn(),
-  restoreGroup: jest.fn(),
-  deleteGroup: jest.fn(),
+const mockGetArchive = jest.fn(async (chatId: string) => ({ data: { chatId } }));
+const mockContext = {
+  state: { workerIndexByKey: new Map(), workerSelectionKey: "" },
+  dispatch: jest.fn(),
 };
-
-jest.mock("@/features/archive/hooks/useArchiveRuntime", () => ({
-  useArchiveRuntime: () => mockRuntime,
+jest.mock("@/app/state/AppContext", () => ({ useAppContext: () => mockContext }));
+jest.mock("@/features/transport/hooks/useRefreshSignals", () => ({
+  usePushSignal: jest.fn(),
+  useReconnectSignal: jest.fn(),
+}));
+jest.mock("@/shared/data", () => ({
+  getAgents: async () => ({ data: [] }),
+  getArchives: async () => ({ data: { items: [], total: 0 } }),
+  getArchive: (chatId: string) => mockGetArchive(chatId),
 }));
 
 jest.mock("@/features/archive/components/ArchiveListPane", () => ({
@@ -83,19 +61,19 @@ beforeEach(() => {
     writable: true,
     value: 1000,
   });
-  mockLoadArchiveDetail.mockClear();
+  mockGetArchive.mockClear();
 });
 
 afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function renderConsole() {
+async function renderConsole(selectedChatId?: string) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(<ArchiveConsole />);
+    root.render(<React.StrictMode><ArchiveConsole selectedChatId={selectedChatId} /></React.StrictMode>);
   });
   return { container, root };
 }
@@ -115,7 +93,8 @@ function listColumnWidth(container: HTMLElement): string {
 }
 
 test("clamps the list width between its minimum and half the viewport", async () => {
-  const { container, root } = await renderConsole();
+  const { container, root } = await renderConsole("chat_1");
+  expect(mockGetArchive.mock.calls).toEqual([["chat_1"]]);
 
   await drag(-400);
   expect(listColumnWidth(container)).toBe("280px");
@@ -132,15 +111,14 @@ test("clamps the list width between its minimum and half the viewport", async ()
   await act(async () => root.unmount());
 });
 
-test("keeps the split and loads the detail when a chat is selected", async () => {
+test("keeps the split and loads detail only once when selecting the same chat", async () => {
   const { container, root } = await renderConsole();
 
-  const select = container.querySelector('[data-testid="select-chat"]');
-  await act(async () => {
-    (select as HTMLButtonElement).click();
-  });
+  const select = container.querySelector<HTMLButtonElement>('[data-testid="select-chat"]')!;
+  await act(async () => select.click());
+  await act(async () => select.click());
 
-  expect(mockLoadArchiveDetail).toHaveBeenCalledWith("chat_1");
+  expect(mockGetArchive.mock.calls).toEqual([["chat_1"]]);
   expect(container.querySelector('[data-testid="detail-pane"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="list-pane"]')).not.toBeNull();
 

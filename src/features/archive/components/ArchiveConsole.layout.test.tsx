@@ -2,40 +2,11 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ArchiveConsole } from "@/features/archive/components/ArchiveConsole";
 
-const mockRuntime = {
-  query: "",
-  setQuery: jest.fn(),
-  agents: [],
-  showAgentFilter: true,
-  agentFilter: "",
-  setAgentFilter: jest.fn(),
-  archivedRange: null,
-  setArchivedRange: jest.fn(),
-  createdRange: null,
-  setCreatedRange: jest.fn(),
-  lastRunRange: null,
-  setLastRunRange: jest.fn(),
-  resetFilters: jest.fn(),
-  items: [],
-  totalCount: 0,
-  loadingList: false,
-  resultText: "",
-  selected: "",
-  detail: null,
-  loadingDetail: false,
-  selectedItem: undefined,
-  conversation: null,
-  usageSummary: "",
-  refresh: jest.fn(),
-  loadArchiveDetail: jest.fn(),
-  restoreSelected: jest.fn(),
-  deleteSelected: jest.fn(),
-  restoreGroup: jest.fn(),
-  deleteGroup: jest.fn(),
-};
-
 jest.mock("@/features/archive/hooks/useArchiveRuntime", () => ({
-  useArchiveRuntime: () => mockRuntime,
+  useArchiveRuntime: ({ selectedChatId }: { selectedChatId?: string }) => ({
+    selected: selectedChatId,
+    items: [],
+  }),
 }));
 
 jest.mock("@/features/archive/components/ArchiveListPane", () => ({
@@ -55,10 +26,6 @@ jest.mock("@/shared/ui/usePanelResize", () => ({
   usePanelResize: () => ({ handlePointerDown: jest.fn() }),
 }));
 
-afterEach(() => {
-  mockRuntime.selected = "";
-});
-
 test("keeps the list and detail split when nothing is selected", () => {
   const markup = renderToStaticMarkup(<ArchiveConsole />);
 
@@ -73,8 +40,7 @@ test("keeps the list and detail split when nothing is selected", () => {
 });
 
 test("keeps the same split once a chat is selected", () => {
-  mockRuntime.selected = "chat_1";
-  const markup = renderToStaticMarkup(<ArchiveConsole />);
+  const markup = renderToStaticMarkup(<ArchiveConsole selectedChatId="chat_1" />);
 
   expect(markup).toContain('data-testid="list-pane"');
   expect(markup).toContain('data-testid="detail-pane"');

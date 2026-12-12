@@ -23,7 +23,7 @@ Archive 是独立 `features/archive` 领域，不归 Settings。现有组件/run
 详情加载、空态和附件不可用提示独立于列表，附件告警不阻断正文。
 
 ## 核心流程
-进入 `/archives` 后，`ArchivesPage` 将路由参数映射为当前选中的 archived chat。`ArchiveConsole` 调用 archives list/search/detail 接口加载数据；恢复或删除后失效 chats 相关缓存并刷新列表。恢复并打开时会跳转回对应 agent 对话路由。
+`ArchivesPage` 从路由读取选中的对话，嵌入页面可在本地维护选中项。页面激活时，`useArchiveRuntime` 根据选中项读取 `/api/archive`。重复点击同一条对话仅在加载失败后重试。切换或取消选中后，旧请求的结果和错误不会影响当前详情。还原或删除后刷新列表及相关缓存，“还原并打开”会跳转到对应智能体的对话页面。
 
 Desktop 侧栏或其他窗口也能改变归档状态。`/archives` 与对话壳层是同级路由，因此 `useArchiveRuntime` 通过 `usePushSignal` 直接订阅 `chat.archived`、`archive.restored`、`archive.deleted`，并通过 `useReconnectSignal` 在重连后刷新。收到信号后，页面合并短时间内的刷新请求，重新加载列表。若选中项已不在新列表中，页面会清空选中状态和详情。
 

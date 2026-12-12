@@ -22,6 +22,7 @@ jest.mock("@/features/transport/hooks/useRefreshSignals", () => ({
 }));
 
 const mockGetArchives = jest.fn();
+const mockGetArchive = jest.fn();
 const mockRestoreArchives = jest.fn();
 const mockDeleteArchive = jest.fn();
 const mockModalConfirm = jest.fn();
@@ -30,7 +31,7 @@ jest.mock("@/shared/data", () => ({
   getArchives: (...args: unknown[]) => mockGetArchives(...args),
   getAgents: async () => ({ data: [] }),
   searchArchives: jest.fn(),
-  getArchive: jest.fn(),
+  getArchive: (chatId: string) => mockGetArchive(chatId),
   restoreArchives: (...args: unknown[]) => mockRestoreArchives(...args),
   deleteArchive: (...args: unknown[]) => mockDeleteArchive(...args),
 }));
@@ -99,6 +100,7 @@ async function confirmLastDialog() {
 beforeEach(() => {
   mockPushHandlers.clear();
   mockReconnectHandlers.clear();
+  mockGetArchive.mockReset();
   mockGetArchives.mockReset();
   mockGetArchives.mockResolvedValue({ data: { items: [], total: 0 } });
   mockRestoreArchives.mockReset();
@@ -111,6 +113,62 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   document.body.innerHTML = "";
+});
+
+describe("archive detail selection", () => {
+  let runtime: ArchiveRuntime;
+  let root: ReturnType<typeof createRoot>;
+  const pending = new Map<string, (error?: Error) => void>();
+  function Route({ selectedChatId }: { selectedChatId: string }) {
+    runtime = useArchiveRuntime({
+      active: true, showAgentFilter: true, selectedChatId, onSelectedChatIdChange: jest.fn(),
+    });
+    return null;
+  }
+  const select = (id: string) => act(async () => root.render(<Route selectedChatId={id} />));
+  const finish = (id: string, error?: Error) => act(async () => pending.get(id)!(error));
+
+  beforeEach(() => {
+    root = createRoot(document.createElement("div"));
+    pending.clear();
+    mockGetArchive.mockImplementation((chatId: string) => new Promise((resolve, reject) => {
+      pending.set(chatId, (error) => error ? reject(error) : resolve({ data: { chatId } }));
+    }));
+  });
+  afterEach(async () => { await act(async () => root.unmount()); });
+
+  it("ignores late results and does not refetch when the navigation callback changes", async () => {
+    await select("a");
+    await select("b");
+    await select("b");
+    await finish("b");
+    await finish("a");
+    expect(runtime.detail?.chatId).toBe("b");
+    expect(mockGetArchive.mock.calls).toEqual([["a"], ["b"]]);
+    await select("c");
+    expect(runtime.detail).toBeNull();
+    await select("");
+    await finish("c");
+    expect(runtime.detail).toBeNull();
+    expect(runtime.loadingDetail).toBe(false);
+  });
+
+  it("ignores stale errors and allows retrying the current failure", async () => {
+    await select("a");
+    await select("b");
+    await act(async () => runtime.selectChat("b"));
+    expect(mockGetArchive).toHaveBeenCalledTimes(2);
+    await finish("a", new Error("stale"));
+    expect(runtime.loadingDetail).toBe(true);
+    expect(mockDispatch).not.toHaveBeenCalled();
+    await finish("b", new Error("current"));
+    expect(runtime.loadingDetail).toBe(false);
+    expect(mockDispatch).toHaveBeenCalledWith({ type: "APPEND_DEBUG", line: "[archive detail error] current" });
+    await act(async () => runtime.selectChat("b"));
+    expect(mockGetArchive.mock.calls).toEqual([["a"], ["b"], ["b"]]);
+    await finish("b");
+    expect(runtime.detail?.chatId).toBe("b");
+  });
 });
 
 describe("useArchiveRuntime archive invalidation", () => {

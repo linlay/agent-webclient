@@ -57,14 +57,17 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   const [total, setTotal] = useState(0);
   const [loadingList, setLoadingList] = useState(false);
   const [internalSelectedChatId, setInternalSelectedChatId] = useState("");
-  const [detail, setDetail] = useState<ArchiveDetailResponse | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailResult, setDetailResult] = useState<{
+    chatId: string;
+    data: ArchiveDetailResponse | null;
+  } | null>(null);
   const [actionResult, setActionResult] = useState("");
 
-  const selected =
-    options.selectedChatId !== undefined
-      ? options.selectedChatId
-      : internalSelectedChatId;
+  const selected = (options.selectedChatId ?? internalSelectedChatId).trim();
+  const updateSelected = options.onSelectedChatIdChange ?? setInternalSelectedChatId;
+  const detailChatId = options.active ? selected : "";
+  const detailSettled = detailResult?.chatId === detailChatId;
+  const detail = detailSettled ? detailResult.data : null;
   const currentWorker = state.workerIndexByKey.get(state.workerSelectionKey);
   const scopedAgentKey =
     currentWorker?.type === "agent" ? String(currentWorker.sourceId || "") : "";
@@ -72,16 +75,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     ? agentFilter
     : scopedAgentKey;
 
-  const updateSelected = useCallback(
-    (chatId: string) => {
-      if (options.onSelectedChatIdChange) {
-        options.onSelectedChatIdChange(chatId);
-      } else {
-        setInternalSelectedChatId(chatId);
-      }
-    },
-    [options.onSelectedChatIdChange],
-  );
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const reloadTimerRef = useRef<number | undefined>(undefined);
@@ -134,27 +127,29 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     }
   }, [archiveAgentKey, dispatch, options.active, query]);
 
-  const loadArchiveDetail = useCallback(
-    async (chatId: string, updateSelection = true) => {
-      const normalizedChatId = String(chatId || "").trim();
-      if (!normalizedChatId) return;
-      if (updateSelection) updateSelected(normalizedChatId);
-      setLoadingDetail(true);
+  useEffect(() => {
+    if (detailSettled) return;
+    setDetailResult(null);
+    if (!detailChatId) return;
+    let disposed = false;
+    // Let StrictMode clean up its first mount before starting the request.
+    void Promise.resolve().then(async () => {
+      if (disposed) return;
+      let data: ArchiveDetailResponse | null = null;
       try {
-        const response = await getArchive(normalizedChatId, false);
-        setDetail(response.data || null);
+        const response = await getArchive(detailChatId, false);
+        if (response.data?.chatId === detailChatId) data = response.data;
       } catch (error) {
+        if (disposed) return;
         dispatch({
           type: "APPEND_DEBUG",
           line: `[archive detail error] ${(error as Error).message}`,
         });
-        setDetail(null);
-      } finally {
-        setLoadingDetail(false);
       }
-    },
-    [dispatch, updateSelected],
-  );
+      if (!disposed) setDetailResult({ chatId: detailChatId, data });
+    });
+    return () => { disposed = true; };
+  }, [detailChatId, detailSettled, dispatch]);
 
   useEffect(() => {
     if (!options.active) return;
@@ -210,11 +205,10 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     reloadTimerRef.current = window.setTimeout(() => {
       reloadTimerRef.current = undefined;
       void loadArchives().then((nextItems) => {
-        const currentSelected = String(selectedRef.current || "").trim();
+        const currentSelected = selectedRef.current;
         if (!currentSelected) return;
         if (nextItems.some((item) => item.chatId === currentSelected)) return;
         updateSelected("");
-        setDetail(null);
       });
     }, ARCHIVE_REFRESH_DEBOUNCE_MS);
   }, [loadArchives, options.active, updateSelected]);
@@ -232,16 +226,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   usePushSignal("archive.deleted", reloadFromPush, options.active);
   useReconnectSignal(reloadFromPush, options.active);
 
-  useEffect(() => {
-    if (!options.active) return;
-    const normalizedSelected = String(selected || "").trim();
-    if (!normalizedSelected) {
-      setDetail(null);
-      return;
-    }
-    void loadArchiveDetail(normalizedSelected, false);
-  }, [loadArchiveDetail, options.active, selected]);
-
   const removeArchiveItems = useCallback(
     (chatIds: string[]) => {
       if (chatIds.length === 0) return;
@@ -250,7 +234,6 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
       setTotal((current) => Math.max(0, current - removed.size));
       if (selectedRef.current && removed.has(selectedRef.current)) {
         updateSelected("");
-        setDetail(null);
       }
     },
     [updateSelected],
@@ -453,13 +436,16 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
     loadingList,
     selected,
     detail,
-    loadingDetail,
+    loadingDetail: Boolean(detailChatId && !detailSettled),
     resultText: actionResult,
     selectedItem,
     conversation,
     usageSummary: formatArchiveUsageSummary(selectedItem),
     refresh,
-    loadArchiveDetail,
+    selectChat(chatId: string) {
+      if (chatId !== selected) updateSelected(chatId);
+      else if (detailSettled && !detail) setDetailResult(null);
+    },
     deleteSelected,
     restoreSelected,
     restoreGroup,
