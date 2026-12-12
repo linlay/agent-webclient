@@ -1,3 +1,5 @@
+import { isPlatformBackendMode } from "@/shared/config/backendMode";
+import { parseRemoteIdentity } from "@/shared/data/api/linkIdentity";
 import {
   dataEndpoints,
 } from "@/shared/data/api/endpoints";
@@ -15,12 +17,15 @@ import {
 	parseLocalAbsolutePath,
 } from "@/shared/utils/fileAddress";
 
-export function buildResourceUrl(file: string, chatId = ""): string {
+export function buildResourceUrl(file: string, chatId = "", targetDeviceId?: string): string {
 	const normalized = String(file || "").trim();
 	const search = new URLSearchParams();
 	search.set("file", normalized);
 	if (chatId) {
 		search.set("chatId", chatId);
+	}
+	if (targetDeviceId) {
+		search.set("targetDeviceId", targetDeviceId);
 	}
 	return `${dataEndpoints.resource.path}?${search.toString()}`;
 }
@@ -114,10 +119,14 @@ export function classifyResourceUrl(
 		if (resourceKey === null) return invalidResource(original);
 		const expectedChatId = String(chatId || "").trim();
 		if (!expectedChatId) return invalidResource(original, "chat_context_required");
+		// Gateway resolves the qualified owner itself. Platform routes by targetDeviceId.
+		const remote = parseRemoteIdentity(expectedChatId);
+		if (!remote && expectedChatId.startsWith("~")) return invalidResource(original);
+		const target = remote && isPlatformBackendMode() ? remote : null;
 		return {
 			kind: "chat",
 			source: original,
-			fetchUrl: buildResourceUrl(`${expectedChatId}/${resourceKey}`),
+			fetchUrl: buildResourceUrl(`${target?.id ?? expectedChatId}/${resourceKey}`, "", target?.deviceId),
 			resourceKey,
 			requiresPlatformAuth: true,
 		};
