@@ -6,6 +6,8 @@ import type { ArchivedSummaryResponse } from "@/shared/data";
 import { t } from "@/shared/i18n";
 
 jest.mock("antd", () => ({
+  Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? children : null,
   Input: (props: {
     prefix?: React.ReactNode;
     suffix?: React.ReactNode;
@@ -202,6 +204,7 @@ function click(element: Element | null) {
 }
 
 afterEach(() => {
+  jest.useRealTimers();
   document.body.innerHTML = "";
   jest.clearAllMocks();
 });
@@ -316,18 +319,11 @@ test("keeps the group header quiet and puts group actions in a dropdown", async 
 });
 
 test("puts archived row actions into the shared hover more menu", async () => {
-  const onRestore = jest.fn();
-  const onDelete = jest.fn();
-  const onSelect = jest.fn();
-  const { container, root } = await renderPane({
-    canRestoreAndOpen: true,
-    onRestore,
-    onDelete,
-    onSelect,
-  });
+  const { onRestore, onDelete, onSelect } = baseProps;
+  const { container, root } = await renderPane({ canRestoreAndOpen: true });
 
   const row = container.querySelector('[role="option"]');
-  const more = row?.querySelector('button[aria-haspopup="menu"]');
+  const more = row?.querySelector('button[aria-haspopup="menu"]') ?? null;
   expect(more).not.toBeNull();
   // 每行同时注册右键菜单（与更多按钮共用同一份菜单项）
   expect(container.querySelectorAll('[data-testid="context-menu"]')).toHaveLength(
@@ -353,6 +349,45 @@ test("puts archived row actions into the shared hover more menu", async () => {
   // Row actions must not also open the chat.
   expect(onSelect).not.toHaveBeenCalled();
 
+  await act(async () => root.unmount());
+});
+
+test("mobile actions follow the selected group or chat without opening the chat", async () => {
+  const { container, root } = await renderPane({ mobile: true, canRestoreAndOpen: true });
+  const title = () => container.querySelector(".archive-actions-sheet-title")?.textContent;
+  const actions = () => container.querySelectorAll(".archive-actions-row");
+
+  click(container.querySelectorAll(".archive-group-more")[1]);
+  expect(title()).toBe("Beta");
+  expect(actions()).toHaveLength(2);
+  click(container.querySelector(".archive-actions-row.is-danger"));
+  expect(baseProps.onDeleteGroup).toHaveBeenCalledWith("agent_b");
+  expect(actions()).toHaveLength(0);
+
+  click(container.querySelector('[role="option"] button[aria-haspopup="dialog"]'));
+  expect(title()).toBe("Chat a1");
+  expect(actions()).toHaveLength(3);
+  click(actions()[1]);
+  expect(baseProps.onRestore).toHaveBeenCalledWith("a1", true);
+  expect(baseProps.onSelect).not.toHaveBeenCalled();
+  expect(actions()).toHaveLength(0);
+  await act(async () => root.unmount());
+});
+
+test("long press targets the pressed chat and suppresses the release click", async () => {
+  const { container, root } = await renderPane({ mobile: true });
+  const row = container.querySelectorAll('[role="option"]')[1];
+  jest.useFakeTimers();
+  act(() => {
+    row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    jest.advanceTimersByTime(500);
+  });
+  click(row);
+  expect(baseProps.onSelect).not.toHaveBeenCalled();
+  expect(container.querySelectorAll(".archive-actions-row")).toHaveLength(2);
+  click(container.querySelector(".archive-actions-row.is-danger"));
+  expect(baseProps.onDelete).toHaveBeenCalledWith("a2");
+  expect(baseProps.onDeleteGroup).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
 

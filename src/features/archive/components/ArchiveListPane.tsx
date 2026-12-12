@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import { Dropdown, Input, Spin, Tooltip } from "antd";
-import type { MenuProps } from "antd";
 import type { ArchivedSummaryResponse } from "@/shared/data";
 import type { Agent } from "@/features/agents/lib/agentState";
 import {
@@ -10,7 +9,7 @@ import {
 } from "@/features/archive/lib/archiveViewModel";
 import { ArchiveFilter } from "@/features/archive/components/ArchiveFilter";
 import { AgentIcon } from "@/shared/icons/agent";
-import { MaterialIcon } from "@/shared/ui/MaterialIcon";
+import { MaterialIcon, type MaterialIconName } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { RowMoreMenu } from "@/shared/ui/RowMoreMenu";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
@@ -63,6 +62,14 @@ const GROUP_AGENT_ICON_PROPS = {
 const GROUP_ACTION_CLASS_NAME =
   "archive-group-action tw:flex tw:h-6 tw:w-6 tw:flex-none tw:items-center tw:justify-center tw:rounded-control tw:border-0 tw:bg-transparent tw:text-ink-muted tw:opacity-60 tw:hover:bg-bg-hover tw:hover:text-ink-1 tw:hover:opacity-100";
 
+const divider = { type: "divider" } as const;
+const menuAction = (key: string, icon: MaterialIconName, label: string, danger = false) => ({
+  key,
+  icon: <MaterialIcon name={icon} />,
+  label,
+  danger,
+});
+
 export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
   const agentByKey = useMemo(() => {
     const map = new Map<string, Agent>();
@@ -84,64 +91,45 @@ export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
     return groupKey || t("archive.group.unknown");
   };
 
-  const [actionsItem, setActionsItem] = useState<ArchivedSummaryResponse | null>(null);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const buildItemMenu = (item: ArchivedSummaryResponse): NonNullable<MenuProps["items"]> => [
-    {
-      key: "restore",
-      icon: <MaterialIcon name="undo" />,
-      label: t("archive.action.restore"),
-    },
+  const itemMenuItems = [
+    menuAction("restore", "undo", t("archive.action.restore")),
     ...(props.canRestoreAndOpen
-      ? [
-          {
-            key: "restoreAndOpen",
-            icon: <MaterialIcon name="open_in_new" />,
-            label: t("archive.action.restoreAndOpen"),
-          },
-        ]
+      ? [menuAction("restoreAndOpen", "open_in_new", t("archive.action.restoreAndOpen"))]
       : []),
-    { type: "divider" as const },
-    {
-      key: "delete",
-      icon: <MaterialIcon name="delete" />,
-      label: t("archive.action.delete"),
-      danger: true,
-    },
+    divider,
+    menuAction("delete", "delete", t("archive.action.delete"), true),
   ];
-  const handleItemAction = (key: string, item: ArchivedSummaryResponse) => {
-    if (key === "restore") props.onRestore(item.chatId, false);
-    else if (key === "restoreAndOpen") props.onRestore(item.chatId, true);
-    else if (key === "delete") props.onDelete(item.chatId);
-  };
-  const openItemActions = (item: ArchivedSummaryResponse) => {
-    setActionsItem(item);
-    setActionsOpen(true);
-  };
+  const groupMenuItems = [
+    menuAction("restoreAll", "unarchive", t("archive.group.restoreAll")),
+    divider,
+    menuAction("deleteAll", "delete", t("archive.group.deleteAll"), true),
+  ];
 
-  const [groupActions, setGroupActions] = useState<{ key: string; name: string } | null>(null);
-  const [groupActionsOpen, setGroupActionsOpen] = useState(false);
-  const buildGroupMenu = (groupKey: string): NonNullable<MenuProps["items"]> => [
-    {
-      key: "restoreAll",
-      label: t("archive.group.restoreAll"),
-      icon: <MaterialIcon name="unarchive" />,
-    },
-    { type: "divider" },
-    {
-      key: "deleteAll",
-      label: t("archive.group.deleteAll"),
-      icon: <MaterialIcon name="delete" />,
-      danger: true,
-    },
-  ];
+  const handleItemAction = (key: string, chatId: string) => {
+    if (key === "restore") props.onRestore(chatId, false);
+    else if (key === "restoreAndOpen") props.onRestore(chatId, true);
+    else if (key === "delete") props.onDelete(chatId);
+  };
   const handleGroupAction = (key: string, groupKey: string) => {
     if (key === "restoreAll") props.onRestoreGroup(groupKey);
     else if (key === "deleteAll") props.onDeleteGroup(groupKey);
   };
-  const openGroupActions = (groupKey: string, groupName: string) => {
-    setGroupActions({ key: groupKey, name: groupName });
-    setGroupActionsOpen(true);
+
+  const [sheet, setSheet] = useState<{
+    kind: "group" | "item";
+    id: string;
+    title: string;
+    open: boolean;
+  } | null>(null);
+  const closeSheet = () => {
+    // Keep the title and actions in place during the slide-out animation.
+    if (sheet) setSheet({ ...sheet, open: false });
+  };
+  const selectAction = (key: string) => {
+    if (!sheet?.open) return;
+    closeSheet();
+    if (sheet.kind === "group") handleGroupAction(key, sheet.id);
+    else handleItemAction(key, sheet.id);
   };
 
   return (
@@ -215,10 +203,6 @@ export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
             {groups.map((group) => {
               const agent = agentByKey.get(group.key);
               const groupName = resolveGroupName(group.key);
-              const groupMenuItems = buildGroupMenu(group.key);
-              const handleGroupMenuClick: MenuProps["onClick"] = ({ key }) => {
-                handleGroupAction(String(key), group.key);
-              };
               return (
                 <section
                   key={group.key || "archive-group-unassigned"}
@@ -248,7 +232,7 @@ export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
                           className="archive-group-more"
                           aria-label={t("archive.group.more")}
                           title={t("archive.group.more")}
-                          onClick={() => openGroupActions(group.key, groupName)}
+                          onClick={() => setSheet({ kind: "group", id: group.key, title: groupName, open: true })}
                         >
                           <MaterialIcon name="more_horiz" />
                         </UiButton>
@@ -256,7 +240,7 @@ export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
                         <Dropdown
                           menu={{
                             items: groupMenuItems,
-                            onClick: handleGroupMenuClick,
+                            onClick: ({ key }) => handleGroupAction(key, group.key),
                           }}
                           trigger={["click"]}
                           placement="bottomRight"
@@ -279,59 +263,51 @@ export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
                     className="archive-list tw:flex tw:flex-col"
                   >
                     {group.items.map((item) => {
-                      const itemMenuItems = buildItemMenu(item);
-                      const onItemMenuClick: MenuProps["onClick"] = ({
-                        key,
-                        domEvent,
-                      }) => {
-                        domEvent.stopPropagation();
-                        handleItemAction(String(key), item);
-                      };
+                      const title = item.chatName || item.chatId;
+                      const openActions = props.mobile
+                        ? () => setSheet({ kind: "item", id: item.chatId, title, open: true })
+                        : undefined;
                       return (
-                        <LongPressable
-                          key={item.chatId}
-                          onLongPress={
-                            props.mobile ? () => openItemActions(item) : undefined
-                          }
-                        >
+                        <LongPressable key={item.chatId} onLongPress={openActions}>
                           {(gesture) => (
-                        <RowMoreMenu
-                          className={`archive-list-item tw:flex tw:w-full tw:cursor-pointer tw:flex-col tw:rounded-none tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-2 tw:text-left tw:text-ink-1 tw:hover:bg-bg-hover tw:[&.is-active]:bg-[var(--bg-selected)] tw:[&.is-active]:text-[var(--nav-selected-text)] ${item.chatId === props.selectedChatId ? "is-active" : ""}`}
-                          rowProps={{
-                            role: "option",
-                            "aria-selected": item.chatId === props.selectedChatId,
-                            tabIndex: 0,
-                            onClick: () => {
-                              if (gesture.consumeClick()) return;
-                              props.onSelect(item.chatId);
-                            },
-                            onKeyDown: (event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                props.onSelect(item.chatId);
-                              }
-                            },
-                            ...gesture.longPressProps,
-                          }}
-                          items={itemMenuItems}
-                          onSelect={onItemMenuClick}
-                          label={t("archive.item.more")}
-                          ariaLabel={`${item.chatName || item.chatId}: ${t("archive.item.more")}`}
-                          onMoreClick={
-                            props.mobile ? () => openItemActions(item) : undefined
-                          }
-                        >
-                          <span className="archive-list-item-head tw:flex tw:min-w-0 tw:items-center">
-                            <strong className="tw:min-w-0 tw:flex-1 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:text-[13px]">
-                              {item.chatName || item.chatId}
-                            </strong>
-                          </span>
-                          <span className="archive-list-meta tw:mt-1 tw:flex tw:flex-wrap tw:gap-x-1.5 tw:gap-y-1">
-                            <span className="archive-list-meta-item tw:whitespace-nowrap tw:text-[11px] tw:text-ink-muted">
-                              {formatArchiveTimestamp(item.lastRunAt)}
-                            </span>
-                          </span>
-                        </RowMoreMenu>
+                            <RowMoreMenu
+                              className={`archive-list-item tw:flex tw:w-full tw:cursor-pointer tw:flex-col tw:rounded-none tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-2 tw:text-left tw:text-ink-1 tw:hover:bg-bg-hover tw:[&.is-active]:bg-[var(--bg-selected)] tw:[&.is-active]:text-[var(--nav-selected-text)] ${item.chatId === props.selectedChatId ? "is-active" : ""}`}
+                              rowProps={{
+                                role: "option",
+                                "aria-selected": item.chatId === props.selectedChatId,
+                                tabIndex: 0,
+                                onClick: () => {
+                                  if (gesture.consumeClick()) return;
+                                  props.onSelect(item.chatId);
+                                },
+                                onKeyDown: (event) => {
+                                  if (event.key === "Enter" || event.key === " ") {
+                                    event.preventDefault();
+                                    props.onSelect(item.chatId);
+                                  }
+                                },
+                                ...gesture.longPressProps,
+                              }}
+                              items={itemMenuItems}
+                              onSelect={({ key, domEvent }) => {
+                                domEvent.stopPropagation();
+                                handleItemAction(key, item.chatId);
+                              }}
+                              label={t("archive.item.more")}
+                              ariaLabel={`${title}: ${t("archive.item.more")}`}
+                              onMoreClick={openActions}
+                            >
+                              <span className="archive-list-item-head tw:flex tw:min-w-0 tw:items-center">
+                                <strong className="tw:min-w-0 tw:flex-1 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:text-[13px]">
+                                  {title}
+                                </strong>
+                              </span>
+                              <span className="archive-list-meta tw:mt-1 tw:flex tw:flex-wrap tw:gap-x-1.5 tw:gap-y-1">
+                                <span className="archive-list-meta-item tw:whitespace-nowrap tw:text-[11px] tw:text-ink-muted">
+                                  {formatArchiveTimestamp(item.lastRunAt)}
+                                </span>
+                              </span>
+                            </RowMoreMenu>
                           )}
                         </LongPressable>
                       );
@@ -343,83 +319,28 @@ export const ArchiveListPane: React.FC<ArchiveListPaneProps> = (props) => {
           </Spin>
         )}
       </div>
-      {props.mobile ? (
+      {props.mobile && sheet ? (
         <BottomSheet
-          open={groupActionsOpen}
-          onClose={() => setGroupActionsOpen(false)}
-          ariaLabel={t("archive.group.more")}
+          open={sheet.open}
+          onClose={closeSheet}
+          ariaLabel={sheet.kind === "group" ? t("archive.group.more") : t("archive.item.more")}
           getContainer=".layout-mobile"
         >
           <div className="archive-actions-list">
-            <div className="archive-actions-sheet-title">
-              {groupActions?.name || ""}
-            </div>
-            {(groupActions ? buildGroupMenu(groupActions.key) : [])
-              .filter(Boolean)
-              .filter((entry) => (entry as { type?: string }).type !== "divider")
-              .map((entry) => {
-                const row = entry as {
-                  key?: React.Key;
-                  icon?: React.ReactNode;
-                  label?: React.ReactNode;
-                  danger?: boolean;
-                };
-                const key = String(row.key ?? "");
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`archive-actions-row${row.danger ? " is-danger" : ""}`}
-                    onClick={() => {
-                      setGroupActionsOpen(false);
-                      if (groupActions) handleGroupAction(key, groupActions.key);
-                    }}
-                  >
-                    {row.icon}
-                    <span>{row.label}</span>
-                  </button>
-                );
-              })}
-          </div>
-        </BottomSheet>
-      ) : null}
-      {props.mobile ? (
-        <BottomSheet
-          open={actionsOpen}
-          onClose={() => setActionsOpen(false)}
-          ariaLabel={t("archive.item.more")}
-          getContainer=".layout-mobile"
-        >
-          <div className="archive-actions-list">
-            <div className="archive-actions-sheet-title">
-              {actionsItem?.chatName || actionsItem?.chatId || ""}
-            </div>
-            {(actionsItem ? buildItemMenu(actionsItem) : [])
-              .filter(Boolean)
-              .filter((entry) => (entry as { type?: string }).type !== "divider")
-              .map((entry) => {
-                const row = entry as {
-                  key?: React.Key;
-                  icon?: React.ReactNode;
-                  label?: React.ReactNode;
-                  danger?: boolean;
-                };
-                const key = String(row.key ?? "");
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`archive-actions-row${row.danger ? " is-danger" : ""}`}
-                    onClick={() => {
-                      setActionsOpen(false);
-                      if (actionsItem) handleItemAction(key, actionsItem);
-                    }}
-                  >
-                    {row.icon}
-                    <span>{row.label}</span>
-                  </button>
-                );
-              })}
+            <div className="archive-actions-sheet-title">{sheet.title}</div>
+            {(sheet.kind === "group" ? groupMenuItems : itemMenuItems).map((row) =>
+              "type" in row ? null : (
+                <button
+                  key={row.key}
+                  type="button"
+                  className={`archive-actions-row${row.danger ? " is-danger" : ""}`}
+                  onClick={() => selectAction(row.key)}
+                >
+                  {row.icon}
+                  <span>{row.label}</span>
+                </button>
+              ),
+            )}
           </div>
         </BottomSheet>
       ) : null}
