@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { ContentBlock } from "./ContentBlock";
 import { TimelineInteractionProvider } from "./TimelineInteractionContext";
 import { MarkdownContent } from "@/features/viewers/components/MarkdownContent";
+import { HOST_FILE_LINK_GLOBAL } from "@/shared/contracts/generated/agentWebclientBridge";
 
 // Keep the parser out of the test, but reconcile the real custom anchor component.
 // Changing components.a must remount it, just as the Markdown renderer does.
@@ -49,6 +50,30 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
+
+it.each([true, false])("lets Desktop handle a timeline path first (opened=%s)", async (opened) => {
+  const href = "/Users/demo/report.md";
+  const bridge = { open: jest.fn().mockResolvedValue(opened) };
+  const config = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+  const host = window as Window & { [HOST_FILE_LINK_GLOBAL]?: typeof bridge };
+  const original = host[HOST_FILE_LINK_GLOBAL];
+  try {
+    host[HOST_FILE_LINK_GLOBAL] = bridge;
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true, BACKEND_MODE: "platform" };
+    await act(async () => root.render(<FocusProbe href={href} />));
+    await act(async () => container.querySelector("a")!.click());
+    expect(bridge.open).toHaveBeenCalledWith(href, "chat_01", "demo");
+    expect(openTarget).toHaveBeenCalledTimes(opened ? 0 : 1);
+    await act(async () => root.render(<MarkdownContent content={`[link](${href})`} chatId="other" onWorkspaceFileLinkClick={openTarget} />));
+    await act(async () => container.querySelector("a")!.click());
+    expect(bridge.open).toHaveBeenCalledTimes(1);
+    expect(openTarget).toHaveBeenCalledTimes(opened ? 1 : 2);
+  } finally {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = config;
+    if (original) host[HOST_FILE_LINK_GLOBAL] = original;
+    else delete host[HOST_FILE_LINK_GLOBAL];
+  }
+});
 
 it.each([
   ["https://example.com/report", { kind: "web", url: "https://example.com/report" }],

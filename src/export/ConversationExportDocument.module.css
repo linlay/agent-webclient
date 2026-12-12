@@ -1,4 +1,8 @@
 .page { min-height: 100vh; background: var(--bg-page); color: var(--ink-1); }
+/* The standalone renderer does not inherit the main app's Ant Design theme. */
+:global([data-theme="dark"]) .page :global([data-kind="content"] .ant-collapse > .ant-collapse-item > .ant-collapse-header) {
+  color: var(--ink-1);
+}
 /* A native scrollbar lets the viewport keep its gutter while locked. */
 :global(html):has(.page) { scrollbar-gutter: stable; scrollbar-width: thin; }
 :global(html):has(.page [data-share-scroll-lock]) { overflow: hidden; }
