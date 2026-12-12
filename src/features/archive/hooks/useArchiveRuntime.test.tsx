@@ -343,4 +343,109 @@ describe("archive operations", () => {
     runtime.restoreGroup("agent_b");
     expect(mockModalConfirm).not.toHaveBeenCalled();
   });
+
+  function deferMutation(request: jest.Mock) {
+    let finish!: (data: unknown) => void;
+    request.mockReturnValueOnce(new Promise((resolve) => {
+      finish = (data) => resolve({ data });
+    }));
+    return (data: unknown) => finish(data);
+  }
+
+  it.each([
+    ["deleteSelected", "archive.deleted", mockDeleteArchive, { chatId: "a1", deleted: true }],
+    ["restoreSelected", "archive.restored", mockRestoreArchives, { results: [restored("a1")] }],
+  ] as const)("does not double-decrement totalCount when %s finishes after a push refresh", async (action, signal, request, payload) => {
+    const finish = deferMutation(request);
+    runtime[action]("a1");
+    const { onOk } = mockModalConfirm.mock.lastCall![0];
+    const pending = onOk();
+
+    mockGetArchives.mockResolvedValueOnce({
+      data: {
+        items: [archiveRow("a2", "agent_a", 200), archiveRow("b1", "agent_b", 100)],
+        total: 2,
+      },
+    });
+    mockSignals.get(signal)!();
+    await flushList();
+    expect(ids()).toEqual(["a2", "b1"]);
+    expect(runtime.totalCount).toBe(2);
+
+    await act(async () => {
+      finish(payload);
+      await pending;
+    });
+    expect(ids()).toEqual(["a2", "b1"]);
+    expect(runtime.totalCount).toBe(2);
+  });
+
+  it.each([
+    ["deleteSelected", mockDeleteArchive, { chatId: "a1", deleted: true }],
+    ["restoreSelected", mockRestoreArchives, { results: [restored("a1")] }],
+  ] as const)("does not decrement totalCount of a newer search result when %s finishes", async (action, request, payload) => {
+    mockGetArchive.mockResolvedValueOnce({ data: { chatId: "a1" } });
+    await act(async () => runtime.selectChat("a1"));
+
+    const finish = deferMutation(request);
+    runtime[action]("a1");
+    const { onOk } = mockModalConfirm.mock.lastCall![0];
+    const pending = onOk();
+
+    mockSearchArchives.mockResolvedValueOnce({
+      data: { results: [archiveRow("b1", "agent_b", 100)], count: 7 },
+    });
+    await act(async () => runtime.setQuery("b"));
+    await flushList();
+    expect(ids()).toEqual(["b1"]);
+    expect(runtime.totalCount).toBe(7);
+
+    await act(async () => {
+      finish(payload);
+      await pending;
+    });
+    expect(ids()).toEqual(["b1"]);
+    expect(runtime.totalCount).toBe(7);
+    expect(runtime.selected).toBe("");
+  });
+
+  it.each(["deleteGroup", "restoreGroup"] as const)(
+    "only decrements totalCount by rows still present when %s finishes after a partial refresh",
+    async (action) => {
+      let finishMutation!: () => void;
+      if (action === "deleteGroup") {
+        const finishFirst = deferMutation(mockDeleteArchive);
+        const finishSecond = deferMutation(mockDeleteArchive);
+        finishMutation = () => {
+          finishFirst({ chatId: "a1", deleted: true });
+          finishSecond({ chatId: "a2", deleted: true });
+        };
+      } else {
+        const finish = deferMutation(mockRestoreArchives);
+        finishMutation = () => finish({ results: [restored("a1"), restored("a2")] });
+      }
+
+      runtime[action]("agent_a");
+      const { onOk } = mockModalConfirm.mock.lastCall![0];
+      const pending = onOk();
+
+      mockGetArchives.mockResolvedValueOnce({
+        data: {
+          items: [archiveRow("a2", "agent_a", 200), archiveRow("b1", "agent_b", 100)],
+          total: 2,
+        },
+      });
+      mockSignals.get(action === "deleteGroup" ? "archive.deleted" : "archive.restored")!();
+      await flushList();
+      expect(ids()).toEqual(["a2", "b1"]);
+      expect(runtime.totalCount).toBe(2);
+
+      await act(async () => {
+        finishMutation();
+        await pending;
+      });
+      expect(ids()).toEqual(["b1"]);
+      expect(runtime.totalCount).toBe(1);
+    },
+  );
 });

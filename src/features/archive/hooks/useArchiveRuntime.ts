@@ -32,6 +32,13 @@ import { t } from "@/shared/i18n";
 const ARCHIVE_PAGE_SIZE = 30;
 const ARCHIVE_SEARCH_DEBOUNCE_MS = 180;
 const ARCHIVE_REFRESH_DEBOUNCE_MS = 120;
+const EMPTY_ARCHIVE_LIST: {
+  items: ArchivedSummaryResponse[];
+  total: number;
+} = {
+  items: [],
+  total: 0,
+};
 
 async function deleteArchivedChat(chatId: string) {
   const { data } = await deleteArchive({ chatId });
@@ -59,8 +66,8 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   const [archivedRange, setArchivedRange] = useState<ArchiveDateRange>(null);
   const [createdRange, setCreatedRange] = useState<ArchiveDateRange>(null);
   const [lastRunRange, setLastRunRange] = useState<ArchiveDateRange>(null);
-  const [items, setItems] = useState<ArchivedSummaryResponse[]>([]);
-  const [total, setTotal] = useState(0);
+  const [list, setList] = useState(EMPTY_ARCHIVE_LIST);
+  const { items, total } = list;
   const [loadingList, setLoadingList] = useState(false);
   const [internalSelectedChatId, setInternalSelectedChatId] = useState("");
   const [detailResult, setDetailResult] = useState<{
@@ -112,14 +119,12 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
             if (!page.length || rows.length >= (data?.total || 0)) break;
           }
         }
-        setItems(rows);
-        setTotal(count || rows.length);
+        setList({ items: rows, total: count || rows.length });
         onLoaded?.(rows);
       } catch (error) {
         if (version !== listVersion.current) return;
         dispatch({ type: "APPEND_DEBUG", line: `[archive list error] ${(error as Error).message}` });
-        setItems([]);
-        setTotal(0);
+        setList(EMPTY_ARCHIVE_LIST);
       } finally {
         if (version === listVersion.current) setLoadingList(false);
       }
@@ -129,8 +134,7 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   }, [archiveAgentKey, dispatch, options.active, search]);
 
   useEffect(() => {
-    setItems([]);
-    setTotal(0);
+    setList(EMPTY_ARCHIVE_LIST);
     setLoadingList(options.active);
     scheduleList(ARCHIVE_SEARCH_DEBOUNCE_MS);
     return () => {
@@ -209,8 +213,15 @@ export function useArchiveRuntime(options: UseArchiveRuntimeOptions) {
   const removeArchiveItems = (chatIds: string[]) => {
     if (!chatIds.length) return;
     const removed = new Set(chatIds);
-    setItems((current) => current.filter((item) => !removed.has(item.chatId)));
-    setTotal((current) => Math.max(0, current - removed.size));
+    setList((current) => {
+      const nextItems = current.items.filter((item) => !removed.has(item.chatId));
+      const removedCount = current.items.length - nextItems.length;
+      if (!removedCount) return current;
+      return {
+        items: nextItems,
+        total: Math.max(0, current.total - removedCount),
+      };
+    });
     if (selectedRef.current && removed.has(selectedRef.current)) updateSelected("");
   };
 
