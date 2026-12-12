@@ -80,16 +80,23 @@ export const ContentBlock: React.FC<ContentBlockProps> = ({ node }) => {
 				line: link.line,
 				toggle: true,
 			});
-			const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
-			if (bridge && isDesktopAppMode() && isPlatformBackendMode() && !teamChat &&
-				/^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(link.href)) {
-				void bridge.open(link.href, chatId, workspaceFileAgentKey).then((opened) => {
-					if (!opened) openWorkspaceFile();
-				}).catch((error: unknown) => {
-					const { message, t } = feedback.current;
-					void message.error(t("markdown.link.resolveFailed", { detail: error instanceof Error ? error.message : String(error) }));
-				});
-				return;
+			if (
+				typeof window !== "undefined" &&
+				isDesktopAppMode() &&
+				isPlatformBackendMode() &&
+				!teamChat &&
+				/^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(link.href)
+			) {
+				const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+				if (typeof bridge?.open === "function") {
+					void bridge.open(link.href, chatId, workspaceFileAgentKey).then((opened) => {
+						if (!opened) openWorkspaceFile();
+					}).catch((error: unknown) => {
+						const { message, t } = feedback.current;
+						void message.error(t("markdown.link.resolveFailed", { detail: error instanceof Error ? error.message : String(error) }));
+					});
+					return;
+				}
 			}
 			openWorkspaceFile();
 		},

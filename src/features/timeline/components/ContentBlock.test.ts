@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import { ContentBlock } from "./ContentBlock";
+import { HOST_FILE_LINK_GLOBAL } from "@/shared/contracts/generated/agentWebclientBridge";
 import { parseContentSegments } from "@/features/events/lib/contentSegments";
 import { TimelineInteractionProvider } from "./TimelineInteractionContext";
 import type { MarkdownContentProps } from "@/features/viewers/components/MarkdownContent";
@@ -56,6 +57,65 @@ describe("ContentBlock presentation boundary", () => {
     expect(openTarget).toHaveBeenCalledWith(expect.objectContaining({
       version: 1, kind: "file", agentKey: "coder-agent", path: "/Users/demo/project/src/a.ts", line: 12,
     }));
+  });
+
+  describe("workspace link host routing", () => {
+    const runtimeGlobal = globalThis as typeof globalThis & {
+      window?: Record<string, unknown>;
+      __AGENT_WEBCLIENT_RUNTIME_CONFIG__?: Record<string, unknown>;
+    };
+    const originalWindow = runtimeGlobal.window;
+    const originalRuntimeConfig = runtimeGlobal.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+    const sampleLink = {
+      href: "/Users/demo/project/src/a.ts:12",
+      filePath: "/Users/demo/project/src/a.ts",
+      line: 12,
+    };
+
+    afterEach(() => {
+      if (originalWindow === undefined) delete runtimeGlobal.window;
+      else runtimeGlobal.window = originalWindow;
+      if (originalRuntimeConfig === undefined) delete runtimeGlobal.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+      else runtimeGlobal.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = originalRuntimeConfig;
+    });
+
+    it("falls back to openTarget when window is absent even if DESKTOP_APP is enabled", () => {
+      delete runtimeGlobal.window;
+      runtimeGlobal.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true, BACKEND_MODE: "platform" };
+      renderNode(content("[a.ts](/Users/demo/project/src/a.ts:12)"));
+      markdownProps[0].onWorkspaceFileLinkClick?.(sampleLink);
+      expect(openTarget).toHaveBeenCalledWith(expect.objectContaining({
+        version: 1, kind: "file", agentKey: "coder-agent", path: sampleLink.filePath, line: 12,
+      }));
+    });
+
+    it("ignores the host file bridge in plain browser mode", () => {
+      const open = jest.fn().mockResolvedValue(true);
+      runtimeGlobal.window = { location: { search: "" }, [HOST_FILE_LINK_GLOBAL]: { open } };
+      runtimeGlobal.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: false, BACKEND_MODE: "platform" };
+      renderNode(content("[a.ts](/Users/demo/project/src/a.ts:12)"));
+      markdownProps[0].onWorkspaceFileLinkClick?.(sampleLink);
+      expect(open).not.toHaveBeenCalled();
+      expect(openTarget).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses the Desktop host bridge and falls back only when it returns false", async () => {
+      const open = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      runtimeGlobal.window = { location: { search: "" }, [HOST_FILE_LINK_GLOBAL]: { open } };
+      runtimeGlobal.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true, BACKEND_MODE: "platform" };
+
+      renderNode(content("[a.ts](/Users/demo/project/src/a.ts:12)"));
+      markdownProps[0].onWorkspaceFileLinkClick?.(sampleLink);
+      await Promise.resolve();
+      expect(open).toHaveBeenCalledWith(sampleLink.href, "chat_01", "coder-agent");
+      expect(openTarget).not.toHaveBeenCalled();
+
+      markdownProps[0].onWorkspaceFileLinkClick?.(sampleLink);
+      await Promise.resolve();
+      expect(openTarget).toHaveBeenCalledWith(expect.objectContaining({
+        version: 1, kind: "file", agentKey: "coder-agent", path: sampleLink.filePath, line: 12,
+      }));
+    });
   });
 
   it("routes ChatScope resources through the host with the selected chat", () => {
