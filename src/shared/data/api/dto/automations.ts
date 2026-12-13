@@ -125,8 +125,6 @@ export interface CreateAutomationRequest {
   cron: string;
   agentKey: string;
   enabled?: boolean;
-
-  zoneId?: string;
   remainingRuns?: number;
   query: AutomationQueryRequest;
 }
@@ -137,8 +135,6 @@ export interface UpdateAutomationRequest {
   description?: string;
   cron?: string;
   agentKey?: string;
-
-  zoneId?: string;
   enabled?: boolean;
   remainingRuns?: number;
   query?: AutomationQueryRequest;

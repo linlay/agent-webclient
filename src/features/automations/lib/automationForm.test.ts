@@ -18,7 +18,6 @@ const form: AutomationFormState = {
   description: "Run daily",
   cron: "0 9 * * *",
   agentKey: "agent-a",
-  zoneId: "Asia/Shanghai",
   remainingRuns: "3",
   enabled: true,
   message: "Summarize status",
@@ -45,11 +44,27 @@ describe("automationForm", () => {
       expect(buildUpdateAutomationPayloadForSubmit(draft).query?.accessLevel).toBe(level);
     }
   });
+  it("keeps YAML-only timezone overrides out of forms and every structured write", () => {
+    const task = {
+      id: "fixed", name: "Fixed", enabled: true, cron: "0 9 * * *", agentKey: "agent",
+      zoneId: "America/New_York", query: { message: "Daily report" },
+    };
+    const draft = automationFormFromDetail(task);
+    expect(draft).not.toHaveProperty("zoneId");
+    for (const payload of [
+      buildCreateAutomationPayloadForSubmit(form),
+      buildUpdateAutomationPayloadForSubmit(draft),
+      buildDuplicateAutomationPayload(task, "copy"),
+    ]) {
+      expect(payload).not.toHaveProperty("zoneId");
+      expect(payload).not.toHaveProperty("environment");
+    }
+  });
+
   it("builds create and update DTOs without the legacy TeamID", () => {
     expect(buildCreateAutomationPayloadForSubmit(form)).toMatchObject({
       name: "Daily demo",
       agentKey: "agent-a",
-      zoneId: "Asia/Shanghai",
       remainingRuns: 3,
     query: { message: "Summarize status", role: "assistant", accessLevel: "auto_approve" }
     });

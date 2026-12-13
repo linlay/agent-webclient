@@ -16,7 +16,6 @@ export type AutomationEditorMode = "structured" | "source";
 export type AutomationChatMode = "new" | "existing";
 export type AutomationOptionalField =
   | "description"
-  | "zoneId"
   | "role"
   | "paramsText"
   | "referencesText";
@@ -27,8 +26,6 @@ export interface AutomationFormState {
   description: string;
   cron: string;
   agentKey: string;
-
-  zoneId: string;
   remainingRuns: string;
   enabled: boolean;
   message: string;
@@ -52,8 +49,6 @@ export const EMPTY_AUTOMATION_FORM: AutomationFormState = {
   description: "",
   cron: "0 9 * * *",
   agentKey: "",
-
-  zoneId: "",
   remainingRuns: "",
   enabled: true,
   message: "",
@@ -134,8 +129,6 @@ export function automationFormFromDetail(
     description: automation.description || "",
     cron: automation.cron || "",
     agentKey: automation.agentKey || "",
-
-    zoneId: automation.zoneId || "",
     remainingRuns:
       automation.remainingRuns === undefined || automation.remainingRuns === null
         ? ""
@@ -171,8 +164,6 @@ export function buildDuplicateAutomationPayload(
     description: String(automation.description || "").trim(),
     cron: String(automation.cron || "").trim(),
     agentKey: owner?.kind === "agent" ? owner.agentKey : undefined,
-
-    zoneId: String(automation.zoneId || "").trim(),
     enabled: false,
     remainingRuns: automation.remainingRuns,
     query: {
@@ -228,7 +219,6 @@ export function buildCreateAutomationPayloadForSubmit(
     description: form.description.trim(),
     cron: form.cron.trim(),
     agentKey: form.agentKey.trim(),
-    zoneId: form.zoneId.trim(),
     enabled: form.enabled,
     remainingRuns: form.remainingRuns.trim()
       ? Number(form.remainingRuns.trim())
@@ -245,7 +235,6 @@ export function buildUpdateAutomationPayloadForSubmit(
     name: form.name.trim(),
     cron: form.cron.trim(),
     agentKey: form.agentKey.trim(),
-    zoneId: form.zoneId.trim(),
     enabled: form.enabled,
     remainingRuns: form.remainingRuns.trim()
       ? Number(form.remainingRuns.trim())
