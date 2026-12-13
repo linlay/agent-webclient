@@ -1,3 +1,5 @@
+import { useEngineSession } from "@/features/composer/hooks/useEngineSession";
+import { EngineSessionControls } from "@/features/composer/components/EngineSessionControls";
 import { hasUrlReference } from "@/shared/contracts/references";
 import { usesMailboxSend } from "@/features/composer/lib/messageEntry";
 import { locateSelectedTextReference } from "@/shared/data/desktop/selectedTextLocate";
@@ -174,8 +176,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   }, [dispatch, inputValue, state.composerDraft]);
 
   const isFrontendActive = !!state.activeFrontendTool;
-  const voiceEnabled = isVoiceEnabled() && state.voiceChat.capabilities?.enabled === true;
-  const isVoiceMode = voiceEnabled && state.inputMode === "voice";
   const dictationEnabled = isDictationEnabled();
   const currentWorker = useMemo(
     () => resolveCurrentWorkerSummary(state),
@@ -191,17 +191,19 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const agentAvailability = useAgentAvailability(currentAgentKey, state.chatId);
   const agentExecutionBlocked = agentAvailability.status !== "available";
   const { activeRunId, activeRunOwner } = useActiveRunIdentity(state);
-  const voiceModeAvailable = voiceEnabled && currentWorker?.type === "agent";
+  const isExternalEngine = currentWorker?.raw?.engine === "acp";
+  const engineId = String((currentWorker?.raw?.meta as Record<string, unknown> | undefined)?.engineId || "");
+  const voiceEnabled = !isExternalEngine && isVoiceEnabled() && state.voiceChat.capabilities?.enabled === true;
+  const isVoiceMode = voiceEnabled && state.inputMode === "voice";
+  const voiceModeAvailable = voiceEnabled && Boolean(currentWorker?.raw);
   const mainChatRuntime = resolveMainChatRuntime(
     stateRef,
     activeQuerySessionRequestIdRef,
     querySessionsRef,
   );
   const isMainChatRunning = mainChatRuntime.running;
-  const referenceSelectionDisabled = isMainChatRunning && (
-    String(currentWorker?.raw?.engine || (currentWorker?.raw?.definition as {engine?:string} | undefined)?.engine || "").toLowerCase() === "acp" ||
-    ["PROXY", "CHANNEL"].includes(String(currentWorker?.raw?.mode || "").toUpperCase())
-  );
+  const referenceSelectionDisabled = isExternalEngine || (isMainChatRunning &&
+    ["PROXY", "CHANNEL"].includes(String(currentWorker?.raw?.mode || "").toUpperCase()));
   const presentation = useConversationSurface();
   // The /mobile shell is touch-first: Enter starts a new line and sending stays on
   // the explicit send button, so a phone keyboard never submits by accident.
@@ -209,6 +211,17 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const conversationBlocking = presentation?.blocked ?? areConversationInteractionsBlocked(state);
   const chatTransitionBlocking = agentExecutionBlocked || conversationBlocking;
   const inputDisabled = conversationBlocking || (agentExecutionBlocked && agentAvailability.status !== "checking");
+  const lastNode = isExternalEngine ? state.timelineNodes.get(state.timelineOrder.at(-1) ?? "") : undefined;
+  const engineSession = useEngineSession({
+    enabled: isExternalEngine && !chatTransitionBlocking,
+    active: !chatTransitionBlocking,
+    engineId,
+    agentKey: currentAgentKey,
+    chatId: state.chatId,
+    draftChatId: state.composerUploadChatId,
+    running: isMainChatRunning,
+    authFailureId: lastNode?.errorDetail?.code === "auth_required" ? lastNode.id : undefined,
+  });
   const fileDropAllowed = !inputDisabled && !isFrontendActive && !isVoiceMode && interactionConfig.attachment.localFiles;
   useDesktopAwaitingDigit({ state, stateRef, blocked: chatTransitionBlocking || isAnyOverlayOpen });
   const {
@@ -247,7 +260,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     state,
   });
   const includesUrlReference = hasUrlReference(sendReferences);
-  const literalDraft = includesUrlReference || (!state.chatId && state.literalNewChatDraft);
+  const literalDraft = isExternalEngine || includesUrlReference || (!state.chatId && state.literalNewChatDraft);
   const fileDropReceiver = { enabled: fileDropAllowed, resetKey: `${state.chatId}:${state.workerSelectionKey}`, onDrop: handleFileDrop };
   const stageFileDragActive = useConversationFileDropReceiver(fileDropReceiver);
   const fileDrop = useFileDropTarget(fileDropReceiver);
@@ -525,7 +538,9 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     }))),
     [selectedText.attachments, sendAttachmentMeta],
   );
+  const selectionEnabled = Boolean(currentWorker?.raw) && !isExternalEngine && !chatTransitionBlocking;
   const selectionActions = useDesktopSelectionActions({
+    enabled: selectionEnabled,
     addMainFragment: selectedText.addFragment,
     model: modelOverride,
     messageApi: message,
@@ -805,7 +820,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     handleSubmitQueuedSteer,
     interruptCurrentRun,
   } = useComposerSend({
-    attachmentChatId,
+    prepareSend: isExternalEngine ? engineSession.verifyBeforeSend : undefined,
+    attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
     accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
     backgroundCommandText: {
       rememberPending: t("composer.background.remember.pending"),
@@ -874,8 +890,12 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     handleSendImmediately();
   }, [activeQuerySessionRequestIdRef, handleSendImmediately, handleSubmitQueuedSteer, querySessionsRef, stateRef]);
 
+  const externalSendBlocked = isExternalEngine && (
+    isMainChatRunning || !engineSession.canSend || !engineId || !inputValue.trim() ||
+    hasStagedAttachments || nativeShare.pending || combinedSendReferences.length > 0 || displayedForcedSkills.length > 0
+  );
   const handleSend = useCallback((directSteer = false) => {
-    if (chatTransitionBlocking || nativeShare.busy || nativeShare.blocked) return;
+    if (chatTransitionBlocking || nativeShare.busy || nativeShare.blocked || externalSendBlocked) return;
     if (hasInvalidSelectedSkills) { void message.error(t("packageComposer.invalidSelection")); return; }
     if (!hasStagedAttachments && !nativeShare.pending) {
       submitDraft(directSteer);
@@ -893,7 +913,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
       if (confirmed) setDeferredSendReady(true);
       else deferredSendRequestedRef.current = false;
     })();
-  }, [chatTransitionBlocking, submitDraft, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills, message, t, nativeShare]);
+  }, [chatTransitionBlocking, submitDraft, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills,
+      message, t, nativeShare, externalSendBlocked]);
 
   useEffect(() => {
     if (
@@ -967,6 +988,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   // 运行中的发送按钮（引导当前 Run）只在输入区确实有可引导文本或有效引用时出现。
   const hasSteerableContent = hasSendableContent(inputValue, combinedSendReferences, true);
   const sendDisabled =
+    externalSendBlocked ||
     nativeShare.busy || nativeShare.blocked ||
     hasInvalidSelectedSkills ||
     chatTransitionBlocking ||
@@ -979,7 +1001,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
 
   const handleKeyDown = useComposerKeyboard({
     // Desktop stages the draft, while the mobile hardware shortcut submits it immediately.
-    onSubmitQueuedSteer: isMainChatRunning && !isFrontendActive && !chatTransitionBlocking
+    onSubmitQueuedSteer: !isExternalEngine && isMainChatRunning && !isFrontendActive && !chatTransitionBlocking
       ? () => handleSend(touchComposer)
       : undefined,
     closeMention,
@@ -1064,7 +1086,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     <>
       <SelectionAnnotations fragments={selectedFragments} onAnnotationChange={updateSelectedAnnotation} onRemove={removeSelectedFragment} onCommit={focusComposerAfterAnnotation} />
       <BrowserSelectionToolbar
-        enabled={!isDesktopAppMode() && !conversationBlocking}
+        enabled={!isDesktopAppMode() && selectionEnabled}
         scopeElement={selectionScope}
         onAction={selectionActions.handleAction}
       />
@@ -1305,6 +1327,16 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   onHoldSpeakEnd={handleHoldSpeakEnd}
                 />
                 <ComposerActions
+                  renderSettings={isExternalEngine ? (compact, disabled) => (
+                    <EngineSessionControls
+                      session={engineSession}
+                      engineId={engineId}
+                      running={isMainChatRunning}
+                      themeMode={state.themeMode}
+                      compact={compact}
+                      disabled={disabled}
+                    />
+                  ) : undefined}
                   interactionConfig={interactionConfig}
                   accessLevel={accessLevel}
                   defaultAccessLevel={defaultAccessLevel}

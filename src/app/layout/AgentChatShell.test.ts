@@ -477,7 +477,7 @@ describe("AgentChatShell", () => {
     useEffectSpy.mockRestore();
   });
 
-  it("hydrates ACP CODER route agent summaries before route activation", async () => {
+  it("hydrates ACP route agent summaries before route activation", async () => {
     const dispatch = jest.fn();
     const useEffectSpy = jest
       .spyOn(React, "useEffect")
@@ -489,10 +489,8 @@ describe("AgentChatShell", () => {
         key: "demo-agent",
         name: "Demo Agent",
         role: "Worker",
-        mode: "CODER",
-        meta: { acpBridgeId: "codex" },
-        modelKey: "gpt-5.5",
-        reasoningEffort: "HIGH",
+        mode: "", engine: "acp",
+        meta: { engineId: "codex/agent" },
       },
     });
     useAppState.mockReturnValue({
@@ -502,8 +500,8 @@ describe("AgentChatShell", () => {
           key: "demo-agent",
           name: "Demo Agent",
           role: "Worker",
-          mode: "CODER",
-          meta: { acpBridgeId: "codex" },
+          mode: "", engine: "acp",
+          meta: { engineId: "codex/agent" },
         },
       ],
     });
@@ -523,10 +521,8 @@ describe("AgentChatShell", () => {
       type: "SET_CURRENT_AGENT",
       agent: expect.objectContaining({
           key: "demo-agent",
-          mode: "CODER",
-          meta: { acpBridgeId: "codex" },
-          modelKey: "gpt-5.5",
-          reasoningEffort: "HIGH",
+          mode: "", engine: "acp",
+          meta: { engineId: "codex/agent" },
         }),
     });
 

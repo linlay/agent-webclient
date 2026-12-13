@@ -29,13 +29,19 @@ export function dispatchDerivedChatNavigation(chatId: string): void {
 }
 
 export function useDeriveChatAction() {
-  const { state: { chatId }, dispatch } = useAppContext();
+  const { state, dispatch } = useAppContext();
+  const { chatId } = state;
+  // Chat history can render before its owner detail. A copied transcript
+  // cannot restore the private session of an external engine.
+  const chat = state.chats.find(item => item.chatId === chatId);
+  const ownerKey = chat?.agentKey || chat?.firstAgentKey || state.chatAgentById.get(chatId);
+  const canDerive = Boolean(ownerKey && state.currentAgent?.key === ownerKey && state.currentAgent.engine !== "acp");
   const { t } = useI18n();
   const message = useAppMessage();
 
   const isDisabled = useCallback(
-    (runId: string) => isDeriveChatActionDisabled({ chatId, runId }),
-    [chatId],
+    (runId: string) => !canDerive || isDeriveChatActionDisabled({ chatId, runId }),
+    [chatId, canDerive],
   );
 
   const execute = useCallback(

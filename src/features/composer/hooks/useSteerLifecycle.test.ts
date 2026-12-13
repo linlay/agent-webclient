@@ -693,3 +693,16 @@ it('sends Enter input in a running BOT Chat through the mailbox without staging 
   expect(spy.mock.calls.filter(([event]) => event.type === 'agent:send-message')).toHaveLength(1);
   expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
 });
+
+it('keeps the text draft and suppresses both steer paths for a running external engine', async () => {
+  const prepareSend = jest.fn(async () => true);
+  const h = mount({ prepareSend, inputValue: 'wait until idle' });
+  h.setState({ currentAgent: { key: 'agent-a', name: 'ACP', mode: '', engine: 'acp' } });
+  h.render(true);
+  await h.send();
+  await h.submit();
+  expect(prepareSend).not.toHaveBeenCalled();
+  expect(mockSteer).not.toHaveBeenCalled();
+  expect(h.setInputValue).not.toHaveBeenCalled();
+  expect(h.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ENQUEUE_PENDING_STEER' }));
+});

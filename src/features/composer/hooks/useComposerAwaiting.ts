@@ -178,6 +178,8 @@ export async function submitComposerAwaiting(
     t,
   } = input;
   if (!activeAwaiting || state.chatSurfaceBlocked || isAgentExecutionBlocked(state) || input.isCurrent?.() === false) return;
+  if (activeAwaiting.resolutionReason || activeAwaiting.awaitingId !== payload.awaitingId ||
+    activeAwaiting.runId !== payload.runId) return;
   let trackedRunId = "";
   let trackedAwaitingId = "";
   try {
@@ -306,7 +308,8 @@ export function useComposerAwaiting(input: UseComposerAwaitingInput) {
 
   const handleAwaitingSubmit = useCallback(
     async (payload: AIAwaitSubmitPayloadData) => {
-      if (input.stateRef?.current && isAgentExecutionBlocked(input.stateRef.current)) return;
+      if (input.stateRef?.current && (isAgentExecutionBlocked(input.stateRef.current) ||
+        input.stateRef.current.activeAwaiting?.resolutionReason)) return;
       const isCurrent = () => {
         const latest = input.stateRef?.current;
         return !latest || (!areConversationInteractionsBlocked(latest) &&

@@ -196,7 +196,7 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
   const showTerminalButton = workerShowsTerminal(currentWorker);
   const terminalAgentStatuses = useTerminalAgentStatuses(showTerminalButton);
   const voiceEnabled = isVoiceEnabled() && state.voiceChat.capabilities?.enabled === true;
-  const voiceModeAvailable = voiceEnabled && currentWorker?.type === "agent";
+  const voiceModeAvailable = voiceEnabled && Boolean(currentWorker?.raw) && currentWorker?.raw?.engine !== "acp";
   const showMuteControl = voiceEnabled && (voiceModeAvailable || ui.audioMuted);
   const debugPanelEnabled = isDebugPanelEnabled();
   const hideDesktopAgentActions = desktopMode && surface === "agent";

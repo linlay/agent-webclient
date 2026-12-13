@@ -457,6 +457,16 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         }
       }
       const interaction = selectedAgent?.interactionConfig as import("@/shared/contracts/interaction").InteractionConfig | undefined;
+      const isExternalEngine = selectedAgent?.engine === "acp";
+      if (isExternalEngine) {
+        if (!cleanMessage.trim() || normalizedReferences.length || timelineAttachments.length) {
+          if (submissionRequestId) dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId: submissionRequestId, accepted: false });
+          return;
+        }
+        // The external session owns all settings, including access and model.
+        accessLevel = undefined;
+        model = undefined;
+      }
       const bot = String(selectedAgent?.mode || "").toUpperCase() === "BOT";
       // A leading @mention can change the target Agent, and with it the entry.
       mailboxSend = mailboxMessage && usesMailboxSend(selectedAgent?.mode);
@@ -848,15 +858,14 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           message: cleanMessage,
           owner: selectedOwner,
           chatId: chatId || undefined,
-          references:
-            normalizedReferences.length > 0
-              ? normalizedReferences
-              : undefined,
-          accessLevel,
-          model,
-          params: Object.keys(params).length > 0 ? params : undefined,
-          planningMode,
-          editingMode,
+          ...(isExternalEngine ? {} : {
+            references: normalizedReferences.length ? normalizedReferences : undefined,
+            accessLevel,
+            model,
+            params: Object.keys(params).length ? params : undefined,
+            planningMode,
+            editingMode,
+          }),
           signal: abortController.signal,
           onEvent: sessionHandleEvent,
         });
@@ -905,7 +914,8 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           if (!queryAccepted && submissionSession === getDataSessionRevision()) {
             const status = display.code === "agent_not_found" || display.code === "agent_configuration_invalid" ? "unavailable"
               : display.status === 403 ? "forbidden"
-              : display.status === 401 ? "authentication_required" : null;
+              : display.status === 401 && !(isExternalEngine && display.code === "auth_required")
+                ? "authentication_required" : null;
             if (status && selectedAgentKey) {
               rejectAgentCheck(stateRef, selectedAgentKey);
               dispatch({ type: "SET_AGENT_AVAILABILITY", agentKey: selectedAgentKey, status });

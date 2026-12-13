@@ -271,7 +271,10 @@ jest.mock("@/features/selection/components/SelectionAnnotations", () => ({
     return null;
   },
 }));
-jest.mock("@/features/selection/components/BrowserSelectionToolbar", () => ({ BrowserSelectionToolbar: () => null }));
+jest.mock("@/features/selection/components/BrowserSelectionToolbar", () => ({
+  BrowserSelectionToolbar: ({ enabled }: { enabled: boolean }) =>
+    enabled ? React.createElement("div", { className: "browser-selection-toolbar" }) : null,
+}));
 jest.mock("@/features/composer/components/BrowserSelectionPanels", () => ({ BrowserSelectionPanels: () => null }));
 
 const mockUseComposerSlash = jest.fn(
@@ -386,6 +389,19 @@ describe("ComposerArea", () => {
     return React.Children.toArray(stack.props.children)
       .find((child: any) => child.props?.onDrop) as React.ReactElement<React.HTMLAttributes<HTMLDivElement>>;
   }
+
+  it.each(["native", "acp"])("gates the selection toolbar and engine controls for %s", engine => {
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent", sourceId: "project", relatedChats: [],
+      raw: { engine, meta: { engineId: "fixture/agent" } },
+    });
+    const state = { ...createInitialState(), chatId: "chat-1" };
+    useAppState.mockReturnValue(state);
+    useAppContext.mockReturnValue({ stateRef: { current: state } });
+    const html = renderToStaticMarkup(React.createElement(ComposerArea));
+    expect(html.includes("browser-selection-toolbar")).toBe(engine === "native");
+    expect(Boolean(mockComposerActionsProps[0].renderSettings)).toBe(engine === "acp");
+  });
 
   it("handles file drops only on the composer frame", () => {
     mockResolveCurrentWorkerSummary.mockReturnValue({

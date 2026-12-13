@@ -19,7 +19,9 @@ jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), getV
 function Harness() {
   const [state, dispatch] = useReducer(appReducer, undefined, () => {
     const state = createInitialState(); state.workerSelectionKey = "agent:agent";
-    state.agents = [{ key: "agent", name: "Agent", mode: "GENERAL" } as Agent]; return state;
+    state.agents = [{ key: "agent", name: "Agent", mode: "GENERAL" } as Agent];
+    state.currentAgent = { key: "agent", name: "Agent", mode: "GENERAL", engine: "native" };
+    return state;
   });
   const stateRef = useRef(state); stateRef.current = state;
   context = { state, dispatch, stateRef };
@@ -41,6 +43,14 @@ async function start() {
     context.dispatch({ type: "SET_INPUT_MODE", mode: "voice" });
   });
 }
+it("does not start a voice session before detail loads or for an ACP project", () => {
+  for (const agent of [null, { key: "agent", name: "Project", engine: "acp" as const }]) {
+    act(() => context.dispatch({ type: "SET_CURRENT_AGENT", agent }));
+    act(() => { window.dispatchEvent(new CustomEvent("agent:voice-start")); });
+  }
+  expect(construct).not.toHaveBeenCalled();
+  expect(prepare).not.toHaveBeenCalled();
+});
 it("binds canonical IDs through the existing attach event without losing the media session", async () => {
   const attached = jest.fn(), promoted = jest.fn(); window.addEventListener("agent:attach-run", attached);
   window.addEventListener("agent:new-chat-created", promoted);

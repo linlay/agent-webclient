@@ -14,7 +14,7 @@ export function useVoiceChatRuntime(): void {
   const capabilitiesRetry = useRef<(() => void) | null>(null);
   const bindingRef = useRef({ agentKey: "", chatId: "" });
   const worker = resolveCurrentWorkerSummary(state);
-  const agentKey = worker?.type === "agent" ? worker.sourceId : "";
+  const agentKey = worker?.raw?.engine === "acp" ? "" : worker?.sourceId || "";
 
   useEffect(() => {
     if (!isVoiceEnabled()) return;
@@ -56,7 +56,7 @@ export function useVoiceChatRuntime(): void {
       const current = stateRef.current;
       const capabilities = current.voiceChat.capabilities;
       const currentWorker = resolveCurrentWorkerSummary(current);
-      if (!isVoiceEnabled() || !capabilities?.enabled || currentWorker?.type !== "agent") return;
+      if (!isVoiceEnabled() || !capabilities?.enabled || !currentWorker?.raw || currentWorker.raw.engine === "acp") return;
       sessionRef.current?.close();
       const binding = { agentKey: currentWorker.sourceId, chatId: current.chatId || "" };
       bindingRef.current = binding;

@@ -1,3 +1,4 @@
+import type { EngineDirectoryEntry } from "@/shared/data/api/dto/agentEngine";
 import { defaultAgentIconName } from "@/shared/icons/agentAppearance";
 import { selectedCreationDefinition } from "@/shared/creation/creation-profile";
 import type {
@@ -21,14 +22,11 @@ export type ProjectCreationSelection = {
   groupsTouched: boolean;
   /** Model picked by hand; empty means "use the type's default". */
   modelKey: string;
-  acpBridgeId: string;
+  engineId: string;
 };
 
 export type ProjectCreationProblem =
-  | "typeUnavailable"
-  | "directoryRequired"
-  | "modelRequired"
-  | "acpBridgeRequired";
+  "typeUnavailable" | "directoryRequired" | "modelRequired" | "engineRequired" | "engineUnavailable";
 
 export function findProjectCreationType(
   options: AgentCreationOptionsResponse,
@@ -49,15 +47,11 @@ export function selectableProjectCreationGroups(
 function defaultGroups(options: AgentCreationOptionsResponse, typeKey: string): string[] {
   const type = findProjectCreationType(options, typeKey);
   if (!type?.supportsGroups) return [];
-  const selectable = new Set(
-    selectableProjectCreationGroups(options, typeKey).map((group) => group.key),
-  );
+  const selectable = new Set(selectableProjectCreationGroups(options, typeKey).map((group) => group.key));
   return type.defaultGroups.filter((key) => selectable.has(key));
 }
 
-export function initialProjectCreationSelection(
-  options: AgentCreationOptionsResponse,
-): ProjectCreationSelection {
+export function initialProjectCreationSelection(options: AgentCreationOptionsResponse): ProjectCreationSelection {
   const type = options.types.find((item) => item.available) ?? options.types[0];
   const typeKey = (type?.key ?? "general") as AgentCreationTypeKey;
   return {
@@ -65,7 +59,7 @@ export function initialProjectCreationSelection(
     groups: defaultGroups(options, typeKey),
     groupsTouched: false,
     modelKey: "",
-    acpBridgeId: type?.acpBridges?.[0]?.id ?? "",
+    engineId: type?.engineDirectory?.engines.find(isProjectEngineAvailable)?.engineId ?? "",
   };
 }
 
@@ -80,20 +74,16 @@ export function changeProjectCreationType(
   typeKey: AgentCreationTypeKey,
 ): ProjectCreationSelection {
   const type = findProjectCreationType(options, typeKey);
-  const selectable = new Set(
-    selectableProjectCreationGroups(options, typeKey).map((group) => group.key),
-  );
+  const selectable = new Set(selectableProjectCreationGroups(options, typeKey).map((group) => group.key));
   const groups = selection.groupsTouched
     ? selection.groups.filter((key) => selectable.has(key))
     : defaultGroups(options, typeKey);
-  const bridges = type?.acpBridges ?? [];
+  const engines = type?.engineDirectory?.engines ?? [];
   return {
     ...selection,
     typeKey,
     groups,
-    acpBridgeId: bridges.some((bridge) => bridge.id === selection.acpBridgeId)
-      ? selection.acpBridgeId
-      : bridges[0]?.id ?? "",
+    engineId: selection.engineId || engines.find(isProjectEngineAvailable)?.engineId || "",
   };
 }
 
@@ -102,9 +92,7 @@ export function setProjectCreationGroups(
   selection: ProjectCreationSelection,
   groupKeys: string[],
 ): ProjectCreationSelection {
-  const selectable = new Set(
-    selectableProjectCreationGroups(options, selection.typeKey).map((group) => group.key),
-  );
+  const selectable = new Set(selectableProjectCreationGroups(options, selection.typeKey).map((group) => group.key));
   // Keep the configured display order regardless of click order.
   const groups = options.groups
     .map((group) => group.key)
@@ -137,7 +125,15 @@ export function projectCreationProblem(
   const type = findProjectCreationType(options, selection.typeKey);
   if (!type || !type.available) return "typeUnavailable";
   if (!workspaceDir.trim()) return "directoryRequired";
-  if (type.key === "acp" && !selection.acpBridgeId) return "acpBridgeRequired";
+  if (type.key === "acp" && !selection.engineId) return "engineRequired";
+  if (
+    type.key === "acp" &&
+    (!type.engineDirectory?.ready ||
+      !type.engineDirectory.engines.some(
+        (engine) => engine.engineId === selection.engineId && isProjectEngineAvailable(engine),
+      ))
+  )
+    return "engineUnavailable";
   if (type.modelRequired && !resolveProjectCreationModel(options, selection)) {
     return "modelRequired";
   }
@@ -156,12 +152,9 @@ export function buildProjectCreateRequest(
   const trimmedName = name.trim();
   if (trimmedName) definition.name = trimmedName;
   if (selection.typeKey === "acp") {
-    // Agent Platform never infers the engine from acpBridgeId. The external
-    // engine manages its own capabilities and takes no model or groups.
-    definition.mode = "CODER";
-    definition.icon ??= { name: "coder" };
+    // The plugin manages its model and capabilities after session preparation.
     definition.engine = "acp";
-    runtimeConfig.acpBridgeId = selection.acpBridgeId;
+    runtimeConfig.engineId = selection.engineId;
     definition.runtimeConfig = runtimeConfig;
     return { isProject: true, definition };
   }
@@ -178,6 +171,26 @@ export function buildProjectCreateRequest(
   return {
     isProject: true,
     definition,
-
   };
+}
+
+// A freshly installed plugin has not probed its CLI yet. Platform verifies it on first use.
+export function isProjectEngineAvailable(engine: EngineDirectoryEntry): boolean {
+  return (
+    engine.enabled &&
+    engine.syncState === "applied" &&
+    (engine.dependencyState === "ready" || engine.dependencyState === "unknown")
+  );
+}
+
+/** Directory states are observations from Platform; unknown authentication is not a failure. */
+export function projectEngineStatus(engine: EngineDirectoryEntry) {
+  if (!engine.enabled) return "disabled";
+  if (engine.syncState !== "applied") return "syncPending";
+  if (engine.dependencyState === "missing") return "dependencyMissing";
+  if (engine.dependencyState !== "ready") return "dependencyUnknown";
+  if (engine.runtimeState === "failed" || engine.authState === "error") return "runtimeError";
+  if (engine.authState === "required") return "authRequired";
+  if (engine.authState === "authenticating") return "authPending";
+  return engine.authState === "authenticated" ? "ready" : "authUnknown";
 }

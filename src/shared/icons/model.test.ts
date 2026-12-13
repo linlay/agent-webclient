@@ -51,11 +51,11 @@ describe("model icon presentation", () => {
     expect(resolveModelIconFamily({ key: "custom", icon: " QWEN " })).toBe("qwen");
   });
 
-  it("keeps ACP model options renderable through the icon field", () => {
+  it("renders model options through the icon field", () => {
     expect(
       resolveModelIconFamily({
-        key: "acp-proxy-model",
-        name: "ACP Proxy Model",
+        key: "example-model",
+        name: "Example Model",
         modelId: "unrecognized-model",
         icon: "minimax",
       }),

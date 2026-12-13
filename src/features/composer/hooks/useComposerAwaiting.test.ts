@@ -132,6 +132,31 @@ describe("resolveAwaitingSubmitAgentKey", () => {
 });
 
 describe("submitComposerAwaiting", () => {
+  it.each(["approve", "reject"] as const)("routes only the current engine approval with decision %s", async decision => {
+    const submitAwaitingImpl = jest.fn().mockResolvedValue({ data: { accepted: true } });
+    const activeAwaiting: ActiveAwaiting = {
+      key: "run_1#external_A", runId: "run_1", awaitingId: "external_A", agentKey: "project",
+      timeout: 300, mode: "approval", approvals: [{
+        id: "external_A", command: '{"toolCallId":"call-1","title":"Change file"}', allowFreeText: false,
+        options: [{ decision: "approve" }, { decision: "reject" }],
+      }],
+    };
+    const payload = { runId: "run_1", awaitingId: "external_A", params: [{ id: "external_A", decision }] };
+    const input = {
+      activeAwaiting, payload, clearActiveAwaiting: jest.fn(), dispatch: jest.fn(),
+      message: { info: jest.fn(), warning: jest.fn() }, state: { ...createInitialState(), chatId: "A" },
+      t: (key: string) => key, submitAwaitingImpl,
+    };
+    await submitComposerAwaiting({ ...input, payload: { ...payload, runId: "old" } });
+    await submitComposerAwaiting({ ...input, payload: { ...payload, awaitingId: "old" } });
+    await submitComposerAwaiting({ ...input, activeAwaiting: { ...activeAwaiting, resolutionReason: "remote_answered" } });
+    expect(submitAwaitingImpl).not.toHaveBeenCalled();
+    await submitComposerAwaiting(input);
+    expect(submitAwaitingImpl).toHaveBeenCalledWith(expect.objectContaining({
+      ...payload, chatId: "A", owner: { kind: "agent", agentKey: "project" },
+    }));
+  });
+
 	it("cannot submit an awaiting hidden by the shared conversation surface", async () => {
 		const submitAwaitingImpl = jest.fn();
 		const dispatch = jest.fn();

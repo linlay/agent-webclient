@@ -77,14 +77,14 @@ const identity = (runId = "explain-run", chatId = "chat-a"): RunIdentity => ({
   requestId: "transport-request", chatId, runId, owner: { kind: "agent", agentKey: "agent-a" },
 });
 
-function mount(options: { realBtw?: boolean; strict?: boolean } = {}) {
+function mount(options: { realBtw?: boolean; strict?: boolean; enabled?: boolean } = {}) {
   mockUseRealBtw = Boolean(options.realBtw);
   let current!: ReturnType<typeof useDesktopSelectionActions>;
   let btw: ReturnType<typeof useOptionalBTW> = null;
   let pendingClick: ReturnType<typeof current.handleAction> | undefined;
   let renders = 0;
   function Harness() {
-    current = useDesktopSelectionActions({ addMainFragment: mockAddMainFragment, model,
+    current = useDesktopSelectionActions({ enabled: options.enabled ?? true, addMainFragment: mockAddMainFragment, model,
       messageApi: mockMessageApi as unknown as MessageInstance });
     btw = useOptionalBTW();
     renders++;
@@ -133,6 +133,19 @@ afterEach(() => {
   roots.clear();
   document.body.replaceChildren();
   jest.restoreAllMocks();
+});
+
+it.each([false, true])("blocks all selection operations on a text-only surface, desktopMode=%s", async desktopMode => {
+  mockDesktopMode = desktopMode;
+  const h = mount({ enabled: false });
+  expect(mockHostHandler).toHaveBeenLastCalledWith(null);
+  for (const action of ["add-to-chat", "more-details", "ask-in-side-chat"] as const) {
+    await expect(h.actions.handleAction({ action, fragment })).resolves.toEqual({ ok: false, code: "surface_not_ready" });
+  }
+  expect(mockAddMainFragment).not.toHaveBeenCalled();
+  expect(mockStartBtw).not.toHaveBeenCalled();
+  expect(mockBtw.openBTW).not.toHaveBeenCalled();
+  expect(mockOpenTarget).not.toHaveBeenCalled();
 });
 
 it.each([false, true])("adds a selection without sending on desktopMode=%s and only registers the Desktop host handler when needed", async (desktopMode) => {

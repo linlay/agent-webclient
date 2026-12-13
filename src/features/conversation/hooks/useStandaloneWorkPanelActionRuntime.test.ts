@@ -23,6 +23,7 @@ function createActionRuntime(pathname: string, chatId = "", runId = "") {
 	(globalThis as Record<string, unknown>).window = {
 		...((globalThis as Record<string, unknown>).window as object | undefined),
 		localStorage: storage,
+		sessionStorage: storage,
     location: { pathname }
 	};
 	const handlers = new Map<string, WsInboundRequestHandler>();
