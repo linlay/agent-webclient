@@ -102,7 +102,7 @@ it("consumes the Platform envelope through the existing identity client and pres
   const fetchMock = jest.fn();
   globalThis.fetch = fetchMock;
   const actualRequest = jest.requireActual("@/shared/data/api/http").requestJson;
-  const data = { connectorId: "demo", sessionId: "", status: "unauthorized", expiresAt: "0001-01-01T00:00:00Z" };
+  const data = { connectorId: "demo", sessionId: "", status: "unauthorized" };
   setAccessToken("platform-test-identity");
   try {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ code: 0, msg: "", data }) });

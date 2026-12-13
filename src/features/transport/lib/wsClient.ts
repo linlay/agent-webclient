@@ -1,3 +1,4 @@
+import { isEpochMillis } from "@/shared/utils/platformTime";
 import { recordWorkspaceHandshake } from "@/shared/data/auth/storageIdentity";
 import { isGatewayBackendMode, isPlatformBackendMode } from "@/shared/config/backendMode";
 import { LinkedPlatformRequests } from "./linkedChatList";
@@ -200,12 +201,11 @@ function parsePlatformWsHandshake(raw: unknown): PlatformWsHandshake {
 		throw new Error("Agent Platform WebSocket protocol v2 is required");
 	}
 	const sessionId = String(payload.sessionId || "").trim();
-	const serverTime = safeInteger(payload.serverTime);
 	const policy = liveness as Record<string, unknown>;
 	const heartbeatIntervalMs = safeInteger(policy.heartbeatIntervalMs);
 	const silenceTimeoutMs = safeInteger(policy.silenceTimeoutMs);
 	if (
-		!sessionId || serverTime === null || heartbeatIntervalMs === null ||
+		!sessionId || !isEpochMillis(payload.connectedAt) || heartbeatIntervalMs === null ||
 		heartbeatIntervalMs < MIN_PLATFORM_HEARTBEAT_INTERVAL_MS ||
 		heartbeatIntervalMs > MAX_PLATFORM_HEARTBEAT_INTERVAL_MS ||
 		silenceTimeoutMs === null ||
@@ -991,10 +991,9 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 				? payload as Record<string, unknown>
 				: null;
 			const sequence = safeInteger(heartbeat?.sequence);
-			const timestamp = safeInteger(heartbeat?.timestamp);
 			if (
 				!heartbeat || String(heartbeat.sessionId || "").trim() !== this.platformSessionId ||
-				sequence === null || sequence <= this.lastHeartbeatSequence || timestamp === null
+				sequence === null || sequence <= this.lastHeartbeatSequence || !isEpochMillis(heartbeat.timestamp)
 			) {
 				try {
 					this.socket?.close(1002, "invalid protocol-v2 heartbeat");

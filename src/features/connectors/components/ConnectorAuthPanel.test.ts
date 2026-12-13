@@ -20,7 +20,7 @@ const onCredentialsChange = jest.fn();
 const onStatusChange = jest.fn();
 let root: Root;
 let container: HTMLDivElement;
-const response = (status: ConnectorAuthSession["status"], values: Partial<ConnectorAuthSession> = {}) => ({ code: 0, msg: "", data: { connectorId: item.id, sessionId: "session-1", expiresAt: new Date(Date.now() + 900_000).toISOString(), status, ...values } });
+const response = (status: ConnectorAuthSession["status"], values: Partial<ConnectorAuthSession> = {}) => ({ code: 0, msg: "", data: { connectorId: item.id, sessionId: "session-1", expiresAt: Date.now() + 900_000, status, ...values } });
 async function mount(connector = item, locale: "zh-CN" | "en-US" = "zh-CN") {
   await act(async () => root.render(React.createElement(I18nProvider, { locale, persistLocale: false }, React.createElement(React.Fragment, null,
     React.createElement(ConnectorAuthPanel, { key: `${connector.id}/${connector.authMode}`, item: connector, onConfigure, onCredentialsChange, onStatusChange }),
@@ -37,7 +37,7 @@ beforeEach(() => {
   jest.mocked(startConnectorAuth).mockResolvedValue(response("pending", { authorizationUrl: "https://official.example/authorize?state=test" }));
   jest.mocked(cancelConnectorAuth).mockResolvedValue({ code: 0, msg: "", data: { id: item.id, status: "canceled" } });
   jest.mocked(logoutConnectorAuth).mockResolvedValue({ code: 0, msg: "", data: { id: item.id, status: "unauthorized" } });
-  jest.mocked(getConnectorConnection).mockImplementation(async id => ({ code: 0, msg: "", data: { connectorId: id, configured: false, configurationRequired: true, readiness: "configuration_required", authentication: { connectorId: id, sessionId: "", status: "delegated", expiresAt: "" }, capabilities: { canConnect: true, canDisconnect: true, canCheck: true, authMode: "self", authBrowser: "system", hasCli: false, hasMcp: false } } }));
+  jest.mocked(getConnectorConnection).mockImplementation(async id => ({ code: 0, msg: "", data: { connectorId: id, configured: false, configurationRequired: true, readiness: "configuration_required", authentication: { connectorId: id, sessionId: "", status: "delegated" }, capabilities: { canConnect: true, canDisconnect: true, canCheck: true, authMode: "self", authBrowser: "system", hasCli: false, hasMcp: false } } }));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -320,7 +320,7 @@ it.each(["self", "oneid"] as const)("shows canonical authMode=%s check errors an
 });
 
 it("removes expired links while retaining an explicit retry action", async () => {
-  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce(response("pending", { authorizationUrl: "https://official.example/login", expiresAt: new Date(Date.now() + 1_000).toISOString() }));
+  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce(response("pending", { authorizationUrl: "https://official.example/login", expiresAt: Date.now() + 1_000 }));
   await mount();
   await act(async () => jest.advanceTimersByTime(1_000));
   expect(container.textContent).toContain("登录已过期");

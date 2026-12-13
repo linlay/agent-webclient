@@ -13,7 +13,7 @@ jest.mock("antd", () => {
   return { Input, Modal: ({ children, onCancel }: any) => React.createElement("div", { role: "dialog" }, React.createElement("button", { onClick: onCancel }, "close"), children) };
 });
 const item: ConnectorSummary = { id: "token-one", name: "Token One", version: "1", type: "mcp", authMode: "token", hasCli: false, hasMcp: true, hasBin: false, skills: [], tokenSchema: { fields: [{ key: "SERVICE", label: "Service", type: "text", required: true, defaultValue: "https://example.test" }, { key: "API_KEY", label: "API key", type: "password", required: true }] } };
-const auth = (changes: Partial<ConnectorAuthSession> = {}) => ({ code: 0, msg: "", data: { connectorId: item.id, sessionId: "", status: "authorized" as const, expiresAt: "", ...changes } });
+const auth = (changes: Partial<ConnectorAuthSession> = {}) => ({ code: 0, msg: "", data: { connectorId: item.id, sessionId: "", status: "authorized" as const, ...changes } });
 let root: Root;
 let container: HTMLDivElement;
 const close = jest.fn(); const saved = jest.fn();

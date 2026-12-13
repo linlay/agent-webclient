@@ -178,14 +178,14 @@ export interface ConnectorAuthSession {
   authorizationUrl?: string;
   /** CLI device-flow code the user confirms or enters at the authorization page. */
   userCode?: string;
-  userCodeExpiresAt?: string;
+  userCodeExpiresAt?: number;
   authBrowser?: "system" | "embedded";
   message?: string;
   /** Returned by an explicit MCP authorization discovery check. */
   discovery?: { componentId?: string; status: "passed" | "failed"; code?: string };
   /** Candidate credentials are being checked; existing active credentials may remain usable. */
   pendingVerification?: boolean;
-  expiresAt: string;
+  expiresAt?: number;
 }
 
 export interface ConnectorAuthActionResult {
@@ -248,6 +248,7 @@ export interface ConnectorConnectionsResponse {
 
 export interface ConnectorPreparation {
   connectorId: string;
+  updatedAt?: number;
   status: "pending" | "preparing" | "ready" | "failed" | "canceled";
   stage?: string;
   message?: string;

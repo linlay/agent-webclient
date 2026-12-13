@@ -12,7 +12,7 @@ let node: HTMLDivElement, root: Root;
 const bridge = {version:1, open:jest.fn(async()=>{}), close:jest.fn(async()=>{}), subscribe:jest.fn(()=>()=>{})};
 const runtime = (change: Partial<ConnectorAuthRuntime> = {}): ConnectorAuthRuntime => ({
  identity:"wecom/null/false", browserSessionId:"first", browserRequestRevision:1,
- session:{connectorId:"wecom",sessionId:"first",status:"pending",authBrowser:"embedded",authorizationUrl:"https://work.weixin.qq.com/login",expiresAt:new Date(Date.now()+60000).toISOString()},
+ session:{connectorId:"wecom",sessionId:"first",status:"pending",authBrowser:"embedded",authorizationUrl:"https://work.weixin.qq.com/login",expiresAt:Date.now()+60000},
  status:"pending",checking:false,operation:null,error:null,start:jest.fn(async()=>{}),cancel:jest.fn(async()=>{}),logout:jest.fn(async()=>true),refresh:jest.fn(async()=>{}),openBrowser:jest.fn(async()=>{}),...change,
 });
 const render = async(auth:ConnectorAuthRuntime) => { await act(async()=>root.render(React.createElement(I18nProvider, { locale: "zh-CN", persistLocale: false }, React.createElement(ConnectorAuthBrowser, { auth })))); };

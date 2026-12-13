@@ -64,7 +64,7 @@ beforeEach(() => {
   jest.mocked(getAdminTools).mockResolvedValue({ code: 0, msg: "", data: [] });
   jest.mocked(getConnectorDefinition).mockImplementation(async target => ({ code: 0, msg: "", data: { ...target, sha256: "original", content: JSON.stringify(target.file === "connector.json" ? item : target.file === "mcp.json" ? { mcpServers: { main: { type: "http", url: "https://mcp.example" } } } : { auth: "configured-cli login" }) } }));
   jest.mocked(getConnectorAuthStatus).mockImplementation(async id => ({ code: 0, msg: "", data: {
-    connectorId: id, sessionId: "", status: "unauthorized", expiresAt: "0001-01-01T00:00:00Z" } }));
+    connectorId: id, sessionId: "", status: "unauthorized" } }));
   jest.mocked(getConnectorSkills).mockResolvedValue({ code: 0, msg: "", data: { connectorId: "demo", skills: [] } });
   container = document.createElement("div");
   container.className = "layout-mobile";
@@ -137,7 +137,7 @@ it.each([false, true])("checks Liteploy in place from the detail actions (mobile
   const result = () => detail().querySelector('[aria-label="连接器检查结果"]')!;
   expect(result().textContent).toContain("检查中…");
   expect(checkConnectorConnection).toHaveBeenCalledWith("liteploy", expect.any(AbortSignal), undefined);
-  const data: ConnectorAuthSession = { connectorId: "liteploy", sessionId: "", expiresAt: "", status: "authorized", message: "private response text" };
+  const data: ConnectorAuthSession = { connectorId: "liteploy", sessionId: "", status: "authorized", message: "private response text" };
   await act(async () => finish({ code: 0, msg: "", data }));
   expect(result().textContent).toContain("已运行连接器声明的 CLI 状态命令");
   expect(result().textContent).not.toContain(data.message);
@@ -165,7 +165,7 @@ it("cancels a pending check when switching connectors and ignores its late resul
   const signal = jest.mocked(checkConnectorConnection).mock.calls[0][1];
   await act(async () => Array.from(container.querySelectorAll<HTMLElement>("aside strong")).find(node => node.textContent === next.name)!.click());
   expect(signal?.aborted).toBe(true);
-  await act(async () => finish({ code: 0, msg: "", data: { connectorId: oneid.id, sessionId: "", status: "authorized", expiresAt: "" } }));
+  await act(async () => finish({ code: 0, msg: "", data: { connectorId: oneid.id, sessionId: "", status: "authorized" } }));
   expect(container.querySelector('[aria-label="Connector check results"]')).toBeNull();
 });
 
@@ -196,7 +196,7 @@ it("resolves canonical null CLI auth in both catalog rows and the selected overv
   ];
   jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors } });
   jest.mocked(getConnectorAuthStatus).mockImplementation(async id => ({ code: 0, msg: "", data: {
-    connectorId: id, sessionId: "", status: id === item.id ? "authorized" : "setup_required", expiresAt: "0001-01-01T00:00:00Z",
+    connectorId: id, sessionId: "", status: id === item.id ? "authorized" : "setup_required",
   } }));
   await mount();
   expect(getConnectorAuthStatus).toHaveBeenCalledTimes(2);
@@ -255,7 +255,7 @@ it("refreshes list authorization and MCP data without overwriting the manifest d
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, before);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce({ code: 0, msg: "", data: { connectorId: item.id, sessionId: "", status: "authorized", expiresAt: "0001-01-01T00:00:00Z" } });
+  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce({ code: 0, msg: "", data: { connectorId: item.id, sessionId: "", status: "authorized" } });
   await refreshList();
   expect(container.querySelector("aside")?.textContent).toContain("已授权");
   expect(getAdminConnectors).toHaveBeenCalledTimes(3);
@@ -392,7 +392,7 @@ it("checks unselected connectors independently while the list and configuration 
   jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [item, other] } });
   let resolveSlow!: (value: any) => void;
   jest.mocked(getConnectorAuthStatus).mockImplementation(id => id === "demo" ? new Promise(resolve => { resolveSlow = resolve; }) : Promise.resolve({ code: 0, msg: "", data: {
-    connectorId: id, sessionId: "", status: "authorized", expiresAt: "" } }));
+    connectorId: id, sessionId: "", status: "authorized" } }));
   await mount();
   const rows = () => Array.from(container.querySelectorAll("aside button")).filter(node => node.querySelector("strong"));
   expect(rows()[0].textContent).toContain("检查中");
@@ -401,7 +401,7 @@ it("checks unselected connectors independently while the list and configuration 
   expect(detail().querySelector<HTMLInputElement>("input:not([readonly])")?.value).toBe(item.name);
   await click("配置");
   expect(getConnectorAuthStatus).toHaveBeenCalledTimes(2);
-  await act(async () => resolveSlow({ code: 0, msg: "", data: { connectorId: "demo", sessionId: "", status: "unauthorized", expiresAt: "" } }));
+  await act(async () => resolveSlow({ code: 0, msg: "", data: { connectorId: "demo", sessionId: "", status: "unauthorized" } }));
   expect(rows()[0].textContent).toContain("未登录");
   expect(rows()[1].textContent).toContain("已授权");
 });
@@ -418,7 +418,7 @@ it("ignores click on already selected item without duplicating auth check or hid
   expect(button("重新检查状态")).toBeUndefined();
   await refreshList();
   expect(getConnectorAuthStatus).toHaveBeenCalledTimes(2);
-  await act(async () => resolveCheck({ code: 0, msg: "", data: { connectorId: "demo", sessionId: "", status: "authorized", expiresAt: "" } }));
+  await act(async () => resolveCheck({ code: 0, msg: "", data: { connectorId: "demo", sessionId: "", status: "authorized" } }));
   expect(row.textContent).toContain("已授权");
   expect(detail().querySelector('[role="status"]')?.textContent).toBe("已授权");
 });

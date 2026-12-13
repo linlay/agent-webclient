@@ -20,7 +20,7 @@ function definitions(files: Partial<Record<ConnectorDefinitionFile, object>>) {
   }));
 }
 function response(status: ConnectorAuthSession["status"], discovery?: ConnectorAuthSession["discovery"]) {
-  return { code: 0, msg: "", data: { connectorId: base.id, sessionId: "", expiresAt: "", status, discovery } };
+  return { code: 0, msg: "", data: { connectorId: base.id, sessionId: "", status, discovery } };
 }
 const run = (item: Partial<ConnectorSummary> = {}) => runConnectorCheck({ ...base, ...item }, new AbortController().signal);
 beforeEach(() => jest.resetAllMocks());
