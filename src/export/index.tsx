@@ -53,15 +53,15 @@ try {
   if (!snapshot) throw new Error("snapshot_invalid");
   const locale = snapshot.locale;
   const copy = conversationExportMessages[locale];
+  const sharePath = conversationSharePath(window.location.pathname);
   document.documentElement.lang = locale;
-  document.documentElement.dataset.theme = globalThis.matchMedia?.(
+  document.documentElement.dataset.theme = !sharePath && globalThis.matchMedia?.(
     "(prefers-color-scheme: dark)",
   ).matches
     ? "dark"
     : "light";
   document.title = `${snapshot.title} - ${copy.snapshotBadge}`;
   const publicBrand = readPublicShareBrand();
-  const sharePath = conversationSharePath(window.location.pathname);
   const attachmentId = sharePath ? readShareAttachmentId(window.location.search) : null;
   const canReshare = Boolean(sharePath) &&
     document.querySelector<HTMLMetaElement>('meta[name="conversation-export-can-reshare"]')?.content === "true";
