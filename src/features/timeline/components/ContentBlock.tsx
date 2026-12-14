@@ -71,10 +71,11 @@ export const ContentBlock: React.FC<ContentBlockProps> = ({ node }) => {
 				agentKey: workspaceFileAgentKey,
 				path: link.filePath,
 				line: link.line,
+				chatLink: teamChat ? undefined : { chatId, href: link.href },
 				toggle: true,
 			});
 		},
-		[openTarget, workspaceFileAgentKey],
+		[chatId, openTarget, teamChat, workspaceFileAgentKey],
 	);
 	const handleWebLinkClick = React.useCallback(
 		(link: MarkdownWebLink) => {
@@ -108,7 +109,7 @@ export const ContentBlock: React.FC<ContentBlockProps> = ({ node }) => {
 	);
 	const renderMarkdown = (props: MarkdownContentProps) => {
 		const isStreaming = Boolean(interaction?.conversationActive && node.status !== "completed" && node.status !== "failed");
-		return interaction?.renderMarkdown?.({ ...props, agentKey: workspaceFileAgentKey, desktopFileLinks: true, isStreaming })
+		return interaction?.renderMarkdown?.({ ...props, agentKey: workspaceFileAgentKey, isStreaming })
 			?? <ConversationMarkdown content={props.content} isStreaming={isStreaming} codeComponent={ConversationMarkdownCode} />;
 	};
 

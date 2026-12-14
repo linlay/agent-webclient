@@ -82,7 +82,18 @@ export type OpenTargetIntent =
       toggle?: boolean;
       title?: string;
     } & AgentIntent)
-  | { version: 1; kind: "file"; agentKey: string; path: string; line?: number; col?: number; toggle?: boolean; title?: string }
+  | {
+      version: 1;
+      kind: "file";
+      agentKey: string;
+      path: string;
+      line?: number;
+      col?: number;
+      toggle?: boolean;
+      title?: string;
+      /** Original click only. Never included in a route or a WorkPanel descriptor. */
+      chatLink?: { chatId: string; href: string };
+    }
   | { version: 1; kind: "terminal"; agentKey: string; terminalKey?: string; title?: string }
   | ({ version: 1; kind: "project"; chatId?: string; runId?: string; path?: string; openFiles?: string[]; view?: "content" | "diff" } & AgentIntent)
   | ({ version: 1; kind: "file-diff"; chatId: string; runId: string; relativePath: string; title?: string } & AgentIntent)

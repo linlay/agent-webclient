@@ -44,9 +44,7 @@ import {
 import { useAuthenticatedResourceUrl } from "@/shared/ui/useAuthenticatedResourceUrl";
 import { useDesktopContextMenuTarget } from "@/shared/data/desktop/desktopContextMenu";
 import { openExternalLinkInDesktop } from "@/shared/data/desktop/desktopExternalLink";
-import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from "@/shared/contracts/generated/agentWebclientBridge";
-import { isPlatformBackendMode } from "@/shared/config/backendMode";
-import { isAppMode, isDesktopAppMode } from "@/shared/utils/routing";
+import { isAppMode } from "@/shared/utils/routing";
 import { copyText } from "@/shared/utils/copy";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
 import { Image } from "antd";
@@ -62,8 +60,6 @@ export interface MarkdownContentProps {
   isStreaming?: boolean;
   htmlPreview?: boolean;
   externalProtocolLinks?: boolean;
-  /** Opt in only for timeline links rendered by the application. */
-  desktopFileLinks?: boolean;
   chatId: string;
   agentKey?: string;
   teamChat?: boolean;
@@ -137,7 +133,6 @@ function workspaceFileAddress(link: WorkspaceFileLink): string {
 type AuthAnchorProps = React.AnchorHTMLAttributes<HTMLAnchorElement> & {
   chatId: string;
   teamChat: boolean;
-  desktopFileAgentKey?: string;
   linkBase?: DocumentLinkBase;
   onWorkspaceFileLinkClick?: (link: WorkspaceFileLink) => void;
   onResourceFileLinkClick?: (link: ResourceFileLink) => void;
@@ -208,30 +203,13 @@ const AuthAnchor: React.FC<AuthAnchorProps> = (props) => {
     chatId,
     teamChat,
     linkBase,
-    desktopFileAgentKey,
-    onWorkspaceFileLinkClick: openWorkspaceFile,
+    onWorkspaceFileLinkClick,
     onResourceFileLinkClick,
     onWebLinkClick,
     download: _download,
     ...rest
   } = props;
   const message = useAppMessage();
-  const onWorkspaceFileLinkClick = useMemo(() => {
-    if (!openWorkspaceFile || desktopFileAgentKey === undefined || teamChat) return openWorkspaceFile;
-    return (link: WorkspaceFileLink) => {
-      if (typeof window === "undefined" || !isDesktopAppMode() || !isPlatformBackendMode() ||
-          !/^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(link.href)) {
-        return openWorkspaceFile(link);
-      }
-      const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
-      if (typeof bridge?.open !== "function") return openWorkspaceFile(link);
-      void bridge.open(link.href, chatId, desktopFileAgentKey).then((opened) => {
-        if (!opened) openWorkspaceFile(link);
-      }).catch((error: unknown) => {
-        void message.error(t("markdown.link.resolveFailed", { detail: error instanceof Error ? error.message : String(error) }));
-      });
-    };
-  }, [chatId, desktopFileAgentKey, message, openWorkspaceFile, t, teamChat]);
   // The Markdown renderer passes file targets literally.
   const writtenHref = String(markdownHref || "").trim();
   const href = resolveDocumentRelativeLink(writtenHref, linkBase) ?? writtenHref;
@@ -554,7 +532,6 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
   isStreaming,
   htmlPreview = false,
   externalProtocolLinks = false,
-  desktopFileLinks = false,
   chatId,
   agentKey,
   teamChat = false,
@@ -582,7 +559,6 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
               chatId={chatId}
               teamChat={teamChat}
               linkBase={linkBase}
-              desktopFileAgentKey={desktopFileLinks ? agentKey ?? "" : undefined}
               onWorkspaceFileLinkClick={onWorkspaceFileLinkClick}
               onResourceFileLinkClick={onResourceFileLinkClick}
               onWebLinkClick={onWebLinkClick}
@@ -603,7 +579,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
           );
         },
       }),
-    [agentKey, chatId, desktopFileLinks, externalProtocolLinks, linkBase, onResourceFileLinkClick, onWebLinkClick, onWorkspaceFileLinkClick, teamChat],
+    [agentKey, chatId, externalProtocolLinks, linkBase, onResourceFileLinkClick, onWebLinkClick, onWorkspaceFileLinkClick, teamChat],
   );
 
   const previewContext = useMemo(() => ({ agentKey: agentKey || "", chatId }), [agentKey, chatId]);

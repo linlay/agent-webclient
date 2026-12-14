@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { ContentBlock } from "./ContentBlock";
 import { TimelineInteractionProvider } from "./TimelineInteractionContext";
 import { MarkdownContent } from "@/features/viewers/components/MarkdownContent";
-import { HOST_FILE_LINK_GLOBAL } from "@/shared/contracts/generated/agentWebclientBridge";
+import { useDesktopContextMenuTarget } from "@/shared/data/desktop/desktopContextMenu";
 
 // Keep the parser out of the test, but reconcile the real custom anchor component.
 // Changing components.a must remount it, just as the Markdown renderer does.
@@ -18,11 +18,13 @@ jest.mock("@/features/viewers/components/MarkdownCode", () => ({ MarkdownCode: (
 jest.mock("@/shared/ui/markdown-code/ConversationMarkdownCode", () => ({ ConversationMarkdownCode: () => null }));
 jest.mock("@/shared/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock("@/shared/config/featureFlags", () => ({ isVoiceEnabled: () => false }));
-jest.mock("@/shared/data/desktop/desktopContextMenu", () => ({ useDesktopContextMenuTarget: () => undefined }));
+jest.mock("@/shared/data/desktop/desktopContextMenu", () => ({ useDesktopContextMenuTarget: jest.fn() }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const openTarget = jest.fn();
-function FocusProbe({ href, open = openTarget, agentKey = "demo" }: { href: string; open?: typeof openTarget; agentKey?: string }) {
+function FocusProbe({ href, open = openTarget, chatId = "chat_01", agentKey = "demo" }: {
+  href: string; open?: typeof openTarget; chatId?: string; agentKey?: string;
+}) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
@@ -33,7 +35,7 @@ function FocusProbe({ href, open = openTarget, agentKey = "demo" }: { href: stri
   // while useOpenTarget intentionally keeps the operation reference stable.
   return <TimelineInteractionProvider value={{
     conversationActive: revision > 0,
-    surfaceContext: { chatId: "chat_01", agentKey },
+    surfaceContext: { chatId, agentKey },
     openTarget: open,
     renderMarkdown: props => <MarkdownContent {...props} />,
   }}>
@@ -45,45 +47,26 @@ let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
   openTarget.mockClear();
+  jest.mocked(useDesktopContextMenuTarget).mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 
-it.each([
-  { mode: "Desktop accepts", desktop: true, backend: "platform", opened: true, calls: 1 },
-  { mode: "Desktop declines", desktop: true, backend: "platform", opened: false, calls: 1 },
-  { mode: "missing open method", desktop: true, backend: "platform", opened: undefined, calls: 0 },
-  { mode: "browser", desktop: false, backend: "platform", opened: false, calls: 0 },
-  { mode: "Gateway", desktop: true, backend: "gateway", opened: false, calls: 0 },
-])("routes a timeline file link once ($mode)", async ({ desktop, backend, opened, calls }) => {
+it("sends the same file intent once per click or context menu preview", async () => {
   const href = "/Users/demo/report.md:12";
-  const open = jest.fn().mockResolvedValue(opened);
-  const bridge = { open: opened === undefined ? undefined : open };
-  const config = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
-  const host = window as Window & { [HOST_FILE_LINK_GLOBAL]?: typeof bridge };
-  const original = host[HOST_FILE_LINK_GLOBAL];
-  try {
-    host[HOST_FILE_LINK_GLOBAL] = bridge;
-    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: desktop, BACKEND_MODE: backend };
-    await act(async () => root.render(<FocusProbe href={href} />));
-    await act(async () => container.querySelector("a")!.click());
-    expect(open).toHaveBeenCalledTimes(calls);
-    if (calls) expect(open).toHaveBeenCalledWith(href, "chat_01", "demo");
-    expect(openTarget).toHaveBeenCalledTimes(opened ? 0 : 1);
-    if (!opened) expect(openTarget).toHaveBeenCalledWith(expect.objectContaining({
-      kind: "file", agentKey: "demo", path: "/Users/demo/report.md", line: 12,
-    }));
-    await act(async () => root.render(<MarkdownContent content={`[link](${href})`} chatId="other" onWorkspaceFileLinkClick={openTarget} />));
-    await act(async () => container.querySelector("a")!.click());
-    expect(open).toHaveBeenCalledTimes(calls);
-    expect(openTarget).toHaveBeenCalledTimes(opened ? 1 : 2);
-  } finally {
-    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = config;
-    if (original) host[HOST_FILE_LINK_GLOBAL] = original;
-    else delete host[HOST_FILE_LINK_GLOBAL];
-  }
+  await act(async () => root.render(<FocusProbe href={href} />));
+  const menu = jest.mocked(useDesktopContextMenuTarget).mock.calls.find(([target]) => target?.kind === "workspace-file")?.[0];
+  await act(async () => container.querySelector("a")!.click());
+  expect(openTarget).toHaveBeenCalledTimes(1);
+  const intent = { version: 1, kind: "file", agentKey: "demo", path: "/Users/demo/report.md", line: 12,
+    toggle: true, chatLink: { chatId: "chat_01", href } };
+  expect(openTarget).toHaveBeenCalledWith(intent);
+  openTarget.mockClear();
+  menu?.handlers["preview-workspace"]?.();
+  expect(openTarget).toHaveBeenCalledTimes(1);
+  expect(openTarget).toHaveBeenCalledWith(intent);
 });
 
 it.each([
@@ -125,14 +108,26 @@ it("resolves a relative link against the document base and opens that file", asy
   expect(openTarget).toHaveBeenCalledWith({ kind: "file", path: "docs/Agent配置合并.md" });
 });
 
-it("uses the updated operation and Agent identity after a genuine context change", async () => {
+it.each([
+  ["chat_02", "demo"],
+  ["chat_01", "next"],
+])("uses the new identity after switching to %s / %s", async (chatId, agentKey) => {
+  const href = "/Users/demo/project/report.md";
+  await act(async () => root.render(<FocusProbe href={href} />));
+  await act(async () => root.render(<FocusProbe href={href} chatId={chatId} agentKey={agentKey} />));
+  await act(async () => container.querySelector("a")!.click());
+  expect(openTarget).toHaveBeenCalledTimes(1);
+  expect(openTarget).toHaveBeenCalledWith(expect.objectContaining({ agentKey, chatLink: { chatId, href } }));
+});
+
+it("uses the updated operation after a genuine context change", async () => {
   const href = "/Users/demo/project/report.md";
   await act(async () => root.render(<FocusProbe href={href} />));
   const nextOpen = jest.fn();
-  await act(async () => root.render(<FocusProbe href={href} open={nextOpen} agentKey="next" />));
+  await act(async () => root.render(<FocusProbe href={href} open={nextOpen} />));
   await act(async () => container.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   expect(openTarget).not.toHaveBeenCalled();
-  expect(nextOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "file", agentKey: "next" }));
+  expect(nextOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "file", agentKey: "demo" }));
 });
 
 it("never opens a workspace alias with a parent segment", async () => {

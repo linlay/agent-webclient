@@ -1,7 +1,11 @@
 import { useCallback, useRef } from "react";
 import { useAppDispatch, useAppState } from "@/app/state/AppContext";
+import { selectCurrentAgent } from "@/features/agents/lib/agentState";
 import { resolveCurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
 import { useOptionalWorkPanelTransport } from "@/features/transport/components/RealtimeTransportProvider";
+import { isPlatformBackendMode } from "@/shared/config/backendMode";
+import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from "@/shared/contracts/generated/agentWebclientBridge";
+import { parseRemoteIdentity } from "@/shared/data/api/linkIdentity";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import { isFullClientPath } from "@/shared/utils/mobileRoutes";
 import { useClientPageNavigation } from "@/shared/ui/ClientNavigationContext";
@@ -35,7 +39,8 @@ export function useOpenTarget(): (intent: OpenTargetIntent) => boolean {
     const pathname = typeof window === "undefined" ? "/" : window.location.pathname;
     const desktopMode = isDesktopAppMode();
     const currentWorker = resolveCurrentWorkerSummary(state);
-    const chatId = "chatId" in intent ? clean(intent.chatId) : "";
+    const chatId = intent.kind === "file" ? clean(intent.chatLink?.chatId)
+      : "chatId" in intent ? clean(intent.chatId) : "";
     const chat = chatId
       ? state.chats.find((item) => clean(item?.chatId) === chatId)
       : undefined;
@@ -60,18 +65,28 @@ export function useOpenTarget(): (intent: OpenTargetIntent) => boolean {
       normalizedIntent.kind === "file" &&
       parseLocalAbsolutePath(normalizedIntent.path)?.kind === "local"
     ) {
-      // Open the Platform-resolved Workspace path, or say why it cannot open.
-      void resolveWorkspaceFileIntent(normalizedIntent).then(
-        (resolved) => {
-          openTargetRef.current(resolved);
-        },
-        (error: unknown) => {
-          const { message, t } = feedbackRef.current;
-          void message.error(t("markdown.link.resolveFailed", {
-            detail: error instanceof Error ? error.message : String(error),
-          }));
-        },
-      );
+      const { chatLink, ...file } = normalizedIntent;
+      const openFile = async () => {
+        if (chatLink && desktopMode && isPlatformBackendMode() && typeof window !== "undefined") {
+          const agent = selectCurrentAgent(state, explicitAgentKey)
+            ?? state.agents.find(item => item.key === explicitAgentKey);
+          const localChat = chatId && explicitAgentKey && agent?.mode !== "TEAM" &&
+            !parseRemoteIdentity(chatId) && !parseRemoteIdentity(explicitAgentKey);
+          if (localChat && /^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(chatLink.href)) {
+            const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+            // Desktop checks the original href while the click is still active.
+            if (typeof bridge?.open === "function" && await bridge.open(chatLink.href, chatId, explicitAgentKey)) return;
+          }
+        }
+        const resolved = await resolveWorkspaceFileIntent(file);
+        openTargetRef.current(resolved);
+      };
+      void openFile().catch((error: unknown) => {
+        const { message, t } = feedbackRef.current;
+        void message.error(t("markdown.link.resolveFailed", {
+          detail: error instanceof Error ? error.message : String(error),
+        }));
+      });
       return true;
     }
 
