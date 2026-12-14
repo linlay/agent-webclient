@@ -144,7 +144,15 @@ describe("whole conversation surface navigation", () => {
     await act(async () => jest.advanceTimersByTime(80)); // shared fade
   }
 
-  async function completedRunDeriveButton(withActiveRun = false) {
+  async function completedRunDeriveButton(withActiveRun = false, engine = "native") {
+    // The mocked Composer skips owner hydration. Supply the Chat owner and its
+    // separate detail just as /api/chat and /api/agent would in the real shell.
+    await act(async () => {
+      context.dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId: "A", agentKey: "demo" });
+      context.dispatch({ type: "SET_CURRENT_AGENT", agent: {
+        key: "demo", name: "Demo", engine, mode: engine === "acp" ? "" : "CODER",
+      } });
+    });
     await act(async () => context.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
       ...context.state,
       currentChatActiveRun: withActiveRun ? { chatId: "A", runId: "run_2", agentKey: "demo" } : null,
@@ -164,6 +172,14 @@ describe("whole conversation surface navigation", () => {
     expect(button).not.toBeNull();
     return button!;
   }
+
+  it("keeps an external engine transcript readable without forking the private session", async () => {
+    const button = await completedRunDeriveButton(false, "acp");
+    expect(container.textContent).toContain("answer");
+    expect(button.disabled).toBe(true);
+    await act(async () => button.click());
+    expect(deriveChat).not.toHaveBeenCalled();
+  });
 
   it("derives from a historical run while a later run is active and navigates to the branch", async () => {
     const pending = deferred();

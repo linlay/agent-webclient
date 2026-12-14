@@ -2,7 +2,7 @@
 import { getConnectorAuthStatus } from "@/shared/data";
 import { createConnectorAuthChecks } from "./connectorAuthChecks";
 jest.mock("@/shared/data", () => ({ getConnectorAuthStatus: jest.fn() }));
-const response = (id: string) => ({ code: 0, msg: "", data: { connectorId: id, sessionId: "", status: "authorized" as const, expiresAt: "" } });
+const response = (id: string) => ({ code: 0, msg: "", data: { connectorId: id, sessionId: "", status: "authorized" as const } });
 let checks: ReturnType<typeof createConnectorAuthChecks>;
 let pending: Map<string, (value: ReturnType<typeof response>) => void>;
 beforeEach(() => {

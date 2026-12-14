@@ -78,7 +78,7 @@ class MockWebSocket {
 					protocolVersion: 2,
 					...(observeReceipt ? { observeReceipt } : {}),
 					sessionId: "ws-test-session",
-					serverTime: 1_786_890_000_000,
+					connectedAt: 1_786_890_000_000,
 					liveness: { heartbeatIntervalMs: 30_000, silenceTimeoutMs: 100_000 },
 				},
 			}));
@@ -1037,6 +1037,32 @@ describe("WsClient", () => {
 
 		expect(socket.closeCalls).toBe(0);
 		expect(client.getStatus()).toBe("connected");
+	});
+
+	it.each([undefined, 0, 1786890000, "2026-07-11T10:00:00Z"])("rejects an invalid Platform connectedAt (%s)", async (connectedAt) => {
+		const client = createClient();
+		const connecting = client.connect();
+		const socket = MockWebSocket.instances[0];
+		socket.open(false);
+		socket.message(JSON.stringify({
+			frame: "push", type: "connected",
+			data: { protocolVersion: 2, sessionId: "ws-test-session", connectedAt,
+				liveness: { heartbeatIntervalMs: 30_000, silenceTimeoutMs: 100_000 } },
+		}));
+		await expect(connecting).rejects.toThrow(/PLATFORM_WS_PROTOCOL_MISMATCH/);
+	});
+
+	it("rejects Unix seconds in Platform heartbeats", async () => {
+		const client = createClient();
+		const connecting = client.connect();
+		const socket = MockWebSocket.instances[0];
+		socket.open();
+		await connecting;
+		socket.message(JSON.stringify({
+			frame: "push", type: "heartbeat",
+			data: { sessionId: "ws-test-session", sequence: 1, timestamp: 1786890095 },
+		}));
+		expect(socket.closeCalls).toBe(1);
 	});
 
 	it("refreshes lastSeenAt when a push heartbeat arrives", async () => {

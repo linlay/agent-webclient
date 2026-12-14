@@ -1,3 +1,6 @@
+import { getEngineDirectory } from "@/shared/data/api/requests/agentEngine";
+import { getAdminAgentCreationDefaults } from "@/shared/data/api/requests/agents";
+import { usePushSignal, useReconnectSignal } from "@/features/transport/hooks/useRefreshSignals";
 import { listKBases } from "@/shared/data/api/requests/kbases";
 import type { KnowledgeBase } from "@/shared/data/api/dto/kbases";
 import { useRef, useState } from "react";
@@ -24,7 +27,8 @@ const PROBLEM_MESSAGES: Record<ProjectCreationProblem, string> = {
   typeUnavailable: "leftSidebar.createProject.typeUnavailable",
   directoryRequired: "leftSidebar.createProject.directoryRequired",
   modelRequired: "leftSidebar.createProject.modelRequired",
-  acpBridgeRequired: "leftSidebar.createProject.acpRequired",
+  engineUnavailable: "leftSidebar.createProject.engineUnavailable",
+  engineRequired: "leftSidebar.createProject.acpRequired",
 };
 
 function errorMessage(error: unknown): string {
@@ -49,6 +53,7 @@ export function useAgentProjectCreate(options: {
   const [selection, setSelection] = useState<ProjectCreationSelection | null>(null);
   // Guards against a slow response from an earlier open overwriting this one.
   const loadSeq = useRef(0);
+  const engineSeq = useRef(0);
   const librarySeq = useRef(0);
   const [libraries, setLibraries] = useState<KnowledgeBase[]>([]);
   const [libraryChoice, setLibraryChoice] = useState("");
@@ -78,6 +83,31 @@ export function useAgentProjectCreate(options: {
       if (seq === loadSeq.current) setOptionsLoading(false);
     }
   };
+
+  // Only Platform knows whether this deployment supports local engines. Refresh
+  // that one choice without resetting a model, group, workspace or engine draft.
+  const watchEngines = open && !optionsLoading && !submitting &&
+    Boolean(creationOptions?.types.some(type => type.key === "acp"));
+  const refreshEngines = async () => {
+    const dialog = loadSeq.current;
+    const seq = ++engineSeq.current;
+    try {
+      const { data } = await getAdminAgentCreationDefaults();
+      if (dialog !== loadSeq.current || seq !== engineSeq.current) return;
+      const external = data.types.find(type => type.key === "acp");
+      if (!external) return;
+      setCreationOptions(previous => previous && ({
+        ...previous,
+        types: previous.types.map(type => type.key === "acp"
+          ? { ...external, supportsGroups: false, defaultGroups: [] }
+          : type),
+      }));
+    } catch {
+      // A missed notification is recoverable. Submit always checks the live directory.
+    }
+  };
+  usePushSignal("agent_engines.changed", refreshEngines, watchEngines);
+  useReconnectSignal(refreshEngines, watchEngines);
 
   const begin = () => {
     if (open) return;
@@ -132,14 +162,31 @@ export function useAgentProjectCreate(options: {
     : null;
 
   const submit = async () => {
-    if (!creationOptions || !selection || submitting) return;
+    if (!creationOptions || !selection || submitting || optionsLoading) return;
     if (problem) {
       setError(t(PROBLEM_MESSAGES[problem]));
       return;
     }
+    ++engineSeq.current;
     setSubmitting(true);
     setError("");
     try {
+      // Recheck installations only for external projects. Never silently substitute an engine.
+      if (selection.typeKey === "acp") {
+        const seq = loadSeq.current;
+        const { data: engineDirectory } = await getEngineDirectory();
+        if (seq !== loadSeq.current) return;
+        const latest = {
+          ...creationOptions,
+          types: creationOptions.types.map(type => type.key === "acp" ? { ...type, engineDirectory } : type),
+        };
+        setCreationOptions(latest);
+        const currentProblem = projectCreationProblem(latest, selection, workspaceDir);
+        if (currentProblem) {
+          setError(t(PROBLEM_MESSAGES[currentProblem]));
+          return;
+        }
+      }
       const request = buildProjectCreateRequest(creationOptions, selection, workspaceDir, projectName);
       const choice = libraryChoice || (selection.typeKey === "kbase" ? "__new__" : "");
       if (selection.typeKey !== "acp") {
@@ -193,8 +240,8 @@ export function useAgentProjectCreate(options: {
       updateSelection((current, loaded) => setProjectCreationGroups(loaded, current, groupKeys)),
     setModelKey: (modelKey: string) =>
       updateSelection((current) => ({ ...current, modelKey })),
-    setAcpBridgeId: (acpBridgeId: string) =>
-      updateSelection((current) => ({ ...current, acpBridgeId })),
+    setEngineId: (engineId: string) =>
+      updateSelection((current) => ({ ...current, engineId })),
     openBrowser: () => void openDirectoryBrowser(),
     closeBrowser: directory.close,
     browseTo: directory.browseTo,

@@ -47,8 +47,6 @@ function creationOptions(): AgentCreationOptionsResponse {
       {
         key: "acp",
         label: "External",
-        mode: "CODER",
-        icon: { name: "coder" },
         engine: "acp",
         available: true,
         workspaceRequired: true,
@@ -57,7 +55,35 @@ function creationOptions(): AgentCreationOptionsResponse {
         supportsGroups: false,
         baseTools: [],
         defaultGroups: [],
-        acpBridges: [{ id: "claude" }, { id: "codex" }],
+        engineDirectory: {
+          apiVersion: 1,
+          ready: true,
+          catalogGeneration: "g",
+          revision: 1,
+          engines: ["claude/agent", "codex/agent"].map((engineId) => ({
+            engineId,
+            pluginId: engineId,
+            pluginVersion: "1.0.0",
+            enabled: true,
+            syncState: "applied",
+            dependencyState: "ready",
+            authState: "unknown",
+            runtimeState: "stopped",
+            capabilities: {
+              question: false,
+              permission: false,
+              configuration: false,
+              resume: false,
+              image: false,
+              file: false,
+              planning: false,
+              access_level: false,
+              service_tier: false,
+              steer: false,
+              boolean_config: false,
+            },
+          })),
+        },
       },
     ],
     groups: [group("office"), group("web-data"), group("automation"), group("broken", false)],
@@ -94,10 +120,7 @@ describe("projectCreation", () => {
 
     selection = setProjectCreationGroups(options, selection, ["automation", "web-data", "broken"]);
     expect(selection.groups).toEqual(["web-data", "automation"]);
-    expect(changeProjectCreationType(options, selection, "coder").groups).toEqual([
-      "web-data",
-      "automation",
-    ]);
+    expect(changeProjectCreationType(options, selection, "coder").groups).toEqual(["web-data", "automation"]);
 
     // Deselecting everything is a valid choice that survives a type switch.
     const empty = setProjectCreationGroups(options, selection, []);
@@ -106,11 +129,7 @@ describe("projectCreation", () => {
 
   it("falls back to the first model when the type default is unusable", () => {
     const options = creationOptions();
-    let selection = changeProjectCreationType(
-      options,
-      initialProjectCreationSelection(options),
-      "kbase",
-    );
+    let selection = changeProjectCreationType(options, initialProjectCreationSelection(options), "kbase");
     expect(resolveProjectCreationModel(options, selection)).toBe("default-model");
     expect(projectCreationProblem(options, selection, "/project")).toBeNull();
     expect(buildProjectCreateRequest(options, selection, "/project")).toEqual({
@@ -135,12 +154,10 @@ describe("projectCreation", () => {
         modelConfig: { modelKey: "other-model" },
       },
     });
-    expect(resolveProjectCreationModel(options, { ...selection, modelKey: "ghost" })).toBe(
-      "default-model",
-    );
+    expect(resolveProjectCreationModel(options, { ...selection, modelKey: "ghost" })).toBe("default-model");
   });
 
-  it("sends concrete definitions for native types and only the bridge for the external engine", () => {
+  it("sends concrete definitions for native types and only the plugin identity for the external engine", () => {
     const options = creationOptions();
     const general = initialProjectCreationSelection(options);
     expect(buildProjectCreateRequest(options, general, "/project")).toEqual({
@@ -150,19 +167,25 @@ describe("projectCreation", () => {
     expect(projectCreationProblem(options, general, "  ")).toBe("directoryRequired");
 
     const acp = changeProjectCreationType(options, { ...general, modelKey: "other-model" }, "acp");
-    expect(acp.acpBridgeId).toBe("claude");
-    expect(buildProjectCreateRequest(options, { ...acp, acpBridgeId: "codex" }, "/project")).toEqual({
+    expect(acp.engineId).toBe("claude/agent");
+    expect(buildProjectCreateRequest(options, { ...acp, engineId: "codex/agent" }, "/project")).toEqual({
       isProject: true,
       definition: {
-        mode: "CODER",
-        icon: { name: "coder" },
         engine: "acp",
-        runtimeConfig: { workspaceRoot: "/project", acpBridgeId: "codex" },
+        runtimeConfig: { workspaceRoot: "/project", engineId: "codex/agent" },
       },
     });
-    expect(projectCreationProblem(options, { ...acp, acpBridgeId: "" }, "/project")).toBe(
-      "acpBridgeRequired",
-    );
+    expect(projectCreationProblem(options, { ...acp, engineId: "" }, "/project")).toBe("engineRequired");
+    const directory = options.types[3].engineDirectory!;
+    directory.engines[0].dependencyState = "unknown";
+    expect(changeProjectCreationType(options, general, "acp").engineId).toBe("claude/agent");
+    expect(projectCreationProblem(options, acp, "/project")).toBeNull();
+    directory.engines[0].dependencyState = "missing";
+    expect(projectCreationProblem(options, acp, "/project")).toBe("engineUnavailable");
+    expect(changeProjectCreationType(options, general, "acp").engineId).toBe("codex/agent");
+    directory.engines[0].dependencyState = "ready";
+    directory.ready = false;
+    expect(projectCreationProblem(options, acp, "/project")).toBe("engineUnavailable");
     options.types[3].available = false;
     expect(projectCreationProblem(options, acp, "/project")).toBe("typeUnavailable");
   });

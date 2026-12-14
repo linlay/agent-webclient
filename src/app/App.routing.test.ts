@@ -112,6 +112,12 @@ describe("App routing", () => {
       "/project",
       "/agent",
     ]));
+
+    const { matchRoutes } = jest.requireActual("react-router-dom") as typeof import("react-router-dom");
+    expect(matchRoutes(routes, "/copilot")).toBeNull();
+    const matched = matchRoutes(routes, "/copilot/zenmi");
+    expect(matched?.map((entry) => entry.route.path)).toEqual(["/", "/copilot/:agentKey"]);
+    expect(matched?.[matched.length - 1]?.params).toEqual({ agentKey: "zenmi" });
   });
 
   it("registers full mobile navigation using the shared management and viewer pages", async () => {

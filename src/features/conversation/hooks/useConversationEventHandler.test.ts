@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createInitialState } from '@/app/state/AppContext';
 import { appReducer } from '@/app/state/reducer';
-import { readComposerAccessLevel, resolveComposerAccessScope } from '@/features/composer/lib/composerAccessLevel';
+import { readComposerAccessLevel, readComposerAccessOverride, readComposerQueryAccessLevel, resolveComposerAccessScope } from '@/features/composer/lib/composerAccessLevel';
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import type { EventCommand } from '@/features/events/lib/eventProcessorTypes';
@@ -683,14 +683,21 @@ describe('useConversationEventHandler live chat binding', () => {
       handler!.handleEvent({ type: 'request.query', chatId: 'chat_1', runId: 'run_1', agentKey: 'cutej', accessLevel: 'auto_approve', timestamp: 100 });
       handler!.handleEvent({ type: 'run.start', chatId: 'chat_1', runId: 'run_1', agentKey: 'cutej', timestamp: 101 });
       expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([target.scope, target.chatId, 'run_1'])]?.accessLevel).toBe('auto_approve');
-      expect(readComposerAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
+      expect(readComposerAccessLevel(stateRef.current, target)).toBe('auto_approve');
+      expect(readComposerAccessOverride(stateRef.current, target)).toBeUndefined();
       handler!.handleEvent({ type: 'run.access_level.changed', chatId: 'chat_1', runId: 'run_1', accessLevel: 'full_access', version: 3, timestamp: 102 });
       expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([target.scope, target.chatId, 'run_1'])]?.accessLevel).toBe('full_access');
+      expect(readComposerAccessLevel(stateRef.current, target)).toBe('full_access');
+      expect(readComposerAccessOverride(stateRef.current, target)).toBe('full_access');
       handler!.handleEvent({ type: 'run.access_level.changed', chatId: 'chat_1', runId: 'run_1', accessLevel: 'ask_for_approval', version: 2, timestamp: 103 });
       handler!.handleEvent({ type: 'run.access_level.changed', chatId: 'chat_1', runId: 'other-run', accessLevel: 'ask_for_approval', version: 4, timestamp: 104 });
       handler!.handleEvent({ type: 'request.query', chatId: 'chat_1', runId: 'child', taskId: 'task', accessLevel: 'ask_for_approval', timestamp: 105 });
       expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([target.scope, target.chatId, 'run_1'])]?.accessLevel).toBe('full_access');
       expect(stateRef.current.currentChatActiveRun).toMatchObject({ accessLevel: 'full_access', accessLevelVersion: 3 });
+      handler!.handleEvent({ type: 'run.complete', chatId: 'chat_1', runId: 'run_1', timestamp: 106 });
+      expect(stateRef.current.currentChatActiveRun).toBeNull();
+      expect(readComposerAccessLevel(stateRef.current, target)).toBe('full_access');
+      expect(readComposerQueryAccessLevel(stateRef.current, target)).toBe('full_access');
     } finally {
       restoreWindow();
     }

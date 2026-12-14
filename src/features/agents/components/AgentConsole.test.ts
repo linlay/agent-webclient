@@ -444,6 +444,12 @@ describe("AgentConsole admin diagnostics", () => {
     ]);
   });
 
+  it("keeps ACP definitions out of the Native form", () => {
+    expect(hasEditableAdminDefinition({
+      key: "project", name: "ACP", status: "ready", definition: { engine: "acp" },
+    })).toBe(false);
+  });
+
   it("allows invalid details with a parsed definition and blocks invalid YAML without one", () => {
     expect(
       hasEditableAdminDefinition({

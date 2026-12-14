@@ -23,7 +23,7 @@ function Harness({ id = "demo", mode = "self", readOnly = false, observe = false
   return null;
 }
 const response = (status: ConnectorAuthSession["status"], values: Partial<ConnectorAuthSession> = {}): ApiResponse<ConnectorAuthSession> => ({
-  code: 0, msg: "", data: { connectorId: "demo", sessionId: "session-1", status, expiresAt: new Date(Date.now() + 900_000).toISOString(), ...values },
+  code: 0, msg: "", data: { connectorId: "demo", sessionId: "session-1", status, expiresAt: Date.now() + 900_000, ...values },
 });
 const mount = async (props: Parameters<typeof Harness>[0] = {}) => { await act(async () => root.render(React.createElement(Harness, props))); };
 const advance = async (time = 2_000) => { await act(async () => jest.advanceTimersByTime(time)); };
@@ -68,7 +68,7 @@ it.each(["self"] as const)("starts once with authMode=%s, polls preparing → pe
   expect(current.session?.authorizationUrl).toContain("https://login.example");
   await act(async () => current.start());
   expect(startConnectorAuth).toHaveBeenCalledTimes(1);
-  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce(response("authorized", { sessionId: "", expiresAt: "0001-01-01T00:00:00Z" }));
+  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce(response("authorized", { sessionId: "", expiresAt: undefined }));
   await advance();
   expect(current.status).toBe("authorized");
   expect(onCredentialsChange).toHaveBeenCalledTimes(1);
@@ -190,7 +190,7 @@ it.each([401, 403, 404, 405])("stops polling on HTTP %s until the user checks ag
 });
 
 it("displays an expired deadline and cancels an expired active session before retrying", async () => {
-  jest.mocked(getConnectorAuthStatus).mockResolvedValue(response("pending", { expiresAt: new Date(Date.now() + 1_000).toISOString() }));
+  jest.mocked(getConnectorAuthStatus).mockResolvedValue(response("pending", { expiresAt: Date.now() + 1_000 }));
   await mount();
   await advance(1_000);
   expect(current.status).toBe("expired");
@@ -202,7 +202,7 @@ it("displays an expired deadline and cancels an expired active session before re
 });
 
 it("does not start a new login if leaving during the expired-session cancellation", async () => {
-  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce(response("pending", { expiresAt: new Date(Date.now() - 1_000).toISOString() }));
+  jest.mocked(getConnectorAuthStatus).mockResolvedValueOnce(response("pending", { expiresAt: Date.now() - 1_000 }));
   await mount();
   const cancel = deferred<Awaited<ReturnType<typeof cancelConnectorAuth>>>();
   jest.mocked(cancelConnectorAuth).mockReturnValueOnce(cancel.promise);
@@ -251,7 +251,7 @@ it.each([
   expect(logoutConnectorAuth).toHaveBeenCalledTimes(1);
   expect(logoutConnectorAuth).toHaveBeenCalledWith("demo", expect.any(AbortSignal));
   expect(current.status).toBe("unauthorized");
-  expect(current.session).toMatchObject({ connectorId: "demo", status: "unauthorized", sessionId: "", expiresAt: "" });
+  expect(current.session).toMatchObject({ connectorId: "demo", status: "unauthorized", sessionId: "" });
   expect(current.session?.pendingVerification).toBeUndefined();
   expect(credentialStateCheckRequired("demo")).toBeUndefined();
   expect(onCredentialsChange).toHaveBeenCalledTimes(1);

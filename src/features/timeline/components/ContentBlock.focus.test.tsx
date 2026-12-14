@@ -51,22 +51,33 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 
-it.each([true, false])("lets Desktop handle a timeline path first (opened=%s)", async (opened) => {
-  const href = "/Users/demo/report.md";
-  const bridge = { open: jest.fn().mockResolvedValue(opened) };
+it.each([
+  { mode: "Desktop accepts", desktop: true, backend: "platform", opened: true, calls: 1 },
+  { mode: "Desktop declines", desktop: true, backend: "platform", opened: false, calls: 1 },
+  { mode: "missing open method", desktop: true, backend: "platform", opened: undefined, calls: 0 },
+  { mode: "browser", desktop: false, backend: "platform", opened: false, calls: 0 },
+  { mode: "Gateway", desktop: true, backend: "gateway", opened: false, calls: 0 },
+])("routes a timeline file link once ($mode)", async ({ desktop, backend, opened, calls }) => {
+  const href = "/Users/demo/report.md:12";
+  const open = jest.fn().mockResolvedValue(opened);
+  const bridge = { open: opened === undefined ? undefined : open };
   const config = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
   const host = window as Window & { [HOST_FILE_LINK_GLOBAL]?: typeof bridge };
   const original = host[HOST_FILE_LINK_GLOBAL];
   try {
     host[HOST_FILE_LINK_GLOBAL] = bridge;
-    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true, BACKEND_MODE: "platform" };
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: desktop, BACKEND_MODE: backend };
     await act(async () => root.render(<FocusProbe href={href} />));
     await act(async () => container.querySelector("a")!.click());
-    expect(bridge.open).toHaveBeenCalledWith(href, "chat_01", "demo");
+    expect(open).toHaveBeenCalledTimes(calls);
+    if (calls) expect(open).toHaveBeenCalledWith(href, "chat_01", "demo");
     expect(openTarget).toHaveBeenCalledTimes(opened ? 0 : 1);
+    if (!opened) expect(openTarget).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "file", agentKey: "demo", path: "/Users/demo/report.md", line: 12,
+    }));
     await act(async () => root.render(<MarkdownContent content={`[link](${href})`} chatId="other" onWorkspaceFileLinkClick={openTarget} />));
     await act(async () => container.querySelector("a")!.click());
-    expect(bridge.open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(calls);
     expect(openTarget).toHaveBeenCalledTimes(opened ? 1 : 2);
   } finally {
     globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = config;

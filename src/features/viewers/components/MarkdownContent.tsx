@@ -219,11 +219,12 @@ const AuthAnchor: React.FC<AuthAnchorProps> = (props) => {
   const onWorkspaceFileLinkClick = useMemo(() => {
     if (!openWorkspaceFile || desktopFileAgentKey === undefined || teamChat) return openWorkspaceFile;
     return (link: WorkspaceFileLink) => {
-      const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
-      if (!bridge || !isDesktopAppMode() || !isPlatformBackendMode() || !/^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(link.href)) {
-        openWorkspaceFile(link);
-        return;
+      if (typeof window === "undefined" || !isDesktopAppMode() || !isPlatformBackendMode() ||
+          !/^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(link.href)) {
+        return openWorkspaceFile(link);
       }
+      const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+      if (typeof bridge?.open !== "function") return openWorkspaceFile(link);
       void bridge.open(link.href, chatId, desktopFileAgentKey).then((opened) => {
         if (!opened) openWorkspaceFile(link);
       }).catch((error: unknown) => {

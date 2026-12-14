@@ -885,6 +885,7 @@ export function useConversationActions() {
                 type: "SYNC_COMPOSER_ACCESS_LEVEL",
                 chatId,
                 snapshot: runAccessLevel,
+                mode: currentChatActiveRun ? "active" : "history",
               });
             }
             dispatch({

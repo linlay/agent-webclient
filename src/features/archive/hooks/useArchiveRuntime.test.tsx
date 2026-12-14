@@ -72,12 +72,8 @@ function archiveRow(chatId: string, agentKey: string, timestamp: number) {
 }
 
 async function confirmLastDialog() {
-  const options = mockModalConfirm.mock.calls.at(-1)?.[0] as {
-    onOk: () => Promise<void>;
-  };
-  await act(async () => {
-    await options.onOk();
-  });
+  const { onOk } = mockModalConfirm.mock.lastCall![0];
+  await act(async () => onOk());
 }
 
 beforeEach(() => {
@@ -232,7 +228,7 @@ describe("archive list requests", () => {
   });
 });
 
-describe("useArchiveRuntime group operations", () => {
+describe("archive operations", () => {
   let runtime: ArchiveRuntime;
   let root: ReturnType<typeof createRoot>;
   const ids = () => runtime.items.map((item) => item.chatId);
@@ -249,13 +245,23 @@ describe("useArchiveRuntime group operations", () => {
       archiveRow("b1", "agent_b", 100),
     ];
     mockGetArchives.mockResolvedValueOnce({ data: { items, total: items.length } });
-    root = await renderProbe((next) => {
-      runtime = next;
-    });
+    root = await renderProbe((next) => { runtime = next; });
   });
+  afterEach(async () => { await act(async () => root.unmount()); });
 
-  afterEach(async () => {
-    await act(async () => root.unmount());
+  it.each([false, undefined, true])("removes a selected chat only on confirmed deletion (deleted=%s)", async (deleted) => {
+    mockGetArchive.mockResolvedValueOnce({ data: { chatId: "a1" } });
+    await act(async () => runtime.selectChat("a1"));
+    mockDeleteArchive.mockResolvedValueOnce({ data: { chatId: "a1", deleted } });
+    runtime.deleteSelected("a1");
+    await confirmLastDialog();
+
+    expect(mockDeleteArchive.mock.calls).toEqual([[{ chatId: "a1" }]]);
+    expect(ids()).toEqual(deleted ? ["a2", "b1"] : ["a1", "a2", "b1"]);
+    expect(runtime.totalCount).toBe(deleted ? 2 : 3);
+    expect(runtime.selected).toBe(deleted ? "" : "a1");
+    expect(runtime.detail).toEqual(deleted ? null : { chatId: "a1" });
+    expect(runtime.resultText).toBe(deleted ? "" : t("archive.delete.failed"));
   });
 
   it("restores every archived chat in an unfiltered agent group", async () => {
@@ -273,25 +279,28 @@ describe("useArchiveRuntime group operations", () => {
     expect(runtime.resultText).toBe(t("archive.group.restoreResult", { success: 2 }));
   });
 
-  it("deletes the unfiltered agent group and keeps failed rows", async () => {
-    mockDeleteArchive.mockResolvedValueOnce({ data: { deleted: true } })
-      .mockRejectedValueOnce(new Error("still busy"));
+  it.each([false, undefined, new Error("still busy")])("keeps failed rows in a group (%s)", async (failure) => {
+    mockDeleteArchive.mockResolvedValueOnce({ data: { deleted: true } });
+    if (failure instanceof Error) mockDeleteArchive.mockRejectedValueOnce(failure);
+    else mockDeleteArchive.mockResolvedValueOnce({ data: { deleted: failure } });
     runtime.deleteGroup("agent_a");
     await confirmLastDialog();
 
     expect(mockDeleteArchive.mock.calls.map(([item]) => item.chatId)).toEqual(["a1", "a2"]);
     expect(ids()).toEqual(["a2", "b1"]);
+    expect(runtime.totalCount).toBe(2);
     expect(runtime.resultText).toBe(
       t("archive.group.deleteResultWithFailures", { success: 1, failed: 1 }),
     );
   });
 
-  it("leaves the group untouched when the restore request fails", async () => {
-    mockRestoreArchives.mockRejectedValueOnce(new Error("network"));
-    runtime.restoreGroup("agent_a");
-    await act(async () => {
-      await expect(mockModalConfirm.mock.calls[0][0].onOk()).rejects.toThrow("network");
-    });
+  it.each([
+    ["restoreGroup", "agent_a", mockRestoreArchives],
+    ["deleteSelected", "a1", mockDeleteArchive],
+  ] as const)("keeps rows and rejects the dialog on %s network errors", async (action, key, request) => {
+    request.mockRejectedValueOnce(new Error("network"));
+    runtime[action](key);
+    await expect(confirmLastDialog()).rejects.toThrow("network");
     expect(ids()).toEqual(["a1", "a2", "b1"]);
   });
 
@@ -334,4 +343,109 @@ describe("useArchiveRuntime group operations", () => {
     runtime.restoreGroup("agent_b");
     expect(mockModalConfirm).not.toHaveBeenCalled();
   });
+
+  function deferMutation(request: jest.Mock) {
+    let finish!: (data: unknown) => void;
+    request.mockReturnValueOnce(new Promise((resolve) => {
+      finish = (data) => resolve({ data });
+    }));
+    return (data: unknown) => finish(data);
+  }
+
+  it.each([
+    ["deleteSelected", "archive.deleted", mockDeleteArchive, { chatId: "a1", deleted: true }],
+    ["restoreSelected", "archive.restored", mockRestoreArchives, { results: [restored("a1")] }],
+  ] as const)("does not double-decrement totalCount when %s finishes after a push refresh", async (action, signal, request, payload) => {
+    const finish = deferMutation(request);
+    runtime[action]("a1");
+    const { onOk } = mockModalConfirm.mock.lastCall![0];
+    const pending = onOk();
+
+    mockGetArchives.mockResolvedValueOnce({
+      data: {
+        items: [archiveRow("a2", "agent_a", 200), archiveRow("b1", "agent_b", 100)],
+        total: 2,
+      },
+    });
+    mockSignals.get(signal)!();
+    await flushList();
+    expect(ids()).toEqual(["a2", "b1"]);
+    expect(runtime.totalCount).toBe(2);
+
+    await act(async () => {
+      finish(payload);
+      await pending;
+    });
+    expect(ids()).toEqual(["a2", "b1"]);
+    expect(runtime.totalCount).toBe(2);
+  });
+
+  it.each([
+    ["deleteSelected", mockDeleteArchive, { chatId: "a1", deleted: true }],
+    ["restoreSelected", mockRestoreArchives, { results: [restored("a1")] }],
+  ] as const)("does not decrement totalCount of a newer search result when %s finishes", async (action, request, payload) => {
+    mockGetArchive.mockResolvedValueOnce({ data: { chatId: "a1" } });
+    await act(async () => runtime.selectChat("a1"));
+
+    const finish = deferMutation(request);
+    runtime[action]("a1");
+    const { onOk } = mockModalConfirm.mock.lastCall![0];
+    const pending = onOk();
+
+    mockSearchArchives.mockResolvedValueOnce({
+      data: { results: [archiveRow("b1", "agent_b", 100)], count: 7 },
+    });
+    await act(async () => runtime.setQuery("b"));
+    await flushList();
+    expect(ids()).toEqual(["b1"]);
+    expect(runtime.totalCount).toBe(7);
+
+    await act(async () => {
+      finish(payload);
+      await pending;
+    });
+    expect(ids()).toEqual(["b1"]);
+    expect(runtime.totalCount).toBe(7);
+    expect(runtime.selected).toBe("");
+  });
+
+  it.each(["deleteGroup", "restoreGroup"] as const)(
+    "only decrements totalCount by rows still present when %s finishes after a partial refresh",
+    async (action) => {
+      let finishMutation!: () => void;
+      if (action === "deleteGroup") {
+        const finishFirst = deferMutation(mockDeleteArchive);
+        const finishSecond = deferMutation(mockDeleteArchive);
+        finishMutation = () => {
+          finishFirst({ chatId: "a1", deleted: true });
+          finishSecond({ chatId: "a2", deleted: true });
+        };
+      } else {
+        const finish = deferMutation(mockRestoreArchives);
+        finishMutation = () => finish({ results: [restored("a1"), restored("a2")] });
+      }
+
+      runtime[action]("agent_a");
+      const { onOk } = mockModalConfirm.mock.lastCall![0];
+      const pending = onOk();
+
+      mockGetArchives.mockResolvedValueOnce({
+        data: {
+          items: [archiveRow("a2", "agent_a", 200), archiveRow("b1", "agent_b", 100)],
+          total: 2,
+        },
+      });
+      mockSignals.get(action === "deleteGroup" ? "archive.deleted" : "archive.restored")!();
+      await flushList();
+      expect(ids()).toEqual(["a2", "b1"]);
+      expect(runtime.totalCount).toBe(2);
+
+      await act(async () => {
+        finishMutation();
+        await pending;
+      });
+      expect(ids()).toEqual(["b1"]);
+      expect(runtime.totalCount).toBe(1);
+    },
+  );
 });

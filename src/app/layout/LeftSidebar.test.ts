@@ -1132,27 +1132,7 @@ describe("LeftSidebar", () => {
         }
     }
     });
-    const acpRequest = buildCoderAgentCreateRequest(
-      "/Users/demo/Project/acp-coder",
-      {
-        name: "ACP Coder",
-    acpBridgeId: "proxy-acp-codex"
-      },
-    );
-    expect(acpRequest).toEqual({
-      isProject: true,
-      definition: {
-        name: "ACP Coder",
-        mode: "CODER",
-        icon: { name: "coder" },
-        engine: "acp",
-        runtimeConfig: {
-          workspaceRoot: "/Users/demo/Project/acp-coder",
-            acpBridgeId: "proxy-acp-codex"
-        }
-    }
-    });
-    expect(JSON.stringify(acpRequest)).not.toContain("coderBackend");
+
   });
 
   it("builds a minimal kbase project create request", () => {
@@ -1778,6 +1758,10 @@ describe("LeftSidebar", () => {
   it("selects a general agent for a new conversation", () => {
     const state = createWorkerState();
     state.leftDrawerOpen = true;
+    // Server rendering does not run the effect that initializes this selection.
+    (globalWithStorage.localStorage!.getItem as jest.Mock).mockImplementation(
+      (key: string) => key === "agent-webclient:general-agent-key" ? "agent:worker_a" : null,
+    );
     state.agents[0].workspaceDir = undefined;
     state.workerRows[0].workspaceDir = undefined;
     mockState(state);

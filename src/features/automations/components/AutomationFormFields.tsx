@@ -25,31 +25,9 @@ const CRON_CONTROL_CLASS_NAME =
 const MONO_TEXTAREA_CLASS_NAME =
   "settings-textarea automation-mono-textarea tw:font-code";
 
-const COMMON_ZONE_OPTIONS = [
-  "Asia/Shanghai",
-  "UTC",
-  "Asia/Tokyo",
-  "Asia/Seoul",
-  "Asia/Singapore",
-  "Asia/Hong_Kong",
-  "Asia/Bangkok",
-  "Asia/Kolkata",
-  "Asia/Dubai",
-  "Europe/London",
-  "Europe/Berlin",
-  "Europe/Paris",
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Sao_Paulo",
-  "Australia/Sydney",
-];
-
 const AUTOMATION_ROLE_OPTIONS = ["automation", "user", "assistant", "system"];
 const AUTOMATION_OPTIONAL_FIELDS: AutomationOptionalField[] = [
   "description",
-  "zoneId",
   "role",
   "paramsText",
   "referencesText",
@@ -108,7 +86,7 @@ export function AutomationFormFields({
   form,
   onChange,
 }: AutomationFormFieldsProps) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const [revealedOptionalFields, setRevealedOptionalFields] = useState<
     AutomationOptionalField[]
   >([]);
@@ -164,21 +142,9 @@ export function AutomationFormFields({
       })),
     [t],
   );
-  const zoneOptions = useMemo(() => {
-    const values = new Set(COMMON_ZONE_OPTIONS);
-    if (form.zoneId.trim()) values.add(form.zoneId.trim());
-    return Array.from(values).sort((left, right) => {
-      if (left === "Asia/Shanghai") return -1;
-      if (right === "Asia/Shanghai") return 1;
-      if (left === "UTC") return -1;
-      if (right === "UTC") return 1;
-      return left.localeCompare(right, locale);
-    });
-  }, [form.zoneId, locale]);
   const optionalFieldLabels = useMemo<Record<AutomationOptionalField, string>>(
     () => ({
       description: t("automationConsole.field.description"),
-      zoneId: t("automationConsole.field.timezone"),
       role: t("automationConsole.field.role"),
       paramsText: t("automationConsole.field.params"),
       referencesText: t("composer.references"),
@@ -395,20 +361,6 @@ export function AutomationFormFields({
               rows={2}
               value={form.description}
               onChange={(event) => onChange({ description: event.target.value })}
-            />
-          </div>
-        ) : null}
-        {visibleOptionalFields.has("zoneId") ? (
-          <div className="field-group">
-            <label htmlFor="automation-zone-input">{t("automationConsole.field.timezone")}</label>
-            <Select
-              id="automation-zone-input"
-              value={form.zoneId}
-              onChange={(value) => onChange({ zoneId: value })}
-              options={[
-                { value: "", label: t("automationConsole.field.defaultTimezone") },
-                ...zoneOptions.map((zoneId) => ({ value: zoneId, label: zoneId })),
-              ]}
             />
           </div>
         ) : null}

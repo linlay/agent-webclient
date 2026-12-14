@@ -1,3 +1,4 @@
+import { isEpochMillis } from "@/shared/utils/platformTime";
 import type { ConnectorAuthActionResult, ConnectorAuthMode, ConnectorAuthSession, ConnectorAuthStatus } from "@/shared/data";
 
 export type ConnectorAuthViewStatus = ConnectorAuthStatus | "unknown" | "expired";
@@ -17,9 +18,7 @@ export function isConnectorAuthActive(session: ConnectorAuthSession | null): boo
 }
 
 export function connectorAuthDeadline(session: ConnectorAuthSession | null): number | null {
-  const time = Date.parse(session?.expiresAt || "");
-  // The backend returns Go's zero time when there is no active session.
-  return Number.isFinite(time) && time > 0 ? time : null;
+  return session?.expiresAt ?? null;
 }
 
 export function connectorAuthViewStatus(session: ConnectorAuthSession | null, now = Date.now()): ConnectorAuthViewStatus {
@@ -40,11 +39,12 @@ export function safeConnectorAuthorizationUrl(value?: string): string | null {
 const statuses: ConnectorAuthStatus[] = ["no_auth", "configured", "pending_verification", "not_required", "delegated", "setup_required", "unauthorized", "preparing", "pending", "authorized", "failed", "canceled"];
 
 export function readConnectorAuthSession(value: ConnectorAuthSession, id: string): ConnectorAuthSession {
-  if (!value || value.connectorId !== id || !statuses.includes(value.status) || typeof value.sessionId !== "string" || typeof value.expiresAt !== "string"
+  if (!value || value.connectorId !== id || !statuses.includes(value.status) || typeof value.sessionId !== "string"
+    || (value.expiresAt === undefined ? isConnectorAuthActive(value) : !isEpochMillis(value.expiresAt))
     || (value.authBrowser !== undefined && value.authBrowser !== "system" && value.authBrowser !== "embedded")
     || (value.pendingVerification !== undefined && typeof value.pendingVerification !== "boolean")
     || (value.authorizationUrl !== undefined && typeof value.authorizationUrl !== "string") || (value.message !== undefined && typeof value.message !== "string")
-    || (value.userCode !== undefined && typeof value.userCode !== "string") || (value.userCodeExpiresAt !== undefined && typeof value.userCodeExpiresAt !== "string")) {
+    || (value.userCode !== undefined && typeof value.userCode !== "string") || (value.userCodeExpiresAt !== undefined && !isEpochMillis(value.userCodeExpiresAt))) {
     throw new Error("connectors.auth.error.response");
   }
   return value;
@@ -52,5 +52,5 @@ export function readConnectorAuthSession(value: ConnectorAuthSession, id: string
 
 export function readConnectorAuthAction(value: ConnectorAuthActionResult, id: string, status: ConnectorAuthActionResult["status"]): ConnectorAuthSession {
   if (!value || value.id !== id || value.status !== status) throw new Error("connectors.auth.error.response");
-  return { connectorId: id, sessionId: "", status, expiresAt: "" };
+  return { connectorId: id, sessionId: "", status };
 }

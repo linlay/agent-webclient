@@ -21,11 +21,12 @@ import {
 } from "@/features/selection/lib/selectionTransfer";
 
 export function useDesktopSelectionActions(input: {
+  enabled: boolean;
   addMainFragment: (fragment: SelectedTextFragment) => boolean;
   model: QueryModelOverride;
   messageApi: MessageInstance;
 }) {
-  const { addMainFragment, model, messageApi } = input;
+  const { enabled, addMainFragment, model, messageApi } = input;
   const state = useAppState();
   const { t } = useI18n();
   const runs = useRunTransport();
@@ -40,7 +41,7 @@ export function useDesktopSelectionActions(input: {
     action: "add-to-chat" | "more-details" | "ask-in-side-chat";
     fragment: SelectedTextFragment;
   }) => {
-    if (action === "more-details" && !desktopMode) {
+    if (!enabled || (action === "more-details" && !desktopMode)) {
       return { ok: false, code: "surface_not_ready" as const };
     }
     if (action === "add-to-chat") {
@@ -138,6 +139,7 @@ export function useDesktopSelectionActions(input: {
     addMainFragment,
     btw,
     desktopMode,
+    enabled,
     messageApi,
     model,
     openTarget,
@@ -151,6 +153,6 @@ export function useDesktopSelectionActions(input: {
 
   // Browser clicks use the same action handler directly; only a Desktop guest
   // registers it with the host bridge.
-  useDesktopSelectionActionHandler(desktopMode ? handleAction : null);
+  useDesktopSelectionActionHandler(desktopMode && enabled ? handleAction : null);
   return { handleAction };
 }

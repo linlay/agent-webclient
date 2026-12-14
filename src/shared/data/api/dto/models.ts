@@ -15,7 +15,7 @@ export interface AgentEditorModelOption extends ModelMenuOption {
 }
 
 // Native menu entries only carry presentation fields and optional service tiers.
-// ACP entries retain their discovery metadata.
+// External engines expose their own session configuration via agentEngine.ts.
 export interface CoderModelOption extends ModelMenuOption {
   modelId?: string;
   protocol?: string;

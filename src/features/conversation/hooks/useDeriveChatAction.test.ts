@@ -37,11 +37,30 @@ describe("derive chat conversation action", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockState = { ...createInitialState(), chatId: "chat_1" };
+    mockState.chatAgentById.set("chat_1", "native");
+    mockState.currentAgent = { key: "native", name: "Native", mode: "GENERAL", engine: "native" };
     mockDeriveChat.mockReset();
     mockDeriveChat.mockResolvedValue({ status: 200, code: 0, msg: "ok", data: { chatId: "chat_new" } });
     dispatchEvent = jest.spyOn(window, "dispatchEvent");
   });
   afterEach(() => dispatchEvent.mockRestore());
+
+  it("requires the matching owner detail before deriving and never forks an external session", async () => {
+    mockState.chatAgentById.set("chat_1", "external");
+    mockState.agents = [{ key: "external", name: "Stale", engine: "native" }];
+    await readAction().execute("run_1");
+    mockState.currentAgent = null;
+    await readAction().execute("run_1");
+    mockState.currentAgent = { key: "external", name: "Project", mode: "", engine: "acp" };
+    const action = readAction();
+    expect(action.isDisabled("run_1")).toBe(true);
+    await action.execute("run_1");
+    expect(mockDeriveChat).not.toHaveBeenCalled();
+    mockState.chatAgentById.set("chat_1", "other");
+    expect(readAction().isDisabled("run_1")).toBe(true);
+    mockState.currentAgent = { key: "other", name: "Other", mode: "GENERAL" };
+    expect(readAction().isDisabled("run_1")).toBe(false);
+  });
 
   it("refreshes the directory then opens the created chat with composer focus", async () => {
     await readAction().execute("run_1");

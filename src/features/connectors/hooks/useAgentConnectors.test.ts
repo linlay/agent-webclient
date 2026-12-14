@@ -31,7 +31,7 @@ const response = (key: string, ids: string[]) => ({ code: 0, msg: "", data: { ke
 const saved = (key: string, ids: string[]) => ({ code: 0, msg: "", data: { agentKey: key, connectorIds: ids, reloadPending: true } });
 const connection = (id: string, changes: Partial<ConnectorConnection> = {}): ConnectorConnection => ({
   connectorId: id, configured: true, configurationRequired: true, readiness: "ready",
-  authentication: { connectorId: id, sessionId: "", status: "authorized", expiresAt: "" },
+  authentication: { connectorId: id, sessionId: "", status: "authorized" },
   capabilities: { canConnect: true, canDisconnect: true, canCheck: true, authMode: "self", authBrowser: "system", hasCli: false, hasMcp: false },
   ...changes,
 });
@@ -236,7 +236,7 @@ it.each(["preparing", "pending_verification", "authorization_required", "unavail
 
 it.each(["delegated", "not_required"] as const)("preserves older builtin CLI switches with %s and no Platform account", async status => {
   const dbx = connection("builtin.dbx", { configured: false, readiness: "configuration_required",
-    authentication: { connectorId: "builtin.dbx", sessionId: "", status, expiresAt: "" },
+    authentication: { connectorId: "builtin.dbx", sessionId: "", status },
   });
   mockStateRef.current.currentAgent!.connectors = ["builtin.dbx", "wecom"];
   jest.mocked(getConnectorConnection).mockResolvedValue({ code: 0, msg: "", data: dbx });
@@ -250,7 +250,7 @@ it.each(["delegated", "not_required"] as const)("preserves older builtin CLI swi
 it("blocks a new external delegated mount while preserving its saved association", async () => {
   const id = "wecom-cli-connector";
   const unlinked = connection(id, { configured: false, readiness: "configuration_required",
-    authentication: { connectorId: id, sessionId: "", status: "delegated", expiresAt: "" },
+    authentication: { connectorId: id, sessionId: "", status: "delegated" },
   });
   mockStateRef.current.currentAgent!.connectors = [id];
   jest.mocked(getAgent).mockResolvedValue(response("zenmi", [id]));
