@@ -19,8 +19,8 @@ const mail: MailRecord = {
   kind: "letter",
   status: "done",
   createdAt: 1,
-  fromAgentKey: "cutej",
-  toAgentKey: "cutej",
+  fromAgentKey: "example-agent",
+  toAgentKey: "example-agent",
   fromChatId: "work-2",
   toChatId: "work-15",
   fromRunId: "run-1",
@@ -41,7 +41,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.mocked(getAgents).mockResolvedValue(response([
-    { key: "cutej", name: "小君" },
+    { key: "example-agent", name: "示例助手" },
     { key: "writer", name: "小文" },
     { key: "unnamed", name: " " },
   ]));
@@ -56,9 +56,9 @@ afterEach(async () => {
 });
 
 it.each<{ scenario: string; fields: Partial<MailRecord>; names: string[]; detailName?: string }>([
-  { scenario: "one Agent across two chats", fields: {}, names: ["小君", "小君"], detailName: "旧名称" },
-  { scenario: "two Agents", fields: { toAgentKey: "writer" }, names: ["小君", "小文"] },
-  { scenario: "a user sender", fields: { originType: "user", fromAgentName: "旧名称" }, names: ["用户", "小君"] },
+  { scenario: "one Agent across two chats", fields: {}, names: ["示例助手", "示例助手"], detailName: "旧名称" },
+  { scenario: "two Agents", fields: { toAgentKey: "writer" }, names: ["示例助手", "小文"] },
+  { scenario: "a user sender", fields: { originType: "user", fromAgentName: "旧名称" }, names: ["用户", "示例助手"] },
   { scenario: "an Agent named only in the mail", fields: { fromAgentKey: "retired", toAgentKey: "retired", fromAgentName: "旧智能体" }, names: ["旧智能体", "旧智能体"] },
   { scenario: "a recorded sender name and an unknown recipient", fields: { fromAgentKey: "retired", toAgentKey: "missing", fromAgentName: "旧智能体" }, names: ["旧智能体", "missing"] },
   { scenario: "no usable names", fields: { fromAgentKey: "missing", toAgentKey: "unnamed", fromAgentName: " " }, names: ["missing", "unnamed"] },

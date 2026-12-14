@@ -131,7 +131,7 @@ describe("useDesktopRouteChange bridge", () => {
     window.history.replaceState(
       {},
       "",
-      "/agent/cutej?newChat=1788308765045",
+      "/agent/example-agent?newChat=1788308765045",
     );
     useNavigateMock.mockReturnValue(navigate);
     useLocationMock.mockReturnValue({
@@ -149,21 +149,21 @@ describe("useDesktopRouteChange bridge", () => {
     act(() => {
       callbacks[0]?.({}, {
         type: "desktopRouteChanged",
-        pathname: "/agent/cutej",
+        pathname: "/agent/example-agent",
         search: "?newChat=1788308765045",
         routeRevision: 7,
       });
     });
 
-    expect(window.location.pathname).toBe("/agent/cutej");
+    expect(window.location.pathname).toBe("/agent/example-agent");
     expect(navigate).toHaveBeenCalledWith(
-      "/agent/cutej?newChat=1788308765045",
+      "/agent/example-agent?newChat=1788308765045",
       { replace: true, flushSync: true },
     );
     expect(statuses).toEqual([]);
 
     useLocationMock.mockReturnValue({
-      pathname: "/agent/cutej",
+      pathname: "/agent/example-agent",
       search: "?newChat=1788308765045",
       hash: "",
     });
@@ -172,7 +172,7 @@ describe("useDesktopRouteChange bridge", () => {
     expect(statuses).toEqual([{
       type: "desktopRouteApplied",
       routeRevision: 7,
-      routerLocation: "/agent/cutej?newChat=1788308765045",
+      routerLocation: "/agent/example-agent?newChat=1788308765045",
     }]);
     window.removeEventListener(PAGE_TO_PRELOAD_ROUTE_STATUS_EVENT, statusListener);
   });
@@ -187,7 +187,7 @@ describe("useDesktopRouteChange bridge", () => {
     installMockWindow(onFromMain);
     useNavigateMock.mockReturnValue(navigate);
     useLocationMock.mockReturnValue({
-      pathname: "/agent/cutej",
+      pathname: "/agent/example-agent",
       search: "?newChat=1788308765045",
       hash: "",
     });
@@ -201,7 +201,7 @@ describe("useDesktopRouteChange bridge", () => {
     act(() => {
       callbacks[0]?.({}, {
         type: "desktopRouteChanged",
-        pathname: "/agent/cutej",
+        pathname: "/agent/example-agent",
         search: "?newChat=1788308765045",
         routeRevision: 8,
       });
@@ -211,7 +211,7 @@ describe("useDesktopRouteChange bridge", () => {
     expect(statuses).toEqual([{
       type: "desktopRouteApplied",
       routeRevision: 8,
-      routerLocation: "/agent/cutej?newChat=1788308765045",
+      routerLocation: "/agent/example-agent?newChat=1788308765045",
     }]);
     window.removeEventListener(PAGE_TO_PRELOAD_ROUTE_STATUS_EVENT, statusListener);
   });
@@ -240,7 +240,7 @@ describe("useDesktopRouteChange bridge", () => {
     act(() => {
       callbacks[0]?.({}, {
         type: "desktopRouteChanged",
-        pathname: "/agent/cutej",
+        pathname: "/agent/example-agent",
       });
     });
 

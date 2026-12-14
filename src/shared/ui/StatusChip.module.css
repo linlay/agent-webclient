@@ -3,10 +3,9 @@
  * rows, the worker panel header and the history list.
  *
  * Metrics, tint recipe and shimmer mirror the desktop shell's
- * `.chat-awaiting-status` (zenmind-desktop renderer/styles/navigation.css) so
- * both surfaces read as one component. Geometry never varies by tone; only
- * `--chip-color` / `--chip-bg` change, so a run switching from running to
- * awaiting never resizes the chip.
+ * `.chat-awaiting-status` so both surfaces read as one component.
+ * Only `--chip-color` and `--chip-bg` change with the tone, so switching
+ * from running to awaiting never resizes the chip.
  */
 .chip {
   flex: none;

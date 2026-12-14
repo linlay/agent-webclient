@@ -730,18 +730,18 @@ describe("ComposerArea", () => {
     const state = createInitialState();
     mockResolveCurrentWorkerSummary.mockReturnValue({
       type: "agent",
-      sourceId: "cutej",
-      displayName: "小君",
+      sourceId: "example-agent",
+      displayName: "示例助手",
       relatedChats: [],
       raw: { mode: "REACT", engine: skillsEnabled ? "native" : "acp", interactionConfig: {
         ...interactionDefaults("REACT"), attachment: { ...interactionDefaults("REACT").attachment, skills: skillsEnabled },
       } },
     });
-    mockHostRequiredSkills.agentKey = "cutej";
+    mockHostRequiredSkills.agentKey = "example-agent";
     mockHostRequiredSkills.skills = ["skill-creator"];
     mockUseAgentSkillsQuery.mockReturnValue({
       data: {
-        agentKey: "cutej",
+        agentKey: "example-agent",
         skills: [
           {
             id: "skill-creator",
@@ -761,7 +761,7 @@ describe("ComposerArea", () => {
     expect(mockComposerSendInputs.at(-1)?.sendReferences).toEqual([
       { type: "skill", id: "skill-creator", name: "技能创建" },
     ]);
-    expect(mockUseAgentSkillsQuery).toHaveBeenCalledWith("cutej", {
+    expect(mockUseAgentSkillsQuery).toHaveBeenCalledWith("example-agent", {
       enabled: true,
     });
   });

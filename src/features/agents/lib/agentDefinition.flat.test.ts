@@ -2,7 +2,7 @@ import {fallbackDefinition, formFromDetail, buildDefinition, createEmptyAgentFor
 import type {AgentDetailResponse} from "@/shared/data/api/dto/agents";
 
 it("maps runtime skill IDs to editor skill IDs and NONE to disabled reasoning", () => {
- const detail: AgentDetailResponse = {key:"cutej",name:"小君",mode:"REACT",modelKey:"model-a",reasoningEffort:"NONE",tools:[],skills:["platform-admin"],connectors:[],controls:[],meta:{}};
+ const detail: AgentDetailResponse = {key:"example-agent",name:"示例助手",mode:"REACT",modelKey:"model-a",reasoningEffort:"NONE",tools:[],skills:["platform-admin"],connectors:[],controls:[],meta:{}};
  const definition = fallbackDefinition(detail);
  expect(definition.skillConfig).toEqual({skills:["platform-admin"]});
  expect(definition.modelConfig).toEqual({modelKey:"model-a",reasoning:{enabled:false}});

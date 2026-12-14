@@ -519,7 +519,7 @@ describe("resources request contracts", () => {
 
   it.each([
     ["without a configured brand", undefined],
-    ["with a configured brand", "cutej"],
+    ["with a configured brand", "demo"],
   ])("assembles an HTML download from the Platform snapshot and Tunnel template %s", async (_scenario, brandId) => {
     const snapshot = '{"version":1,"title":"Conversation"}';
     const template =
@@ -630,7 +630,7 @@ describe("resources request contracts", () => {
     (globalThis as typeof globalThis & {
       __AGENT_WEBCLIENT_RUNTIME_CONFIG__?: Record<string, unknown>;
     }).__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      CONVERSATION_EXPORT_ASSET_ORIGIN: "http://127.0.0.1:11961", BRAND_ID: "zenmind",
+      CONVERSATION_EXPORT_ASSET_ORIGIN: "http://127.0.0.1:11961", BRAND_ID: "example",
     };
     await expect(downloadConversationHtmlExport("chat_1")).rejects.toThrow(message!);
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);

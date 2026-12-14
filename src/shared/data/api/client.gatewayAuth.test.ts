@@ -50,7 +50,7 @@ describe("API client backend authentication modes", () => {
 						user: { subject: "account-1", name: "User" },
 						tenant: { displayName: "Gateway" },
 						csrfToken: "csrf-upload",
-						auth: { mode: "sso", loginUrl: "/auth/zenmind/start" },
+						auth: { mode: "sso", loginUrl: "/auth/example/start" },
 						features: { upload: true },
 					},
 				}),

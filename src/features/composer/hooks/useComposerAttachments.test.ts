@@ -20,7 +20,7 @@ it('appends shared ZIP drafts without replacing same-named files, uploading, or 
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   upload.mockReset();
   const dispatch = jest.fn();
-  const state: any = { chatId: '', pendingNewChatAgentKey: 'cutej', chatAgentById: new Map(), workerIndexByKey: {}, workerSelectionKey: 'agent:cutej' };
+  const state: any = { chatId: '', pendingNewChatAgentKey: 'example-agent', chatAgentById: new Map(), workerIndexByKey: {}, workerSelectionKey: 'agent:example-agent' };
   let actions!: ReturnType<typeof useComposerAttachments>;
   const Harness = () => { actions = useComposerAttachments({ dispatch, state, mainChatRunning: false, isFrontendActive: false, isVoiceMode: false }); return null; };
   const root = createRoot(document.createElement('div'));

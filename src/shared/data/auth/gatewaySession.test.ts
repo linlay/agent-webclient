@@ -29,13 +29,13 @@ describe("gatewaySession", () => {
 				authenticated: false,
 				tenant: {
 					tenantId: "must-not-be-consumed",
-					displayName: "ZenMind",
+					displayName: "Example",
 					logoUrl: "/logo.svg",
 				},
 				csrfToken: "csrf-1",
 				auth: {
 					mode: "sso",
-					loginUrl: "/auth/zenmind/start",
+					loginUrl: "/auth/example/start",
 					logoutUrl: "/api/gateway/logout",
 				},
 				features: { officialWebSession: true, ignored: "yes" },
@@ -45,10 +45,10 @@ describe("gatewaySession", () => {
 		expect(session).toEqual({
 			authenticated: false,
 			user: null,
-			tenant: { displayName: "ZenMind", logoUrl: "/logo.svg" },
+			tenant: { displayName: "Example", logoUrl: "/logo.svg" },
 			csrfToken: "csrf-1",
 			auth: {
-				loginUrl: "/auth/zenmind/start",
+				loginUrl: "/auth/example/start",
 				logoutUrl: "/api/gateway/logout",
 			},
 			features: { officialWebSession: true },
@@ -67,7 +67,7 @@ describe("gatewaySession", () => {
 						user: null,
 						tenant: { displayName: "Public" },
 						csrfToken: "csrf-anon",
-						auth: { mode: "sso", loginUrl: "/auth/zenmind/start" },
+						auth: { mode: "sso", loginUrl: "/auth/example/start" },
 						features: {},
 					},
 				}),

@@ -19,7 +19,7 @@ jest.mock("./desktopHostBridge", () => ({
 }));
 
 const post = postDesktopHostMessage as jest.Mock;
-const target = { agentKey: "cutej", newChat: "1791788400000", batchId: "36f00671-a11c-4417-bdfa-502d2a14de3b" };
+const target = { agentKey: "example-agent", newChat: "1791788400000", batchId: "36f00671-a11c-4417-bdfa-502d2a14de3b" };
 
 function reply(message: any, result: unknown, source: Window = window) {
   window.dispatchEvent(new MessageEvent("message", {
@@ -42,13 +42,13 @@ afterEach(() => jest.useRealTimers());
 
 it("accepts only a unique share batch and new Chat on the Agent route", () => {
   const search = `?newChat=${target.newChat}&shareBatch=${target.batchId}`;
-  expect(parseDesktopNativeShareTarget("/agent/cutej", search)).toEqual(target);
+  expect(parseDesktopNativeShareTarget("/agent/example-agent", search)).toEqual(target);
   for (const invalid of [
     `${search}&newChat=${target.newChat}`, `${search}&shareBatch=${target.batchId}`, `${search}&chatId=history`,
     search.replace(target.newChat, "true"), search.replace(target.batchId, "../../private"),
-  ]) expect(parseDesktopNativeShareTarget("/agent/cutej", invalid)).toBeNull();
-  expect(parseDesktopNativeShareTarget("/agent/cutej/new-chat", search)).toBeNull();
-  expect(parseDesktopNativeShareTarget("/copilot/cutej", search)).toBeNull();
+  ]) expect(parseDesktopNativeShareTarget("/agent/example-agent", invalid)).toBeNull();
+  expect(parseDesktopNativeShareTarget("/agent/example-agent/new-chat", search)).toBeNull();
+  expect(parseDesktopNativeShareTarget("/copilot/example-agent", search)).toBeNull();
   expect(parseDesktopNativeShareTarget("/agent/a%2Fb", search)).toBeNull();
 });
 

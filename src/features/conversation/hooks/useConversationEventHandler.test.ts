@@ -649,15 +649,15 @@ describe('useConversationEventHandler live chat binding', () => {
     try {
       const stateRef = {current:createInitialState()};
       stateRef.current.chatId = 'chat_1';
-      stateRef.current.chats = [{chatId:'chat_1',agentKey:'cutej'}];
+      stateRef.current.chats = [{chatId:'chat_1',agentKey:'example-agent'}];
       const dispatch = jest.fn(action => {stateRef.current = appReducer(stateRef.current,action);});
       useAppContext.mockReturnValue({dispatch,stateRef});
       let handler: ReturnType<typeof useConversationEventHandler> | null = null;
       const Harness = () => {handler = useConversationEventHandler();return null;};
       renderToStaticMarkup(React.createElement(Harness));
-      handler!.handleEvent({type:'run.start',chatId:'chat_1',runId:'run_1',agentKey:'cutej',timestamp:100,display:{defaultDetail:'simple',effectiveDetail:'detailed'}});
-      expect(stateRef.current.chats[0]).toMatchObject({agentKey:'cutej',display:{defaultDetail:'simple',effectiveDetail:'detailed'}});
-      handler!.handleEvent({type:'run.start',chatId:'chat_1',runId:'run_summary',agentKey:'cutej',timestamp:101,display:{defaultDetail:'summary',effectiveDetail:'summary'}});
+      handler!.handleEvent({type:'run.start',chatId:'chat_1',runId:'run_1',agentKey:'example-agent',timestamp:100,display:{defaultDetail:'simple',effectiveDetail:'detailed'}});
+      expect(stateRef.current.chats[0]).toMatchObject({agentKey:'example-agent',display:{defaultDetail:'simple',effectiveDetail:'detailed'}});
+      handler!.handleEvent({type:'run.start',chatId:'chat_1',runId:'run_summary',agentKey:'example-agent',timestamp:101,display:{defaultDetail:'summary',effectiveDetail:'summary'}});
       expect(stateRef.current.chats[0]).toMatchObject({display:{defaultDetail:'summary',effectiveDetail:'summary'}});
       handler!.handleEvent({type:'run.start',chatId:'other',runId:'run_2',timestamp:101,display:{defaultDetail:'detailed',effectiveDetail:'detailed'}});
       expect(stateRef.current.chats).toHaveLength(1);
@@ -680,8 +680,8 @@ describe('useConversationEventHandler live chat binding', () => {
       const Harness = () => { handler = useConversationEventHandler(); return null; };
       renderToStaticMarkup(React.createElement(Harness));
       const target = { scope: resolveComposerAccessScope(stateRef.current.accessToken), chatId: 'chat_1', agentKey: '' };
-      handler!.handleEvent({ type: 'request.query', chatId: 'chat_1', runId: 'run_1', agentKey: 'cutej', accessLevel: 'auto_approve', timestamp: 100 });
-      handler!.handleEvent({ type: 'run.start', chatId: 'chat_1', runId: 'run_1', agentKey: 'cutej', timestamp: 101 });
+      handler!.handleEvent({ type: 'request.query', chatId: 'chat_1', runId: 'run_1', agentKey: 'example-agent', accessLevel: 'auto_approve', timestamp: 100 });
+      handler!.handleEvent({ type: 'run.start', chatId: 'chat_1', runId: 'run_1', agentKey: 'example-agent', timestamp: 101 });
       expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([target.scope, target.chatId, 'run_1'])]?.accessLevel).toBe('auto_approve');
       expect(readComposerAccessLevel(stateRef.current, target)).toBe('auto_approve');
       expect(readComposerAccessOverride(stateRef.current, target)).toBeUndefined();

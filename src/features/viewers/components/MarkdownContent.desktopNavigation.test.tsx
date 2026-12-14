@@ -34,7 +34,7 @@ const mockWarning = jest.fn();
 const hasHost = jest.mocked(hasDesktopHostBridge);
 const inDesktop = jest.mocked(isAppMode);
 const post = jest.mocked(postDesktopHostMessage);
-const url = "cutej://navigate?path=%2Fsettings%2Fappearance";
+const url = "demo-app://navigate?path=%2Fsettings%2Fappearance";
 const otherProtocolUrl = "sample.tool+v2:open/42?tab=notes&mode=edit#latest";
 type NavigationRequest = { type: string; requestId: string; url: string };
 
@@ -73,7 +73,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it.each([url, "zenmind://open", otherProtocolUrl])(
+it.each([url, "example://open", otherProtocolUrl])(
   "preserves %s through sanitization and forwards it only on Desktop activation",
   async (href) => {
     const { container, dispose } = renderChat(true, href);
@@ -125,7 +125,7 @@ it("reports a rejected destination and an unanswered request", async () => {
   }
 });
 
-it.each([url, "zenmind://open", otherProtocolUrl])("leaves %s to native browser handling in standalone", (href) => {
+it.each([url, "example://open", otherProtocolUrl])("leaves %s to native browser handling in standalone", (href) => {
   inDesktop.mockReturnValue(false);
   hasHost.mockReturnValue(false);
   const browser = renderChat(true, href);

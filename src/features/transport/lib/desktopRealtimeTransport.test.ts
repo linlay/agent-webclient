@@ -416,7 +416,7 @@ describe("DesktopRealtimeTransport", () => {
       session.frame({ frame: "response", id: request.id, code: 0, status: 200, msg: "ok", data });
     const directory = client.request({ type: "/api/agents", payload: { scope: "all" } });
     await flush();
-    const local = { key: "zenmi", name: "小宅", deviceName: "ZenMind Desktop" };
+    const local = { key: "zenmi", name: "小宅", deviceName: "Local Desktop" };
     const peer = { key: "zenmi", name: "小宅", source: "remote", deviceName: "Cloud Bot", deviceId: "2a" };
     respond(session.sent[0], [local, peer]);
     expect((await directory).data).toEqual([local, { ...peer, key: "~2a~zenmi" }]);

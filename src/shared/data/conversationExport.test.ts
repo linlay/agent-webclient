@@ -49,7 +49,7 @@ describe("resolveConversationExportBrandId", () => {
     delete globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
   });
 
-  it.each(["zenmind", "cutej", "custom-brand"])(
+  it.each(["example", "demo", "custom-brand"])(
     "accepts brand id %s",
     (brandId) => {
       globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { BRAND_ID: brandId };
@@ -90,11 +90,11 @@ describe("buildConversationHtmlBlob", () => {
         '<meta name="conversation-export-local-brand" content="__CONVERSATION_EXPORT_LOCAL_BRAND_ID__"><link href="__CONVERSATION_EXPORT_ASSET_ORIGIN__/runtime.css"><script type="application/json">__CONVERSATION_EXPORT_SNAPSHOT_JSON_V1__</script><script src="__CONVERSATION_EXPORT_ASSET_ORIGIN__/runtime.js"></script>',
       snapshot: new Blob([`{"version":1}`], { type: "application/json" }),
       assetOrigin: "http://127.0.0.1:11961",
-      brandId: "cutej",
+      brandId: "demo",
     });
 
     await expect(html.text()).resolves.toBe(
-      '<meta name="conversation-export-local-brand" content="cutej"><link href="http://127.0.0.1:11961/runtime.css"><script type="application/json">{"version":1}</script><script src="http://127.0.0.1:11961/runtime.js"></script>',
+      '<meta name="conversation-export-local-brand" content="demo"><link href="http://127.0.0.1:11961/runtime.css"><script type="application/json">{"version":1}</script><script src="http://127.0.0.1:11961/runtime.js"></script>',
     );
     expect(parse).not.toHaveBeenCalled();
     expect(stringify).not.toHaveBeenCalled();
@@ -112,7 +112,7 @@ describe("buildConversationHtmlBlob", () => {
           template,
           snapshot: new Blob(["{}"]),
           assetOrigin: "http://127.0.0.1:11961",
-          brandId: "zenmind",
+          brandId: "example",
         }),
       ).toThrow("conversation_export_template_invalid");
     }

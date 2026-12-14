@@ -25,8 +25,8 @@ it.each(["letter", "reply", "notify"])("keeps another Agent's %s body for expans
   expect(serializeRunTranscript(node, [])).not.toContain("mail body");
 });
 it.each([
-  ["GENERAL to itself", "cutej", "cutej"],
-  ["GENERAL to CODER", "cutej", "dbx-for-qiuer"],
+  ["GENERAL to itself", "example-agent", "example-agent"],
+  ["GENERAL to CODER", "example-agent", "example-coder"],
   ["BOT main to its worker", "bot", "bot"],
 ])("replays %s as an expandable sender letter", (_, sender, receiver) => {
   const [node] = nodes(input({ ...fromAgent(sender, "letter"), agentKey: receiver }), false);

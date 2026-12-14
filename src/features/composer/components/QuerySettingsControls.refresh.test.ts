@@ -89,16 +89,16 @@ describe("Composer model refresh click", () => {
     expect(document.body.textContent).toContain("recovered");
     expect(document.body.textContent).not.toContain("composer.query.model.refreshFailed");
   });
-  it.each([undefined, null, {}])("loads cutej models when embedded options are %p", async (modelOptions) => {
-    worker.sourceId = "cutej";
-    worker.raw = {mode:"REACT", modelOptions, modelKey:"cutej-model", reasoningEffort:"HIGH", serviceTier:"STANDARD"};
-    mockRequest.mockResolvedValue({data:{models:[{key:"cutej-model",name:"Cutej Model"}]}});
+  it.each([undefined, null, {}])("loads agent models when embedded options are %p", async (modelOptions) => {
+    worker.sourceId = "example-agent";
+    worker.raw = {mode:"REACT", modelOptions, modelKey:"example-model", reasoningEffort:"HIGH", serviceTier:"STANDARD"};
+    mockRequest.mockResolvedValue({data:{models:[{key:"example-model",name:"Example Model"}]}});
     await act(async () => root.render(React.createElement(QuerySettingsControls, {
       accessLevel:"ask_for_approval", modelOverride:{}, interactionConfig:interactionDefaults("REACT"),
       onAccessLevelChange:jest.fn(), onModelOverrideChange:jest.fn(),
     })));
-    expect(mockRequest).toHaveBeenCalledWith("/api/model-options", {agentKey:"cutej"});
-    expect(container.textContent).toContain("Cutej Model");
+    expect(mockRequest).toHaveBeenCalledWith("/api/model-options", {agentKey:"example-agent"});
+    expect(container.textContent).toContain("Example Model");
     expect(container.textContent).not.toContain("composer.query.model.loading");
   });
 
@@ -123,7 +123,7 @@ describe("Composer model refresh click", () => {
   });
 
   it.each(["empty", "failed"])("does not display loading after a %s response", async (status) => {
-    worker.sourceId = "cutej";
+    worker.sourceId = "example-agent";
     worker.raw = {mode:"REACT", modelOptions:undefined};
     if (status === "empty") mockRequest.mockResolvedValue({data:{models:[],reasoningEfforts:[]}});
     else mockRequest.mockRejectedValue(new Error("unavailable"));

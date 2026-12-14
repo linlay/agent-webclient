@@ -10,9 +10,8 @@ import type {
 } from "@/shared/data";
 
 /**
- * Selection rules of the New Project dialog. They mirror the Desktop rules
- * (zenmind-desktop/src/shared/project-creation.ts) so both clients behave the
- * same on the options that Agent Platform returns.
+ * The New Project dialog follows the same selection rules as Desktop for
+ * options returned by Agent Platform.
  */
 
 export type ProjectCreationSelection = {

@@ -12,7 +12,7 @@ jest.mock('@/shared/data/desktop/desktopHostBridge', () => ({ hasDesktopHostBrid
 jest.mock('@/shared/data/desktop/desktopNativeShare', () => ({ ...jest.requireActual('@/shared/data/desktop/desktopNativeShare'), readDesktopNativeShareFiles: jest.fn(), completeDesktopNativeShare: jest.fn() }));
 jest.mock('@/shared/data/desktop/desktopScreenshot', () => ({ canUseDesktopScreenshotBridge: () => false }));
 jest.mock('@/shared/data', () => ({ createRequestId: (() => { let n = 0; return () => `upload-${++n}`; })(), uploadFile: jest.fn() }));
-const entry = '/agent/cutej?newChat=1791788400000&shareBatch=36f00671-a11c-4417-bdfa-502d2a14de3b';
+const entry = '/agent/example-agent?newChat=1791788400000&shareBatch=36f00671-a11c-4417-bdfa-502d2a14de3b';
 beforeEach(() => { (readDesktopNativeShareFiles as jest.Mock).mockReset(); });
 
 it.each([true, false])('waits for pending capabilities before the first import, preserving localFiles=%s', async localFiles => {
@@ -24,7 +24,7 @@ it.each([true, false])('waits for pending capabilities before the first import, 
  const dispatch = jest.fn();
  const Harness = () => {
   const location = useLocation();
-  const state: any = { chatId: '', pendingNewChatAgentKey: 'cutej', chatAgentById: new Map(), workerIndexByKey: {}, workerSelectionKey: 'agent:cutej' };
+  const state: any = { chatId: '', pendingNewChatAgentKey: 'example-agent', chatAgentById: new Map(), workerIndexByKey: {}, workerSelectionKey: 'agent:example-agent' };
   attachments = useComposerAttachments({ interactionConfig, dispatch, state, mainChatRunning: false, isFrontendActive: false, isVoiceMode: false });
   share = useDesktopNativeShare({ enabled: true, chatId: state.chatId, pendingAgentKey: state.pendingNewChatAgentKey,
    interactionPending: isInteractionPending(interactionConfig), attachmentResetVersion: attachments.attachmentResetVersion, stageFiles: attachments.stageFiles });
@@ -75,7 +75,7 @@ it('restores the shared ZIP after visiting a history chat and reopening the same
  let nav!: ReturnType<typeof useNavigate>;
  const Harness = () => {
   const location = useLocation(); nav = useNavigate();
-  const state: any = { chatId: new URLSearchParams(location.search).get('chatId') || '', pendingNewChatAgentKey: 'cutej', chatAgentById: new Map(), workerIndexByKey: {}, workerSelectionKey: 'agent:cutej' };
+  const state: any = { chatId: new URLSearchParams(location.search).get('chatId') || '', pendingNewChatAgentKey: 'example-agent', chatAgentById: new Map(), workerIndexByKey: {}, workerSelectionKey: 'agent:example-agent' };
   attachments = useComposerAttachments({ dispatch: jest.fn(), state, mainChatRunning: false, isFrontendActive: false, isVoiceMode: false });
   share = useDesktopNativeShare({ enabled: true, chatId: state.chatId, pendingAgentKey: state.pendingNewChatAgentKey, attachmentResetVersion: attachments.attachmentResetVersion, stageFiles: attachments.stageFiles });
   return null;
@@ -84,7 +84,7 @@ it('restores the shared ZIP after visiting a history chat and reopening the same
  try {
   await act(async () => root.render(<MemoryRouter initialEntries={[entry]}><Harness /></MemoryRouter>));
   expect(attachments.attachments.map(a => a.name)).toEqual(['chat.zip']);
-  await act(async () => nav('/agent/cutej?chatId=history'));
+  await act(async () => nav('/agent/example-agent?chatId=history'));
   expect(attachments.attachments).toEqual([]);
   await act(async () => nav(entry));
   expect(attachments.attachments.map(a => a.name)).toEqual(['chat.zip']);

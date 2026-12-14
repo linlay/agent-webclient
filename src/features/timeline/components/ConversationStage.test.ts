@@ -807,7 +807,7 @@ describe("ConversationStage", () => {
 
   it("shows separate New Chat options for the local and Cloud Bot zenmi", () => {
     const agents = linkResponse("/api/agents", [
-      { key: "zenmi", name: "小宅", deviceName: "ZenMind Desktop" },
+      { key: "zenmi", name: "小宅", deviceName: "Local Desktop" },
       { key: "zenmi", name: "小宅", source: "remote", deviceId: "2a", deviceName: "Cloud Bot" },
       { key: "botLumi", name: "露米", source: "remote", deviceId: "2a", deviceName: "Cloud Bot" },
     ]) as Agent[];

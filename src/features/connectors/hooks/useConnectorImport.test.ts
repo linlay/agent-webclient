@@ -43,7 +43,7 @@ it("requires a separate user action before retrying with overwrite", async () =>
 it("retries a failed explicit mount without reinstalling the connector", async () => {
   onImport.mockResolvedValueOnce("wecom");
   onMount.mockRejectedValueOnce(new Error("mount failed")).mockResolvedValueOnce(undefined);
-  await act(async () => { current.acceptFiles([archive()]); current.setMountAgentKey("cutej"); });
+  await act(async () => { current.acceptFiles([archive()]); current.setMountAgentKey("example-agent"); });
   await act(async () => current.submit());
   expect(current.importedId).toBe("wecom");
   expect(current.open).toBe(true);
@@ -51,7 +51,7 @@ it("retries a failed explicit mount without reinstalling the connector", async (
   await act(async () => current.submit());
   expect(onImport).toHaveBeenCalledTimes(1);
   expect(onImported).toHaveBeenCalledTimes(1);
-  expect(onMount.mock.calls).toEqual([["wecom", "cutej"], ["wecom", "cutej"]]);
+  expect(onMount.mock.calls).toEqual([["wecom", "example-agent"], ["wecom", "example-agent"]]);
   expect(current.open).toBe(false);
 });
 

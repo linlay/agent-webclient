@@ -16,7 +16,7 @@ jest.mock("@/shared/data/desktop/desktopNativeShare", () => ({
 const readFiles = readDesktopNativeShareFiles as jest.Mock;
 const confirm = completeDesktopNativeShare as jest.Mock;
 const batch = "36f00671-a11c-4417-bdfa-502d2a14de3b";
-const entry = `/agent/cutej?newChat=1791788400000&shareBatch=${batch}&lang=zh`;
+const entry = `/agent/example-agent?newChat=1791788400000&shareBatch=${batch}&lang=zh`;
 
 function setup(route = entry) {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +27,7 @@ function setup(route = entry) {
   const Harness = () => {
     location = useLocation();
     navigate = useNavigate();
-    actions = useDesktopNativeShare({ enabled: true, chatId: "", pendingAgentKey: "cutej", stageFiles });
+    actions = useDesktopNativeShare({ enabled: true, chatId: "", pendingAgentKey: "example-agent", stageFiles });
     return null;
   };
   const root = createRoot(document.createElement("div"));
@@ -100,7 +100,7 @@ it("cancels an old route import and rejects a captured send continuation after n
     test.render();
     const capturedComplete = test.actions().complete;
     const signal = readFiles.mock.calls[0][1] as AbortSignal;
-    test.navigate("/agent/cutej?newChat=1791788400001");
+    test.navigate("/agent/example-agent?newChat=1791788400001");
     expect(signal.aborted).toBe(true);
     await act(async () => { finish([new File(["PK"], "chat.zip")]); });
     expect(test.stageFiles).not.toHaveBeenCalled();

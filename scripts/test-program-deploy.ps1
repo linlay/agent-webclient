@@ -21,7 +21,7 @@ function Assert-ProgramAcl([string]$Path, [string[]]$RequiredSids, [bool]$Requir
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("agent-webclient deploy test {0}" -f [Guid]::NewGuid().ToString('N'))
 $bundleRoot = Join-Path $testRoot 'program bundle'
 $bundleScriptsDir = Join-Path $bundleRoot 'scripts'
-$outputDir = Join-Path $testRoot 'CuteJ Data\.cutej\.desktop\config\services\agent-webclient'
+$outputDir = Join-Path $testRoot 'Example Data\.example\.desktop\config\services\agent-webclient'
 $backupDir = Join-Path $testRoot 'backup root\agent-webclient-v0.3.22'
 $oldEnvFile = Join-Path $outputDir '.env'
 $oldNestedDir = Join-Path $outputDir 'nested'
