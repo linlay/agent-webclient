@@ -670,6 +670,7 @@ export const DocumentTextEditor: React.FC<{
               </div>
             ) : null}
             <iframe
+              key={htmlReview.srcDoc}
               ref={htmlReview.frameRef}
               className="tw:min-h-[420px] tw:w-full tw:flex-1 tw:border-0"
               srcDoc={htmlReview.srcDoc}

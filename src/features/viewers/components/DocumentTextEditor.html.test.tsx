@@ -26,14 +26,14 @@ describe("DocumentTextEditor HTML element review entry", () => {
     delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
   });
 
-  async function render() {
+  async function render(value = "<!doctype html><html><body><h2>标题</h2></body></html>") {
     await act(async () => {
       root.render(
         React.createElement(
           I18nProvider,
           { locale: "zh-CN", persistLocale: false },
           React.createElement(DocumentTextEditor, {
-            value: "<!doctype html><html><body><h2>标题</h2></body></html>",
+            value,
             name: "report.html",
             kind: "document-html",
             chatId: "chat-1",
@@ -62,5 +62,16 @@ describe("DocumentTextEditor HTML element review entry", () => {
     expect(srcDoc).toContain("__agent_webclient_html_review_overlay__");
     expect(srcDoc).toContain("html-element-review");
     expect(srcDoc).toContain("<!doctype html>");
+  });
+
+  it("replaces the preview frame once the document content arrives", async () => {
+    await render("");
+    const blank = container.querySelector("iframe");
+    expect(blank).not.toBeNull();
+
+    await render();
+    const loaded = container.querySelector("iframe");
+    expect(loaded).not.toBe(blank);
+    expect(loaded?.getAttribute("srcdoc")).toContain("<h2>标题</h2>");
   });
 });
