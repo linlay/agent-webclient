@@ -563,6 +563,18 @@
     font-family: var(--font-mono);
 }
 
+/* 行内 code 用代码块同一套底色与描边。块级代码是 code.hljs，它没有 pre 包裹，必须显式排除，
+   否则整块代码都会被染色。行盒收成 1 并按行中线对齐，底色块才不会比正文低一截。
+   圆角直接改 x-markdown 用在行内 code 上的 --small-border-radius；变量声明在 code 自己身上，
+   优先于根节点继承来的 2px。 */
+:global(.timeline-markdown) code:not(pre code):not(:global(.hljs)) {
+    --small-border-radius: 6px;
+    line-height: 1;
+    vertical-align: middle;
+    border: 1px solid color-mix(in srgb, var(--line-soft) 88%, transparent);
+    background: color-mix(in srgb, var(--bg-input) 86%, var(--bg-elev-2));
+}
+
 :global(.timeline-markdown) a {
     color: var(--accent-electric-strong);
     text-decoration: underline;

@@ -88,10 +88,9 @@ html[data-theme="dark"] .timeline-markdown :global(.markdown-echarts) {
     background: rgba(255, 255, 255, 0.035);
 }
 
-html[data-theme="dark"] .timeline-markdown code:not(pre code) {
-    padding: 0.15em 0.42em;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--bg-elev-1) 100%, var(--bg-elev-2));
+html[data-theme="dark"] .timeline-markdown code:not(pre code):not(:global(.hljs)) {
+    border-color: color-mix(in srgb, var(--line-soft) 100%, transparent);
+    background: color-mix(in srgb, var(--bg-elev-1) 94%, var(--bg-elev-2));
     color: var(--ink);
 }
 
