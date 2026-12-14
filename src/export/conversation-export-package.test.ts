@@ -9,8 +9,16 @@ const crypto = require('node:crypto');
 const html = `<meta name="conversation-export-asset-set" content="${marker}" />\n<link href="__CONVERSATION_EXPORT_ASSET_ORIGIN__/assets/conversation-export/${marker}/runtime.css">\n<script src="__CONVERSATION_EXPORT_ASSET_ORIGIN__/assets/conversation-export/${marker}/runtime.js"></script>\n`;
 const assets = new Map([['runtime.js', Buffer.from('hello\n')], ['runtime.css', Buffer.from('body{}\n')]]);
 let root: string;
-beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'conversation-package-test-')); });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+const originalTerms = process.env.FORBIDDEN_BRAND_TERMS;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'conversation-package-test-'));
+  process.env.FORBIDDEN_BRAND_TERMS = 'fictional-blocked-name';
+});
+afterEach(() => {
+  if (originalTerms === undefined) delete process.env.FORBIDDEN_BRAND_TERMS;
+  else process.env.FORBIDDEN_BRAND_TERMS = originalTerms;
+  fs.rmSync(root, { recursive: true, force: true });
+});
 function writePackage(build = { commit: 'a'.repeat(40), dirty: false }) {
   const assetSet = packageHash(html, assets);
   const out = path.join(root, 'dist/export');
@@ -33,6 +41,27 @@ test('fixed content digest covers HTML, sprite bytes, resource bytes and paths',
   expect(() => replaceAssetSet(html + html, marker, 'a'.repeat(64))).toThrow();
   expect(replaceAssetSet(html + marker, marker, 'a'.repeat(64)).endsWith(marker)).toBe(true);
 });
+test.each([
+  ['', 'FORBIDDEN_BRAND_TERMS'],
+  [' , \n ', 'FORBIDDEN_BRAND_TERMS'],
+  ['other,RUNTIME.JS', 'runtime.js'],
+  ['other\nHeLLo', 'runtime.js'],
+  ['<meta', 'conversation.template.html'],
+  ['conversation-export-assets', 'conversation-assets.json'],
+])('rejects a missing list or forbidden package path or text (%s)', async (terms, expected) => {
+  writePackage();
+  process.env.FORBIDDEN_BRAND_TERMS = terms;
+  await expect(packageExport(root)).rejects.toThrow(expected);
+  expect(fs.existsSync(path.join(root, 'dist/conversation-export.zip'))).toBe(false);
+});
+
+test('reads the local list on the build side when CI supplies none', async () => {
+  writePackage();
+  delete process.env.FORBIDDEN_BRAND_TERMS;
+  fs.writeFileSync(path.join(root, '.env'), 'FORBIDDEN_BRAND_TERMS="other,HeLLo"');
+  await expect(packageExport(root)).rejects.toThrow('runtime.js');
+});
+
 test('provenance and ZIP metadata do not affect identity; packaging retains frozen source', async () => {
   const first = writePackage();
   const second = writePackage({ commit: 'b'.repeat(40), dirty: true });

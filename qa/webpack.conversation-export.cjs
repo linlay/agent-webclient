@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { exportSettings } = require("../scripts/conversation-export-package");
 const webpackConfig = require("../webpack.export.config.js");
 
 const root = path.resolve(__dirname, "..");
@@ -11,10 +12,9 @@ const snapshotPath = process.env.CONVERSATION_PREVIEW_SNAPSHOT
   : null;
 const port = Number(process.env.PORT || 11959);
 const assetPath = "/assets/conversation-export/dev/";
-const previewBrands = {
-  zenmind: { id: "zenmind", productName: "ZenMind", openScheme: "zenmind", downloadPageUrl: "https://example.test/zenmind/download" },
-  cutej: { id: "cutej", productName: "CuteJ", openScheme: "cutej", downloadPageUrl: "https://example.test/cutej/download" },
-};
+const { BRAND_ID, PRODUCT_NAME, PRODUCT_DOWNLOAD_PAGE_URL } = exportSettings(root, [
+  "BRAND_ID", "PRODUCT_NAME", "PRODUCT_DOWNLOAD_PAGE_URL",
+]);
 const markers = {
   __CONVERSATION_EXPORT_ASSET_SET__: "dev",
   __CONVERSATION_EXPORT_CSS_URL__: `${assetPath}runtime.css`,
@@ -49,14 +49,17 @@ function previewSnapshot(name) {
   return fixtures[name];
 }
 
-function previewHtml(snapshot, brandName) {
+function previewHtml(snapshot) {
   let html = fs.readFileSync(shellPath, "utf8");
-  if (brandName !== "none") {
-    const brand = previewBrands[brandName];
-    if (!brand) throw new Error("Unknown preview brand. Choose: zenmind, cutej, none.");
+  html = html.replace("__CONVERSATION_EXPORT_LOCAL_BRAND_ID__", "");
+  if (BRAND_ID && PRODUCT_NAME) {
+    const brand = {
+      id: BRAND_ID, productName: PRODUCT_NAME, openScheme: BRAND_ID,
+      downloadPageUrl: PRODUCT_DOWNLOAD_PAGE_URL || undefined,
+    };
     const content = JSON.stringify(brand).replace(/&/gu, "&amp;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;");
     html = html.replace('name="conversation-export-public-brand" content=""',
-      `name="conversation-export-public-brand" content="${content}"`);
+      () => `name="conversation-export-public-brand" content="${content}"`);
   }
   const sprite = fs.readFileSync(path.join(root, "src/shared/icons/material/sprite.svg"), "utf8")
     .replace("<svg ", '<svg id="material-icon-sprite" style="display:none" ');
@@ -99,8 +102,7 @@ module.exports = {
       server.app.get("/preview", (request, response) => {
         try {
           const name = typeof request.query.case === "string" ? request.query.case : "default";
-          const brand = typeof request.query.brand === "string" ? request.query.brand : "zenmind";
-          response.set("Cache-Control", "no-store").type("html").send(previewHtml(previewSnapshot(name), brand));
+          response.set("Cache-Control", "no-store").type("html").send(previewHtml(previewSnapshot(name)));
         } catch (error) {
           response.status(400).type("text").send(error.message);
         }

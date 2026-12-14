@@ -5,11 +5,6 @@ const render = jest.fn();
 jest.mock("react-dom/client", () => ({ createRoot: () => ({ render }) }));
 jest.mock("./ConversationExportDocument", () => ({ ConversationExportDocument: function ConversationExportDocument() { return null; } }));
 jest.mock("./ShareAttachmentPage", () => ({ ShareAttachmentPage: function ShareAttachmentPage() { return null; } }));
-jest.mock("./publicShareBrand", () => ({
-  readPublicShareBrand: () => null,
-  readLocalExportBrandId: () => null,
-  applyConversationExportFavicon: jest.fn(),
-}));
 Object.assign(globalThis, { TextEncoder: require("util").TextEncoder });
 
 beforeEach(() => {
@@ -73,6 +68,12 @@ it("keeps local export routing and disables online resharing even with an attach
   const element = boot("/local-export.html?attachment=missing", "true");
   expect((element.type as React.FC).name).toBe("ConversationExportDocument");
   expect(element.props.canReshare).toBe(false);
+});
+
+it.each(["", "sample-local"])("keeps local brand %s separate from the public entry", (id) => {
+  document.head.insertAdjacentHTML("beforeend", `<meta name="conversation-export-local-brand" content="${id}">`);
+  expect(boot("/local-export.html").props.publicBrand).toBeNull();
+  expect(document.querySelector('link[rel="icon"]')?.getAttribute("data-conversation-export-brand-favicon") ?? "").toBe(id);
 });
 
 it("routes an empty attachment parameter to the error-capable attachment page", () => {

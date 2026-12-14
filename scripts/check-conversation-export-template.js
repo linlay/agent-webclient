@@ -1,18 +1,16 @@
 #!/usr/bin/env node
 
 const { checkExportModules } = require("./conversation-export-boundary");
-const { validatePackage } = require("./conversation-export-package");
-const crypto = require("node:crypto");
+const { createBrandCheck, validatePackage } = require("./conversation-export-package");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const repoRoot = path.resolve(__dirname, "..");
 const exportRoot = path.join(repoRoot, "dist/export");
 const templatePath = path.join(exportRoot, "conversation.template.html");
-const manifestPath = path.join(exportRoot, "conversation-assets.json");
 const html = fs.readFileSync(templatePath, "utf8");
-const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-validatePackage(exportRoot);
+const checkBrand = createBrandCheck(repoRoot);
+const { manifest } = validatePackage(exportRoot);
 const marker = "__CONVERSATION_EXPORT_SNAPSHOT_JSON_V1__";
 const assetOriginMarker =
   "__CONVERSATION_EXPORT_ASSET_ORIGIN__";
@@ -23,19 +21,9 @@ const profile =
   '<meta name="conversation-export-profile" content="conversation-snapshot-json-v2"';
 const snapshotElementID = "conversation-snapshot";
 const runtimeElementID = "conversation-export-runtime";
-const brandCoupledProtocol =
-  /__ZENMIND|zenmind-export|zenmind-mermaid|X-ZenMind-(?:Tunnel|Conversation)/iu;
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function sha256(content) {
-  return crypto.createHash("sha256").update(content).digest("hex");
-}
-
-function integrity(content) {
-  return `sha384-${crypto.createHash("sha384").update(content).digest("base64")}`;
 }
 
 function walkFiles(root, current = root) {
@@ -47,36 +35,26 @@ function walkFiles(root, current = root) {
   });
 }
 
-assert(
-  manifest.profile === "conversation-export-assets"
-    && /^[a-f0-9]{64}$/u.test(manifest.assetSet)
-    && Array.isArray(manifest.files)
-    && JSON.stringify(Object.keys(manifest).sort())
-      === JSON.stringify(["assetSet", "build", "files", "profile"]),
-  "Conversation export asset manifest is invalid.",
-);
+const graph = JSON.parse(fs.readFileSync(path.join(repoRoot, "dist/export-module-graph.json"), "utf8"));
+const sources = new Set([
+  ...graph.modules.filter(name => name.startsWith("src/")),
+  ...walkFiles(repoRoot, path.join(repoRoot, "src/export")),
+  ...["scripts", "qa", "public", "src/shared/data", "src/shared/utils"].flatMap(dir =>
+    walkFiles(repoRoot, path.join(repoRoot, dir)).filter(name => /conversation-?(export|share)/iu.test(name))),
+  "src/shared/data/api/resources.ts", "src/shared/data/api/resources.requests.test.ts",
+  "webpack.export.config.js", ".env.example", "README.md",
+  ...walkFiles(repoRoot, path.join(repoRoot, "docs")).filter(name => /^docs\/9[012]-/u.test(name)),
+]);
+for (const name of sources) checkBrand(name, fs.readFileSync(path.join(repoRoot, name)));
+checkBrand("conversation.template.html", html);
+checkBrand("conversation-assets.json", fs.readFileSync(path.join(exportRoot, "conversation-assets.json")));
+
 const publicAssetSetPath = `/assets/conversation-export/${manifest.assetSet}`;
 const assetRoot = path.join(exportRoot, "assets", manifest.assetSet);
-const actualFiles = walkFiles(assetRoot).sort();
 const manifestFiles = manifest.files.map((file) => file.path).sort();
-assert(
-  JSON.stringify(actualFiles) === JSON.stringify(manifestFiles),
-  "Conversation export asset directory and manifest differ.",
-);
 for (const file of manifest.files) {
-  const content = fs.readFileSync(path.join(assetRoot, ...file.path.split("/")));
-  assert(
-    file.bytes === content.byteLength
-      && file.sha256 === sha256(content)
-      && file.integrity === integrity(content),
-    `Conversation export asset ${file.path} failed digest verification.`,
-  );
-  if (/\.(?:js|css|txt)$/iu.test(file.path)) {
-    assert(
-      !brandCoupledProtocol.test(content.toString("utf8")),
-      `Conversation export asset ${file.path} contains a brand-coupled identifier.`,
-    );
-  }
+  const content = fs.readFileSync(path.join(assetRoot, file.path));
+  checkBrand(file.path, content);
   if (/\.js$/iu.test(file.path)) {
     assert(!/desktop:service-webview:action|agent:insert-workpanel-review-draft|SET_TIMELINE_NODE/u.test(content.toString("utf8")),
       `Conversation export asset ${file.path} contains an application runtime.`);
@@ -103,10 +81,6 @@ assert(
   html.indexOf(localBrandIdMarker) === html.lastIndexOf(localBrandIdMarker)
     && html.includes(localBrandIdMarker),
   "Local brand marker must appear exactly once.",
-);
-assert(
-  !brandCoupledProtocol.test(html),
-  "Export template contains a brand-coupled protocol identifier.",
 );
 assert(
   html.indexOf(profile) === html.lastIndexOf(profile) && html.includes(profile),
@@ -214,7 +188,6 @@ for (const match of externalAssets) {
   );
 }
 
-const graph = JSON.parse(fs.readFileSync(path.join(repoRoot, "dist/export-module-graph.json"), "utf8"));
 checkExportModules(repoRoot, graph.modules);
 assert(JSON.stringify(graph.assets) === JSON.stringify(manifestFiles), "Export assets differ from the audited webpack output.");
 assert(manifestFiles.includes("html-preview-bootstrap.js"), "HTML bootstrap must belong to the immutable asset set.");

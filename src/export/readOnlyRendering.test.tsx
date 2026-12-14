@@ -14,7 +14,6 @@ import { TimelineRow } from "@/features/timeline/components/TimelineRow";
 import { parseConversationSnapshotV1, snapshotV1PreviewData } from "./conversationSnapshotV1";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-jest.mock("@/export/brand-icons/assistant-default.svg", () => "default-icon");
 jest.mock("@/shared/ui/markdown-code/ConversationMarkdownCode", () => ({
   ...jest.requireActual("@/shared/ui/markdown-code/ConversationMarkdownCode"),
   ConversationMarkdownCode: () => null,

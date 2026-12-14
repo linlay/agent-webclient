@@ -1,4 +1,5 @@
 import { readRuntimeConfigValue } from "@/shared/config/runtimeConfig";
+import { isConversationExportBrandId } from "@/shared/utils/conversationExportBrand";
 
 export const MAX_CONVERSATION_TEMPLATE_BYTES = 256 * 1024;
 export const CONVERSATION_EXPORT_TEMPLATE_PATH =
@@ -10,21 +11,10 @@ export const CONVERSATION_EXPORT_ASSET_ORIGIN_MARKER =
 export const CONVERSATION_EXPORT_LOCAL_BRAND_ID_MARKER =
   "__CONVERSATION_EXPORT_LOCAL_BRAND_ID__";
 
-const BRAND_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
-const RESERVED_BRAND_IDS = new Set([
-  "http",
-  "https",
-  "javascript",
-  "data",
-  "vbscript",
-  "file",
-  "blob",
-]);
-
 export function resolveConversationExportBrandId(): string {
   const brandId = String(readRuntimeConfigValue("BRAND_ID") || "").trim();
   if (!brandId) return "";
-  if (!BRAND_ID_PATTERN.test(brandId) || RESERVED_BRAND_IDS.has(brandId)) {
+  if (!isConversationExportBrandId(brandId)) {
     throw new Error("conversation_export_brand_id_invalid");
   }
   return brandId;

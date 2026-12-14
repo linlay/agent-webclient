@@ -2,12 +2,17 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { publicShareBrandIcon, type PublicShareBrand } from "./publicShareBrand";
 import { conversationExportMessages } from "@/shared/i18n/conversationExport";
+import defaultIcon from "./brand-icons/assistant-default.svg";
 import styles from "./PublicShareAppEntry.module.css";
 
 export type PublicShareAppEntryProps = {
   brand: PublicShareBrand;
   locale: "en-US" | "zh-CN";
 };
+
+function showDefaultIcon({ currentTarget }: React.SyntheticEvent<HTMLImageElement>): void {
+  if (currentTarget.getAttribute("src") !== defaultIcon) currentTarget.src = defaultIcon;
+}
 
 export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand, locale }) => {
   const [showEntry, setShowEntry] = useState(true);
@@ -79,6 +84,7 @@ export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand,
 
   if (!showEntry) return null;
 
+  const icon = publicShareBrandIcon(brand.id);
   const title = copy.opening.replace("{productName}", () => brand.productName);
   const description = copy.description;
 
@@ -89,11 +95,7 @@ export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand,
           onClick={(event) => {
             if (event.button === 0) startAttempt();
           }}>
-          <img src={publicShareBrandIcon(brand.id)} alt="" width={32} height={32}
-            onError={(event) => {
-              const fallback = publicShareBrandIcon("");
-              if (event.currentTarget.getAttribute("src") !== fallback) event.currentTarget.src = fallback;
-            }} />
+          <img src={icon} alt="" width={32} height={32} onError={showDefaultIcon} />
           <span>{copy.continue.replace("{productName}", () => brand.productName)}</span>
           <MaterialIcon name="chevron_right" aria-hidden="true" />
         </a>
@@ -115,11 +117,7 @@ export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand,
           onClick={() => closeDialog()}>
           <MaterialIcon name="close" aria-hidden="true" />
         </button>
-        <img className={styles.dialogIcon} src={publicShareBrandIcon(brand.id)} alt="" width={96} height={96}
-          onError={(event) => {
-            const fallback = publicShareBrandIcon("");
-            if (event.currentTarget.getAttribute("src") !== fallback) event.currentTarget.src = fallback;
-          }} />
+        <img className={styles.dialogIcon} src={icon} alt="" width={96} height={96} onError={showDefaultIcon} />
         <div className={styles.dialogCopy}>
           <h2 id={titleId}>{title}</h2>
           <p id={descriptionId}>{description}</p>

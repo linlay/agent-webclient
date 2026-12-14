@@ -3,16 +3,13 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { PublicShareAppEntry } from "./PublicShareAppEntry";
+import defaultIcon from "./brand-icons/assistant-default.svg";
 import type { PublicShareBrand } from "./publicShareBrand";
 
-jest.mock("./brand-icons/zenmind.svg", () => "zenmind-icon");
-jest.mock("./brand-icons/cutej.svg", () => "cutej-icon");
-jest.mock("@/export/brand-icons/assistant-default.svg", () => "default-icon");
-
 const brand: PublicShareBrand = {
-  id: "zenmind",
-  productName: "ZenMind",
-  openUrl: "zenmind://open",
+  id: "sample-a",
+  productName: "Sample A",
+  openUrl: "sample-a://open",
   downloadPageUrl: "https://example.test/download",
 };
 
@@ -28,7 +25,7 @@ function renderEntry(value: PublicShareBrand = brand): void {
 }
 
 function clickAppEntry(): void {
-  const entry = host.querySelector<HTMLAnchorElement>('a[href="zenmind://open"]')!;
+  const entry = host.querySelector<HTMLAnchorElement>('a[href="sample-a://open"]')!;
   entry.addEventListener("click", (event) => event.preventDefault(), { capture: true, once: true });
   act(() => entry.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
 }
@@ -52,12 +49,33 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+it("falls back only once for both the entry and dialog", () => {
+  const runtime = document.createElement("script");
+  runtime.id = "conversation-export-runtime";
+  runtime.src = "http://127.0.0.1:11959/assets/conversation-export/dev/runtime.js";
+  document.head.append(runtime);
+  try {
+    renderEntry();
+    clickAppEntry();
+    const icons = host.querySelectorAll("img");
+    expect(icons).toHaveLength(2);
+    for (const icon of icons) {
+      expect(icon.src).toBe("http://127.0.0.1:11959/assets/conversation-export/brand/sample-a/icon.png");
+      const setter = jest.spyOn(icon, "src", "set");
+      act(() => { icon.dispatchEvent(new Event("error")); icon.dispatchEvent(new Event("error")); });
+      expect(icon.getAttribute("src")).toBe(defaultIcon);
+      expect(setter).toHaveBeenCalledTimes(1);
+      setter.mockRestore();
+    }
+  } finally { runtime.remove(); }
+});
+
 it("shows a stable opening prompt immediately without inferring launch failure", () => {
   renderEntry();
   clickAppEntry();
 
   const dialog = host.querySelector('[role="dialog"]');
-  expect(dialog?.textContent).toContain("正在打开 ZenMind");
+  expect(dialog?.textContent).toContain("正在打开 Sample A");
   expect(dialog?.textContent).toContain("若未安装，可点击「前往下载」。");
   const download = host.querySelector<HTMLAnchorElement>('a[href="https://example.test/download"]')!;
   expect(download.textContent).toBe("前往下载");
@@ -72,7 +90,7 @@ it("keeps the prompt open when Chrome's external-app confirmation blurs the page
   renderEntry();
   clickAppEntry();
   act(() => window.dispatchEvent(new Event("blur")));
-  expect(host.querySelector('[role="dialog"]')?.textContent).toContain("正在打开 ZenMind");
+  expect(host.querySelector('[role="dialog"]')?.textContent).toContain("正在打开 Sample A");
 });
 
 it.each(["visibilitychange", "pagehide"])("closes the prompt when the page leaves through %s", (eventName) => {
@@ -88,7 +106,7 @@ it.each(["visibilitychange", "pagehide"])("closes the prompt when the page leave
 
 it("closes through Escape and after the explicit download action", () => {
   renderEntry();
-  const trigger = host.querySelector<HTMLAnchorElement>('a[href="zenmind://open"]')!;
+  const trigger = host.querySelector<HTMLAnchorElement>('a[href="sample-a://open"]')!;
   const restoreFocus = jest.spyOn(trigger, "focus");
   clickAppEntry();
   expect(host.querySelector('[data-share-scroll-lock]')).not.toBeNull();
@@ -106,7 +124,7 @@ it("closes through Escape and after the explicit download action", () => {
 });
 
 it("keeps the original direct app link behavior when no download page is configured", () => {
-  renderEntry({ id: "zenmind", productName: "ZenMind", openUrl: "zenmind://open" });
+  renderEntry({ id: "sample-a", productName: "Sample A", openUrl: "sample-a://open" });
   clickAppEntry();
   act(() => jest.advanceTimersByTime(2_000));
   expect(host.querySelector('[role="dialog"]')).toBeNull();

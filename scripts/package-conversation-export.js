@@ -2,12 +2,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const JSZip = require("jszip");
-const { validatePackage } = require("./conversation-export-package");
+const { createBrandCheck, validatePackage } = require("./conversation-export-package");
 async function packageExport(root) {
   const source = path.join(root, "dist/export");
+  const checkBrand = createBrandCheck(root);
   const { files } = validatePackage(source);
   const zip = new JSZip();
-  for (const name of files) zip.file(name, fs.readFileSync(path.join(source, name)), { createFolders: false });
+  for (const name of files) {
+    const bytes = fs.readFileSync(path.join(source, name));
+    checkBrand(name, bytes);
+    zip.file(name, bytes, { createFolders: false });
+  }
   const output = path.join(root, "dist/conversation-export.zip");
   const temporary = `${output}.${process.pid}.tmp`;
   try {
