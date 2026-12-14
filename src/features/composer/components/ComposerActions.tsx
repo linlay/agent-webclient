@@ -278,6 +278,33 @@ const ComposerActionsPure: React.FC<
     </UiButton>
   );
 
+  // 运行中同样保留语音输入：听写只写草稿，不发起 Run；语音通话模式下不展示。
+  const voiceInputButton =
+    dictationEnabled && speechSupported && !isVoiceMode ? (
+      <UiButton
+        className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}
+        variant="secondary"
+        size="sm"
+        iconOnly
+        disabled={interactionDisabled || isFrontendActive}
+        onClick={toggleSpeechInput}
+        aria-label={
+          speechListening
+            ? t("composer.actions.stopVoiceInput")
+            : t("composer.actions.voiceInput")
+        }
+        title={
+          isFrontendActive
+            ? t("composer.actions.voiceInputDisabled.frontendActive")
+            : speechStatus
+        }
+      >
+        <SkinVisual slot="chat.voice">
+          <MaterialIcon name="mic" />
+        </SkinVisual>
+      </UiButton>
+    ) : null;
+
   const handleConnectorTriggerClick = () => {
     if (!mobile) return;
     if (connectorPickerOpen) {
@@ -508,6 +535,7 @@ const ComposerActionsPure: React.FC<
                 onModelOverrideChange={onModelOverrideChange}
               />
             )}
+            {voiceInputButton}
             {/* 发送与中断互斥占用同一个位置：真能引导时才换成发送按钮，否则保留
                 中断按钮。sendDisabled 在运行中已经包含了“存在可引导内容”这一条件。 */}
             {!sendDisabled && !isVoiceMode ? (
@@ -546,30 +574,7 @@ const ComposerActionsPure: React.FC<
                 onModelOverrideChange={onModelOverrideChange}
               />
             )}
-            {dictationEnabled && speechSupported ? (
-              <UiButton
-                className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}
-                variant="secondary"
-                size="sm"
-                iconOnly
-                disabled={interactionDisabled || isFrontendActive}
-                onClick={toggleSpeechInput}
-                aria-label={
-                  speechListening
-                    ? t("composer.actions.stopVoiceInput")
-                    : t("composer.actions.voiceInput")
-                }
-                title={
-                  isFrontendActive
-                    ? t("composer.actions.voiceInputDisabled.frontendActive")
-                    : speechStatus
-                }
-              >
-                <SkinVisual slot="chat.voice">
-                  <MaterialIcon name="mic" />
-                </SkinVisual>
-              </UiButton>
-            ) : null}
+            {voiceInputButton}
             {renderSendButton(false)}
           </>
         ) : null}

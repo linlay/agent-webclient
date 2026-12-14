@@ -114,7 +114,7 @@ describe("ComposerActions", () => {
 
     expect(html).not.toContain("send-btn");
     expect(html).toContain("interrupt-btn");
-    expect(html).not.toContain("voice-btn");
+    expect(html).toContain("voice-btn");
   });
 
   it("replaces interrupt with the steer send while streaming with steerable content", () => {
@@ -129,8 +129,8 @@ describe("ComposerActions", () => {
     expect(html).toContain('aria-label="composer.steer.submit"');
     // 发送与中断互斥：能引导时不再渲染停止按钮。
     expect(html).not.toContain("interrupt-btn");
-    // 运行中发的是引导，不是新一轮 query，也不出现语音按钮。
-    expect(html).not.toContain("voice-btn");
+    // 运行中发的是引导，不是新一轮 query；语音输入仍可用于口述引导内容。
+    expect(html).toContain("voice-btn");
   });
 
   it("keeps interrupt in voice mode even when steerable", () => {
@@ -145,6 +145,8 @@ describe("ComposerActions", () => {
     // 语音模式没有文本发送入口，位置仍留给中断。
     expect(html).not.toContain("send-btn");
     expect(html).toContain("interrupt-btn");
+    // 语音通话占用麦克风，听写入口不展示。
+    expect(html).not.toContain("voice-btn");
   });
 
   it("keeps the screenshot action out of the control row so the add menu owns it", () => {
