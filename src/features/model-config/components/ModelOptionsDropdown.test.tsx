@@ -87,16 +87,16 @@ it("selects reasoning and speed mode directly from the mobile pane", async () =>
 it("keeps every model selectable on desktop with a check on the current one", async () => {
   window.history.replaceState({}, "", "/");
   await open();
-  // 智能与速度两行档位在上，模型分组表头在它们下面，列表最后。
+  // 模型分组表头在上，速度与智能两行档位在它下面。
   const titles = [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item-group-title")];
   expect(titles).toHaveLength(3);
-  expect(titles[0]?.textContent).toBe("composer.query.reasoning.group");
+  expect(titles[0]?.textContent).toContain("composer.query.model.group");
   expect(titles[1]?.textContent).toBe("composer.query.serviceTier.group");
-  expect(titles[2]?.textContent).toContain("composer.query.model.group");
+  expect(titles[2]?.textContent).toBe("composer.query.reasoning.group");
   // 两行档位是独立分组，位于列表滚动区外，样式据此对齐 label 列并让选项靠右。
   const menuRoot = document.querySelector<HTMLElement>(".ant-dropdown-menu")!;
   expect(menuRoot.querySelectorAll(":scope > .query-model-settings-group")).toHaveLength(2);
-  expect(menuRoot.lastElementChild?.classList.contains("query-model-list-group")).toBe(true);
+  expect(menuRoot.firstElementChild?.classList.contains("query-model-list-group")).toBe(true);
   expect(document.querySelector(".query-model-list-group .query-model-settings-group")).toBeNull();
   expect(document.querySelector(".ant-dropdown-menu-submenu-title")).toBeNull();
   expect(document.querySelector(".ant-menu")).toBeNull();

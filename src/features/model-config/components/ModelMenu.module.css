@@ -32,7 +32,7 @@
     padding: 2px 5px;
 }
 
-/* 整份菜单是两列网格：智能、速度各占一行排在模型表头上方，label 在左，
+/* 整份菜单是两列网格：模型列表在上，速度、智能各占一行排在它下方，label 在左，
    分段选项整体靠右；两行共用同一条 label 列，所以左右都对齐。 */
 .query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) {
     display: grid;
@@ -43,7 +43,7 @@
     width: max-content;
 }
 
-/* 模型分组跨满两列排在档位行下面，列表在自己的分组里滚动。 */
+/* 模型分组跨满两列排在最上面，列表在自己的分组里滚动。 */
 .query-settings-menu:global(.ant-dropdown-menu):has(> .query-model-settings-group) > .query-model-list-group {
     grid-column: 1 / -1;
 }

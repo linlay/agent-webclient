@@ -745,12 +745,12 @@ describe("QuerySettingsControls", () => {
     const reasoningOptionHtml = renderNode(reasoningItems[0]?.label);
     const serviceTierOptionHtml = renderNode(serviceTierItems[0]?.label);
 
-    // 智能、速度两行档位在上；分隔线之后才是模型分组，档位行在列表的滚动区外面。
+    // 模型分组在上；分隔线之后才是速度、智能两行档位，档位行在列表的滚动区外面。
     expect(items.map((item) => item.key)).toEqual([
-      "reasoning",
-      "service-tier",
-      "model-settings-divider",
       "models",
+      "model-settings-divider",
+      "service-tier",
+      "reasoning",
     ]);
     expect(getModelMenuChildren(items).map((item) => item.key)).toEqual([
       "model:babelark-qwen3_5-plus",
@@ -1083,10 +1083,10 @@ describe("QuerySettingsControls", () => {
     const labelHtml = renderNode(getModelGroupLabel(items));
 
     expect(items.map((item) => item.key)).toEqual([
-      "reasoning",
-      "service-tier",
-      "model-settings-divider",
       "models",
+      "model-settings-divider",
+      "service-tier",
+      "reasoning",
     ]);
     expect(getModelItems(items).map((item) => item.key)).toEqual([
       "model:babelark-qwen3_5-plus",

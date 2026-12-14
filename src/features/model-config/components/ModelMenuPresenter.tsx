@@ -191,16 +191,17 @@ export function buildModelMenuItems({
     label: translatedModelOptionLabel("composer.query.serviceTier", option, t),
   }));
 
-  // 智能与速度各占一行排在模型表头上面：label 在左、分段选项靠右，
-  // 它们位于列表的滚动区外，所以列表滚动时档位行保持不动。整份菜单仍然只有一级。
+  // 模型列表在上、速度与智能各占一行排在它下面：label 在左、分段选项靠右，
+  // 档位行位于列表的滚动区外，所以列表滚动时档位行保持不动。整份菜单仍然只有一级。
   return [
     {
-      key: "reasoning",
+      key: "models",
       type: "group" as const,
-      className: MODEL_SETTINGS_GROUP_CLASS,
-      label: t("composer.query.reasoning.group"),
-      children: reasoningItems,
+      className: MODEL_LIST_GROUP_CLASS,
+      label: modelGroupLabel(t("composer.query.model.group"), modelListAction),
+      children: modelMenuChildren,
     },
+    { key: "model-settings-divider", type: "divider" as const },
     {
       key: "service-tier",
       type: "group" as const,
@@ -208,13 +209,12 @@ export function buildModelMenuItems({
       label: t("composer.query.serviceTier.group"),
       children: serviceTierItems,
     },
-    { key: "model-settings-divider", type: "divider" as const },
     {
-      key: "models",
+      key: "reasoning",
       type: "group" as const,
-      className: MODEL_LIST_GROUP_CLASS,
-      label: modelGroupLabel(t("composer.query.model.group"), modelListAction),
-      children: modelMenuChildren,
+      className: MODEL_SETTINGS_GROUP_CLASS,
+      label: t("composer.query.reasoning.group"),
+      children: reasoningItems,
     },
   ];
 }

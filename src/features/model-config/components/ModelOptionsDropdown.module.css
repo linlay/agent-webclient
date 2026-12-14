@@ -6,10 +6,10 @@
 .option:disabled { color: var(--text-muted); cursor: default; }
 .group { display: block; }
 .groupList { display: block; }
-/* 智能与速度在上、模型列表在下：档位行排在列表滚动区外面，列表滚动时保持不动。
+/* 模型列表在上、速度与智能在下：档位行排在列表滚动区外面，列表滚动时保持不动。
    整块是两列网格，label 在左、分段选项靠右，两行共用 label 列所以左右都对齐。 */
-.menu { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 4px; flex: 1 1 auto; min-width: 0; min-height: 0; padding: 4px; overflow: hidden; }
-.menu > :global(.query-model-list-group) { grid-column: 1 / -1; grid-row: 4; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.menu { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 12px; row-gap: 4px; flex: 1 1 auto; min-width: 0; min-height: 0; padding: 4px; overflow: hidden; }
+.menu > :global(.query-model-list-group) { grid-column: 1 / -1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .menu > :global(.query-model-list-group) > .groupTitle { flex: none; }
 .menu > :global(.query-model-list-group) > .groupList { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .menu > .divider { grid-column: 1 / -1; }
