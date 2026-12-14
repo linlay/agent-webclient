@@ -6,6 +6,8 @@ Desktop 主侧栏收起时，宿主在主聊天顶栏左侧展示搜索、后退
 
 首次文档加载从启动 URL 读取经过有界校验的布局信息；后续折叠变化由顶层 preload 的文档级订阅发送。WebClient 拒绝非法、超界或过期快照，桥撤销时清除预留空间。展示参数只在 Agent Chat 之间生成的 URL 中保留，不传播到 Overview、Copilot 或其他子 Surface；Standalone 不应用 Desktop 布局。快照只表达展示，不授予导航或业务操作权限。契约以 generated Desktop contract 为准，两端同批发布。
 
+工作面板覆盖主聊天时，Desktop 可通过同一文档级布局快照要求紧凑或展开显示。标题与收起按钮由宿主管理，WebClient 保留原消息区、输入框和发送逻辑，恢复紧凑模式时关闭输入菜单。宿主的隔离 preload 仅在紧凑模式下为用户交互请求展开，发送的布局请求不含输入内容。悬浮状态不写入路由。
+
 ## 当前状态
 WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFORM_FRAME_PORT__` 与 `__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__` 接入 Main Broker 和 WorkPanel。Frame Port 传输版本固定为 2。截图、文件系统和右键菜单使用各自的桥接通道。WebClient 不订阅 `desktopContextChanged`，也不向 `/api/query` 的 `params` 自动注入宿主页面快照。
 

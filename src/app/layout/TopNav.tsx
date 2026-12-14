@@ -575,6 +575,7 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
     // 它既不该从搜索条后面透出来，也不该再被点击或读出。
     <nav className={TOP_NAV_CLASS}
       data-desktop-sidebar-collapsed={desktopHeaderLayout.sidebarCollapsed ? "true" : undefined}
+      data-floating-chat={desktopHeaderLayout.floatingChat}
       data-mobile-search-open={mobileSearchOpen ? "true" : undefined}
       style={desktopHeaderLayout.headerLeftInset ? { paddingLeft: desktopHeaderLayout.headerLeftInset } : undefined}>
       <div className={TOP_NAV_INNER_CLASS}>

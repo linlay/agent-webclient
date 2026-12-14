@@ -147,6 +147,15 @@ describe("AddMenuTrigger", () => {
     expect(trigger.querySelector('[data-material-icon="add"]')).not.toBeNull();
   });
 
+  it("closes the menu when the host restores the single-row chat", () => {
+    render();
+    openMenu();
+    const trigger = container.querySelector('[aria-label="composer.addMenu.open"]')!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    act(() => { window.dispatchEvent(new Event("agent:compact-floating-chat")); });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("switches from bounded preview to server search and adds a body-matched Chat reference", async () => {
     jest.useFakeTimers();
     render();

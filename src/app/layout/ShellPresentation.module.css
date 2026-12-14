@@ -172,6 +172,37 @@
     z-index: 2;
 }
 
+/* In WorkPanel the host supplies the title bar. Keep the existing timeline and
+   composer mounted, including the editor's IME state and attachment drafts. */
+.top-nav[data-floating-chat] {
+    display: none;
+}
+
+.top-nav[data-floating-chat] ~ .bottom-dock {
+    padding: 0 8px;
+    min-width: 0;
+    max-height: 75vh;
+    overflow-y: auto;
+}
+
+.top-nav[data-floating-chat="compact"] ~ :global(.conversation-stage),
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock .bottom-dock-stack > :not(.bottom-dock-composer-rail) {
+    display: none;
+}
+
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock {
+    padding: 0;
+    max-height: 100vh;
+}
+
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock .bottom-dock-inner {
+    max-width: none;
+}
+
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock .bottom-dock-stack {
+    height: auto;
+}
+
 .app-shell:global(.timeline-empty-layout) :global(.conversation-stage) {
     flex: 2 2 0;
     min-height: 0;

@@ -28,7 +28,8 @@ export function useDesktopHeaderLayout(enabled: boolean): AgentWebclientHeaderLa
         (snapshot.revision === revision && JSON.stringify(snapshot) !== signature)) return;
       revision = snapshot.revision;
       signature = JSON.stringify(snapshot);
-      setLayout({ sidebarCollapsed: snapshot.sidebarCollapsed, headerLeftInset: snapshot.headerLeftInset });
+      setLayout({ sidebarCollapsed: snapshot.sidebarCollapsed, headerLeftInset: snapshot.headerLeftInset,
+        floatingChat: snapshot.floatingChat });
     };
     let unsubscribe: (() => void) | undefined;
     try {
@@ -37,5 +38,12 @@ export function useDesktopHeaderLayout(enabled: boolean): AgentWebclientHeaderLa
     } catch { setLayout(null); }
     return () => { active = false; unsubscribe?.(); };
   }, [enabled]);
+  // The host's title bar is outside the guest, so its clicks can't dismiss
+  // menus portaled into this document.
+  useEffect(() => {
+    if (enabled && layout?.floatingChat === "compact") {
+      window.dispatchEvent(new Event("agent:compact-floating-chat"));
+    }
+  }, [enabled, layout?.floatingChat]);
   return enabled ? layout ?? EXPANDED_LAYOUT : EXPANDED_LAYOUT;
 }
