@@ -13,6 +13,8 @@ import { getDataSessionRevision } from "@/shared/data/auth/dataSession";
 import { resolveComposerAccessScope, toConcreteAccessLevel } from "@/features/composer/lib/composerAccessLevel";
 import { isAgentExecutionBlocked } from "@/features/agents/lib/agentAvailability";
 import { canContinueChat, hasQueryHistory, hasSendableQuery } from "@/features/composer/lib/sendEligibility";
+import { applyPendingSteerContinuation } from "@/features/composer/lib/pendingSteerContinuation";
+import { resolveSidebarChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import { useCallback, useEffect } from "react";
 import { useAppContext } from "@/app/state/AppContext";
 import type { AppAction } from "@/app/state/AppContext";
@@ -69,6 +71,7 @@ interface SendMessageEventDetail {
   attachments?: unknown;
   chatId?: unknown;
   agentKey?: unknown;
+  background?: unknown;
 
   params?: unknown;
   accessLevel?: unknown;
@@ -278,6 +281,44 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
   const runs = useRunTransport();
   const handleEvent = options.onAgentEvent;
 
+  /**
+   * A Run that ends while its Chat is not visible still owes its queued steers
+   * a follow-up query. The visible Chat keeps its own continuation, so this only
+   * covers background sessions and never touches the current conversation.
+   */
+  const drainBackgroundSteers = useCallback((chatId: string, runId: string) => {
+    const current = stateRef.current;
+    const target = toText(chatId);
+    const endedRunId = toText(runId);
+    if (!target || !endedRunId || target === toText(current.chatId)) return;
+    if (!current.chats.some(chat => toText(chat.chatId) === target)) return;
+    const owner = resolvePreferredRunOwner(current, { chatId: target });
+    if (owner?.kind !== "agent") return;
+    if (areConversationInteractionsBlocked(current) || isAgentExecutionBlocked(current, owner.agentKey)) return;
+    if (current.currentAgent?.key === owner.agentKey && current.currentAgent.engine === "acp") return;
+    const queuedForChat = (current.pendingSteers[target] || []).filter(steer => steer.status === "queued");
+    // Entries staged for the Run that just ended always continue. Entries left
+    // from earlier Runs only continue once nothing else is running in that Chat.
+    const runIdFilter = resolveSidebarChatRuntime(target, current.chats, querySessionsRef.current).running
+      ? endedRunId
+      : undefined;
+    const queued = queuedForChat.filter(steer => !runIdFilter || steer.runId === runIdFilter);
+    // URL references are only accepted by a new Chat, so sending would drop them.
+    if (!queued.length || queued.some(steer => hasUrlReference(steer.references || []))) return;
+    const continuation = applyPendingSteerContinuation({ state: current, chatId: target, dispatch, runId: runIdFilter });
+    const started = continuation.started;
+    if (!started) return;
+    window.dispatchEvent(new CustomEvent("agent:send-message", {
+      detail: {
+        message: started.message,
+        chatId: target,
+        agentKey: owner.agentKey,
+        background: true,
+        ...(started.references?.length ? { references: started.references, attachments: normalizeTimelineAttachments(started.references) } : {}),
+      },
+    }));
+  }, [dispatch, querySessionsRef, stateRef]);
+
   /* Apply access token on mount and change */
   useEffect(() => {
     setAccessToken(state.accessToken);
@@ -298,8 +339,12 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       submissionRequestId = "",
       planningModeOverride: boolean | undefined = undefined,
       literalDraft = false,
+      options: { background?: boolean } = {},
     ) => {
       const submissionSession = getDataSessionRevision();
+      // A background continuation starts a query for a Chat the person is not
+      // looking at: it must not detach, project into, or reorder the visible one.
+      const background = options.background === true;
       const rawMessage = String(inputMessage ?? "").trim();
       const normalizedReferences = queryReferences(references);
       const includesUrl = hasUrlReference(normalizedReferences);
@@ -344,7 +389,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         String(stateRef.current.chatId || "").trim();
       const isSameChat = !targetChatId || targetChatId === currentSessionChatId;
 
-      if (currentActiveSession?.streaming && !isSameChat) {
+      if (!background && currentActiveSession?.streaming && !isSameChat) {
         // Different chat requested while current is streaming — detach current session
         const detachDetail = resolveDifferentChatDetachRunDetail({
           currentActiveSession,
@@ -381,7 +426,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       /* Parse @mention */
       const mentionAgents = resolveMentionCandidatesFromState(stateRef.current);
       const mentionEnabled =
-        !literalDraft && !includesUrl && mentionAgents.length > 0;
+        !literalDraft && !includesUrl && !background && mentionAgents.length > 0;
       const mention = mentionEnabled
         ? parseLeadingAgentMention(rawMessage, mentionAgents)
         : {
@@ -417,6 +462,13 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       const kbaseReferenceIds = referenceIds(normalizedReferences,"kbase");
       const validationChatId = stateRef.current.chatId;
       const validationTransitionSeq = stateRef.current.chatTransition?.seq;
+      // A background continuation targets a fixed Chat, so the visible
+      // conversation changing mid-flight must not abort it.
+      const visibleChatChanged = () => !background && stateRef.current.chatId !== validationChatId;
+      const visibleTransitionChanged = () => !background && (
+        stateRef.current.chatId !== validationChatId ||
+        stateRef.current.chatTransition?.seq !== validationTransitionSeq
+      );
       let planningMode = planningModeOverride ?? Boolean(stateRef.current.planningMode);
       if (kbaseReferenceIds.length > 0) {
         try {
@@ -425,14 +477,14 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           if (unavailableKbaseIds(catalog, kbaseReferenceIds).length) throw new Error("kbase.selectionUnavailable");
           if (getDataSessionRevision() !== submissionSession) return;
         } catch (error) {
-          if (getDataSessionRevision() !== submissionSession || stateRef.current.chatId !== validationChatId) return;
+          if (getDataSessionRevision() !== submissionSession || visibleChatChanged()) return;
           const reason = String((error as Error).message || error);
           const nodeId = `kbase_error_${Date.now()}`;
           dispatch({type: "SET_TIMELINE_NODE", id: nodeId, node: {id: nodeId, kind: "message", role: "system", systemMessageLevel: "error", ts: Date.now(), text: reason.startsWith("kbase.") ? t(reason) : reason}});
           dispatch({type: "APPEND_TIMELINE_ORDER", id: nodeId});
           return;
         }
-        if (stateRef.current.chatId !== validationChatId || stateRef.current.chatTransition?.seq !== validationTransitionSeq) return;
+        if (visibleTransitionChanged()) return;
         const activeRequestId = activeQuerySessionRequestIdRef.current;
         if (!mailboxSend && !canSendToTargetChat({
           currentActiveSession: activeRequestId ? querySessionsRef.current.get(activeRequestId) ?? null : null,
@@ -448,7 +500,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       if (!selectedAgent && selectedAgentKey) {
         try {
           const { data } = await getAgent(selectedAgentKey);
-          if (getDataSessionRevision() !== submissionSession || stateRef.current.chatId !== validationChatId || stateRef.current.chatTransition?.seq !== validationTransitionSeq) return;
+          if (getDataSessionRevision() !== submissionSession || visibleTransitionChanged()) return;
           if (data.key !== selectedAgentKey) throw new Error("Agent identity mismatch");
           selectedAgent = data as unknown as import("@/features/agents/lib/agentState").Agent;
         } catch (error) {
@@ -497,18 +549,20 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         return;
       }
 
-      if (
-        selectedAgentKey &&
-        selectedAgentKey ===
-          String(stateRef.current.temporaryPinnedAgentKey || "").trim()
-      ) {
-        dispatch({ type: "SET_TEMPORARY_PINNED_AGENT_KEY", agentKey: "" });
-      }
+      if (!background) {
+        if (
+          selectedAgentKey &&
+          selectedAgentKey ===
+            String(stateRef.current.temporaryPinnedAgentKey || "").trim()
+        ) {
+          dispatch({ type: "SET_TEMPORARY_PINNED_AGENT_KEY", agentKey: "" });
+        }
 
-      dispatch({
-        type: "SET_WORKER_PRIORITY_KEY",
-        workerKey: selectedAgentKey ? `agent:${selectedAgentKey}` : "",
-      });
+        dispatch({
+          type: "SET_WORKER_PRIORITY_KEY",
+          workerKey: selectedAgentKey ? `agent:${selectedAgentKey}` : "",
+        });
+      }
 
       if (mention.mentionAgentKey && selectedOwner?.kind === "agent") {
         if (chatId) {
@@ -580,27 +634,29 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       const requestId = submissionRequestId || createRequestId("req");
       // The stream echoes request.query as user_<requestId>; share that node.
       const userNodeId = `user_${requestId}`;
-      if (cleanMessage || timelineAttachments.length > 0) {
-        dispatch({
-          type: "SET_TIMELINE_NODE",
-          id: userNodeId,
-          node: {
+      if (!background) {
+        if (cleanMessage || timelineAttachments.length > 0) {
+          dispatch({
+            type: "SET_TIMELINE_NODE",
             id: userNodeId,
-            kind: "message",
-            role: "user",
-            text: cleanMessage,
-            attachments: timelineAttachments.length ? timelineAttachments : undefined,
-            references: JSON.parse(JSON.stringify(normalizedReferences)),
-            ts: Date.now(),
-          },
+            node: {
+              id: userNodeId,
+              kind: "message",
+              role: "user",
+              text: cleanMessage,
+              attachments: timelineAttachments.length ? timelineAttachments : undefined,
+              references: JSON.parse(JSON.stringify(normalizedReferences)),
+              ts: Date.now(),
+            },
+          });
+          dispatch({ type: "APPEND_TIMELINE_ORDER", id: userNodeId });
+        }
+        dispatch({
+          type: "REQUEST_CONVERSATION_SCROLL",
+          chatId,
+          reason: "local-send",
         });
-        dispatch({ type: "APPEND_TIMELINE_ORDER", id: userNodeId });
       }
-      dispatch({
-        type: "REQUEST_CONVERSATION_SCROLL",
-        chatId,
-        reason: "local-send",
-      });
 
 
       /* Start streaming */
@@ -624,7 +680,9 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       if (chatId) {
         chatQuerySessionIndexRef.current.set(chatId, requestId);
       }
-      activeQuerySessionRequestIdRef.current = requestId;
+      if (!background) {
+        activeQuerySessionRequestIdRef.current = requestId;
+      }
       const pendingNewChatRoute = readPendingAgentChatRoute();
       let newChatRouteNotified = false;
       let queryAccepted = false;
@@ -835,6 +893,9 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         }
         if (type === "run.start" || isTerminalRunEventType(type)) {
           upsertBackgroundChatSummary(event);
+          if (isTerminalRunEventType(type)) {
+            drainBackgroundSteers(backgroundChatId, toText(event.runId) || toText(session.runId));
+          }
           return;
         }
         if (
@@ -975,6 +1036,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       activeQuerySessionRequestIdRef,
       chatQuerySessionIndexRef,
       dispatch,
+      drainBackgroundSteers,
       handleEvent,
       querySessionsRef,
       runs,
@@ -1028,6 +1090,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           detail.submissionRequestId,
           typeof detail.planningMode === "boolean" ? detail.planningMode : undefined,
           detail.literalDraft === true,
+          { background: detail.background === true },
         ).finally(() => {
           if (detail.submissionRequestId) dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId: detail.submissionRequestId, accepted: false });
         });

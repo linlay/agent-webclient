@@ -13,6 +13,7 @@ import {
   type QueryAccessLevel,
   type QueryModelOverride,
 } from "@/shared/data";
+import { ApiError } from "@/shared/data/api/http";
 import { useRunTransport } from "@/features/transport/hooks/useRealtimeTransport";
 import {
   resolvePreferredRunOwner,
@@ -37,6 +38,7 @@ import {
 } from "@/features/composer/lib/steerSubmission";
 import { normalizeTimelineAttachments } from "@/features/events/lib/timelineAttachments";
 import { findPendingSteer } from "@/features/composer/lib/pendingSteers";
+import { applyPendingSteerContinuation } from "@/features/composer/lib/pendingSteerContinuation";
 import { useBackgroundCommandActions } from "@/features/composer/hooks/useBackgroundCommandActions";
 import { useCompactChooser } from "@/features/composer/hooks/useCompactChooser";
 import { reloadChatDetails } from "@/features/composer/lib/chatDetails";
@@ -282,17 +284,15 @@ export function useComposerSend(input: UseComposerSendInput) {
     // Claim before dispatching: synchronous updates and repeated effects must
     // never start two queries for the same completion.
     pendingQueueContinuationRef.current = null;
-    const queued = (currentState.pendingSteers[currentState.chatId] || []).filter(steer => steer.status === "queued");
-    const allowReferenceOnly = hasQueryHistory(currentState);
-    const needsText = queued.filter(steer => !hasSendableContent(steer.message, steer.references, allowReferenceOnly));
-    for (const steer of needsText) {
-      // Without confirmed query history, keep reference-only content in the draft.
-      dispatch({ type: "RESTORE_PENDING_STEER", chatId: currentState.chatId, runId: steer.runId, steerId: steer.steerId });
-    }
-    if (needsText.length) void messageApi.warning(t("composer.steer.addText"));
-    const firstQueued = queued.find(steer => hasSendableContent(steer.message, steer.references, allowReferenceOnly));
+    const drained = applyPendingSteerContinuation({
+      state: currentState,
+      chatId: currentState.chatId,
+      dispatch,
+    });
+    // Without confirmed query history, keep reference-only content in the draft.
+    if (drained.restored) void messageApi.warning(t("composer.steer.addText"));
+    const firstQueued = drained.started;
     if (!firstQueued) return;
-    dispatch({ type: "REMOVE_PENDING_STEER", chatId: currentState.chatId, runId: firstQueued.runId, steerId: firstQueued.steerId });
     window.dispatchEvent(
       new CustomEvent("agent:send-message", {
         detail: { message: firstQueued.message, chatId: currentState.chatId, ...(firstQueued.references?.length ? { references: firstQueued.references, attachments: normalizeTimelineAttachments(firstQueued.references) } : {}) },
@@ -504,6 +504,14 @@ export function useComposerSend(input: UseComposerSendInput) {
       dispatch({ type: "SET_PENDING_STEER_ERROR", ...target, error: detail });
       dispatch({ type: "APPEND_DEBUG", line: `[steer] awaiting confirmation for chatId=${chatId}, steerId=${steerId}: ${detail}` });
     };
+    const rejectSteer = (status: string, detail: string) => {
+      if (!findPendingSteer(stateRef.current.pendingSteers, target)) return;
+      dispatch({ type: "RESTORE_PENDING_STEER", ...target });
+      dispatch({ type: "APPEND_DEBUG", line: `[steer] rejected: status=${status || "-"}, detail=${detail || "-"}` });
+      if (stateRef.current.chatId === chatId) {
+        void messageApi.warning(t("composer.steer.rejected", { detail: detail || status || "unmatched" }));
+      }
+    };
     try {
       const response = await runs.steer({
         requestId: steer.requestId,
@@ -523,11 +531,7 @@ export function useComposerSend(input: UseComposerSendInput) {
         return;
       }
       if (!result.accepted) {
-        dispatch({ type: "RESTORE_PENDING_STEER", ...target });
-        dispatch({ type: "APPEND_DEBUG", line: `[steer] rejected: status=${result.status || "-"}, detail=${result.detail || "-"}` });
-        if (stateRef.current.chatId === chatId) {
-          void messageApi.warning(t("composer.steer.rejected", { detail: result.detail || result.status || "unmatched" }));
-        }
+        rejectSteer(result.status, result.detail);
         return;
       }
       dispatch({
@@ -535,6 +539,12 @@ export function useComposerSend(input: UseComposerSendInput) {
         line: `[steer] submitted for chatId=${chatId}, runId=${steer.runId}, requestId=${steer.requestId}`,
       });
     } catch (error) {
+      // A 4xx means Platform refused the steer before consuming it; only a lost
+      // response or an unparsable body may still be acknowledged by the stream.
+      if (error instanceof ApiError && error.status !== null && error.status >= 400 && error.status < 500) {
+        rejectSteer(`http_${error.status}`, error.message);
+        return;
+      }
       // A lost response does not establish whether the server accepted the steer.
       retainForConfirmation(error instanceof Error ? error.message : String(error));
     }

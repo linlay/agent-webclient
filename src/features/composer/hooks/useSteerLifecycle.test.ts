@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { serialize, deserialize } from 'node:v8';
 import { createRoot, type Root } from 'react-dom/client';
 import type { AgentEvent } from '@/shared/contracts/agentEvents';
+import { ApiError } from '@/shared/data/api/http';
 import { createInitialState } from '@/app/state/state';
 import { appReducer } from '@/app/state/reducer';
 import { useMessageActions } from '@/features/composer/hooks/useMessageActions';
@@ -131,6 +132,41 @@ it('retains malformed control responses as unconfirmed', async () => {
   await h.submit();
   expect(h.stateRef.current.pendingSteers['chat-a'][0]).toMatchObject({ status: 'sending', submissionError: 'invalid_response' });
   expect(h.stateRef.current.composerDraft).toBe('');
+});
+
+it('restores a 4xx control failure that can never be acknowledged', async () => {
+  mockSteer.mockRejectedValue(new ApiError('run not found', { status: 404, code: 'run_not_found' }));
+  const h = mount();
+  h.dispatch({ type: 'SET_COMPOSER_DRAFT', draft: 'next thought' });
+  await h.submit();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+  expect(h.stateRef.current.composerDraft).toBe('next thought\n\nmessage from A');
+  expect(mockMessageApi.warning).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a 5xx control failure pending until a stream acknowledgement arrives', async () => {
+  mockSteer.mockRejectedValue(new ApiError('internal error', { status: 500 }));
+  const h = mount();
+  await h.submit();
+  expect(h.stateRef.current.pendingSteers['chat-a'][0]).toMatchObject({ status: 'sending', submissionError: 'internal error' });
+  h.ack();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+});
+
+it('ignores a late 4xx after stream acknowledgement', async () => {
+  let settle: () => void;
+  mockSteer.mockImplementation(() => new Promise((_resolve, reject) => {
+    settle = () => reject(new ApiError('run not found', { status: 404 }));
+  }));
+  const h = mount();
+  const pending = h.submit();
+  h.ack();
+  h.dispatch({ type: 'SET_COMPOSER_DRAFT', draft: 'next thought' });
+  settle!();
+  await pending;
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+  expect(h.stateRef.current.composerDraft).toBe('next thought');
+  expect(mockMessageApi.warning).not.toHaveBeenCalled();
 });
 
 it.each(['failure', 'rejection', 'acceptance'])('ignores a late %s after stream acknowledgement', async outcome => {
@@ -275,6 +311,77 @@ it('sends one queued message to its original chat on actual run completion', () 
   expect(sendEvent).toHaveBeenCalledTimes(1);
   expect((sendEvent.mock.calls[0][0] as CustomEvent).detail).toEqual({ chatId: 'chat-a', message: 'message from A', references: undefined });
   expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+});
+
+const backgroundQueries = () => {
+  const queries: Array<{ chatId?: string; message: string; onEvent: (event: AgentEvent) => void }> = [];
+  mockStartQuery.mockImplementation(input => {
+    queries.push(input);
+    return {
+      identity: Promise.resolve({ chatId: input.chatId || 'chat-a', runId: 'run-a', owner: { kind: 'agent', agentKey: 'agent-a' } }),
+      completion: new Promise(() => {}),
+      detach: jest.fn(),
+    };
+  });
+  return queries;
+};
+
+const flush = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); };
+
+it('continues a queued steer in a chat the person left when its run ends', async () => {
+  const queries = backgroundQueries();
+  const h = mount({}, true);
+  h.setState({ currentChatActiveRun: null, streaming: false, runId: '' });
+  window.dispatchEvent(new CustomEvent('agent:send-message', { detail: { message: 'first', chatId: 'chat-a', agentKey: 'agent-a' } }));
+  await flush();
+  expect(queries).toHaveLength(1);
+  // Leaving the chat snapshots the session and releases its active pointer.
+  h.dispatch({ type: 'SET_CHAT_ID', chatId: 'chat-b' });
+  mockContext.activeQuerySessionRequestIdRef.current = '';
+  const orderBefore = h.stateRef.current.timelineOrder.length;
+  await act(async () => {
+    queries[0].onEvent({ type: 'run.complete', chatId: 'chat-a', runId: 'run-a', timestamp: Date.now() });
+  });
+  await flush();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+  expect(queries).toHaveLength(2);
+  expect(queries[1]).toMatchObject({ message: 'message from A', chatId: 'chat-a' });
+  expect(h.stateRef.current.chatId).toBe('chat-b');
+  expect(h.stateRef.current.timelineOrder.length).toBe(orderBefore);
+});
+
+it('continues steers staged for an earlier run once that chat is idle', async () => {
+  const queries = backgroundQueries();
+  const h = mount({}, true);
+  h.setState({ currentChatActiveRun: null, streaming: false, runId: '' });
+  window.dispatchEvent(new CustomEvent('agent:send-message', { detail: { message: 'first', chatId: 'chat-a', agentKey: 'agent-a' } }));
+  await flush();
+  h.dispatch({ type: 'SET_CHAT_ID', chatId: 'chat-b' });
+  mockContext.activeQuerySessionRequestIdRef.current = '';
+  await act(async () => {
+    queries[0].onEvent({ type: 'run.complete', chatId: 'chat-a', runId: 'another-run', timestamp: Date.now() });
+  });
+  await flush();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+  expect(queries).toHaveLength(2);
+  expect(queries[1]).toMatchObject({ message: 'message from A', chatId: 'chat-a' });
+});
+
+it('leaves steers queued while another run of that chat is still streaming', async () => {
+  const queries = backgroundQueries();
+  const h = mount({}, true);
+  h.setState({ currentChatActiveRun: null, streaming: false, runId: '' });
+  window.dispatchEvent(new CustomEvent('agent:send-message', { detail: { message: 'first', chatId: 'chat-a', agentKey: 'agent-a' } }));
+  await flush();
+  h.dispatch({ type: 'SET_CHAT_ID', chatId: 'chat-b' });
+  mockContext.activeQuerySessionRequestIdRef.current = '';
+  mockContext.querySessionsRef.current.set('other', { requestId: 'other', chatId: 'chat-a', streaming: true } as any);
+  await act(async () => {
+    queries[0].onEvent({ type: 'run.complete', chatId: 'chat-a', runId: 'another-run', timestamp: Date.now() });
+  });
+  await flush();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toHaveLength(1);
+  expect(queries).toHaveLength(1);
 });
 
 it.each(['loading', 'applying', 'restoring', 'error'])('does not auto-send while the chat transition is %s', phase => {

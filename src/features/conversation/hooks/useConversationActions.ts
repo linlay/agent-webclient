@@ -317,6 +317,19 @@ export function useConversationActions() {
     [clearArtifactAutoCollapseTimer, clearPlanAutoCollapseTimer, dispatch, stateRef],
   );
 
+  /**
+   * A Chat that still owes its queued steers a follow-up query keeps its Run
+   * observation alive after the person leaves, so the ending Run can continue
+   * them in the background.
+   */
+  const keepsRunObservationForSteers = useCallback((chatId: string) => {
+    const normalized = String(chatId || "").trim();
+    if (!normalized) return false;
+    return (stateRef.current.pendingSteers[normalized] || []).some(
+      (steer) => steer.status === "queued",
+    );
+  }, [stateRef]);
+
   const detachActiveConversationSession = useCallback(() => {
     const state = stateRef.current;
     const activeRequestId = String(
@@ -417,7 +430,9 @@ export function useConversationActions() {
       );
       conversationViewportRef?.current?.captureCurrent();
       dispatch({ type: "CLEAR_CHAT_TRANSITION" });
-      dispatchDetachActiveRun("new_conversation");
+      if (!keepsRunObservationForSteers(stateRef.current.chatId)) {
+        dispatchDetachActiveRun("new_conversation");
+      }
       detachActiveConversationSession();
       clearArtifactAutoCollapseTimer();
       clearPlanAutoCollapseTimer();
@@ -450,6 +465,7 @@ export function useConversationActions() {
       dispatchDetachActiveRun,
       focusComposerSoon,
       invalidateChatLoads,
+      keepsRunObservationForSteers,
       stateRef,
     ],
   );
@@ -575,7 +591,9 @@ export function useConversationActions() {
         line: `[chat transition] begin targetChatId=${chatId} actualChatId=${currentChatId} transitionSeq=${seq} deadlineAt=${transition.deadlineAt}`,
       });
       if (currentChatId !== chatId && !liveOwnsTarget) {
-        dispatchDetachActiveRun("chat_switch", chatId);
+        if (!keepsRunObservationForSteers(currentChatId)) {
+          dispatchDetachActiveRun("chat_switch", chatId);
+        }
         detachActiveConversationSession();
       }
       return transition;
@@ -586,6 +604,7 @@ export function useConversationActions() {
       detachActiveConversationSession,
       dispatch,
       dispatchDetachActiveRun,
+      keepsRunObservationForSteers,
       querySessionsRef,
       stateRef,
     ],
