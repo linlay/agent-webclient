@@ -1,10 +1,6 @@
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import timelinePresentation from "@/features/timeline/components/TimelinePresentation.module.css";
 import React from "react";
-import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from "@/shared/contracts/generated/agentWebclientBridge";
-import { isDesktopAppMode } from "@/shared/utils/routing";
-import { isPlatformBackendMode } from "@/shared/config/backendMode";
-import { useAppMessage } from "@/shared/ui/useAppMessage";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import {
 	buildResourceViewerTargetFromUrl,
@@ -38,10 +34,7 @@ const TIMELINE_CONTENT_MARKDOWN_CLASS_NAME =
 	"tw:text-[15px] tw:leading-[1.72]";
 export const ContentBlock: React.FC<ContentBlockProps> = ({ node }) => {
 	const { t } = useI18n();
-	const message = useAppMessage();
-	const feedback = React.useRef({ message, t });
-	feedback.current = { message, t };
-  const copyText = useTimelineCopy();
+	const copyText = useTimelineCopy();
 	const interaction = useTimelineInteraction();
 	// Unrelated state/focus updates replace the context object. Depend on the
 	// stable operation so Markdown anchors keep their DOM through the click.
@@ -72,35 +65,17 @@ export const ContentBlock: React.FC<ContentBlockProps> = ({ node }) => {
 	const workspaceFileAgentKey = String(surfaceContext?.agentKey || "").trim();
 	const handleWorkspaceFileLinkClick = React.useCallback(
 		(link: WorkspaceFileLink) => {
-			const openWorkspaceFile = () => openTarget?.({
+			openTarget?.({
 				version: 1,
 				kind: "file",
 				agentKey: workspaceFileAgentKey,
 				path: link.filePath,
 				line: link.line,
+				chatLink: teamChat ? undefined : { chatId, href: link.href },
 				toggle: true,
 			});
-			if (
-				typeof window !== "undefined" &&
-				isDesktopAppMode() &&
-				isPlatformBackendMode() &&
-				!teamChat &&
-				/^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(link.href)
-			) {
-				const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
-				if (typeof bridge?.open === "function") {
-					void bridge.open(link.href, chatId, workspaceFileAgentKey).then((opened) => {
-						if (!opened) openWorkspaceFile();
-					}).catch((error: unknown) => {
-						const { message, t } = feedback.current;
-						void message.error(t("markdown.link.resolveFailed", { detail: error instanceof Error ? error.message : String(error) }));
-					});
-					return;
-				}
-			}
-			openWorkspaceFile();
 		},
-		[openTarget, workspaceFileAgentKey, teamChat, chatId],
+		[chatId, openTarget, teamChat, workspaceFileAgentKey],
 	);
 	const handleWebLinkClick = React.useCallback(
 		(link: MarkdownWebLink) => {

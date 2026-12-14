@@ -39,19 +39,11 @@ export function useBtwTimelineInteraction({
   const agentKey = String(session?.agentKey || "").trim();
   const btwId = String(session?.btwId || "").trim();
   const themeMode = appContext?.state.themeMode || "light";
-  const teamChat = Boolean(
-    appContext?.state.chats.some(
-      (chat) =>
-        chat.chatId === parentChatId &&
-        (Boolean(undefined)),
-    ),
-  );
 
   return useMemo<TimelineInteractionValue>(() => {
     const surfaceContext = {
       chatId: parentChatId,
       ...(agentKey ? { agentKey } : {}),
-      teamChat,
     };
 
     return {
@@ -127,7 +119,6 @@ export function useBtwTimelineInteraction({
     openTarget,
     parentChatId,
     running,
-    teamChat,
     themeMode,
     timelineNodes,
   ]);

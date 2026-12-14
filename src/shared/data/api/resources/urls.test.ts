@@ -48,6 +48,33 @@ describe("resources/urls request contracts", () => {
     });
   });
 
+  it("routes a linked Chat image to its device and sends only the native Chat ID in file", async () => {
+    const image = new Blob(["image"], { type: "image/png" });
+    for (const device of ["a", "b"]) {
+      fetchMock.mockResolvedValueOnce({ ok: true, blob: async () => image });
+      await expect(getResourceBlob("@chat/browser-screenshot.png", {
+        chatId: `~${device}~conversation-1`,
+      })).resolves.toBe(image);
+      const url = new URL(fetchMock.mock.calls.at(-1)![0], "http://localhost");
+      expect(url.pathname).toBe("/api/resource");
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        file: "conversation-1/browser-screenshot.png",
+        targetDeviceId: device,
+      });
+    }
+  });
+
+  it("leaves Gateway's device-qualified file intact", () => {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { BACKEND_MODE: "gateway" };
+    expect(classifyResourceUrl("@chat/img.png", "~a~chat").fetchUrl)
+      .toBe("/api/resource?file=%7Ea%7Echat%2Fimg.png");
+  });
+
+  it("never falls back to a local read for a malformed device identity", async () => {
+    await expect(getResourceBlob("@chat/img.png", { chatId: "~0~chat" })).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     "artifacts/run_01/report.md",
     "references/source.pdf",

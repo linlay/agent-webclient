@@ -3,6 +3,11 @@
 const remoteId = /^~([1-9a-z][0-9a-z]{0,31})~(.+)$/;
 const identityFields = ["agentKey", "firstAgentKey", "openedBy", "chatId", "runId", "lastRunId", "mailId"] as const;
 
+export function parseRemoteIdentity(value: string) {
+  const match = remoteId.exec(value);
+  return match ? { deviceId: match[1], id: match[2] } : null;
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -14,7 +19,7 @@ export function linkRequest(payload: unknown): { payload: unknown; targetDeviceI
   let localOwner = false;
   for (const field of identityFields) {
     const value = payload[field];
-    const match = typeof value === "string" && remoteId.exec(value);
+    const match = typeof value === "string" && parseRemoteIdentity(value);
     if (!match) {
       if (typeof value === "string" && value) {
         if (value.trim().startsWith("~")) throw new Error("Invalid Link identity");
@@ -22,10 +27,10 @@ export function linkRequest(payload: unknown): { payload: unknown; targetDeviceI
       }
       continue;
     }
-    if (targetDeviceId && targetDeviceId !== match[1]) throw new Error("Conflicting target devices");
-    targetDeviceId = match[1];
+    if (targetDeviceId && targetDeviceId !== match.deviceId) throw new Error("Conflicting target devices");
+    targetDeviceId = match.deviceId;
     if (native === payload) native = { ...payload };
-    native[field] = match[2];
+    native[field] = match.id;
   }
   if (targetDeviceId && localOwner) throw new Error("Conflicting local and remote identities");
   return targetDeviceId ? { targetDeviceId, payload: native } : { payload };

@@ -264,6 +264,7 @@ export const AutomationExecutionDrawer: React.FC<
       "",
   ).trim();
   const agent = agents.find((item) => item.key === agentKey);
+  const teamChat = agent?.mode === "TEAM";
   const workerName = (String(agent?.name || chatState.data?.chat.firstAgentName || agentKey || "--"));
   const workerIcon = effectiveAgentIcon(agent?.icon, agent?.mode);
   const workerType = ("agent");
@@ -324,7 +325,7 @@ export const AutomationExecutionDrawer: React.FC<
                   content={detailState.data.resultContent}
                   chatId={chatId}
                   agentKey={agentKey}
-                  teamChat={Boolean("")}
+                  teamChat={teamChat}
                 />
               ) : (
                 <div className={styles.emptyResult}>
@@ -373,7 +374,7 @@ export const AutomationExecutionDrawer: React.FC<
                 data={conversationPreviewDataFromReplay(chatState.data.chat, chatState.data.projection)}
                 agents={agents}
                 agentKey={agentKey}
-                teamChat={Boolean("")}
+                teamChat={teamChat}
                 openTarget={openTarget} copyText={copyText}
                 getChatHref={(chat) => `/?${new URLSearchParams({ chatId: chat.chatId })}`}
                 onCopyResult={(success, text) => success
@@ -382,7 +383,7 @@ export const AutomationExecutionDrawer: React.FC<
                 renderMarkdown={renderAppMarkdown}
                 renderAttachment={(attachment, options) => <TimelineAttachmentView
                   attachment={attachment}
-                  surfaceContext={{ chatId: chatState.data!.chat.chatId, agentKey, teamChat: Boolean("") }}
+                  surfaceContext={{ chatId: chatState.data!.chat.chatId, agentKey, teamChat }}
                   options={options} openTarget={openTarget} />}
               />
             ) : null}

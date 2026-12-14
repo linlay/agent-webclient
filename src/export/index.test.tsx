@@ -36,6 +36,27 @@ function boot(path: string, capability?: string) {
   return (tree.props.children.props.children as React.ReactElement<{children: React.ReactElement}>).props.children;
 }
 
+it.each([
+  ["/share/share-1", true, "light"],
+  ["/share/share-1?attachment=file", true, "light"],
+  ["/share/share-1?attachment=", true, "light"],
+  ["/local-export.html?attachment=file", true, "dark"],
+  ["/local-export.html", false, "light"],
+] as const)("uses the expected theme for %s (system dark: %s)", (path, dark, expected) => {
+  const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  const matchMedia = jest.fn(() => ({ matches: dark }));
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: matchMedia });
+  try {
+    boot(path);
+    expect(document.documentElement.dataset.theme).toBe(expected);
+    if (path.startsWith("/share/")) expect(matchMedia).not.toHaveBeenCalled();
+    else expect(matchMedia).toHaveBeenCalledWith("(prefers-color-scheme: dark)");
+  } finally {
+    if (original) Object.defineProperty(window, "matchMedia", original);
+    else Reflect.deleteProperty(window, "matchMedia");
+  }
+});
+
 it("selects the independent attachment page only for an online deep link", () => {
   const element = boot("/share/share-1?attachment=missing", "true");
   expect((element.type as React.FC).name).toBe("ShareAttachmentPage");

@@ -2237,10 +2237,11 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
   };
 
   const waitTransport = useRunTransport();
+  const timelineAgentKey = resolvePreferredAgentKey(state);
   const interaction = useMemo<TimelineInteractionValue>(() => ({
     agents: state.agents,
     detailLevel,
-    activityAppearance: resolveRunActivityAppearance(state.agents.find(agent => agent.key === resolvePreferredAgentKey(state))),
+    activityAppearance: resolveRunActivityAppearance(state.agents.find(agent => agent.key === timelineAgentKey)),
     // "Continue now" is a blank steer, which Platform treats as "continue"; a
     // request.steer without content renders no user message.
     continueWait: async (runId) => {
@@ -2277,12 +2278,7 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
       window.dispatchEvent(new CustomEvent("agent:load-chat", { detail: { chatId, agentKey } }));
     },
     registerContextMenuTarget: readOnly ? undefined : registerDesktopContextMenuTarget,
-    surfaceContext: {
-      chatId: state.chatId,
-      agentKey: resolvePreferredAgentKey(state),
-      teamChat: state.chats.some((chat) => chat.chatId === state.chatId &&
-        (Boolean(undefined))),
-    },
+    surfaceContext: { chatId: state.chatId, agentKey: timelineAgentKey },
     openTarget,
     renderToolView: (view, chatId, error, payloadRaw, node) =>
       <ViewEmbed allowSidebar={surfaceMode === "main"} chatId={chatId} view={view} viewError={error} payloadRaw={payloadRaw} runId={node?.runId} sourceId={node?.id} viewIndex="tool" />,
@@ -2294,9 +2290,7 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
     renderMailAsk: (mailId, metadata) => <MailAskCard mailId={mailId} metadata={metadata} />,
     renderAttachment: (attachment, options) => <TimelineAttachmentView
       attachment={attachment}
-      surfaceContext={{ chatId: state.chatId, agentKey: resolvePreferredAgentKey(state),
-        teamChat: state.chats.some((chat) => chat.chatId === state.chatId &&
-          (Boolean(undefined))) }}
+      surfaceContext={{ chatId: state.chatId, agentKey: timelineAgentKey }}
       options={options} openTarget={openTarget} />,
     setExpanded: (nodeId, expanded) => {
       const node = state.timelineNodes.get(nodeId);
@@ -2321,7 +2315,7 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
       openTarget({ version: 1, kind: "source", chatId: state.chatId,
         publishId, sourceId: source.id, source, title: source.title || source.name });
     },
-  }), [beginLocalLayoutChange, currentWorker, dispatch, isMainChatRunning, mainChatRuntime, message, t, openTarget, state, waitTransport, readOnly]);
+  }), [beginLocalLayoutChange, detailLevel, dispatch, isMainChatRunning, mainChatRuntime, message, t, openTarget, state, surfaceMode, timelineAgentKey, waitTransport, readOnly]);
 
   return (
     <TimelineInteractionProvider value={interaction}>
