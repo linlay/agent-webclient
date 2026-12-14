@@ -18,6 +18,8 @@ Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 
 
 对话静态 HTML 使用 `ConversationPreview → ConversationStage` 的统一展示链路和严格的 `ConversationSnapshotV1` parser。`npm run release:conversation-export` 独立构建模板、manifest、JS、CSS 和字体，并输出 `dist/conversation-export.zip`，管理员在 Hub 版本管理页上传后手动启用；普通 WebClient 构建和 Program Bundle 不包含或发布它。模板引用内容 Hash 资源并保留 SRI；Tunnel 使用当前资源集渲染新页面，同时保留历史资源集供已有 HTML 引用。Desktop 的本地 HTML 导出仍从 Tunnel 获取当前模板后在本地组装文件，附件预览仅在在线分享页可用。
 
+同一份 ZIP 可用于不同部署。Hub 根据 `BRAND_ID`、`PRODUCT_NAME` 和可选的 `PRODUCT_DOWNLOAD_PAGE_URL` 生成公开应用入口，公开资源源站由 `SHARE_PUBLIC_BASE_URL` 提供。本地 HTML 只使用 WebClient 的 `BRAND_ID` 和 `CONVERSATION_EXPORT_ASSET_ORIGIN`，不显示应用入口。入口、弹窗和标签页从模板运行脚本所在站点请求 `/assets/conversation-export/brand/{brandId}/icon.png`，图片不可用时显示包内通用 SVG。本地未配置品牌时不设置标签页图标。
+
 分享运行时通过 Ant Design `ConfigProvider` 将页面 nonce 传给动态样式。Tunnel 每次渲染分享或返回可下载模板时，都会生成独立的 32 字节随机 nonce，同时填入 CSP 与 `conversation-export-style-nonce` 元数据；本地导出客户端仍只替换 Snapshot、资产 origin 和品牌占位符，不需要生成 nonce。新增运行时资产必须发布为新 hash 集合，不能覆盖历史资源。
 
 每份 HTML 的 `conversation-export-asset-set` 同时绑定主 JS/CSS 和 HTML 附件预览的 bootstrap；iframe 请求携带 `embed=1&assetSet=<父页面版本>`，指定版本缺失时显示预览失败并保留下载入口，不改用当前版本。动态 JS 和独立 SVG 使用 `runtime.js` 所在版本目录，CSS 字体使用同包相对路径，Material 图标精灵随 HTML 内嵌。构建检查拒绝 CSS 引用包外资源。Desktop 的模板缓存策略保持不变；附件原文自带的第三方 HTTPS 依赖不属于渲染包，也不做 URL 改写。
@@ -26,7 +28,7 @@ Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 
 
 分享和 HTML 将同一轮的执行过程、引导语句和交互记录按时间顺序收进一个默认折叠的区域。展开后可查看只读的 `awaiting-answer` 卡片。最终答复、生成图片和终态错误直接显示。Snapshot V1 的可选 `turn.error` 转成一条终态错误，旧失败快照使用通用提示。Markdown 由 Platform 生成问答摘要，包含未完成状态和错误兜底，不包含交互明细。发布时先交付兼容新字段的 Tunnel 渲染资源，再交付 Platform／Desktop；旧快照缺失的交互和具体原因需从原对话重新分享，不做历史回填。
 
-本地调试分享页时运行 `npm run preview:conversation-export`，打开 `http://127.0.0.1:11959/preview`。预览直接构建 `src/export/`，修改组件、样式或模板后浏览器自动刷新，无需同步或发布 Tunnel。默认读取忽略目录 `.local/share-preview/current.snapshot.json` 中的 Snapshot V1；文件不存在时使用内置样例，`?case=example` 可强制查看内置样例。也可设置 `CONVERSATION_PREVIEW_SNAPSHOT=/absolute/path/snapshot.json` 显式加载本地 JSON，此时忽略 `case` 参数。修改当前快照文件会触发浏览器刷新；端口可通过 `PORT` 调整。预览仅监听 `127.0.0.1`，使用开发态资源路径和自动刷新连接；发布前仍需执行正式导出构建与资源一致性检查。
+本地调试分享页时运行 `npm run preview:conversation-export`，打开 `http://127.0.0.1:11959/preview`。默认无品牌。通过进程环境或本地 `.env` 同时设置 `BRAND_ID` 和 `PRODUCT_NAME` 可预览入口，按需设置 `PRODUCT_DOWNLOAD_PAGE_URL`。本地预览站没有部署图标时会显示通用图标。预览直接构建 `src/export/`，修改组件、样式或模板后浏览器自动刷新，无需同步或发布 Tunnel。默认读取忽略目录 `.local/share-preview/current.snapshot.json` 中的 Snapshot V1；文件不存在时使用内置样例，`?case=example` 可强制查看内置样例。也可设置 `CONVERSATION_PREVIEW_SNAPSHOT=/absolute/path/snapshot.json` 显式加载本地 JSON，此时忽略 `case` 参数。修改当前快照文件会触发浏览器刷新；端口可通过 `PORT` 调整。预览仅监听 `127.0.0.1`，使用开发态资源路径和自动刷新连接；发布前仍需执行正式导出构建与资源一致性检查。
 
 接入以后，一个智能体后端可以快速拥有：
 
@@ -168,7 +170,7 @@ make build
 
 ### 主站及分享模板
 
-普通构建产物输出到 `dist/`，不构建分享渲染包。需要更新 Tunnel 渲染资源时单独执行 `npm run release:conversation-export`；该命令构建并校验 `dist/export/`，输出 `dist/conversation-export.zip`；不读取或修改 Hub 仓库。管理员上传后手动启用，历史资源集保留。
+普通构建产物输出到 `dist/`，不构建分享渲染包。在 CI 或已忽略的 `.env` 设置逗号分隔的 `FORBIDDEN_BRAND_TERMS`。名单只供 Node 构建检查使用，缺失、为空，或者在分享源码、测试、预览、脚本、文件名及待打包文本中命中时，发布会失败。需要更新 Tunnel 渲染资源时单独执行 `npm run release:conversation-export`；该命令构建并校验 `dist/export/`，输出 `dist/conversation-export.zip`；不读取或修改 Hub 仓库。管理员上传后手动启用，历史资源集保留。
 
 assetSet 是 HTML 与静态资源完整内容的 SHA-256；manifest 的 `build.commit` / `build.dirty` 仅记录构建开始时的来源，null 表示未知，来源变化不改变内容版本。`npm run sync:conversation-export` 和 `npm run check:conversation-export-sync` 只用于维护 Hub 内置初始包，普通校验与发布不执行源码同步。
 

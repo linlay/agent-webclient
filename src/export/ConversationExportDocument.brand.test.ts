@@ -17,10 +17,6 @@ beforeEach(() => {
 });
 afterEach(() => versionMeta.remove());
 
-jest.mock("./brand-icons/zenmind.svg", () => "zenmind-icon");
-jest.mock("./brand-icons/cutej.svg", () => "cutej-icon");
-jest.mock("@/export/brand-icons/assistant-default.svg", () => "default-icon");
-
 jest.mock("./conversationSnapshotV1", () => ({ snapshotV1PreviewData: () => ({}) }));
 jest.mock("@/features/conversation/components/ConversationPreview", () => {
   const ReactRuntime = require("react") as typeof React;
@@ -38,7 +34,7 @@ const snapshot: ConversationSnapshotV1 = {
   version: 1, title: "Shared conversation", locale: "zh-CN", createdAt: 1, capturedAt: 2,
   turns: [
     { runId: "run-one", queryAt: 1, startedAt: 1, outcome: "completed",
-      assistant: { name: "小君", mode: "CODER", iconName: "proxy", iconColor: "#358E8A" }, nodes: [] },
+      assistant: { name: "测试助手甲", mode: "CODER", iconName: "proxy", iconColor: "#358E8A" }, nodes: [] },
     { runId: "run-two", queryAt: 2, startedAt: 2, outcome: "completed", nodes: [] },
   ],
   attachments: [],
@@ -68,7 +64,7 @@ it("uses each run's assistant identity and falls back for an older turn", () => 
   window.history.replaceState({}, "", "/");
   const html = renderToStaticMarkup(React.createElement(ConversationExportDocument, { snapshot }));
   expect(html).toContain('data-agent-icon-name="proxy"');
-  expect(html).toContain("小君");
+  expect(html).toContain("测试助手甲");
   expect(html).toContain('data-agent-icon-name="general"');
   expect(html).toContain("助手");
   expect(html).not.toContain("data-agent-pointer-enabled");
@@ -78,10 +74,10 @@ it("uses each run's assistant identity and falls back for an older turn", () => 
 
 it("renders a dismissible app entry only when a public brand is supplied", () => {
   const html = renderToStaticMarkup(React.createElement(ConversationExportDocument, {
-    snapshot, publicBrand: { id: "cutej", productName: "CuteJ", openUrl: "cutej://open" },
+    snapshot, publicBrand: { id: "sample-b", productName: "Sample B", openUrl: "sample-b://open" },
   }));
-  expect(html).toContain('href="cutej://open"');
-  expect(html).toContain("在 CuteJ 继续聊");
+  expect(html).toContain('href="sample-b://open"');
+  expect(html).toContain("在 Sample B 继续聊");
   expect(html).toContain("关闭应用入口");
   expect(html).toContain("<main data-agent-pointer-disabled");
   expect(html.match(/data-agent-identity="" data-agent-pointer-enabled=""/g)).toHaveLength(2);

@@ -5,6 +5,26 @@ const { execFileSync } = require("node:child_process");
 const marker = "__CONVERSATION_EXPORT_ASSET_SET__";
 const hex = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const integrity = (bytes) => `sha384-${crypto.createHash("sha384").update(bytes).digest("base64")}`;
+// Read only the requested settings on the Node side, without populating process.env.
+function exportSettings(root, keys) {
+  const file = path.join(root, ".env");
+  const local = fs.existsSync(file) ? require("dotenv").parse(fs.readFileSync(file)) : {};
+  return Object.fromEntries(keys.map((key) => [key, (process.env[key] ?? local[key] ?? "").trim()]));
+}
+
+function createBrandCheck(root) {
+  const { FORBIDDEN_BRAND_TERMS } = exportSettings(root, ["FORBIDDEN_BRAND_TERMS"]);
+  const terms = FORBIDDEN_BRAND_TERMS.toLowerCase().split(/[,\r\n]/u).map(term => term.trim()).filter(Boolean);
+  if (!terms.length) throw new Error("FORBIDDEN_BRAND_TERMS is required for conversation export.");
+  return (name, bytes) => {
+    const filename = name.toLowerCase();
+    const text = /\.(?:woff2?|ttf|otf)$/u.test(filename) ? "" : bytes.toString("utf8").toLowerCase();
+    if (terms.some(term => filename.includes(term) || text.includes(term))) {
+      throw new Error(`Forbidden brand term in conversation export: ${name}`);
+    }
+  };
+}
+
 function validPath(name) {
   return typeof name === "string" && /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/u.test(name)
     && name.split("/").every((part) => part !== "." && part !== "..");
@@ -89,4 +109,4 @@ function validatePackage(root) {
   if (packageHash(replaceAssetSet(html, manifest.assetSet, marker), assets) !== manifest.assetSet) throw new Error("Package content hash mismatch.");
   return { manifest, files: expected };
 }
-module.exports = { packageHash, replaceAssetSet, readBuildSource, validatePackage, contentType, marker };
+module.exports = { exportSettings, createBrandCheck, packageHash, replaceAssetSet, readBuildSource, validatePackage, contentType, marker };

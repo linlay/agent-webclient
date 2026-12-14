@@ -1,6 +1,5 @@
-import zenmindIcon from "./brand-icons/zenmind.svg";
-import cutejIcon from "./brand-icons/cutej.svg";
-import defaultIcon from "@/export/brand-icons/assistant-default.svg";
+import { isConversationExportBrandId } from "@/shared/utils/conversationExportBrand";
+import defaultIcon from "./brand-icons/assistant-default.svg";
 
 export interface PublicShareBrand {
   id: string;
@@ -12,10 +11,8 @@ export interface PublicShareBrand {
 const BRAND_META_NAME = "conversation-export-public-brand";
 const LOCAL_BRAND_META_NAME = "conversation-export-local-brand";
 const BRAND_FAVICON_ATTRIBUTE = "data-conversation-export-brand-favicon";
-const BRAND_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
-const RESERVED_SCHEMES = new Set(["http", "https", "javascript", "data", "vbscript", "file", "blob"]);
 
-function validatedDownloadPageUrl(value: unknown): string | undefined {
+function validatedWebUrl(value: unknown): URL | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined;
   try {
     const parsed = new URL(value.trim());
@@ -24,24 +21,24 @@ function validatedDownloadPageUrl(value: unknown): string | undefined {
     if (parsed.username || parsed.password || (parsed.protocol !== "https:" && !(loopback && parsed.protocol === "http:"))) {
       return undefined;
     }
-    return parsed.href;
+    return parsed;
   } catch {
     return undefined;
   }
 }
 
 export function readPublicShareBrand(): PublicShareBrand | null {
+  if (window.location.protocol === "file:") return null;
   const raw = document.querySelector<HTMLMetaElement>(`meta[name="${BRAND_META_NAME}"]`)?.content;
   if (!raw) return null;
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return null; }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const brand = value as Record<string, unknown>;
-  if (typeof brand.id !== "string" || !BRAND_ID_PATTERN.test(brand.id) ||
+  if (!isConversationExportBrandId(brand.id) ||
       typeof brand.productName !== "string" || !brand.productName.trim() ||
-      typeof brand.openScheme !== "string" || brand.openScheme !== brand.id ||
-      RESERVED_SCHEMES.has(brand.openScheme)) return null;
-  const downloadPageUrl = validatedDownloadPageUrl(brand.downloadPageUrl);
+      brand.openScheme !== brand.id) return null;
+  const downloadPageUrl = validatedWebUrl(brand.downloadPageUrl)?.href;
   return {
     id: brand.id,
     productName: brand.productName.trim(),
@@ -54,30 +51,35 @@ export function readLocalExportBrandId(): string | null {
   const id = document
     .querySelector<HTMLMetaElement>(`meta[name="${LOCAL_BRAND_META_NAME}"]`)
     ?.content.trim();
-  if (!id || !BRAND_ID_PATTERN.test(id) || RESERVED_SCHEMES.has(id)) return null;
-  return id;
+  return isConversationExportBrandId(id) ? id : null;
 }
 
 export function publicShareBrandIcon(id: string): string {
-  if (id === "zenmind") return zenmindIcon;
-  if (id === "cutej") return cutejIcon;
-  return defaultIcon;
+  const runtime = document.querySelector<HTMLScriptElement>("script#conversation-export-runtime[src]");
+  const src = validatedWebUrl(runtime?.src);
+  if (!src || !isConversationExportBrandId(id)) return defaultIcon;
+  if (!/^\/assets\/conversation-export\/(?:[a-f0-9]{64}|dev)\/runtime\.js$/u.test(src.pathname)) return defaultIcon;
+  return `${src.origin}/assets/conversation-export/brand/${id}/icon.png`;
 }
 
 export function applyConversationExportFavicon(brandId: string | null): void {
-  const existing = document.head.querySelector<HTMLLinkElement>(`link[${BRAND_FAVICON_ATTRIBUTE}]`);
-  if (!brandId) {
-    existing?.remove();
-    return;
-  }
-  const favicon = existing || document.createElement("link");
+  document.head.querySelector(`link[${BRAND_FAVICON_ATTRIBUTE}]`)?.remove();
+  if (!isConversationExportBrandId(brandId)) return;
+
+  const favicon = document.createElement("link");
   favicon.rel = "icon";
   favicon.type = "image/svg+xml";
-  favicon.href = publicShareBrandIcon(brandId);
+  favicon.href = defaultIcon;
   favicon.setAttribute(BRAND_FAVICON_ATTRIBUTE, brandId);
-  if (!existing) document.head.append(favicon);
-}
+  document.head.append(favicon);
 
-export function applyPublicShareFavicon(brand: PublicShareBrand | null): void {
-  applyConversationExportFavicon(brand?.id || null);
+  // Browsers do not consistently report failed favicon requests on <link>.
+  const icon = publicShareBrandIcon(brandId);
+  if (icon === defaultIcon) return;
+  const image = new Image();
+  image.onload = () => {
+    favicon.type = "image/png";
+    favicon.href = icon;
+  };
+  image.src = icon;
 }
