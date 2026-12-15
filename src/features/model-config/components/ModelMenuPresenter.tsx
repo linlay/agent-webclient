@@ -154,7 +154,11 @@ export function buildModelMenuItems({
           React.createElement(
             "span",
             { className: presentationClasses("query-model-menu-copy") },
-            React.createElement("span", { className: presentationClasses("query-model-menu-name") }, getModelDisplayName(model)),
+            React.createElement(
+              "span",
+              { className: presentationClasses("query-model-menu-name"), "data-model-name": true },
+              getModelDisplayName(model),
+            ),
             React.createElement("span", { className: presentationClasses("query-model-menu-provider") }, presentation.provider),
           ),
         ),

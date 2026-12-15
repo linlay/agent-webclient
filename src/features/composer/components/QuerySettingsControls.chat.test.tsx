@@ -32,7 +32,7 @@ jest.mock("@/shared/data", () => ({
 jest.mock("antd", () => {
   const React = jest.requireActual("react");
   return { ...jest.requireActual("antd"), Dropdown: ({ menu, disabled, open, children }: any) => { if (menu.selectedKeys) mockAccessMenu = menu; return React.createElement("div", { "data-dropdown-disabled": disabled ? "true" : "false", "data-dropdown-open": open ? "true" : "false" }, children,
-    !menu.selectedKeys && React.createElement("button", { "data-test": "model", onClick: () => menu.onClick({key:"model:new-model"}) }, "select model"),
+    !menu.selectedKeys && React.createElement("button", { "data-test": "model", onClick: (domEvent: React.MouseEvent) => menu.onClick({key:"model:new-model", domEvent}) }, React.createElement("span", {"data-model-name": true}, "select model")),
     !menu.selectedKeys && React.createElement("button", { "data-test": "reasoning", onClick: () => menu.onClick({key:"reasoning:HIGH"}) }, "select reasoning")); } };
 });
 
@@ -295,5 +295,61 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     await finishSwitchCooldown();
     expect(modelButton().disabled).toBe(false);
     expect(mockSuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("New Chat model fly-in", () => {
+  const ghost = () => document.querySelector<HTMLElement>("[data-model-fly]");
+  const advance = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+  const animate = jest.fn(() => ({ cancel: jest.fn(), onfinish: null as null | (() => void) }));
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
+  beforeEach(() => {
+    animate.mockClear();
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+    jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 10, top: 20, width: 400, height: 20 } as DOMRect);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);
+    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
+  });
+
+  it("holds the confirmation, reserves capped width and restores the model on landing", async () => {
+    await act(async () => root.render(<Harness />));
+    await click("model");
+    expect(ghost()).toBeTruthy();
+    await advance(599);
+    expect(animate).not.toHaveBeenCalled();
+    await advance(1);
+    expect(ghost()?.querySelector("span")?.style.maxWidth).toBe("320px");
+    await advance(400);
+    expect(modelButton().textContent).toContain("savedAsDefault");
+    act(() => animate.mock.results[0].value.onfinish());
+    expect(modelButton().textContent).toContain("New Model");
+    animate.mock.results.at(-1)!.value.onfinish();
+    expect(ghost()).toBeNull();
+  });
+
+  it.each([500, 501])("only flies for saves within 500ms (received after %i ms)", async ms => {
+    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(input =>
+      new Promise(resolve => setTimeout(() => resolve({ data: { agentKey: "agent", ...input } }), ms)));
+    await act(async () => root.render(<Harness />));
+    await click("model");
+    await advance(ms);
+    await advance(600);
+    expect(animate).toHaveBeenCalledWith(ms === 500 ? expect.objectContaining({ transform: expect.any(Array) })
+      : { opacity: [1, 0] }, expect.anything());
+    if (ms > 500) animate.mock.results[0].value.onfinish();
+  });
+
+  it.each([300, 750])("removes the overlay when switching chats after %i ms", async ms => {
+    await act(async () => root.render(<Harness />));
+    await click("model");
+    await advance(ms);
+    expect(ghost()).toBeTruthy();
+    await loadOld();
+    expect(ghost()).toBeNull();
+    await advance(1200);
+    expect(modelButton().textContent).toContain("Old Model");
   });
 });

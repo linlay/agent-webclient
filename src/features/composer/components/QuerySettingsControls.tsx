@@ -1,3 +1,4 @@
+import { captureModelName, MODEL_FLY_DURATION_MS } from "../lib/modelFly";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import modelPresentation from "@/features/model-config/components/ModelMenu.module.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -107,6 +108,8 @@ const QUERY_MODEL_ERROR_CLASS =
 const QUERY_SETTINGS_MENU_ITEM_CLASS =
   "query-settings-menu-item tw:inline-flex tw:items-center tw:justify-between tw:gap-1.5 tw:text-[13px] tw:[&_.material-icon]:text-sm";
 export const MODEL_SWITCH_FEEDBACK_MS = 1000;
+const MODEL_FLY_GATE_MS = 500;
+const MODEL_FLY_HOLD_MS = 600;
 
 type ModelOptionsStatus = "idle" | "loaded" | "empty" | "failed";
 
@@ -443,14 +446,47 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
   const modelSaveSeqRef = useRef(0);
   const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const modelFlyGhostRef = useRef<ReturnType<typeof captureModelName>>(null);
+  const modelFlyLabelRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => () => modelFlyGhostRef.current?.remove(), []);
 
   useEffect(() => {
-    if (modelSaveFeedback !== "switching" && modelSaveFeedback !== "saved") return;
-    // 慢请求先解锁，保留 pending 以便回执到达时提示。
-    const timer = setTimeout(() => {
-      setModelSaveFeedback(current => current === "switching" ? "pending" : null);
-    }, MODEL_SWITCH_FEEDBACK_MS);
-    return () => clearTimeout(timer);
+    if (modelSaveFeedback === "switching") {
+      // 慢请求先解锁，保留 pending 以便回执到达时提示。
+      const timer = setTimeout(() => setModelSaveFeedback("pending"), MODEL_SWITCH_FEEDBACK_MS);
+      return () => clearTimeout(timer);
+    }
+
+    const ghost = modelFlyGhostRef.current;
+    modelFlyGhostRef.current = null;
+    const saved = modelSaveFeedback === "saved";
+    // 只有半秒内保存成功才飞入，其他情况沿用普通提示。
+    if (!saved || !ghost || performance.now() - ghost.clickedAt > MODEL_FLY_GATE_MS) {
+      ghost?.fade();
+      if (!saved) return;
+      const timer = setTimeout(() => setModelSaveFeedback(null), MODEL_SWITCH_FEEDBACK_MS);
+      return () => clearTimeout(timer);
+    }
+
+    let stop: (() => void) | null = null;
+    let landed = false;
+    const finish = () => setModelSaveFeedback(null);
+    // 先完整展示 600ms 保存提示，再按当时的按钮位置飞入。
+    let timer = setTimeout(() => {
+      stop = modelFlyLabelRef.current && ghost.fly(modelFlyLabelRef.current, () => {
+        landed = true;
+        finish();
+      });
+      if (!stop) ghost.fade();
+      // 浏览器未派发 finish 时也能恢复按钮。
+      timer = setTimeout(finish, stop ? MODEL_FLY_DURATION_MS + 60 : MODEL_SWITCH_FEEDBACK_MS - MODEL_FLY_HOLD_MS);
+    }, MODEL_FLY_HOLD_MS);
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+      if (!landed) ghost.remove();
+    };
   }, [modelSaveFeedback]);
 
   useEffect(() => {
@@ -683,7 +719,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     setLoadAttempt((attempt) => attempt + 1);
   }, [agentKey, modelButtonDisabled, modelsLoading]);
 
-  const persistModelConfig = async (nextOverride: QueryModelOverride) => {
+  const persistModelConfig = async (nextOverride: QueryModelOverride, row?: HTMLElement) => {
     const nextModelKey = String(nextOverride.key || "").trim();
     if (!agentKey || !nextModelKey) return;
     const nextReasoningEffort = nextOverride.reasoningEffort || "MEDIUM";
@@ -698,6 +734,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       onModelOverrideChange(persistedOverride);
       return;
     }
+    modelFlyGhostRef.current = compact ? null : captureModelName(row);
     // 选择立即生效，后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新。
     const configKey = toAgentConfigKey(agentKey);
     const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey: configKey };
@@ -776,7 +813,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     ],
   );
 
-  const onModelMenuClick: MenuProps["onClick"] = ({ key }) => {
+  const onModelMenuClick: MenuProps["onClick"] = ({ key, domEvent }) => {
     if (modelButtonDisabled) return;
     const textKey = String(key);
     if (textKey.startsWith("model:")) {
@@ -805,7 +842,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               resolvedDefaultOverride.serviceTier,
           },
         }),
-      });
+      }, domEvent?.currentTarget as HTMLElement | undefined);
       return;
     }
     if (textKey.startsWith("reasoning:")) {
@@ -950,7 +987,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                   <MaterialIcon name="brain" />
                 ) : modelFeedbackText ? (
                   <>
-                    <span className={QUERY_MODEL_LABEL_CLASS}>
+                    <span ref={modelFlyLabelRef} className={QUERY_MODEL_LABEL_CLASS}>
                       {modelFeedbackText}
                     </span>
                     <MaterialIcon name="expand_more" />
