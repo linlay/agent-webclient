@@ -93,6 +93,7 @@ it("a late New Chat save cannot overwrite the old Chat selected while it was pen
   await click("model");
   await loadOld();
   await act(async () => finish({ data: { agentKey: "agent", modelKey: "new-model", reasoningEffort: "HIGH" } }));
+  expect(modelButton().textContent).not.toContain("composer.query.model.savedAsDefault");
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).toContain("composer.query.reasoning.LOW");
 });
@@ -127,7 +128,7 @@ it("uses server-confirmed New Chat settings without writing a Composer model cop
   await click("reasoning");
   expect(updateAgentModelConfig).toHaveBeenCalledWith(expect.objectContaining({ agentKey: "agent", reasoningEffort: "HIGH" }));
   expect(modelButton().disabled).toBe(true);
-  expect(modelButton().textContent).toContain("composer.query.model.switching");
+  expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
   expect(modelButton().textContent).not.toContain("New Model");
   await finishSwitchCooldown();
   expect(modelButton().disabled).toBe(false);
@@ -160,6 +161,7 @@ it("clears switching feedback and does not show a success toast when saving fail
   expect(modelButton().disabled).toBe(false);
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).not.toContain("composer.query.model.switching");
+  expect(container.textContent).not.toContain("composer.query.model.savedAsDefault");
 });
 
 
@@ -211,25 +213,35 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
     expect(mockContext.state.pendingAgentModel).toBeNull();
     expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
+    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(modelButton().disabled).toBe(false);
+    await finishSwitchCooldown();
+    expect(modelButton().textContent).toContain("New Model");
     expect(mockSuccess).not.toHaveBeenCalled();
   });
 
-  it("keeps switching state for the full 1s even when the save finishes earlier", async () => {
+  it("shows a full second of inline confirmation from the save without extending the selection lock", async () => {
     await act(async () => root.render(<Harness />));
     const save = deferredSave();
     await click("model");
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(modelButton().textContent).toContain("composer.query.model.switching");
     await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
     expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
     expect(modelButton().disabled).toBe(true);
-    expect(modelButton().textContent).toContain("composer.query.model.switching");
+    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(modelButton().textContent).not.toContain("New Model");
     expect(mockSuccess).not.toHaveBeenCalled();
 
-    await finishSwitchCooldown();
+    await act(async () => { jest.advanceTimersByTime(MODEL_SWITCH_FEEDBACK_MS - 400); });
     expect(modelButton().disabled).toBe(false);
+    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    await act(async () => { jest.advanceTimersByTime(400); });
     expect(modelButton().textContent).toContain("New Model");
+    expect(modelButton().textContent).toContain("composer.query.reasoning.LOW");
   });
 
-  it("exposes switching feedback in compact mode while disabled", async () => {
+  it("shows confirmation on the compact icon without requiring hover", async () => {
     await act(async () => root.render(<Harness compact />));
     const save = deferredSave();
     await click("model");
@@ -239,6 +251,26 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     expect(modelButton().disabled).toBe(false);
     expect(modelButton().getAttribute("aria-label")).toContain("New Model");
     await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.savedAsDefault");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
+    await finishSwitchCooldown();
+    expect(modelButton().getAttribute("aria-label")).toContain("New Model");
+  });
+
+  it("does not announce an earlier save while the latest choice is still pending", async () => {
+    await act(async () => root.render(<Harness />));
+    const first = deferredSave();
+    const last = deferredSave();
+    await click("model");
+    await finishSwitchCooldown();
+    await click("reasoning");
+    await first.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(modelButton().textContent).toContain("composer.query.model.switching");
+    await last.resolve({ modelKey: "new-model", reasoningEffort: "HIGH" });
+    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    await loadOld();
+    expect(modelButton().textContent).toContain("Old Model");
+    expect(modelButton().textContent).not.toContain("composer.query.model.savedAsDefault");
   });
 
   it("returns to the confirmed default when the save fails during or after the 1s feedback", async () => {

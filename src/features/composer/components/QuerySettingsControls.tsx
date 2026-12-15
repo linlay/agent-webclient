@@ -435,39 +435,33 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     useState<ModelOptionsStatus>("idle");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [modelRefreshFailed, setModelRefreshFailed] = useState(false);
-  const [modelSwitching, setModelSwitching] = useState(false);
+  const [modelSwitchLocked, setModelSwitchLocked] = useState(false);
+  const [modelSaveFeedback, setModelSaveFeedback] = useState<"pending" | "saved" | null>(null);
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const forceRefreshRef = useRef(false);
   const manualRefreshAgentKeyRef = useRef<string | null>(null);
-  const modelSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
   const modelSaveSeqRef = useRef(0);
   const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
 
-  const clearModelSwitchTimer = useCallback(() => {
-    if (modelSwitchTimerRef.current !== null) {
-      clearTimeout(modelSwitchTimerRef.current);
-      modelSwitchTimerRef.current = null;
-    }
+  const clearModelSwitchFeedback = useCallback(() => {
+    setModelSwitchLocked(false);
+    setModelSaveFeedback(null);
   }, []);
 
-  const clearModelSwitchFeedback = useCallback(() => {
-    clearModelSwitchTimer();
-    setModelSwitching(false);
-  }, [clearModelSwitchTimer]);
+  // 从点选开始短时禁用，保存回执单独计时，慢请求不会延长禁用时间。
+  useEffect(() => {
+    if (!modelSwitchLocked) return;
+    const timer = setTimeout(() => setModelSwitchLocked(false), MODEL_SWITCH_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [modelSwitchLocked]);
 
-  const startModelSwitchFeedback = useCallback(() => {
-    clearModelSwitchTimer();
-    setModelSwitching(true);
-    modelSwitchTimerRef.current = setTimeout(() => {
-      modelSwitchTimerRef.current = null;
-      setModelSwitching(false);
-    }, MODEL_SWITCH_FEEDBACK_MS);
-  }, [clearModelSwitchTimer]);
-
-  useEffect(() => clearModelSwitchTimer, [clearModelSwitchTimer]);
-
+  useEffect(() => {
+    if (modelSaveFeedback !== "saved") return;
+    const timer = setTimeout(() => setModelSaveFeedback(null), MODEL_SWITCH_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [modelSaveFeedback]);
 
   useEffect(() => {
     if (!shouldShowModelControls || !agentKey) {
@@ -650,32 +644,32 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const modelRefreshFailedText = modelRefreshFailed
     ? t("composer.query.model.refreshFailed")
     : "";
-  const modelSwitchingText = modelSwitching
-    ? t("composer.query.model.switching")
-    : "";
+  const modelFeedbackText = modelSaveFeedback === "saved"
+    ? t("composer.query.model.savedAsDefault")
+    : modelSwitchLocked ? t("composer.query.model.switching") : "";
   const modelErrorText = modelRefreshFailedText || modelUnavailableText;
   // 非紧凑模式把不可用提示放在模型名位置；紧凑模式只有图标，仍用外部提示兜底。
   const showDetachedModelError = Boolean(
     shouldShowModelControls &&
-      !modelSwitching &&
+      !modelFeedbackText &&
       (modelRefreshFailedText || (compact && modelUnavailableText)),
   );
   const modelButtonTitle = compact
     ? [
         t("composer.query.model.title"),
-        modelSwitching ? modelSwitchingText : selectedModelLabel,
-        modelSwitching ? "" : selectedReasoningLabel,
-        modelSwitching ? "" : modelErrorText,
+        modelFeedbackText || selectedModelLabel,
+        modelFeedbackText ? "" : selectedReasoningLabel,
+        modelFeedbackText ? "" : modelErrorText,
       ].filter(Boolean).join(" · ")
-    : modelSwitchingText || modelErrorText || t("composer.query.model.title");
-  const modelButtonDisabled = disabled || modelSwitching;
-  // 手机上没有真正的 hover：点按直接打开底部面板，tooltip 会长时间停留并盖住面板，
-  // 因此移动端不挂提示层；桌面端在菜单展开期间也收起，避免提示压在下拉之上。
+    : modelFeedbackText || modelErrorText || t("composer.query.model.title");
+  const modelButtonDisabled = disabled || modelSwitchLocked;
+  // 紧凑模式只有图标，保存成功时主动提示。移动端不挂常规悬停说明，避免遮挡底部面板。
+  const showSavedTooltip = compact && !modelMenuOpen && modelSaveFeedback === "saved";
   const modelTooltip = compact &&
     !modelMenuOpen &&
-    !isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname) ? (
-    modelSwitching ? (
-      <div>{modelSwitchingText}</div>
+    (showSavedTooltip || !isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname)) ? (
+    modelFeedbackText ? (
+      <div>{modelFeedbackText}</div>
     ) : (
       <div>
         <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
@@ -706,15 +700,15 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       onModelOverrideChange(persistedOverride);
       return;
     }
-    // 选择立即生效：后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新；
-    // 前端入口短时禁用并展示“模型切换中”1 秒后再显示新模型，成功不再弹提示弹窗，失败时撤销选择并报错。
+    // 选择立即生效，后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新。
     const configKey = toAgentConfigKey(agentKey);
     const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey: configKey };
     const currentAgent = state.currentAgent || undefined;
     const seq = ++modelSaveSeqRef.current;
     dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: persistedOverride });
     setModelMenuOpen(false);
-    startModelSwitchFeedback();
+    setModelSwitchLocked(true);
+    setModelSaveFeedback("pending");
     const save = async () => {
       if (seq !== modelSaveSeqRef.current) return;
       try {
@@ -731,6 +725,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         } });
         if (seq !== modelSaveSeqRef.current) return;
         dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
+        // 切换会话或智能体会清空反馈，迟到的回执不能在新位置显示。
+        setModelSaveFeedback(previous => previous === "pending" ? "saved" : null);
       } catch (error) {
         if (seq !== modelSaveSeqRef.current) return;
         clearModelSwitchFeedback();
@@ -917,7 +913,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         </UiButton>
       </Dropdown>}
       {shouldShowModelControls ? (
-        <Tooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]}>
+        <Tooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} open={showSavedTooltip ? true : undefined}>
           <span
             className="tw:inline-flex tw:flex-none"
             tabIndex={compact && modelButtonDisabled ? 0 : undefined}
@@ -955,10 +951,10 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               >
                 {compact ? (
                   <MaterialIcon name="brain" />
-                ) : modelSwitching ? (
+                ) : modelFeedbackText ? (
                   <>
                     <span className={QUERY_MODEL_LABEL_CLASS}>
-                      {modelSwitchingText}
+                      {modelFeedbackText}
                     </span>
                     <MaterialIcon name="expand_more" />
                   </>

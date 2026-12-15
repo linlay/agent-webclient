@@ -1398,6 +1398,7 @@ export const enUSMessages = {
   "composer.query.model.loading": "Loading models...",
   "composer.query.model.refresh": "Refresh model list",
   "composer.query.model.refreshFailed": "Failed to refresh model list",
+  "composer.query.model.savedAsDefault": "Saved as default",
   "composer.query.model.switching": "Switching model",
   "composer.query.model.unavailable": "The current model is unavailable.",
   "composer.query.model.title": "Choose model and reasoning effort",
