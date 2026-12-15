@@ -27,6 +27,7 @@ import {
 import {
 	hasValidDesktopPushTimeContract,
 } from "@/shared/utils/platformTime";
+import { readSteerConfirmation } from "@/features/events/lib/eventFields";
 import type { AgentEventSink } from "@/features/events/lib/eventSink";
 import {
 	createWsFrameId,
@@ -303,7 +304,16 @@ function syncCurrentTerminalPushObservation(
 	runId: string,
 ): void {
 	const currentChatId = String(options.stateRef.current.chatId || "").trim();
-	if (!chatId || !runId || !currentChatId || currentChatId !== chatId) {
+	if (!chatId || !runId) return;
+	if (currentChatId !== chatId) {
+		// A push may be the only terminal signal after leaving a chat. Retire
+		// its streaming flag without clearing the visible run or its controller.
+		for (const session of options.querySessionsRef?.current.values() ?? []) {
+			if (session.chatId === chatId && session.runId === runId) {
+				session.streaming = false;
+				session.abortController = null;
+			}
+		}
 		return;
 	}
 
@@ -567,10 +577,10 @@ export function registerAttachRunListener(
 		}
 		if (options.activeQuerySessionRequestIdRef.current === requestId) {
 			options.activeQuerySessionRequestIdRef.current = "";
+			options.dispatch({ type: "SET_STREAMING", streaming: false });
+			options.dispatch({ type: "SET_ABORT_CONTROLLER", controller: null });
 		}
 		options.activeAttachRef.current = null;
-		options.dispatch({ type: "SET_STREAMING", streaming: false });
-		options.dispatch({ type: "SET_ABORT_CONTROLLER", controller: null });
 	};
 
 	const handler = (event: Event) => {
@@ -665,6 +675,7 @@ export function registerAttachRunListener(
 				session.bufferedEvents.push(attachedEvent);
 				bindAttachSessionIdentity(session, attachedEvent);
 				if (isAttachTerminalRunEventType(toText(attachedEvent.type))) {
+					options.dispatch({ type: "MARK_STEER_RUN_FINISHED", chatId: session.chatId, runId: session.runId });
 					session.streaming = false;
 					session.abortController = null;
 				}
@@ -674,6 +685,17 @@ export function registerAttachRunListener(
 						session.requestId,
 					);
 				}
+			}
+			// A retained attach may outlive its visible chat, including a switch
+			// to a blank composer where the event sink has no chatId filter.
+			if (options.activeQuerySessionRequestIdRef.current !== requestId) {
+				const backgroundEvent = { ...attachedEvent, chatId, runId };
+				const confirmation = readSteerConfirmation(backgroundEvent);
+				if (confirmation) options.dispatch({ type: "CONFIRM_PENDING_STEER", ...confirmation });
+				if (isAttachTerminalRunEventType(toText(attachedEvent.type))) {
+					upsertPushChatSummary(options.dispatch, backgroundEvent);
+				}
+				return;
 			}
 			options.handleEvent(attachedEvent);
 		};
@@ -1018,6 +1040,9 @@ export function createConversationPushHandler(
 			upsertPushChatSummary(options.dispatch, liveEvent);
 			const currentActiveRun = options.stateRef.current.currentChatActiveRun;
 			const runId = String(liveEvent.runId || "").trim();
+			if (eventChatId && runId) {
+				options.dispatch({ type: "MARK_STEER_RUN_FINISHED", chatId: eventChatId, runId });
+			}
 			syncCurrentTerminalPushObservation(
 				{
 					dispatch: options.dispatch,

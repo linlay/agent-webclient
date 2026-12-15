@@ -18,6 +18,8 @@ export interface PendingSteer {
   runId: string;
   createdAt: number;
   status: "queued" | "sending";
+  /** A confirmed end survives chat switches. The tail waits for the next query identity. */
+  continuation?: "ready" | "claimed";
   submissionError?: string;
   references?: unknown[];
 }
@@ -30,6 +32,9 @@ export interface PendingSteerTarget {
 
 export type ComposerSteerAction =
   | { type: "SET_RESTORED_STEER_REFERENCES"; chatId: string; references: unknown[] }
+  | { type: "MARK_STEER_RUN_FINISHED"; chatId: string; runId: string }
+  | { type: "BIND_QUEUED_STEERS"; chatId: string; runId: string }
+  | { type: "CLAIM_PENDING_STEER"; chatId: string; runId: string; steerId: string }
   | { type: "ENQUEUE_PENDING_STEER"; steer: PendingSteer; chatId?: string }
   | ({ type: "UPDATE_PENDING_STEER_STATUS"; status: PendingSteer["status"] } & PendingSteerTarget)
   | ({ type: "REMOVE_PENDING_STEER" } & PendingSteerTarget)
@@ -47,6 +52,7 @@ export interface SubmissionDraft {
   uploadChatId?: string;
   schemaVersion: 2;
   literalNewChatDraft?: boolean;
+  fromSteerQueue?: boolean;
   version: number;
 }
 

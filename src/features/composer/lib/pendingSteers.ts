@@ -35,6 +35,22 @@ export function reduceComposerSteerState(
     if (existing.some(steer => steer.steerId === action.steer.steerId)) return null;
     return { pendingSteers: { ...pendingSteers, [chatId]: [...existing, action.steer] } };
   }
+  if (action.type === "MARK_STEER_RUN_FINISHED" || action.type === "BIND_QUEUED_STEERS") {
+    const { chatId, runId } = action;
+    const queue = pendingSteers[chatId];
+    if (!chatId || !runId || !queue?.length) return null;
+    const bind = action.type === "BIND_QUEUED_STEERS";
+    const matches = (item: PendingSteer) => item.status === "queued" && (bind
+      ? item.continuation === "claimed" && item.runId !== runId
+      : !item.continuation && item.runId === runId);
+    if (!queue.some(matches)) return null;
+    return { pendingSteers: {
+      ...pendingSteers,
+      [chatId]: queue.map(item => matches(item)
+        ? { ...item, runId, continuation: bind ? undefined : "ready" as const }
+        : item),
+    } };
+  }
   if (action.type === "CLEAR_PENDING_STEERS") {
     if (!pendingSteers[currentChatId]?.length) return null;
     return { pendingSteers: { ...pendingSteers, [currentChatId]: [] } };
@@ -57,7 +73,12 @@ export function reduceComposerSteerState(
 
   const remaining = pendingSteers[chatId].filter(item => item !== steer);
   const nextPendingSteers = { ...pendingSteers };
-  if (remaining.length) nextPendingSteers[chatId] = remaining;
+  // Claim the entire completed turn atomically. A duplicate push, stream end
+  // or foreground idle effect must not consume the second entry.
+  if (action.type === "CLAIM_PENDING_STEER" && remaining.length) {
+    nextPendingSteers[chatId] = remaining.map(item =>
+      item.status === "queued" && item.runId === steer.runId ? { ...item, continuation: "claimed" } : item);
+  } else if (remaining.length) nextPendingSteers[chatId] = remaining;
   else delete nextPendingSteers[chatId];
   if (action.type !== "RESTORE_PENDING_STEER") return { pendingSteers: nextPendingSteers };
 

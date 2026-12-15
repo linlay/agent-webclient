@@ -320,6 +320,9 @@ export function reduceConversationState(
 					: action.literal ?? (Boolean(action.draft) && state.literalNewChatDraft),
 			};
 		}
+		case "MARK_STEER_RUN_FINISHED":
+		case "BIND_QUEUED_STEERS":
+		case "CLAIM_PENDING_STEER":
 		case "ENQUEUE_PENDING_STEER":
 		case "UPDATE_PENDING_STEER_STATUS":
 		case "REMOVE_PENDING_STEER":

@@ -16,7 +16,8 @@ export function reduceSubmissionDraft<S extends ComposerState & { chatId: string
     case "TOUCH_COMPOSER": return { ...state, composerEditVersion: state.composerEditVersion + 1 };
     case "BEGIN_COMPOSER_SUBMISSION": {
       if (action.draft.schemaVersion !== 2) return state;
-      const version = state.composerEditVersion + 1;
+      // A queued continuation does not own the current input, even in the same chat.
+      const version = action.draft.fromSteerQueue ? state.composerEditVersion : state.composerEditVersion + 1;
       return { ...state, composerEditVersion: version, submissionDrafts: { ...state.submissionDrafts, [action.draft.requestId]: { ...action.draft, references: JSON.parse(JSON.stringify(action.draft.references)), version } } };
     }
     case "SETTLE_COMPOSER_SUBMISSION": {
@@ -25,7 +26,7 @@ export function reduceSubmissionDraft<S extends ComposerState & { chatId: string
       const drafts = { ...state.submissionDrafts }; delete drafts[action.requestId];
       const next = { ...state, submissionDrafts: drafts };
       if (action.accepted || draft.schemaVersion !== 2) return next;
-      return state.composerEditVersion === draft.version
+      return !draft.fromSteerQueue && state.composerEditVersion === draft.version
         ? restore(next, draft)
         : { ...next, failedSubmissions: [...state.failedSubmissions, draft] };
     }

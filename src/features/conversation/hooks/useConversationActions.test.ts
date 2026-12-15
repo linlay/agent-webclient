@@ -1786,6 +1786,23 @@ describe('replayEvent tool migration', () => {
     });
   });
 
+  it('recovers a queued continuation only after the server confirms the queued run is idle', async () => {
+    const state = createInitialState();
+    state.chatId = 'chat-active';
+    state.pendingSteers['chat-active'] = [{
+      steerId: 'steer-1', requestId: 'req-1', message: 'continue', status: 'queued',
+      createdAt: Date.now(), runId: 'run-active',
+    }];
+    const { actions, dispatch } = renderChatActions(state);
+    getChat.mockResolvedValue({ data: {
+      chatId: 'chat-active', lastRunId: 'run-active', activeRun: null, events: [],
+    } });
+    await actions?.loadChat('chat-active', { forceReload: true });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'MARK_STEER_RUN_FINISHED', chatId: 'chat-active', runId: 'run-active',
+    });
+  });
+
   it('keeps a current active-run refresh in the background when the API reports that the run completed', async () => {
     const state = createInitialState();
     state.chatId = 'chat-active';

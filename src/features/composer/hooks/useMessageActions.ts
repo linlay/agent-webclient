@@ -13,8 +13,7 @@ import { getDataSessionRevision } from "@/shared/data/auth/dataSession";
 import { resolveComposerAccessScope, toConcreteAccessLevel } from "@/features/composer/lib/composerAccessLevel";
 import { isAgentExecutionBlocked } from "@/features/agents/lib/agentAvailability";
 import { canContinueChat, hasQueryHistory, hasSendableQuery } from "@/features/composer/lib/sendEligibility";
-import { applyPendingSteerContinuation } from "@/features/composer/lib/pendingSteerContinuation";
-import { resolveSidebarChatRuntime } from "@/features/runs/lib/runRuntimeState";
+import { usePendingSteerContinuation } from "./usePendingSteerContinuation";
 import { useCallback, useEffect } from "react";
 import { useAppContext } from "@/app/state/AppContext";
 import type { AppAction } from "@/app/state/AppContext";
@@ -281,44 +280,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
   const runs = useRunTransport();
   const handleEvent = options.onAgentEvent;
 
-  /**
-   * A Run that ends while its Chat is not visible still owes its queued steers
-   * a follow-up query. The visible Chat keeps its own continuation, so this only
-   * covers background sessions and never touches the current conversation.
-   */
-  const drainBackgroundSteers = useCallback((chatId: string, runId: string) => {
-    const current = stateRef.current;
-    const target = toText(chatId);
-    const endedRunId = toText(runId);
-    if (!target || !endedRunId || target === toText(current.chatId)) return;
-    if (!current.chats.some(chat => toText(chat.chatId) === target)) return;
-    const owner = resolvePreferredRunOwner(current, { chatId: target });
-    if (owner?.kind !== "agent") return;
-    if (areConversationInteractionsBlocked(current) || isAgentExecutionBlocked(current, owner.agentKey)) return;
-    if (current.currentAgent?.key === owner.agentKey && current.currentAgent.engine === "acp") return;
-    const queuedForChat = (current.pendingSteers[target] || []).filter(steer => steer.status === "queued");
-    // Entries staged for the Run that just ended always continue. Entries left
-    // from earlier Runs only continue once nothing else is running in that Chat.
-    const runIdFilter = resolveSidebarChatRuntime(target, current.chats, querySessionsRef.current).running
-      ? endedRunId
-      : undefined;
-    const queued = queuedForChat.filter(steer => !runIdFilter || steer.runId === runIdFilter);
-    // URL references are only accepted by a new Chat, so sending would drop them.
-    if (!queued.length || queued.some(steer => hasUrlReference(steer.references || []))) return;
-    const continuation = applyPendingSteerContinuation({ state: current, chatId: target, dispatch, runId: runIdFilter });
-    const started = continuation.started;
-    if (!started) return;
-    window.dispatchEvent(new CustomEvent("agent:send-message", {
-      detail: {
-        message: started.message,
-        chatId: target,
-        agentKey: owner.agentKey,
-        background: true,
-        ...(started.references?.length ? { references: started.references, attachments: normalizeTimelineAttachments(started.references) } : {}),
-      },
-    }));
-  }, [dispatch, querySessionsRef, stateRef]);
-
   /* Apply access token on mount and change */
   useEffect(() => {
     setAccessToken(state.accessToken);
@@ -445,7 +406,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       }
 
       const accessScope = resolveComposerAccessScope(stateRef.current.accessToken);
-      const isNewChatQuery = !stateRef.current.chatId || Boolean(readPendingAgentChatRoute());
+      const isNewChatQuery = !background && (!stateRef.current.chatId || Boolean(readPendingAgentChatRoute()));
       const chatId = String(
         preferredChatId || stateRef.current.chatId || "",
       ).trim();
@@ -469,7 +430,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         stateRef.current.chatId !== validationChatId ||
         stateRef.current.chatTransition?.seq !== validationTransitionSeq
       );
-      let planningMode = planningModeOverride ?? Boolean(stateRef.current.planningMode);
+      let planningMode = planningModeOverride ?? Boolean(background ? stateRef.current.planningModeByChatId[chatId] : stateRef.current.planningMode);
       if (kbaseReferenceIds.length > 0) {
         try {
           if (kbaseReferenceIds.length > MAX_KBASE_REFERENCES) throw new Error(t("kbase.selectionLimit", {count: MAX_KBASE_REFERENCES}));
@@ -510,6 +471,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       }
       const interaction = selectedAgent?.interactionConfig as import("@/shared/contracts/interaction").InteractionConfig | undefined;
       const isExternalEngine = selectedAgent?.engine === "acp";
+      if (background && (isExternalEngine || usesMailboxSend(selectedAgent?.mode))) return;
       if (isExternalEngine) {
         if (!cleanMessage.trim() || normalizedReferences.length || timelineAttachments.length) {
           if (submissionRequestId) dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId: submissionRequestId, accepted: false });
@@ -683,11 +645,16 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       if (!background) {
         activeQuerySessionRequestIdRef.current = requestId;
       }
-      const pendingNewChatRoute = readPendingAgentChatRoute();
+      const pendingNewChatRoute = background ? "" : readPendingAgentChatRoute();
       let newChatRouteNotified = false;
       let queryAccepted = false;
 
       const isSessionActive = () => {
+        // prepareChat releases the active pointer before the new chatId commits.
+        // A late frame from the source must not reclaim that pointer.
+        const transition = stateRef.current.chatTransition;
+        if (transition && transition.phase !== "ready" && session.chatId &&
+          transition.targetChatId !== session.chatId) return false;
         const activeRequestId = toText(
           activeQuerySessionRequestIdRef.current,
         );
@@ -747,6 +714,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         }
         const nextRunId = toText(event.runId);
         if (nextRunId) {
+          if (!session.runId) dispatch({ type: "BIND_QUEUED_STEERS", chatId: session.chatId, runId: nextRunId });
           session.runId = nextRunId;
           if (session.snapshot && !session.snapshot.runId) {
             session.snapshot.runId = nextRunId;
@@ -764,8 +732,8 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
             agentKey: binding.agentKey,
           });
           if (
-            !stateRef.current.runId ||
-            stateRef.current.runId === binding.runId
+            isSessionActive() && (!stateRef.current.runId ||
+            stateRef.current.runId === binding.runId)
           ) {
             dispatch({
               type: "SET_CURRENT_RUN_AGENT_KEY",
@@ -853,8 +821,13 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       };
       const sessionHandleEvent = (event: AgentEvent) => {
         session.bufferedEvents.push(event);
+        // A terminal frame can carry a later run id. Only the query's own
+        // previously observed run may release an older queue in that case.
+        const observedRunId = session.runId;
         bindSessionIdentity(event);
-        syncLiveSessionTerminalState(session, event);
+        if (syncLiveSessionTerminalState(session, event)) {
+          dispatch({ type: "MARK_STEER_RUN_FINISHED", chatId: session.chatId, runId: observedRunId || session.runId });
+        }
 
         if (isSessionActive()) {
           handleEvent(event);
@@ -893,9 +866,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         }
         if (type === "run.start" || isTerminalRunEventType(type)) {
           upsertBackgroundChatSummary(event);
-          if (isTerminalRunEventType(type)) {
-            drainBackgroundSteers(backgroundChatId, toText(event.runId) || toText(session.runId));
-          }
           return;
         }
         if (
@@ -936,6 +906,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId, accepted: true });
         notifySelectedTextReferencesAccepted(normalizedReferences);
         session.chatId = identity.chatId;
+        if (!session.runId) dispatch({ type: "BIND_QUEUED_STEERS", chatId: identity.chatId, runId: identity.runId });
         session.runId = identity.runId;
         session.owner = identity.owner;
         chatQuerySessionIndexRef.current.set(
@@ -1036,7 +1007,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       activeQuerySessionRequestIdRef,
       chatQuerySessionIndexRef,
       dispatch,
-      drainBackgroundSteers,
       handleEvent,
       querySessionsRef,
       runs,
@@ -1100,6 +1070,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
     return () => window.removeEventListener("agent:send-message", handler);
   }, [sendMessage]);
 
+  usePendingSteerContinuation();
   return { sendMessage, abortStream };
 }
 

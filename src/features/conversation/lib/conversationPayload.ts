@@ -115,6 +115,30 @@ export function normalizeLoadedChatEvents(value: unknown): AgentEvent[] {
     .filter((event): event is AgentEvent => event !== null);
 }
 
+/** A detached observer may miss both the stream end and its global push.
+ * Recover only from the matching main Run, never just from an idle UI. */
+export function confirmedIdleRunId(
+  chatId: string,
+  data: Record<string, unknown>,
+  events: AgentEvent[],
+): string {
+  if ((data.chatId && data.chatId !== chatId) || data.activeRun || data.hasActiveRun ||
+    data.awaiting || data.hasPendingAwaiting) return "";
+  const lastRunId = String(data.lastRunId || "").trim();
+  if (lastRunId && (data.hasActiveRun === false || data.activeRun === null)) return lastRunId;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if ((event.chatId && event.chatId !== chatId) || event.taskId ||
+      (event.lane && event.lane !== "main") || event.hidden === true) continue;
+    if (event.type === "run.start") return "";
+    if (["run.complete", "run.cancel", "run.error"].includes(event.type)) {
+      const id = String(event.runId || "").trim();
+      return lastRunId && id !== lastRunId ? "" : id;
+    }
+  }
+  return "";
+}
+
 function readUsageNumber(value: unknown): number | undefined {
   const next = Number(value);
   return Number.isFinite(next) && next >= 0 ? next : undefined;

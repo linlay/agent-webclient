@@ -25,11 +25,11 @@ export function applyPendingSteerContinuation(input: {
   chatId: string;
   dispatch: (action: ComposerSteerAction) => void;
   /** Limits the drain to entries staged for the Run that just ended. */
-  runId?: string;
+  runId: string;
 }): PendingSteerContinuation {
   const { state, chatId, dispatch, runId } = input;
   const queued = (state.pendingSteers[chatId] || []).filter(steer =>
-    steer.status === "queued" && (!runId || steer.runId === runId));
+    steer.status === "queued" && steer.continuation !== "claimed" && steer.runId === runId);
   const allowReferenceOnly = hasQueryHistory(state, chatId);
   const needsText = queued.filter(steer => !hasSendableContent(steer.message, steer.references, allowReferenceOnly));
   for (const steer of needsText) {
@@ -37,7 +37,7 @@ export function applyPendingSteerContinuation(input: {
   }
   const started = queued.find(steer => hasSendableContent(steer.message, steer.references, allowReferenceOnly)) ?? null;
   if (started) {
-    dispatch({ type: "REMOVE_PENDING_STEER", chatId, runId: started.runId, steerId: started.steerId });
+    dispatch({ type: "CLAIM_PENDING_STEER", chatId, runId: started.runId, steerId: started.steerId });
   }
   return { restored: needsText.length, started };
 }

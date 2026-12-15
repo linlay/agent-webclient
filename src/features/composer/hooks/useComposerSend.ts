@@ -36,9 +36,7 @@ import {
   normalizeSteerSubmissionResponse,
   resolveActiveRunId,
 } from "@/features/composer/lib/steerSubmission";
-import { normalizeTimelineAttachments } from "@/features/events/lib/timelineAttachments";
 import { findPendingSteer } from "@/features/composer/lib/pendingSteers";
-import { applyPendingSteerContinuation } from "@/features/composer/lib/pendingSteerContinuation";
 import { useBackgroundCommandActions } from "@/features/composer/hooks/useBackgroundCommandActions";
 import { useCompactChooser } from "@/features/composer/hooks/useCompactChooser";
 import { reloadChatDetails } from "@/features/composer/lib/chatDetails";
@@ -254,51 +252,6 @@ export function useComposerSend(input: UseComposerSendInput) {
   useEffect(() => {
     pendingSendRef.current = false;
   }, [mainChatRunning, state.chatId, state.runId, referenceSignature]);
-
-  const prevMainRuntimeRef = useRef({ chatId: state.chatId, runId: state.runId, running: mainChatRunning });
-  const pendingQueueContinuationRef = useRef<{ chatId: string; runId: string } | null>(null);
-  useEffect(() => {
-    const currentState = stateRef.current;
-    const runtime = resolveMainChatRuntime(currentState, activeQuerySessionRequestIdRef, querySessionsRef);
-    const previous = prevMainRuntimeRef.current;
-    const runId = runtime.runId || currentState.runId;
-    prevMainRuntimeRef.current = { chatId: currentState.chatId, runId, running: mainChatRunning };
-    // A temporary restore gate must not consume the running-to-idle edge.
-    // Keep its identity until we can send, or a chat/run change invalidates it.
-    if (prepareSend || previous.chatId !== currentState.chatId || mainChatRunning || runtime.running ||
-      (runId && runId !== previous.runId)) {
-      pendingQueueContinuationRef.current = null;
-      return;
-    }
-    if (previous.running) {
-      pendingQueueContinuationRef.current = { chatId: currentState.chatId, runId };
-    }
-    const continuation = pendingQueueContinuationRef.current;
-    if (!continuation) return;
-    if (continuation.chatId !== currentState.chatId || continuation.runId !== runId) {
-      pendingQueueContinuationRef.current = null;
-      return;
-    }
-    if ((currentState.chatTransition && currentState.chatTransition.phase !== "ready") ||
-      currentState.chatSurfaceBlocked || isAgentExecutionBlocked(currentState)) return;
-    // Claim before dispatching: synchronous updates and repeated effects must
-    // never start two queries for the same completion.
-    pendingQueueContinuationRef.current = null;
-    const drained = applyPendingSteerContinuation({
-      state: currentState,
-      chatId: currentState.chatId,
-      dispatch,
-    });
-    // Without confirmed query history, keep reference-only content in the draft.
-    if (drained.restored) void messageApi.warning(t("composer.steer.addText"));
-    const firstQueued = drained.started;
-    if (!firstQueued) return;
-    window.dispatchEvent(
-      new CustomEvent("agent:send-message", {
-        detail: { message: firstQueued.message, chatId: currentState.chatId, ...(firstQueued.references?.length ? { references: firstQueued.references, attachments: normalizeTimelineAttachments(firstQueued.references) } : {}) },
-      }),
-    );
-  }, [prepareSend, mainChatRunning, state.pendingSteers, state.chatId, state.runId, state.chatTransition, state.chatSurfaceBlocked, state.agentAvailability, dispatch, stateRef, activeQuerySessionRequestIdRef, querySessionsRef, messageApi, t]);
 
   const resolveCurrentRunId = useCallback(() => {
     const currentState = stateRef.current || state;

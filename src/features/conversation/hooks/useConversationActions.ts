@@ -26,7 +26,7 @@ import {
 import { resolveRunOwner } from "@/features/runs/lib/runOwner";
 import { resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
 import { toRunOwner, type RunOwner } from "@/shared/data/runOwner";
-import { buildLoadedChatUsageSnapshot } from "@/features/conversation/lib/conversationPayload";
+import { buildLoadedChatUsageSnapshot, confirmedIdleRunId } from "@/features/conversation/lib/conversationPayload";
 import { buildChatReplayProjection } from "@/features/conversation/lib/chatReplayProjection";
 import {
   dispatchDetachRunEvent,
@@ -859,6 +859,11 @@ export function useConversationActions() {
                   ...confirmation,
                 });
               }
+            }
+
+            if (stateRef.current.pendingSteers[chatId]?.some(item => item.status === "queued")) {
+              const finished = confirmedIdleRunId(chatId, chatData, events);
+              if (finished) dispatch({ type: "MARK_STEER_RUN_FINISHED", chatId, runId: finished });
             }
 
             const restoredModel = resolveChatModel(
