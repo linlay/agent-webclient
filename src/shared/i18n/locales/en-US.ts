@@ -1369,6 +1369,7 @@ export const enUSMessages = {
   "composer.background.remember.error": "Memory save failed",
   "composer.background.remember.pending": "Saving memory...",
   "composer.input.placeholder.default": "Reply... (Enter to send, Shift+Enter for a new line)",
+  "composer.input.placeholder.holdToSpeak": "Reply... (Enter to send, Shift+Enter for a new line, hold to dictate)",
   "composer.input.placeholder.expanded": "Enter inserts a new line. Esc collapses the input.",
   "composer.input.placeholder.frontendActive": "A frontend tool is active. Submit from the confirmation panel.",
   "composer.input.tooltip.collapse": "Collapse input. Enter sends.",

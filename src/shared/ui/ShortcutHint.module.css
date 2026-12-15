@@ -19,3 +19,6 @@
   white-space: nowrap;
 }
 .icon { display: block; flex: none; width: 13px; height: 13px; }
+/* 按钮内联场景：整体比默认小一号，避免图标压过按钮文字。 */
+.hintSm { gap: 2px; min-width: 0; height: 16px; padding: 0 5px; font-size: 10px; line-height: 14px; }
+.iconSm { width: 10px; height: 10px; }

@@ -92,7 +92,7 @@ describe("ComposerInput hold to speak", () => {
   it("starts on a long press and ends when the button is released", () => {
     render(true);
     const textarea = () => container.querySelector("textarea")!;
-    expect(textarea().placeholder).toBe("composer.input.placeholder.default");
+    expect(textarea().placeholder).toBe("composer.input.placeholder.holdToSpeak");
     act(() => {
       wrapper().dispatchEvent(pointer("pointerdown"));
       jest.advanceTimersByTime(400);
@@ -103,7 +103,7 @@ describe("ComposerInput hold to speak", () => {
     act(() => window.dispatchEvent(pointer("pointerup")));
     expect(onHoldSpeakEnd).toHaveBeenCalledTimes(1);
     expect(wrapper().getAttribute("data-hold-speaking")).toBeNull();
-    expect(textarea().placeholder).toBe("composer.input.placeholder.default");
+    expect(textarea().placeholder).toBe("composer.input.placeholder.holdToSpeak");
   });
 
   it("ignores a short click", () => {
@@ -141,6 +141,9 @@ describe("ComposerInput hold to speak", () => {
 
   it("does nothing when hold to speak is disabled", () => {
     render(false);
+    expect(container.querySelector("textarea")!.placeholder).toBe(
+      "composer.input.placeholder.default",
+    );
     act(() => {
       wrapper().dispatchEvent(pointer("pointerdown"));
       jest.advanceTimersByTime(400);

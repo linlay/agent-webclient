@@ -55,6 +55,13 @@ const COMPOSER_INPUT_EXPAND_ICON_CLASS =
 // 长按判定：按住超过该时长且期间没有明显拖动，才算“按住说话”而不是点击或选字。
 const HOLD_TO_SPEAK_DELAY_MS = 320;
 const HOLD_TO_SPEAK_MOVE_TOLERANCE_PX = 8;
+// 长按说话只认鼠标主键；没有精细指针（纯触屏）时不要在占位文案里承诺“按住说话”。
+function hasFinePointer(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(any-pointer: fine)").matches;
+}
 export const ComposerInput: React.FC<ComposerInputProps> = ({
   isVoiceMode,
   isFrontendActive,
@@ -96,6 +103,8 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
   // 长按说话：只在鼠标主键、未拖动时生效；一旦触发就忽略后续移动，
   // 直到松开或窗口失焦才结束，避免与点击聚焦、拖拽选字冲突。
   const [holdSpeaking, setHoldSpeaking] = useState(false);
+  // 占位文案只在本次确实能长按听写时才追加语音提示，避免在纯触屏或未开启听写时误导。
+  const holdSpeakHint = holdToSpeak && hasFinePointer();
   const holdTimerRef = useRef<number | null>(null);
   const holdActiveRef = useRef(false);
   const holdOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -251,7 +260,12 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
                     ? t("composer.input.placeholder.frontendActive")
                     : inputExpanded
                       ? t("composer.input.placeholder.expanded")
-                      : placeholder || t("composer.input.placeholder.default")
+                      : placeholder ||
+                        t(
+                          holdSpeakHint
+                            ? "composer.input.placeholder.holdToSpeak"
+                            : "composer.input.placeholder.default",
+                        )
               }
               autoSize={{
                 minRows:

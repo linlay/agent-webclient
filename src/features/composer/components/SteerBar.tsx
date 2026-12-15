@@ -188,6 +188,7 @@ export const SteerBar: React.FC<{
                     <ShortcutHint
                       keyLabel="Enter"
                       modifier={isMac ? "Meta" : "Control"}
+                      size="sm"
                     />
                   )}
                 </Button>
