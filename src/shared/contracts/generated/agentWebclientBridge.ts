@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:b2841d5d8e70045dc1f5e8d610ae258dbf942d1de91ad791e677af485e12b412
+// sha256:bb777b98a7b061d6a3185a1b5f90e8169efc4d98363f6b85444d62ee0c63c5ce
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -872,7 +872,12 @@ export function isSkinVisualDataUrl(value: unknown): value is string {
 export const AGENT_WEBCLIENT_HEADER_LAYOUT_GLOBAL = "__AGENT_WEBCLIENT_HEADER_LAYOUT__" as const;
 export const AGENT_WEBCLIENT_HEADER_LAYOUT_REQUEST_CHANNEL = "desktop:service-webview:header-layout:request" as const;
 export const AGENT_WEBCLIENT_HEADER_LAYOUT_SNAPSHOT_CHANNEL = "desktop:service-webview:header-layout:snapshot" as const;
-export type AgentWebclientHeaderLayout = { sidebarCollapsed: boolean; headerLeftInset: number };
+export type AgentWebclientHeaderLayout = {
+  sidebarCollapsed: boolean;
+  headerLeftInset: number;
+  /** Live only. The original Main Chat is presented over its WorkPanel. */
+  floatingChat?: "compact" | "expanded";
+};
 export type AgentWebclientHeaderLayoutSnapshot = AgentWebclientHeaderLayout & { schemaVersion: "1.0"; revision: number };
 export type AgentWebclientHeaderLayoutBridge = {
   version: "1.0";
@@ -882,12 +887,21 @@ export type AgentWebclientHeaderLayoutBridge = {
 export function parseAgentWebclientHeaderLayoutSnapshot(value: unknown): AgentWebclientHeaderLayoutSnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const data = value as Record<string, unknown>;
-  if (Object.keys(data).length !== 4 || data.schemaVersion !== "1.0" ||
+  const floating = Object.hasOwn(data, "floatingChat");
+  if (Object.keys(data).length !== (floating ? 5 : 4) || data.schemaVersion !== "1.0" ||
     !Number.isSafeInteger(data.revision) || Number(data.revision) < 0 ||
     typeof data.sidebarCollapsed !== "boolean" || !Number.isSafeInteger(data.headerLeftInset) ||
     Number(data.headerLeftInset) < 0 || Number(data.headerLeftInset) > 256 ||
     (!data.sidebarCollapsed && data.headerLeftInset !== 0)) return null;
-  return { schemaVersion: "1.0", revision: Number(data.revision), sidebarCollapsed: data.sidebarCollapsed, headerLeftInset: Number(data.headerLeftInset) };
+  const snapshot: AgentWebclientHeaderLayoutSnapshot = {
+    schemaVersion: "1.0", revision: Number(data.revision), sidebarCollapsed: data.sidebarCollapsed,
+    headerLeftInset: Number(data.headerLeftInset),
+  };
+  if (floating) {
+    if (data.headerLeftInset !== 0 || (data.floatingChat !== "compact" && data.floatingChat !== "expanded")) return null;
+    snapshot.floatingChat = data.floatingChat;
+  }
+  return snapshot;
 }
 export function readAgentWebclientHeaderLayoutBootstrap(search: string): AgentWebclientHeaderLayout | null {
   const query = new URLSearchParams(search);

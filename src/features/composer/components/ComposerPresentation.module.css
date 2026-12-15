@@ -679,6 +679,49 @@ html[data-theme="dark"] .composer-pill {
     border-color: transparent;
 }
 
+/* The compact host has one row. Use the same plus, settings, voice and send
+   controls as the full editor. Desktop makes room for menus on activation. */
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill {
+    box-sizing: border-box;
+    flex-direction: row;
+    align-items: center;
+    height: 50px;
+    margin: 0;
+    padding: 8px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--control-input-bg);
+}
+
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill > :global(.composer-mode-shell) {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-left: 36px;
+}
+
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill textarea {
+    min-height: 0 !important;
+    max-height: 34px !important;
+    overflow-y: auto !important;
+}
+
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill > .composer-actions {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-actions :global(.composer-plus-wrap) {
+    position: absolute;
+    left: 8px;
+    width: 32px;
+    overflow: hidden;
+}
+
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill :global(.composer-input-expand-btn) {
+    display: none;
+}
+
 html[data-theme="dark"] .composer-control-input {
     background: color-mix(in srgb,
             var(--bg-elev-1) 96%,

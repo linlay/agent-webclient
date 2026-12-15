@@ -370,7 +370,7 @@ const ComposerActionsPure: React.FC<
     </button>
   );
   return (
-    <Flex vertical style={{ width: "100%" }}>
+    <Flex vertical className={presentationClasses("composer-actions tw:w-full")}>
       {isCopilot && !renderSettings && (
         <Flex gap={4} style={{ overflow: "auto" }}>
           <ControlsForm

@@ -13,7 +13,8 @@ let current: AgentWebclientHeaderLayoutSnapshot | null;
 let listeners: Set<(snapshot: unknown) => void>;
 function Probe({ enabled = true }: { enabled?: boolean }) {
   const layout = useDesktopHeaderLayout(enabled);
-  return <nav data-collapsed={String(layout.sidebarCollapsed)} style={{ paddingLeft: layout.headerLeftInset }}><input defaultValue="draft" /></nav>;
+  return <nav data-collapsed={String(layout.sidebarCollapsed)} data-floating={layout.floatingChat}
+    style={{ paddingLeft: layout.headerLeftInset }}><input defaultValue="draft" /></nav>;
 }
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,6 +49,26 @@ it("uses bootstrap spacing and applies live host changes without remounting cont
   expect(container.querySelector("input")).toBe(input);
   expect(input.value).toBe("unsent draft");
   expect(window.location.href).toBe(url);
+});
+
+it("keeps the same input through compact, expanded and revoked WorkPanel layout", () => {
+  act(() => root.render(<Probe />));
+  const compact = jest.fn();
+  window.addEventListener("agent:compact-floating-chat", compact);
+  const nav = container.querySelector("nav")!;
+  const input = container.querySelector("input")!;
+  input.value = "draft A";
+  publish({ ...value(2, false), floatingChat: "compact" });
+  expect(nav.dataset.floating).toBe("compact");
+  publish({ ...value(3, false), floatingChat: "expanded" });
+  publish({ ...value(2, false), floatingChat: "compact" });
+  expect(nav.dataset.floating).toBe("expanded");
+  publish(value(4));
+  expect(nav.dataset.floating).toBeUndefined();
+  expect(container.querySelector("input")).toBe(input);
+  expect(input.value).toBe("draft A");
+  window.removeEventListener("agent:compact-floating-chat", compact);
+  expect(compact).toHaveBeenCalledTimes(1);
 });
 
 it("rejects stale or oversized snapshots and clears revoked layout", () => {

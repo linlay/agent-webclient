@@ -104,6 +104,17 @@ describe("QuerySettingsControls menus", () => {
     expect(openMenu("model")).toBeNull();
   });
 
+  it("dismisses both menus when the host restores the single-row chat", () => {
+    act(() => root.render(<Harness />));
+    act(() => accessTrigger().click());
+    act(() => modelTrigger().click());
+    expect(openMenu("access")).not.toBeNull();
+    expect(openMenu("model")).not.toBeNull();
+    act(() => { window.dispatchEvent(new Event("agent:compact-floating-chat")); });
+    expect(openMenu("access")).toBeNull();
+    expect(openMenu("model")).toBeNull();
+  });
+
   it("closes open menus when the chat changes", () => {
     act(() => root.render(<Harness />));
     act(() => accessTrigger().click());

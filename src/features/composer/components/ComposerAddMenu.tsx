@@ -903,8 +903,13 @@ export const AddMenuTrigger: React.FC<AddMenuTriggerProps> = (props) => {
   useEffect(() => {
     if (!open || mobile) return;
     measureMenuMaxWidth();
+    const close = () => setOpen(false);
+    window.addEventListener("agent:compact-floating-chat", close);
     window.addEventListener("resize", measureMenuMaxWidth);
-    return () => window.removeEventListener("resize", measureMenuMaxWidth);
+    return () => {
+      window.removeEventListener("agent:compact-floating-chat", close);
+      window.removeEventListener("resize", measureMenuMaxWidth);
+    };
   }, [mobile, open]);
   // 切换 chat/agent 会改变整壳布局（空会话与会话的 grid 行结构不同），
   // 挂在 body 的 Popover 不会跟随 trigger 按钮重新对齐；且旧菜单数据

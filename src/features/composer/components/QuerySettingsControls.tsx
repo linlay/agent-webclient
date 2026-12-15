@@ -567,6 +567,15 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     setAccessMenuOpen(false);
     setModelMenuOpen(false);
   }, [disabled]);
+  useEffect(() => {
+    if (!accessMenuOpen && !modelMenuOpen) return;
+    const close = () => {
+      setAccessMenuOpen(false);
+      setModelMenuOpen(false);
+    };
+    window.addEventListener("agent:compact-floating-chat", close);
+    return () => window.removeEventListener("agent:compact-floating-chat", close);
+  }, [accessMenuOpen, modelMenuOpen]);
   // 权限与模型都按原 chat/agent 的状态展示，切换后旧菜单没有意义。
   useEffect(() => {
     setAccessMenuOpen(false);
