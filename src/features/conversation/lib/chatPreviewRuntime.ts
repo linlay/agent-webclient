@@ -5,7 +5,7 @@ import type { RealtimeConnectionStatus, RealtimeTransport, RunExecution, PushFra
 import { RealtimeTransportError } from "@/features/transport/contracts/realtimeTransportErrors";
 import { buildChatReplayProjection, type ChatReplayProjection } from "./chatReplayProjection";
 import { applyReadOnlyStreamEvent } from "./conversationReplay";
-import { chatSurfaceReplayErrorCode, classifyChatSurfaceEvent, cloneReplayState, lastSeqForRun, normalizedSeq, resolveChatSurfaceOwner } from "./chatSurfaceReplay";
+import { chatSurfaceReplayErrorCode, classifyChatSurfaceEvent, cloneReplayState, chatSurfaceResumePoint, resolveChatSurfaceOwner } from "./chatSurfaceReplay";
 import { hasValidDesktopPushTimeContract } from "@/shared/utils/platformTime";
 import { t } from "@/shared/i18n/runtime";
 
@@ -93,14 +93,15 @@ export function createChatPreviewRuntime(input: {
       return;
     }
     const epoch = ++bindingEpoch;
-    let lastSeq = Math.max(lastSeqForRun(snapshot.projection.events, runId), normalizedSeq(activeRun?.lastSeq));
+    const resume = chatSurfaceResumePoint(activeRun, snapshot.chat.display?.effectiveDetail);
+    let lastSeq = resume.lastSeq;
     let sawTerminal = false;
     try {
       const current = transport.runs.subscribe({
         chatId, runId, owner: snapshot.owner, lastSeq,
         onEvent: (event: AgentEvent) => {
           if (disposed || !state.active || epoch !== bindingEpoch) return;
-          const decision = classifyChatSurfaceEvent({ event, chatId, runId, lastSeq });
+          const decision = classifyChatSurfaceEvent({ event, chatId, runId, lastSeq, detailLevel: resume.detailLevel });
           if (decision.action === "ignore") return;
           if (decision.action === "reload") {
             failStream(new RealtimeTransportError("replay_required", "Run sequence gap"), runId, epoch);

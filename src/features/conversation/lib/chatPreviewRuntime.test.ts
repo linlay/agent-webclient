@@ -206,3 +206,21 @@ it("does not bypass host denial or manufacture an owner", async () => {
   expect(missing.subscriptions).toHaveLength(0);
   missing.runtime.dispose();
 });
+
+it.each(["simple", "summary"] as const)("attaches from the live cursor and accepts filtered %s events in a later Run", async level => {
+  jest.mocked(getChat).mockResolvedValue(response({
+    ...chat(), display: { defaultDetail: level, effectiveDetail: level },
+    activeRun: { runId: "run-1", agentKey: "owner", lastSeq: 0 },
+    events: [event("run.start", 5001)],
+  }));
+  const test = setup();
+  await flush();
+  const { input } = test.subscriptions[0];
+  expect(input.lastSeq).toBe(0);
+  input.onEvent(event("usage.snapshot", 2));
+  input.onEvent(event("run.complete", 11));
+  await flush();
+  expect(test.state.snapshot?.chat.activeRun).toBeNull();
+  expect(getChat).toHaveBeenCalledTimes(1);
+  test.runtime.dispose();
+});

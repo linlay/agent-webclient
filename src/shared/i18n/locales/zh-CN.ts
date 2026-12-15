@@ -2535,6 +2535,7 @@ export const zhCNMessages = {
   "chatElement.reconnecting": "正在重新连接…",
   "chatElement.disconnected": "连接已断开",
   "surface.loading": "加载中…",
+  "surface.replayRecovering": "实时更新暂时中断，正在自动重试。下方显示已保存的内容。",
   "surface.replayExpired": "实时视图回放已过期，请重试。",
   "surface.retry": "重试",
   "platformError.code.provider_auth_failed":

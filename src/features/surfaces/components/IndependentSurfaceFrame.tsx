@@ -17,6 +17,7 @@ export const IndependentSurfaceFrame: React.FC<{
   kind: string;
   loading?: boolean;
   error?: string;
+  retainContentOnError?: boolean;
   notFound?: string;
   onRetry?: () => void;
   flushContent?: boolean;
@@ -26,6 +27,7 @@ export const IndependentSurfaceFrame: React.FC<{
   kind,
   loading = false,
   error = "",
+  retainContentOnError = false,
   notFound = "",
   onRetry,
   flushContent = false,
@@ -51,7 +53,7 @@ export const IndependentSurfaceFrame: React.FC<{
         "readonly-run-surface-content",
         flushContent ? "is-flush" : "",
       )}>
-        {!loading && !error && !notFound ? children : null}
+        {!loading && (!error || retainContentOnError) && !notFound ? children : null}
       </section>
     </main>
   );

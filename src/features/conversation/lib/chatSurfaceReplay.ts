@@ -1,4 +1,4 @@
-import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
+import { isEventDetailLevel, type EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { ApiError } from "@/shared/data";
 import { toRunOwner, type RunOwner } from "@/shared/data/runOwner";
@@ -46,18 +46,17 @@ export function classifyChatSurfaceEvent(input: {
   return { action: "apply", nextSeq: seq || input.lastSeq };
 }
 
-export function lastSeqForRun(events: AgentEvent[], runId: string): number {
-  let lastSeq = 0;
-  for (const event of events) {
-    if (runId && String(event.runId || "").trim() !== runId) continue;
-    lastSeq = Math.max(lastSeq, eventSeq(event));
-  }
-  return lastSeq;
-}
-
-export function normalizedSeq(value: unknown): number {
-  const seq = Number(value);
-  return Number.isFinite(seq) && seq >= 0 ? Math.floor(seq) : 0;
+// History seq is renumbered across the whole Chat. Only the active Run's
+// persisted live cursor (including zero) can be used for attach.
+export function chatSurfaceResumePoint(
+  activeRun: Record<string, unknown> | null | undefined,
+  displayDetail?: EventDetailLevel,
+) {
+  const seq = Number(activeRun?.lastSeq);
+  return {
+    lastSeq: Number.isSafeInteger(seq) && seq >= 0 ? seq : 0,
+    detailLevel: isEventDetailLevel(activeRun?.detail) ? activeRun.detail : displayDetail,
+  };
 }
 
 export function chatSurfaceReplayErrorCode(cause: unknown): string {

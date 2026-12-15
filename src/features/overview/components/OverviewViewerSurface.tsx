@@ -36,6 +36,7 @@ export const OverviewViewerSurface: React.FC<{ chatId: string }> = ({ chatId }) 
       kind="overview"
       loading={Boolean(chatId) && runtime.status === "loading"}
       error={!chatId ? t("platformError.code.invalid_request") : runtime.error}
+      retainContentOnError={runtime.status === "recovering"}
       onRetry={chatId ? runtime.reload : undefined}
     >
       {projection && runInfo ? (

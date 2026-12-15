@@ -2414,6 +2414,7 @@ export const enUSMessages = {
   "chatElement.reconnecting": "Reconnecting…",
   "chatElement.disconnected": "Connection lost",
   "surface.loading": "Loading…",
+  "surface.replayRecovering": "Live updates paused. Showing the last saved view and retrying automatically.",
   "surface.replayExpired": "The live view replay has expired. Please retry.",
   "surface.retry": "Retry",
   "platformError.code.provider_auth_failed": "Model service authentication failed. Contact an administrator to check the API key.",
