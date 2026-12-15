@@ -121,7 +121,7 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
   }
 
   return (
-    <Flex vertical gap={10}>
+    <Flex vertical gap={10} className={styles.Block}>
       {showECharts ? (
         <MarkdownECharts code={text} streamStatus={streamStatus} diagramTheme={diagramTheme} />
       ) : null}

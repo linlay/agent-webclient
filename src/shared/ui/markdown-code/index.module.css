@@ -12,6 +12,18 @@
   }
 }
 
+/* 暗色下整块代码的底色统一由容器提供（原 code.hljs 的 #0d1117），避免容器与代码区两层深浅不一。 */
+html[data-theme="dark"] .Collapse {
+  background-color: #0d1117;
+}
+
+/* 连续两个代码块之间补 20px 间距。代码块外面还被渲染器包了一层无类名的 div，
+   两个 .Block 因此不是兄弟节点，只能在包裹层上用 :has() 判断相邻；
+   这样只在代码块接代码块时生效，文档末尾不会多出空隙。 */
+div:has(> .Block) + div:has(> .Block) {
+  margin-top: 20px;
+}
+
 .SvgPreview {
   align-self: flex-start;
   max-width: 100%;
