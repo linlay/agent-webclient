@@ -6,6 +6,20 @@ import {
 } from '@/features/chats/lib/chatSummary';
 
 describe('chatSummary helpers', () => {
+  it('accepts a reset cursor on reopen, but preserves a read push received during the load', () => {
+    const read = { isRead: true, readRunId: 'run-1', readAt: 200 };
+    const cached = { chatId: 'chat-1', lastRunId: 'run-1', updatedAt: 100, read };
+    const detail = { ...cached, read: { isRead: false } };
+    expect(upsertChatSummary([cached], detail)[0].read).toEqual(read);
+    const reopened = { ...detail, resetReadThrough: read.readAt };
+    const merged = upsertChatSummary([{ ...cached, read: { ...read } }], reopened)[0];
+    expect(merged.read).toEqual(detail.read);
+    expect(merged).not.toHaveProperty('resetReadThrough');
+    const newer = { ...read, readAt: 300 };
+    expect(upsertChatSummary([{ ...cached, read: newer }], reopened)[0].read).toEqual(newer);
+    expect(upsertChatSummary([cached], { ...reopened, updatedAt: 90 })[0].read).toEqual(read);
+  });
+
   it('merges explicit chat summary fields without dropping known metadata', () => {
     const merged = mergeChatSummary(
       {

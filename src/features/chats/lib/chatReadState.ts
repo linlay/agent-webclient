@@ -48,6 +48,7 @@ export function isRunIdAfter(runId: string, cursor: string): boolean {
 export function mergeChatReadState(input: {
 	existing?: ChatReadState;
 	incoming?: ChatReadState;
+	resetReadThrough?: number;
 	existingLastRunId?: string;
 	incomingLastRunId?: string;
 	existingUpdatedAt?: number;
@@ -91,6 +92,10 @@ export function mergeChatReadState(input: {
 		}
 		if (existingLastRunId && isRunIdAfter(existingLastRunId, incomingLastRunId)) {
 			return existing;
+		}
+		if (input.resetReadThrough !== undefined && !incomingReadRunId &&
+			incomingLastRunId === existingLastRunId && (existing.readAt ?? 0) <= input.resetReadThrough) {
+			return incoming;
 		}
 		if (existing.isRead && existingReadRunId && !isRunIdAfter(incomingLastRunId, existingReadRunId)) {
 			return existing;

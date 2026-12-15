@@ -135,10 +135,12 @@ function toChatPatchFromPushEvent(
 	const raw = event as Record<string, unknown>;
 	const chatPatch: Partial<Chat> & Pick<Chat, "chatId"> = {
 		chatId,
-		...(event.type === "chat.read"
-			? {}
-			: { updatedAt: resolveChatSummaryUpdatedAt(event) }),
 	};
+	if (event.type === "chat.unread" && event.manual === true) {
+		chatPatch.resetReadThrough = resolveChatSummaryUpdatedAt(event);
+	} else if (event.type !== "chat.read") {
+		chatPatch.updatedAt = resolveChatSummaryUpdatedAt(event);
+	}
 	const canContinue = resolveChatCanContinue(event);
 	if (canContinue !== undefined) chatPatch.canContinue = canContinue;
 	const hasPendingAwaiting = resolveChatSummaryPendingAwaiting(event);
@@ -868,6 +870,12 @@ export function createConversationPushHandler(
 		const type = String(liveEvent.type || "");
 		const currentChatId = String(options.stateRef.current.chatId || "").trim();
 		const eventChatId = String(liveEvent.chatId || "").trim();
+		// Do not trigger automatic reading just because the user marked the
+		// open chat unread. A later visit loads its authoritative cursor.
+		if (type === "chat.unread" && liveEvent.manual === true && eventChatId === currentChatId) {
+			syncAgentUnreadCountFromPush(options.dispatch, options.stateRef, liveEvent);
+			return;
+		}
 		// A Link peer can first publish a Chat on rename, run start or a read
 		// update. Apply its public row before the usual incremental handler.
 		const row = liveEvent.summary;

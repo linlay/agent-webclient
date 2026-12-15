@@ -849,6 +849,9 @@ export function useConversationActions() {
           });
           if (!isLoadCurrent()) return;
           flushSync(() => {
+            if (transition.kind !== "same-chat-reload" && currentChat?.read?.isRead) {
+              loadedChatSummary.resetReadThrough = currentChat.read.readAt ?? 0;
+            }
             dispatch({ type: "UPSERT_CHAT", chat: loadedChatSummary });
             for (const event of events) {
               const confirmation = readSteerConfirmation(event);

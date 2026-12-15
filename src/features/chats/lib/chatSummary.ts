@@ -1,7 +1,10 @@
 import type { Chat } from "@/features/chats/lib/chatState";
 import { mergeChatReadState } from '@/features/chats/lib/chatReadState';
 
-export type ChatSummaryPatch = Partial<Chat> & Pick<Chat, 'chatId'>;
+export type ChatSummaryPatch = Partial<Chat> & Pick<Chat, 'chatId'> & {
+  // Only a fresh detail or manual push may clear a cursor up to this read time.
+  resetReadThrough?: number;
+};
 
 function hasOwn(input: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(input, key);
@@ -24,6 +27,7 @@ export function mergeChatSummary(
     if (
 		key === 'chatId' ||
 		key === 'read' ||
+		key === 'resetReadThrough' ||
 		!hasOwn(patch, key) ||
 		value === undefined ||
 		(incomingIsOlder && ['updatedAt', 'lastRunId', 'lastRunContent', 'canContinue'].includes(key))
@@ -36,6 +40,7 @@ export function mergeChatSummary(
 	const read = mergeChatReadState({
 		existing: existing?.read,
 		incoming: patch.read,
+		resetReadThrough: incomingIsOlder ? undefined : patch.resetReadThrough,
 		existingLastRunId: existing?.lastRunId,
 		incomingLastRunId: patch.lastRunId,
 		existingUpdatedAt: existing?.updatedAt,

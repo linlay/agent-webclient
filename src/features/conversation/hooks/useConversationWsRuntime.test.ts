@@ -2078,6 +2078,37 @@ describe("createConversationPushHandler continued", () => {
 		expect(handleEvent).not.toHaveBeenCalled();
 	});
 
+	it("leaves manual unread on the open chat for the next visit", () => {
+		const state = createState({
+			chatId: "chat_1",
+			agents: [{ key: "agent_alpha", name: "Alpha", stats: { unreadCount: 0 } }],
+		});
+		const onPush = createConversationPushHandler({
+			dispatch, stateRef: { current: state }, handleEvent, ensureAccessTokenImpl: jest.fn(),
+		});
+		onPush(withPushContractTime({
+			frame: "push", type: "chat.unread",
+			payload: { chatId: "chat_1", agentKey: "agent_alpha", manual: true,
+				lastRunId: "run_1", readRunId: "", agentUnreadCount: 1, createdAt: EPOCH_MS },
+		}) as WsPushFrame);
+		expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "UPSERT_CHAT" }));
+		expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "SET_AGENTS" }));
+	});
+
+	it("applies a manual reset to a background chat without changing content time", () => {
+		const onPush = createConversationPushHandler({
+			dispatch, stateRef: { current: createState({ chatId: "other" }) }, handleEvent, ensureAccessTokenImpl: jest.fn(),
+		});
+		onPush(withPushContractTime({
+			frame: "push", type: "chat.unread",
+			payload: { chatId: "chat_1", agentKey: "agent_alpha", manual: true,
+				lastRunId: "run_1", readRunId: "", agentUnreadCount: 1, createdAt: EPOCH_MS },
+		}) as WsPushFrame);
+		const action = dispatch.mock.calls.find(([a]) => a.type === "UPSERT_CHAT")?.[0];
+		expect(action?.chat).toMatchObject({ chatId: "chat_1", read: { isRead: false }, resetReadThrough: EPOCH_MS });
+		expect(action?.chat).not.toHaveProperty("updatedAt");
+	});
+
 	it("updates chat read state and agent unread counts from chat.read/chat.unread push frames", async () => {
 		const state = createState({
 			accessToken: "token_local",

@@ -120,6 +120,8 @@ export function useChatReadSync(): void {
 	);
 
 	useEffect(() => {
+		// A later visit can have the same Run and cursor after a manual reset.
+		if (activeChat?.read?.isRead) lastAutoReadTriggerKeyRef.current = "";
 		if (
 			!autoReadTriggerKey ||
 			!activeChat ||
