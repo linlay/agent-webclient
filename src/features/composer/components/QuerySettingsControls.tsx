@@ -435,39 +435,23 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     useState<ModelOptionsStatus>("idle");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [modelRefreshFailed, setModelRefreshFailed] = useState(false);
-  const [modelSwitching, setModelSwitching] = useState(false);
+  const [modelSaveFeedback, setModelSaveFeedback] = useState<"switching" | "pending" | "saved" | null>(null);
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const forceRefreshRef = useRef(false);
   const manualRefreshAgentKeyRef = useRef<string | null>(null);
-  const modelSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
   const modelSaveSeqRef = useRef(0);
   const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
 
-  const clearModelSwitchTimer = useCallback(() => {
-    if (modelSwitchTimerRef.current !== null) {
-      clearTimeout(modelSwitchTimerRef.current);
-      modelSwitchTimerRef.current = null;
-    }
-  }, []);
-
-  const clearModelSwitchFeedback = useCallback(() => {
-    clearModelSwitchTimer();
-    setModelSwitching(false);
-  }, [clearModelSwitchTimer]);
-
-  const startModelSwitchFeedback = useCallback(() => {
-    clearModelSwitchTimer();
-    setModelSwitching(true);
-    modelSwitchTimerRef.current = setTimeout(() => {
-      modelSwitchTimerRef.current = null;
-      setModelSwitching(false);
+  useEffect(() => {
+    if (modelSaveFeedback !== "switching" && modelSaveFeedback !== "saved") return;
+    // 慢请求先解锁，保留 pending 以便回执到达时提示。
+    const timer = setTimeout(() => {
+      setModelSaveFeedback(current => current === "switching" ? "pending" : null);
     }, MODEL_SWITCH_FEEDBACK_MS);
-  }, [clearModelSwitchTimer]);
-
-  useEffect(() => clearModelSwitchTimer, [clearModelSwitchTimer]);
-
+    return () => clearTimeout(timer);
+  }, [modelSaveFeedback]);
 
   useEffect(() => {
     if (!shouldShowModelControls || !agentKey) {
@@ -479,7 +463,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       setModelsLoading(false);
       setModelOptionsStatus("idle");
       setModelRefreshFailed(false);
-      clearModelSwitchFeedback();
+      setModelSaveFeedback(null);
       return;
     }
     const forceRefresh = forceRefreshRef.current;
@@ -557,7 +541,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [agentKey, clearModelSwitchFeedback, embeddedModelOptions, shouldShowModelControls, loadAttempt]);
+  }, [agentKey, embeddedModelOptions, shouldShowModelControls, loadAttempt]);
 
   // Desktop 的侧栏与 Composer 分处宿主和 guest 两个文档，切换对话的点击
   // 不会进入 guest，Dropdown 收不到 outside-click；会话切换一开始 composer
@@ -580,8 +564,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   useEffect(() => {
     setAccessMenuOpen(false);
     setModelMenuOpen(false);
-    clearModelSwitchFeedback();
-  }, [agentKey, clearModelSwitchFeedback, state.chatId]);
+    setModelSaveFeedback(null);
+  }, [agentKey, state.chatId]);
 
   const accessLabel = t(`composer.query.access.${accessLevel}`);
   const accessButtonTitle = compact
@@ -659,32 +643,31 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const modelRefreshFailedText = modelRefreshFailed
     ? t("composer.query.model.refreshFailed")
     : "";
-  const modelSwitchingText = modelSwitching
-    ? t("composer.query.model.switching")
-    : "";
+  const modelFeedbackText = modelSaveFeedback === "saved"
+    ? t("composer.query.model.savedAsDefault")
+    : modelSaveFeedback === "switching" ? t("composer.query.model.switching") : "";
   const modelErrorText = modelRefreshFailedText || modelUnavailableText;
   // 非紧凑模式把不可用提示放在模型名位置；紧凑模式只有图标，仍用外部提示兜底。
   const showDetachedModelError = Boolean(
     shouldShowModelControls &&
-      !modelSwitching &&
+      !modelFeedbackText &&
       (modelRefreshFailedText || (compact && modelUnavailableText)),
   );
   const modelButtonTitle = compact
     ? [
         t("composer.query.model.title"),
-        modelSwitching ? modelSwitchingText : selectedModelLabel,
-        modelSwitching ? "" : selectedReasoningLabel,
-        modelSwitching ? "" : modelErrorText,
+        modelFeedbackText || selectedModelLabel,
+        modelFeedbackText ? "" : selectedReasoningLabel,
+        modelFeedbackText ? "" : modelErrorText,
       ].filter(Boolean).join(" · ")
-    : modelSwitchingText || modelErrorText || t("composer.query.model.title");
-  const modelButtonDisabled = disabled || modelSwitching;
-  // 手机上没有真正的 hover：点按直接打开底部面板，tooltip 会长时间停留并盖住面板，
-  // 因此移动端不挂提示层；桌面端在菜单展开期间也收起，避免提示压在下拉之上。
-  const modelTooltip = compact &&
-    !modelMenuOpen &&
-    !isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname) ? (
-    modelSwitching ? (
-      <div>{modelSwitchingText}</div>
+    : modelFeedbackText || modelErrorText || t("composer.query.model.title");
+  const modelButtonDisabled = disabled || modelSaveFeedback === "switching";
+  const showModelTooltip = compact && !modelMenuOpen;
+  const showSavedTooltip = showModelTooltip && modelSaveFeedback === "saved";
+  const modelTooltip = showModelTooltip &&
+    (showSavedTooltip || !isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname)) ? (
+    modelFeedbackText ? (
+      <div>{modelFeedbackText}</div>
     ) : (
       <div>
         <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
@@ -715,15 +698,14 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       onModelOverrideChange(persistedOverride);
       return;
     }
-    // 选择立即生效：后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新；
-    // 前端入口短时禁用并展示“模型切换中”1 秒后再显示新模型，成功不再弹提示弹窗，失败时撤销选择并报错。
+    // 选择立即生效，后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新。
     const configKey = toAgentConfigKey(agentKey);
     const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey: configKey };
     const currentAgent = state.currentAgent || undefined;
     const seq = ++modelSaveSeqRef.current;
     dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: persistedOverride });
     setModelMenuOpen(false);
-    startModelSwitchFeedback();
+    setModelSaveFeedback("switching");
     const save = async () => {
       if (seq !== modelSaveSeqRef.current) return;
       try {
@@ -740,9 +722,11 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         } });
         if (seq !== modelSaveSeqRef.current) return;
         dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
+        // 切换会话或智能体会清空反馈，迟到的回执不能在新位置显示。
+        setModelSaveFeedback(previous => previous ? "saved" : null);
       } catch (error) {
         if (seq !== modelSaveSeqRef.current) return;
-        clearModelSwitchFeedback();
+        setModelSaveFeedback(null);
         dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
         void messageApi.error((error as Error).message);
       }
@@ -926,7 +910,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         </UiButton>
       </Dropdown>}
       {shouldShowModelControls ? (
-        <Tooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]}>
+        <Tooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} open={!modelTooltip ? false : showSavedTooltip || undefined}>
           <span
             className="tw:inline-flex tw:flex-none"
             tabIndex={compact && modelButtonDisabled ? 0 : undefined}
@@ -964,10 +948,10 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               >
                 {compact ? (
                   <MaterialIcon name="brain" />
-                ) : modelSwitching ? (
+                ) : modelFeedbackText ? (
                   <>
                     <span className={QUERY_MODEL_LABEL_CLASS}>
-                      {modelSwitchingText}
+                      {modelFeedbackText}
                     </span>
                     <MaterialIcon name="expand_more" />
                   </>
