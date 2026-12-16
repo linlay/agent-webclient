@@ -240,7 +240,7 @@ export const AgentProjectCreateDialog: React.FC<{
                   optionFilterProp="searchText"
                   options={options.models.map((model) => {
                     const presentation = resolveModelPresentation(model);
-                    const name = model.name || model.key;
+                    const name = [model.name || model.key, presentation.provider].filter(Boolean).join(" · ");
                     return {
                       value: model.key,
                       searchText: `${name} ${model.key}`,

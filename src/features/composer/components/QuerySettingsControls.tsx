@@ -37,7 +37,7 @@ import {
   filterModelOptions,
   filterReasoningOptions,
   filterServiceTierOptions,
-  getModelDisplayName,
+  getSelectedModelLabel,
   normalizeModelServiceTier,
   normalizeOptionalModelServiceTier,
   serviceTierSupportedByModel,
@@ -632,16 +632,6 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     [accessLevel, t],
   );
 
-  const modelLabelByKey = useMemo(() => {
-    const labels = new Map<string, string>();
-    for (const model of models) {
-      const key = String(model.key || "").trim();
-      if (!key) continue;
-      labels.set(key, getModelDisplayName(model));
-    }
-    return labels;
-  }, [models]);
-
   const resolvedDefaultOverride = useMemo(
     () => resolveCoderAgentDefaultModelOverride(currentWorker),
     [currentWorker],
@@ -660,7 +650,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     ) || "STANDARD";
   const loadingModelOptions = modelsLoading || modelOptionsStatus === "idle";
   const selectedModelLabel = modelKey
-    ? modelLabelByKey.get(modelKey) || modelKey
+    ? getSelectedModelLabel(models, modelKey)
     : t(loadingModelOptions ? "composer.query.model.loading"
       : modelOptionsStatus === "failed" ? "composer.query.model.loadFailed"
       : "composer.query.model.empty");

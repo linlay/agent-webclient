@@ -39,7 +39,7 @@ export interface ModelPresentation {
 
 type ModelIdentity = Pick<
   CoderModelOption,
-  "icon" | "key" | "modelId" | "name" | "provider"
+  "icon" | "key" | "modelId" | "name" | "provider" | "providerName"
 >;
 
 const iconByFamily: Record<ModelIconFamily, string> = {
@@ -56,32 +56,6 @@ const iconByFamily: Record<ModelIconFamily, string> = {
   mimo: mimoIcon,
   qwen: qwenIcon,
   step: stepIcon,
-};
-
-const channelLabelByProvider: Record<string, string> = {
-  babelark: "BabelArk",
-  "babelark-for-kb": "BabelArk",
-  bailian: "阿里云百炼",
-  deepseek: "DeepSeek",
-  grok: "xAI",
-  mimo: "小米 MiMo",
-  minimax: "MiniMax",
-  our: "OUR",
-};
-
-const nativeProviderByFamily: Partial<Record<ModelIconFamily, string>> = {
-  bge: "BAAI",
-  chatgpt: "OpenAI",
-  claude: "Anthropic",
-  deepseek: "DeepSeek",
-  gemini: "Google",
-  glm: "智谱 AI",
-  grok: "xAI",
-  kimi: "Moonshot AI",
-  minimax: "MiniMax",
-  mimo: "小米 MiMo",
-  qwen: "阿里云",
-  step: "阶跃星辰",
 };
 
 const monochromeFamilies = new Set<ModelIconFamily>([
@@ -106,17 +80,8 @@ export function resolveModelIconFamily(model: ModelIdentity): ModelIconFamily {
     : "default";
 }
 
-export function getModelProviderLabel(
-  model: ModelIdentity,
-  family = resolveModelIconFamily(model),
-): string {
-  const provider = normalizeIdentityText(model.provider);
-  if (provider.startsWith("th-")) return "Transit Hub";
-  if (provider && channelLabelByProvider[provider]) {
-    return channelLabelByProvider[provider];
-  }
-  if (provider) return String(model.provider).trim();
-  return nativeProviderByFamily[family] || "Custom";
+export function getModelProviderLabel(model: ModelIdentity): string {
+  return model.providerName?.trim() || model.provider?.trim() || "";
 }
 
 export function resolveModelPresentation(model: ModelIdentity): ModelPresentation {
@@ -125,6 +90,6 @@ export function resolveModelPresentation(model: ModelIdentity): ModelPresentatio
     family,
     icon: iconByFamily[family],
     isMonochrome: monochromeFamilies.has(family),
-    provider: getModelProviderLabel(model, family),
+    provider: getModelProviderLabel(model),
   };
 }

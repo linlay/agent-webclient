@@ -701,6 +701,7 @@ describe("QuerySettingsControls", () => {
           name: "Qwen Coder Plus",
           icon: "Qwen Coder Plus",
           provider: "babelark",
+          providerName: "BabelArk",
           modelId: "qwen3.5-plus",
           protocol: "OPENAI",
           isReasoner: true,

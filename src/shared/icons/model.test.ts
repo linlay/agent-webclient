@@ -62,27 +62,17 @@ describe("model icon presentation", () => {
     ).toBe("minimax");
   });
 
-  it("uses the model gateway as the provider label", () => {
-    expect(
-      getModelProviderLabel({
-        key: "bailian-kimi-k2_7-code",
-        name: "Kimi K2.7 Code",
-        modelId: "kimi-k2.7-code",
-        provider: "bailian",
-      }),
-    ).toBe("阿里云百炼");
-
-    expect(
-      getModelProviderLabel({
-        key: "th-deepseek-v4-pro",
-        name: "DS V4 Pro TH",
-        modelId: "deepseek-v4-pro",
-        provider: "th-deepseek",
-      }),
-    ).toBe("Transit Hub");
+  it.each([
+    ["our", " 我司 ", "我司"],
+    ["th-main", "TH", "TH"],
+    ["th-other", undefined, "th-other"],
+    ["bailian", "   ", "bailian"],
+    [" Mixed-Key ", undefined, "Mixed-Key"],
+  ])("uses the supplied provider name or original key for %s", (provider, providerName, expected) => {
+    expect(getModelProviderLabel({ key: "model", provider, providerName })).toBe(expected);
   });
 
-  it("falls back to the native model provider when the gateway is not supplied", () => {
+  it("does not infer the gateway from the icon", () => {
     expect(
       resolveModelPresentation({
         key: "gpt-5_5",
@@ -92,7 +82,7 @@ describe("model icon presentation", () => {
       }),
     ).toMatchObject({
       family: "chatgpt",
-      provider: "OpenAI",
+      provider: "",
       icon: "svg-mock.svg",
       isMonochrome: true,
     });

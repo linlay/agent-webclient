@@ -165,7 +165,9 @@ export function buildModelMenuItems({
                   />
                 )}
               </span>
-              <span className={presentationClasses("query-model-menu-provider")}>{presentation.provider}</span>
+              {presentation.provider && (
+                <span className={presentationClasses("query-model-menu-provider")}>{presentation.provider}</span>
+              )}
             </span>
           </span>
         ),

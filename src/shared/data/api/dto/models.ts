@@ -3,6 +3,7 @@ interface ModelMenuOption {
   name?: string;
   icon?: string;
   provider?: string;
+  providerName?: string;
   serviceTiers?: string[];
 }
 

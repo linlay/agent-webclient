@@ -51,6 +51,7 @@ import {
   filterAgentsPreservingOrder,
   moveAgentForDrop,
 } from "@/features/agents/lib/agentOrdering";
+import { getSelectedModelLabel } from "@/features/model-config/lib/modelOptions";
 import { buildModelMenuItems } from "@/features/model-config/components/ModelMenuPresenter";
 import { AgentCreateModal } from "@/features/agents/components/AgentCreateModal";
 import {
@@ -357,7 +358,7 @@ export const AgentConsole: React.FC<AgentConsoleProps> = ({
     return [...uniqueTiers].map((key) => ({ key, label: key }));
   }, [selectedModel]);
   const selectedModelLabel =
-    toText(selectedModel?.name) || toText(form.modelKey) ||
+    getSelectedModelLabel(agentModelOptions, toText(form.modelKey)) ||
     t("composer.query.model.loading");
   const selectedReasoningLabel = form.reasoningEnabled
     ? reasoningEffortLabel(form.reasoningEffort, t)

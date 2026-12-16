@@ -88,6 +88,7 @@ export function registryTemplateForCategory(
     case "providers":
       return [
         `key: ${key}`,
+        "name: ",
         "icon: default",
         "baseUrl: https://api.example.com",
         "apiKey: ",

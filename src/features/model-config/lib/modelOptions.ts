@@ -4,6 +4,7 @@ import type {
   ReasoningEffortOption,
   ServiceTierOption,
 } from "@/shared/data";
+import { getModelProviderLabel } from "@/shared/icons/model";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -15,6 +16,15 @@ export function toModelOptionText(value: unknown): string {
 
 export function getModelDisplayName(model: CoderModelOption): string {
   return toModelOptionText(model.name);
+}
+
+// Compact selectors have no separate channel label.
+export function getSelectedModelLabel(models: CoderModelOption[], key: string): string {
+  const selected = models.find(model => toModelOptionText(model.key) === key);
+  if (!selected) return key;
+  const name = getModelDisplayName(selected) || key;
+  const duplicate = models.some(model => model.key !== selected.key && getModelDisplayName(model) === name);
+  return duplicate ? [name, getModelProviderLabel(selected) || key].join(" · ") : name;
 }
 
 export function normalizeModelServiceTier(
