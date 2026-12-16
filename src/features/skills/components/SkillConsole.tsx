@@ -358,7 +358,7 @@ export function buildSkillListItemMenu({
 }): { items: MenuProps["items"]; onClick: MenuProps["onClick"] } {
   const menuItems: MenuProps["items"] = [
     ...(onEditSkill ? [{ key: "edit", icon: <MaterialIcon name="edit" />, label: t("resourceAssistant.directEdit"), disabled: busy }] : []),
-    ...(onEditSkillConversation ? [{ key: "edit-conversation", icon: <MaterialIcon name="question_answer" />, label: t("resourceAssistant.conversationEdit"), disabled: busy }] : []),
+    ...(onEditSkillConversation ? [{ key: "edit-conversation", icon: <MaterialIcon name="message" />, label: t("resourceAssistant.conversationEdit"), disabled: busy }] : []),
     {
       key: "pin",
       className: "ui-icon-hover-24",

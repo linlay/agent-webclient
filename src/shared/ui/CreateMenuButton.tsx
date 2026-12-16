@@ -18,7 +18,7 @@ export function CreateMenuButton({ label, manualLabel, disabled, className, onMa
     <Dropdown trigger={["click"]} disabled={disabled} menu={{
       items: [
         { key: "manual", label: manualLabel || t("resourceAssistant.manualCreate"), icon: <MaterialIcon name="edit" /> },
-        ...(onConversation ? [{ key: "conversation", label: t("resourceAssistant.create"), icon: <MaterialIcon name="question_answer" /> }] : []),
+        ...(onConversation ? [{ key: "conversation", label: t("resourceAssistant.create"), icon: <MaterialIcon name="message" /> }] : []),
       ],
       onClick: ({ key }) => { if (key === "manual") onManual(); else if (key === "conversation") onConversation?.(); },
     }}>

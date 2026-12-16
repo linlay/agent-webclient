@@ -134,7 +134,7 @@ const SortableAgentListItem: React.FC<{
       ? [
           {
             key: "edit-conversation",
-            icon: <MaterialIcon name="question_answer" />,
+            icon: <MaterialIcon name="message" />,
             label: t("resourceAssistant.conversationEdit"),
             disabled,
           },
@@ -395,7 +395,7 @@ export const AgentListPane: React.FC<AgentListPaneProps> = (props) => {
                 disabled={props.savingOrder}
                 onClick={() => runAction("edit")}
               >
-                <MaterialIcon name="question_answer" />
+                <MaterialIcon name="message" />
                 <span>{props.t("resourceAssistant.conversationEdit")}</span>
               </button>
             ) : null}

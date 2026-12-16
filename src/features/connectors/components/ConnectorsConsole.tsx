@@ -282,7 +282,7 @@ export function ConnectorsConsole({
       },
       {
         key: "conversation-edit",
-        icon: <MaterialIcon name="question_answer" />,
+        icon: <MaterialIcon name="message" />,
         label: t("resourceAssistant.conversationEdit"),
         disabled: busy || !itemEditable || assistant.opening,
       },

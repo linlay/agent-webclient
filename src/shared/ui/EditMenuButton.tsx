@@ -76,7 +76,7 @@ export function EditMenuButton({
                 {
                   key: "conversation",
                   label: t("resourceAssistant.conversationEdit"),
-                  icon: <MaterialIcon name="question_answer" />,
+                  icon: <MaterialIcon name="message" />,
                 },
               ]
             : []),

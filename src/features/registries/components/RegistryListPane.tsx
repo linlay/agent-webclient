@@ -198,7 +198,7 @@ export function RegistryListPane(props: RegistryListPaneProps) {
         ? [
             {
               key: "edit-conversation",
-              icon: <MaterialIcon name="question_answer" />,
+              icon: <MaterialIcon name="message" />,
               label: t("resourceAssistant.conversationEdit"),
             },
           ]
@@ -440,7 +440,7 @@ export function RegistryListPane(props: RegistryListPaneProps) {
                   disabled={props.actionsDisabled}
                   onClick={() => runSheetAction("edit")}
                 >
-                  <MaterialIcon name="question_answer" />
+                  <MaterialIcon name="message" />
                   <span>{t("resourceAssistant.conversationEdit")}</span>
                 </button>
               ) : null}
