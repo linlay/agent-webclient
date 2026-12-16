@@ -194,6 +194,11 @@ const AutomationHistoryConsoleContent: React.FC<AutomationHistoryConsoleProps> =
               : false
           }
           onCreate={openCreate}
+          onCreateConversation={() => {
+            if (!runtime.actionBusy && !assistant.opening) {
+              void assistant.open({ kind: "automation" }, onClose);
+            }
+          }}
           onDelete={deleteSelected}
           onDuplicate={() => void runtime.duplicateSelected()}
           onEditConversation={() => { if (runtime.selected && !assistant.opening) void assistant.open({ kind: "automation", target: { id: runtime.selected.id, name: runtime.selected.name } }, onClose); }}

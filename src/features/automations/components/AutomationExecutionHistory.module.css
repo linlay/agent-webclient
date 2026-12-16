@@ -374,6 +374,19 @@
   margin-top: 10px;
 }
 
+.emptyActions {
+  display: flex;
+  gap: 10px;
+}
+
+.emptyActions :global(.material-icon[data-material-icon="add"]) {
+  margin-right: 6px;
+}
+
+.emptyActions :global(.material-icon[data-material-icon="message"]) {
+  margin-right: 6px;
+}
+
 @media (max-width: 860px) {
   .executionSummary {
     grid-template-columns: 48px 70px 44px minmax(0, 1fr);

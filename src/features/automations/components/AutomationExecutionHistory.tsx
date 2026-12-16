@@ -37,6 +37,7 @@ export interface AutomationExecutionHistoryProps {
   selected: AutomationSummaryResponse | null;
   selectedTriggering: boolean;
   onCreate: () => void;
+  onCreateConversation?: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
   onEdit: () => void;
@@ -62,6 +63,7 @@ export function AutomationExecutionHistory({
   selected,
   selectedTriggering,
   onCreate,
+  onCreateConversation,
   onDelete,
   onDuplicate,
   onEdit,
@@ -92,10 +94,18 @@ export function AutomationExecutionHistory({
         <div className={styles.emptySelection}>
           <MaterialIcon name="schedule" />
           <h2>{t("automationHistory.empty.automations")}</h2>
-          <UiButton size="sm" variant="primary" onClick={onCreate}>
-            <MaterialIcon name="add" />
-            {t("automationConsole.action.create")}
-          </UiButton>
+          <div className={styles.emptyActions}>
+            <UiButton size="sm" variant="primary" onClick={onCreate}>
+              <MaterialIcon name="add" />
+              {t("automationConsole.action.create")}
+            </UiButton>
+            {onCreateConversation ? (
+              <UiButton size="sm" variant="secondary" onClick={onCreateConversation}>
+                <MaterialIcon name="message" />
+                {t("resourceAssistant.create")}
+              </UiButton>
+            ) : null}
+          </div>
         </div>
       </section>
     );
@@ -371,7 +381,7 @@ export function AutomationExecutionHistory({
                   onEditConversation();
                 }}
               >
-                <MaterialIcon name="question_answer" />
+                <MaterialIcon name="message" />
                 <span>{t("resourceAssistant.conversationEdit")}</span>
               </button>
             ) : null}
