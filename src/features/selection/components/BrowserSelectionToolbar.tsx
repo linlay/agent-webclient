@@ -12,7 +12,6 @@ import {
   type BrowserTextSelection,
 } from "@/shared/data/desktop/desktopContextMenu";
 import { useI18n } from "@/shared/i18n";
-import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import styles from "./BrowserSelectionToolbar.module.css";
@@ -28,8 +27,8 @@ export type BrowserSelectionToolbarProps = {
 };
 
 const ACTIONS = [
-  { id: "add-to-chat", label: "selection.toolbar.addToChat", icon: "add" },
-  { id: "ask-in-side-chat", label: "selection.toolbar.askInSideChat", icon: "message" },
+  { id: "add-to-chat", label: "selection.toolbar.addToChat" },
+  { id: "ask-in-side-chat", label: "selection.toolbar.askInSideChat" },
 ] as const;
 const VIEWPORT_MARGIN = 8;
 const SELECTION_GAP = 8;
@@ -287,24 +286,25 @@ export const BrowserSelectionToolbar: React.FC<BrowserSelectionToolbarProps> = (
       }}
     >
       {ACTIONS.map((action, index) => (
-        <UiButton
-          key={action.id}
-          variant="ghost"
-          size="sm"
-          className={styles.action}
-          disabled={Boolean(busyAction)}
-          loading={busyAction === action.id}
-          aria-label={t(action.label)}
-          tabIndex={focusedIndex === index ? 0 : -1}
-          onFocus={() => setFocusedIndex(index)}
-          onClick={(event) => {
-            event.preventDefault(); event.stopPropagation();
-            void execute(action.id).catch(() => undefined);
-          }}
-        >
-          <MaterialIcon name={busyAction === action.id ? "progress_activity" : action.icon} />
-          <span>{t(action.label)}</span>
-        </UiButton>
+        <React.Fragment key={action.id}>
+          {index > 0 ? <span className={styles.divider} aria-hidden="true" /> : null}
+          <UiButton
+            variant="ghost"
+            size="sm"
+            className={styles.action}
+            disabled={Boolean(busyAction)}
+            loading={busyAction === action.id}
+            aria-label={t(action.label)}
+            tabIndex={focusedIndex === index ? 0 : -1}
+            onFocus={() => setFocusedIndex(index)}
+            onClick={(event) => {
+              event.preventDefault(); event.stopPropagation();
+              void execute(action.id).catch(() => undefined);
+            }}
+          >
+            <span>{t(action.label)}</span>
+          </UiButton>
+        </React.Fragment>
       ))}
     </div>,
     selection.targetElement.ownerDocument.body,

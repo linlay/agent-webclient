@@ -6,12 +6,12 @@
   max-width: calc(100vw - 16px);
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   border: 1px solid var(--line-soft);
   border-radius: var(--control-radius-lg, 10px);
   background: var(--bg-elev-1, var(--bg-base));
   box-shadow: 0 4px 16px rgb(0 0 0 / 14%);
-  padding: 4px;
+  padding: 2px;
   user-select: none;
 }
 
@@ -20,11 +20,17 @@
   flex: 0 1 auto;
 }
 
+/* 字号固定 15px。选择器要压过 .ui-btn.ui-btn-sm 的 12px 与内边距。 */
+.toolbar .action:global(.ui-btn) {
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 15px;
+}
+
 .action :global(.ui-btn-label) {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 5px;
 }
 
 .action :global(.ui-btn-label) > span:last-child {
@@ -33,8 +39,10 @@
   white-space: nowrap;
 }
 
-.action :global(.material-icon) {
-  width: 16px;
-  height: 16px;
+.divider {
+  width: 1px;
   flex: none;
+  align-self: stretch;
+  margin: 4px 0;
+  background: var(--line-soft);
 }
