@@ -117,7 +117,7 @@ Agent 目录中 `connectors/<id>/` 的连接器也会自动挂载，在能力页
 
 ## 对话入口配置
 
-结构化表单的“对话输入”以“交互入口”标题标记开关组，各开关采用与运行方式、可见性相同的 260px 定宽卡片，按容器宽度自动换行，卡片内保留名称和简短说明。支持规划入口、Workspace 编辑入口和终端入口，对应 interactionConfig.showPlanningMode/showEditingMode/showTerminal。它们只控制入口显示，不增加运行权限。默认预览与 Platform 模板一致：四种 Native Agent 都显示规划，只有 KBASE 显示编辑，只有 CODER 显示终端。保存只写用户显式覆盖的字段，false 必须保留；“恢复类型默认值”删除 interactionConfig 覆盖，不把预览默认值固化进 agent.yml。
+结构化表单的“对话输入”以“交互入口”标题标记开关组，各开关采用与运行方式、可见性相同的 260px 定宽卡片，按容器宽度自动换行，卡片内保留名称和简短说明。支持规划入口、Workspace 编辑入口和终端入口，对应 interactionConfig.showPlanningMode/showEditingMode/showTerminal。它们只控制入口显示，不增加运行权限。默认预览与 Platform 模板一致：默认只有 CODER 显示规划和终端入口，只有 KBASE 显示编辑入口。保存只写用户显式覆盖的字段，false 必须保留；“恢复类型默认值”删除 interactionConfig 覆盖，不把预览默认值固化进 agent.yml。
 
 
 ### 智能体图标与颜色

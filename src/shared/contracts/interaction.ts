@@ -28,7 +28,7 @@ export function interactionDefaults(mode: string): InteractionConfig {
       skills: !["PROXY", "CHANNEL"].includes(normalized),
       kbases: !["KBASE", "PROXY", "CHANNEL"].includes(normalized),
     },
-    showPlanningMode: ["", "GENERAL", "REACT", "CODER", "KBASE", "TEAM"].includes(normalized),
+    showPlanningMode: normalized === "CODER",
     showEditingMode: kbase,
     showTerminal: normalized === "CODER",
   };
