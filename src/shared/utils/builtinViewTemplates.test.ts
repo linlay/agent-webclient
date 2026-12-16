@@ -41,11 +41,13 @@ maybe("builtin VIEW templates", () => {
   test("automations queries its first page from the block input, then pages", async () => {
     const { send, answer, posted } = load(templates.automations);
     send({ type: "view_init", data: { payload: { limit: 20 }, context: { queryable: true, locale: "en" } } });
-    const first = answer({ items: [{ id: "a", name: "Daily report", cron: "0 9 * * *", enabled: true, agentKey: "writer", nextFireTime: "09:00", lastExecution: { status: "failed", startedTime: "08:00" } }], total: 30, hasMore: true });
+    const first = answer({ items: [{ id: "a", name: "Daily report", cron: "0 9 * * *", enabled: true, agentKey: "writer", nextFireAt: new Date(2026, 11, 13, 9, 0, 0, 234).getTime(), lastExecution: { status: "failed", startedAt: new Date(2026, 11, 13, 8).getTime() } }], total: 30, hasMore: true });
     expect(first).toMatchObject({ query: "list", params: { limit: 20, offset: 0 } });
     await flush();
     expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(document.body.textContent).toContain("Daily report");
+    expect(document.querySelector("tbody tr td:nth-child(4)")?.textContent).toBe("2026-12-13 09:00:00");
+    expect(document.body.textContent).toContain("2026-12-13 08:00:00");
     expect(document.querySelector(".failed")?.textContent).toContain("failed");
     send({ type: "view_update", data: { payload: { limit: 20 }, context: { queryable: true, locale: "zh-CN" } } });
     expect(posted.filter((message) => message.type === "view_query")).toHaveLength(1);

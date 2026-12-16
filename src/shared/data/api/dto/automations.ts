@@ -27,7 +27,6 @@ export interface AutomationSummaryResponse {
   sourceFile?: string;
   remainingRuns?: number;
   nextFireAt?: number;
-  nextFireTime?: string;
   lastExecution?: AutomationExecutionBrief;
 }
 
@@ -73,10 +72,8 @@ export interface AutomationExecutionBrief {
   hasResult: boolean;
   resultPreview?: string;
   startedAt: number;
-  startedTime?: string;
   runStartedAt?: number;
   completedAt?: number;
-  completedTime?: string;
   durationMs?: number;
   error?: string;
 }
@@ -97,10 +94,8 @@ export interface AutomationExecutionResponse {
   hasResult: boolean;
   resultPreview?: string;
   startedAt: number;
-  startedTime?: string;
   runStartedAt?: number;
   completedAt?: number;
-  completedTime?: string;
   durationMs?: number;
 }
 

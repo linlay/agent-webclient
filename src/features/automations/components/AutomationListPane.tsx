@@ -2,6 +2,7 @@ import { CreateMenuButton } from "@/shared/ui/CreateMenuButton";
 import { useMemo } from "react";
 import { Input, Spin, Tooltip } from "antd";
 import type { Agent } from "@/features/agents/lib/agentState";
+import { automationTimeLabel } from "@/features/automations/lib/executionView";
 import { describeCronExpression } from "@/features/automations/lib/cronDescription";
 import type {
   AutomationExecutionStatus,
@@ -128,7 +129,7 @@ export function AutomationListPane({
           <span className={styles.itemLast}>
             <span>
               {last
-                ? t("automationHistory.last.label", { time: last.startedTime || "--" })
+                ? t("automationHistory.last.label", { time: automationTimeLabel(last.startedAt) })
                 : t("automationHistory.last.never")}
               {last ? (
                 <span className={`${styles.lastStatus} ${styles[last.status]}`}>

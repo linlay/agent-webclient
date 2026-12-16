@@ -5,6 +5,7 @@ Automation 页面由 `/automations` 路由进入。`src/app/pages/automations/in
 
 ## 核心职责
 - 展示 automation 列表，并按启用中/已暂停分组；每项显示调度、Agent/Team 和最近一次触发。
+- 下次触发和执行时间取接口的 Unix 毫秒字段，按设备当地时间显示为 `YYYY-MM-DD HH:mm:ss`，时间轴显示 `HH:mm`。日期分组和今天、昨天使用相同的设备日历，调度时区只影响执行计划。
 - 按日期时间轴展示最近 Execution，覆盖 `running/success/failed/canceled` 四种状态、耗时和单行结果摘要。
 - 每条 Execution 行右侧固定显示“详情 / Detail”，包括无结果或无关联 Chat 的执行；点击后立即打开右侧 Drawer，并行按需加载完整执行结果和关联 Chat 快照。
 - 完整 `resultContent` 继续复用 `MarkdownContent`；历史 Chat 使用 `buildChatReplayProjection` 和现有 Timeline 展示模型渲染，不通过列表接口读取完整助手输出。

@@ -1,3 +1,4 @@
+import { isEpochMillis } from "@/shared/utils/platformTime";
 import type { AutomationExecutionResponse } from "@/shared/data";
 
 export interface AutomationExecutionGroup {
@@ -6,54 +7,25 @@ export interface AutomationExecutionGroup {
   items: AutomationExecutionResponse[];
 }
 
-function localDateKey(value: Date): string {
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
 }
 
-function executionDateKey(item: AutomationExecutionResponse): string {
-  const readable = String(item.startedTime || "").trim();
-  const matched = readable.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (matched) return matched[1];
-  const date = new Date(item.startedAt);
-  return Number.isNaN(date.getTime()) ? "unknown" : localDateKey(date);
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function automationExecutionTimeLabel(
-  item: AutomationExecutionResponse,
-  locale: string,
-): string {
-  const readable = String(item.startedTime || "").trim();
-  const matched = readable.match(/\b(\d{2}:\d{2})(?::\d{2})?$/);
-  if (matched) return matched[1];
-  const date = new Date(item.startedAt);
-  if (Number.isNaN(date.getTime())) return "--";
-  return new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
+function localDate(value?: number): Date | undefined {
+  if (!isEpochMillis(value)) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-export function automationExecutionDateTimeLabel(
-  item: AutomationExecutionResponse,
-  locale: string,
-): string {
-  const readable = String(item.startedTime || "").trim();
-  if (readable) return readable;
-  const date = new Date(item.startedAt);
-  if (Number.isNaN(date.getTime())) return "--";
-  return new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
+export function automationTimeLabel(value?: number, format: "full" | "short" = "full"): string {
+  const date = localDate(value);
+  if (!date) return "--";
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return format === "short" ? clock : `${localDateKey(date)} ${clock}:${pad(date.getSeconds())}`;
 }
 
 export function automationExecutionDurationLabel(value?: number): string {
@@ -104,7 +76,8 @@ export function groupAutomationExecutions(
   const yesterdayKey = localDateKey(yesterday);
   const groups = new Map<string, AutomationExecutionResponse[]>();
   items.forEach((item) => {
-    const key = executionDateKey(item);
+    const date = localDate(item.startedAt);
+    const key = date ? localDateKey(date) : "unknown";
     const group = groups.get(key) || [];
     group.push(item);
     groups.set(key, group);
@@ -121,7 +94,7 @@ export function groupAutomationExecutions(
             : new Intl.DateTimeFormat(options.locale, {
                 month: "short",
                 day: "numeric",
-              }).format(new Date(`${key}T12:00:00`)),
+              }).format(groupItems[0].startedAt),
     items: groupItems,
   }));
 }

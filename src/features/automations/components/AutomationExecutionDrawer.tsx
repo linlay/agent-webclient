@@ -16,7 +16,7 @@ import {
   type ChatReplayProjection,
 } from "@/features/conversation/lib/chatReplayProjection";
 import {
-  automationExecutionDateTimeLabel,
+  automationTimeLabel,
   automationExecutionDurationLabel,
 } from "@/features/automations/lib/executionView";
 import { ConversationPreview } from "@/features/conversation/components/ConversationPreview";
@@ -86,7 +86,7 @@ export const AutomationExecutionDrawer: React.FC<
   onClose,
   mobile = false,
 }) => {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const message = useAppMessage();
   const openTarget = useOpenTarget();
   const [activeTab, setActiveTab] = useState("execution");
@@ -412,7 +412,7 @@ export const AutomationExecutionDrawer: React.FC<
         <span>{workerName}</span>
       </span>
       <div className={styles.detailsTime}>
-        {automationExecutionDateTimeLabel(visible, locale)}
+        {automationTimeLabel(visible.startedAt)}
         <span aria-hidden="true"> · </span>
         {automationExecutionDurationLabel(visible.durationMs)}
       </div>
@@ -467,7 +467,7 @@ export const AutomationExecutionDrawer: React.FC<
           <MaterialIcon name={STATUS_ICON[visible.status]} />
           {t(`automationHistory.status.${visible.status}`)}
         </span>
-        <span>{automationExecutionDateTimeLabel(visible, locale)}</span>
+        <span>{automationTimeLabel(visible.startedAt)}</span>
         <span aria-hidden="true">·</span>
         <span>{automationExecutionDurationLabel(visible.durationMs)}</span>
       </div>

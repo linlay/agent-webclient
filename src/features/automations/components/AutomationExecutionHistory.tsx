@@ -1,10 +1,10 @@
 import { EditMenuButton } from "@/shared/ui/EditMenuButton";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Dropdown, Spin, Tooltip } from "antd";
 import {
   automationExecutionDurationLabel,
   automationExecutionPreview,
-  automationExecutionTimeLabel,
+  automationTimeLabel,
   groupAutomationExecutions,
 } from "@/features/automations/lib/executionView";
 import type {
@@ -78,15 +78,11 @@ export function AutomationExecutionHistory({
 }: AutomationExecutionHistoryProps) {
   const { locale, t } = useI18n();
   const [actionsOpen, setActionsOpen] = useState(false);
-  const groupedExecutions = useMemo(
-    () =>
-      groupAutomationExecutions(executions, {
-        locale,
-        todayLabel: t("automationHistory.day.today"),
-        yesterdayLabel: t("automationHistory.day.yesterday"),
-      }),
-    [executions, locale, t],
-  );
+  const groupedExecutions = groupAutomationExecutions(executions, {
+    locale,
+    todayLabel: t("automationHistory.day.today"),
+    yesterdayLabel: t("automationHistory.day.yesterday"),
+  });
 
   if (!selected) {
     return (
@@ -162,7 +158,7 @@ export function AutomationExecutionHistory({
               </span>
               <span>
                 <small>{t("automationHistory.overview.next")}</small>
-                <strong>{selected.nextFireTime || "--"}</strong>
+                <strong>{automationTimeLabel(selected.nextFireAt)}</strong>
               </span>
             </div>
           </div>
@@ -316,7 +312,7 @@ export function AutomationExecutionHistory({
                               className={styles.executionSummary}
                               onClick={(event) => onView(item, event.currentTarget)}
                             >
-                              <time>{automationExecutionTimeLabel(item, locale)}</time>
+                              <time>{automationTimeLabel(item.startedAt, "short")}</time>
                               <span className={`${styles.status} ${styles[item.status]}`}>
                                 {t(`automationHistory.status.${item.status}`)}
                               </span>
