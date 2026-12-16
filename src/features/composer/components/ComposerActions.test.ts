@@ -52,7 +52,6 @@ describe("ComposerActions", () => {
     isCapturingDesktopScreenshot: false,
     speechListening: false,
     speechSupported: true,
-    speechStatus: "ready",
     sendDisabled: false,
     onAccessLevelChange: jest.fn(),
     onControlParamsChange: jest.fn(),
@@ -197,9 +196,8 @@ describe("ComposerActions", () => {
 
     expect(html).toContain("composer-connector-stack-btn");
     expect(html).toContain("composer-connector-avatar-stack");
-    expect(html).toContain("Connector 1");
+    // 头像不再各自带 title：详情不随 hover 展示，在选择器里看。
     expect(html).toContain('data-unavailable="true"');
-    expect(html).toContain("status.account_disconnected");
     // 堆叠与展开偏移由 CSS 变量驱动，展开只靠绝对定位的 transform，不占用布局
     expect(html).toContain("--connector-avatar-count:2");
     expect(html).toContain("--connector-avatar-index:1");

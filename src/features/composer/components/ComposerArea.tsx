@@ -1371,7 +1371,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   hasUploadingAttachments={hasUploadingAttachments}
                   speechListening={speechListening}
                   speechSupported={speechSupported}
-                  speechStatus={speechStatus}
                   sendDisabled={sendDisabled}
                   onAccessLevelChange={handleAccessLevelChange}
                   onControlParamsChange={setControlParams}

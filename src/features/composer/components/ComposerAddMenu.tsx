@@ -4,7 +4,7 @@ import composerPresentation from "@/features/composer/components/ComposerPresent
 import { skillDisplayName, skillPackageDisplayName } from "@/shared/utils/skillDisplayName";
 import { SkinVisual } from "@/shared/ui/SkinVisual";
 import React, { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Input, Popover } from "antd";
+import { Input, Popover, Tooltip } from "antd";
 import { useChatReferenceCandidates } from "@/features/chats/hooks/useChatReferenceCandidates";
 import { CHAT_REFERENCE_LIMIT } from "@/features/chats/lib/chatReferenceCandidates";
 import { formatChatTimeLabel } from "@/features/chats/lib/chatListFormatter";
@@ -936,7 +936,6 @@ export const AddMenuTrigger: React.FC<AddMenuTriggerProps> = (props) => {
       aria-label={t("composer.addMenu.open")}
       aria-haspopup={mobile ? "dialog" : "menu"}
       aria-expanded={open}
-      title={t("composer.addMenu.open")}
     >
       <SkinVisual slot="chat.attach">
         <MaterialIcon name="add" />
@@ -969,18 +968,22 @@ export const AddMenuTrigger: React.FC<AddMenuTriggerProps> = (props) => {
     );
   }
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      trigger="click"
-      placement="topLeft"
-      align={{ overflow: { adjustX: true, adjustY: true, shiftY: true } }}
-      arrow={false}
-      destroyOnHidden
-      classNames={{ root: presentationClasses("composer-add-menu-overlay") }}
-      content={panel}
-    >
-      {trigger}
-    </Popover>
+    <Tooltip title={t("composer.addMenu.tooltip")}>
+      <span className="tw:inline-flex tw:flex-none">
+        <Popover
+          open={open}
+          onOpenChange={setOpen}
+          trigger="click"
+          placement="topLeft"
+          align={{ overflow: { adjustX: true, adjustY: true, shiftY: true } }}
+          arrow={false}
+          destroyOnHidden
+          classNames={{ root: presentationClasses("composer-add-menu-overlay") }}
+          content={panel}
+        >
+          {trigger}
+        </Popover>
+      </span>
+    </Tooltip>
   );
 };

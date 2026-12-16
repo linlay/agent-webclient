@@ -72,7 +72,6 @@ const baseProps = {
   hasUploadingAttachments: false,
   speechListening: false,
   speechSupported: false,
-  speechStatus: "ready",
   sendDisabled: false,
   onAccessLevelChange: jest.fn(),
   onControlParamsChange: jest.fn(),

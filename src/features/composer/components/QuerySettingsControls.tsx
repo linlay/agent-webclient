@@ -603,6 +603,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     setModelSaveFeedback(null);
   }, [agentKey, state.chatId]);
 
+  const mobile = isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname);
   const accessLabel = t(`composer.query.access.${accessLevel}`);
   const accessButtonTitle = compact
     ? `${t("composer.query.access.title")} · ${accessLabel}`
@@ -698,16 +699,22 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       ].filter(Boolean).join(" · ")
     : modelFeedbackText || modelErrorText || t("composer.query.model.title");
   const modelButtonDisabled = disabled || modelSaveFeedback === "switching";
-  const showModelTooltip = compact && !modelMenuOpen;
+  const showModelTooltip = !modelMenuOpen;
   const showSavedTooltip = showModelTooltip && modelSaveFeedback === "saved";
   const modelTooltip = showModelTooltip &&
-    (showSavedTooltip || !isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname)) ? (
+    (showSavedTooltip || !mobile) ? (
     modelFeedbackText ? (
       <div>{modelFeedbackText}</div>
     ) : (
       <div>
-        <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
-        <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
+        <div>{t("composer.query.model.tooltip")}</div>
+        {modelErrorText ? <div>{modelErrorText}</div> : null}
+        {compact ? (
+          <>
+            <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
+            <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
+          </>
+        ) : null}
       </div>
     )
   ) : undefined;
@@ -910,42 +917,49 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     setLoadAttempt((attempt) => attempt + 1);
   };
 
+  const accessDropdown = (
+    <Dropdown
+      disabled={accessDisabled || accessPending}
+      open={accessMenuOpen && !accessDisabled && !accessPending}
+      onOpenChange={setAccessMenuOpen}
+      menu={{
+        className: presentationClasses("query-settings-menu"),
+        items: accessItems,
+        onClick: ({ key }) => onAccessLevelChange(key as QueryAccessLevel),
+        selectedKeys: [accessLevel],
+      }}
+      placement="topRight"
+      trigger={["click"]}
+    >
+      <UiButton
+        className={`${compact ? QUERY_SETTINGS_ICON_BUTTON_CLASS : `${QUERY_SETTINGS_BUTTON_CLASS} ui-icon-hover-24`} ${ACCESS_LEVEL_BUTTON_CLASS[accessLevel]}`.trim()}
+        variant="ghost"
+        size="sm"
+        iconOnly={compact}
+        disabled={accessDisabled || accessPending}
+        loading={accessPending}
+        aria-label={compact ? accessButtonTitle : undefined}
+        onClick={(event) => event.preventDefault()}
+      >
+        <MaterialIcon
+          name={ACCESS_LEVEL_ICON[accessLevel]}
+          className={compact ? undefined : "ui-icon-hover-24-target"}
+        />
+        {!compact && <>
+          <span>{accessLabel}</span>
+          <MaterialIcon name="expand_more" />
+        </>}
+      </UiButton>
+    </Dropdown>
+  );
+
   return (
     <div className={QUERY_SETTINGS_CONTROLS_CLASS}>
-      {(interactionConfig?.accessLevel ?? true) && <Dropdown
-        disabled={accessDisabled || accessPending}
-        open={accessMenuOpen && !accessDisabled && !accessPending}
-        onOpenChange={setAccessMenuOpen}
-        menu={{
-          className: presentationClasses("query-settings-menu"),
-          items: accessItems,
-          onClick: ({ key }) => onAccessLevelChange(key as QueryAccessLevel),
-          selectedKeys: [accessLevel],
-        }}
-        placement="topRight"
-        trigger={["click"]}
-      >
-        <UiButton
-          className={`${compact ? QUERY_SETTINGS_ICON_BUTTON_CLASS : `${QUERY_SETTINGS_BUTTON_CLASS} ui-icon-hover-24`} ${ACCESS_LEVEL_BUTTON_CLASS[accessLevel]}`.trim()}
-          variant="ghost"
-          size="sm"
-          iconOnly={compact}
-          disabled={accessDisabled || accessPending}
-          loading={accessPending}
-          title={accessButtonTitle}
-          aria-label={compact ? accessButtonTitle : undefined}
-          onClick={(event) => event.preventDefault()}
-        >
-          <MaterialIcon
-            name={ACCESS_LEVEL_ICON[accessLevel]}
-            className={compact ? undefined : "ui-icon-hover-24-target"}
-          />
-          {!compact && <>
-            <span>{accessLabel}</span>
-            <MaterialIcon name="expand_more" />
-          </>}
-        </UiButton>
-      </Dropdown>}
+      {(interactionConfig?.accessLevel ?? true) && (mobile ? accessDropdown : (
+        <Tooltip title={t("composer.query.access.tooltip")}>
+          <span className="tw:inline-flex tw:flex-none">{accessDropdown}</span>
+        </Tooltip>
+      ))}
       {shouldShowModelControls ? (
         <Tooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} open={!modelTooltip ? false : showSavedTooltip || undefined}>
           <span
@@ -979,7 +993,6 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                 iconOnly={compact}
                 disabled={modelButtonDisabled}
                 style={compact && modelButtonDisabled ? { pointerEvents: "none" } : undefined}
-                title={compact ? undefined : modelButtonTitle}
                 aria-label={modelButtonTitle}
                 onClick={(event) => event.preventDefault()}
               >

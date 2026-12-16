@@ -4,7 +4,8 @@
     { "text": "Webclient", "reason": "产品品牌字样。" }
   ],
   "src/features/composer/components/ComposerActions.tsx": [
-    { "text": "Shift + Tab", "reason": "键盘快捷键组合。" }
+    { "text": "Shift + Tab", "reason": "键盘快捷键组合。" },
+    { "text": "Enter", "reason": "键盘快捷键组合。" }
   ],
   "src/features/skills/components/SkillConsole.tsx": [
     { "text": "skill-id", "reason": "技能 ID 的格式示例。" }

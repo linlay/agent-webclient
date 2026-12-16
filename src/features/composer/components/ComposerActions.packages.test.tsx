@@ -42,7 +42,7 @@ test("Actions forwards bulk selection and locked member IDs to the real package 
       currentChatId="chat" currentAgentKey="agent" isMainChatRunning={false} selectedSkillIds={["word"]}
       lockedSkillIds={["word"]} onSelectSkills={onSelectSkills} onSelectSkill={jest.fn()}
       dictationEnabled={false} hasUploadingAttachments={false} speechListening={false} speechSupported={false}
-      speechStatus="ready" sendDisabled={false} onAccessLevelChange={jest.fn()} onControlParamsChange={jest.fn()}
+      sendDisabled={false} onAccessLevelChange={jest.fn()} onControlParamsChange={jest.fn()}
       onModelOverrideChange={jest.fn()} onTogglePlanningMode={jest.fn()} onEditingModeChange={jest.fn()} onAddReference={jest.fn()}
     />));
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="composer.addMenu.open"]')!.click());

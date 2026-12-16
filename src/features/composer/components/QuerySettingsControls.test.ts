@@ -1175,10 +1175,10 @@ describe("QuerySettingsControls", () => {
       onAccessLevelChange:jest.fn(), onModelOverrideChange:jest.fn(),
     }));
     if (mode === "KBASE") {
-      expect(html).not.toContain("设置本次运行权限");
+      expect(html).not.toContain('data-material-icon="front_hand"');
       expect(html).not.toContain("选择模型和思考深度");
     } else {
-      expect(html).toContain("设置本次运行权限");
+      expect(html).toContain('data-material-icon="front_hand"');
       expect(html).toContain("选择模型和思考深度");
     }
   });

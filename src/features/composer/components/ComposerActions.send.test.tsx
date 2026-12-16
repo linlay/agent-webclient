@@ -25,7 +25,7 @@ function renderActions(overrides: Record<string, unknown> = {}) {
     currentChatId="chat" currentAgentKey="agent" isMainChatRunning={false} selectedSkillIds={["word"]}
     lockedSkillIds={["word"]} onSelectSkills={jest.fn()} onSelectSkill={jest.fn()}
     dictationEnabled={false} hasUploadingAttachments={false} speechListening={false} speechSupported={false}
-    speechStatus="ready" sendDisabled={false}
+    sendDisabled={false}
     onAccessLevelChange={jest.fn()} onControlParamsChange={jest.fn()}
     onModelOverrideChange={jest.fn()} onTogglePlanningMode={jest.fn()} onEditingModeChange={jest.fn()} onAddReference={jest.fn()}
     {...overrides}

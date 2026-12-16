@@ -85,9 +85,9 @@ describe("QuerySettingsControls menus", () => {
   });
 
   const accessTrigger = () =>
-    container.querySelector<HTMLButtonElement>('[title="composer.query.access.title"]')!;
+    container.querySelector<HTMLButtonElement>(".query-settings-btn:not(.query-model-btn)")!;
   const modelTrigger = () =>
-    container.querySelector<HTMLButtonElement>('[title="composer.query.model.title"]')!;
+    container.querySelector<HTMLButtonElement>(".query-model-btn")!;
   const openMenu = (name: "access" | "model") =>
     container.querySelector(`[data-open-menu="${name}"]`);
 

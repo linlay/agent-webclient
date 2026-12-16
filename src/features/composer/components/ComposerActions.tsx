@@ -26,7 +26,7 @@ import { useAgentConnectors } from "@/features/connectors/hooks/useAgentConnecto
 import { useConnectorPickerCatalog } from "@/features/connectors/hooks/useConnectorPickerCatalog";
 import { ConnectorIcon } from "@/features/connectors/components/ConnectorIcon";
 import { AgentConnectorPicker } from "@/features/connectors/components/AgentConnectorPicker";
-import { connectorOptionStatus, orderConnectorsBuiltinLast } from "@/features/connectors/lib/connectorSelection";
+import { orderConnectorsBuiltinLast } from "@/features/connectors/lib/connectorSelection";
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { useOptionalAppContext } from "@/app/state/AppContext";
@@ -107,7 +107,6 @@ interface ComposerActionsProps extends Omit<
   hasUploadingAttachments: boolean;
   speechListening: boolean;
   speechSupported: boolean;
-  speechStatus: string;
   sendDisabled: boolean;
   onAccessLevelChange: (value: QueryAccessLevel) => void;
   onControlParamsChange: (params: Record<string, unknown>) => void;
@@ -159,7 +158,6 @@ const ComposerActionsPure: React.FC<
   hasUploadingAttachments,
   speechListening,
   speechSupported,
-  speechStatus,
   sendDisabled,
   onAccessLevelChange,
   onControlParamsChange,
@@ -222,6 +220,9 @@ const ComposerActionsPure: React.FC<
     [],
   );
   const mobile = isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname);
+  // 移动端没有 hover，不挂 tooltip。
+  const withTooltip = (title: React.ReactNode, node: React.ReactElement) =>
+    mobile ? node : <Tooltip title={title}>{node}</Tooltip>;
 
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [connectorPickerSession, setConnectorPickerSession] = useState(0);
@@ -259,53 +260,59 @@ const ComposerActionsPure: React.FC<
           : undefined;
 
   // 运行中这颗按钮代表“把当前文本/附件引导给正在跑的 Run”，走 direct steer，
-  // 与输入框的 ⌘/Ctrl+Enter 一致；空闲时仍是普通发送，交给 handleSend 自己路由。
-  const renderSendButton = (directSteer: boolean) => (
-    <UiButton
-      className={SEND_BUTTON_CLASS}
-      id={presentationClasses("send-btn")}
-      variant="primary"
-      size="sm"
-      iconOnly
-      disabled={sendDisabled}
-      onClick={() => (directSteer ? handleSend(true) : handleSend())}
-      aria-label={
-        directSteer ? t("composer.steer.submit") : t("composer.actions.send")
-      }
-      title={directSteer ? t("composer.steer.shortcut") : undefined}
-    >
-      <SkinVisual slot="chat.send">
-        <MaterialIcon name="arrow_upward" />
-      </SkinVisual>
-    </UiButton>
-  );
+  // 与输入框的 Enter 一致；空闲时仍是普通发送，交给 handleSend 自己路由。
+  const renderSendButton = (directSteer: boolean) =>
+    withTooltip(
+      <span>
+        {directSteer ? t("composer.steer.submit") : t("composer.actions.send")}{" "}
+        <code className={PLAN_TOGGLE_SHORTCUT_CLASS}>Enter</code>
+      </span>,
+      <UiButton
+        className={SEND_BUTTON_CLASS}
+        id={presentationClasses("send-btn")}
+        variant="primary"
+        size="sm"
+        iconOnly
+        disabled={sendDisabled}
+        onClick={() => (directSteer ? handleSend(true) : handleSend())}
+        aria-label={
+          directSteer ? t("composer.steer.submit") : t("composer.actions.send")
+        }
+      >
+        <SkinVisual slot="chat.send">
+          <MaterialIcon name="arrow_upward" />
+        </SkinVisual>
+      </UiButton>,
+    );
 
   // 运行中同样保留语音输入：听写只写草稿，不发起 Run；语音通话模式下不展示。
   const voiceInputButton =
-    dictationEnabled && speechSupported && !isVoiceMode ? (
-      <UiButton
-        className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}
-        variant="secondary"
-        size="sm"
-        iconOnly
-        disabled={interactionDisabled || isFrontendActive}
-        onClick={toggleSpeechInput}
-        aria-label={
-          speechListening
-            ? t("composer.actions.stopVoiceInput")
-            : t("composer.actions.voiceInput")
-        }
-        title={
+    dictationEnabled && speechSupported && !isVoiceMode
+      ? withTooltip(
           isFrontendActive
             ? t("composer.actions.voiceInputDisabled.frontendActive")
-            : speechStatus
-        }
-      >
-        <SkinVisual slot="chat.voice">
-          <MaterialIcon name="mic" />
-        </SkinVisual>
-      </UiButton>
-    ) : null;
+            : speechListening
+              ? t("composer.actions.stopVoiceInput")
+              : t("composer.actions.voiceInputTooltip"),
+          <UiButton
+            className={`${VOICE_BUTTON_BASE_CLASS} ${voiceButtonStateClass}`}
+            variant="secondary"
+            size="sm"
+            iconOnly
+            disabled={interactionDisabled || isFrontendActive}
+            onClick={toggleSpeechInput}
+            aria-label={
+              speechListening
+                ? t("composer.actions.stopVoiceInput")
+                : t("composer.actions.voiceInput")
+            }
+          >
+            <SkinVisual slot="chat.voice">
+              <MaterialIcon name="mic" />
+            </SkinVisual>
+          </UiButton>,
+        )
+      : null;
 
   const handleConnectorTriggerClick = () => {
     if (!mobile) return;
@@ -335,6 +342,8 @@ const ComposerActionsPure: React.FC<
       />
     </div>
   );
+  // 头像不再各自带原生 title：与按钮级 tooltip 会同时弹出，详情在选择器里看。
+  const connectorTooltip = `${t("composer.connectors.tooltip")} · ${t("composer.connectors.enabledCount", { count: enabledConnectors.length })}`;
   const connectorStackButton = (
     <button
       type="button"
@@ -351,23 +360,18 @@ const ComposerActionsPure: React.FC<
       onClick={handleConnectorTriggerClick}
     >
       <span className={presentationClasses("composer-connector-avatar-stack")}>
-        {connectorStackItems.map((connector, index) => {
-          const name = connector.name || connector.id;
-          const status = connectorOptionStatus(connector);
-          return (
-            <span
-              key={connector.id}
-              className={presentationClasses("composer-connector-avatar-item")}
-              data-unavailable={connector.availability?.state === "unavailable" || undefined}
-              style={{
-                "--connector-avatar-index": index,
-              } as React.CSSProperties}
-              title={status ? `${name} · ${t(`composer.addMenu.connectors.status.${status}`)}` : name}
-            >
-              <ConnectorIcon item={connector} size={16} />
-            </span>
-          );
-        })}
+        {connectorStackItems.map((connector, index) => (
+          <span
+            key={connector.id}
+            className={presentationClasses("composer-connector-avatar-item")}
+            data-unavailable={connector.availability?.state === "unavailable" || undefined}
+            style={{
+              "--connector-avatar-index": index,
+            } as React.CSSProperties}
+          >
+            <ConnectorIcon item={connector} size={16} />
+          </span>
+        ))}
       </span>
     </button>
   );
@@ -467,22 +471,26 @@ const ComposerActionsPure: React.FC<
                     </BottomSheet>
                   </>
                 ) : (
-                  <Popover
-                    open={connectorPickerOpen}
-                    onOpenChange={setConnectorPickerOpen}
-                    trigger={["click"]}
-                    placement="topLeft"
-                    arrow={false}
-                    destroyOnHidden
-                    classNames={{
-                      root: presentationClasses(
-                        "composer-connector-picker-popover",
-                      ),
-                    }}
-                    content={connectorPickerContent}
-                  >
-                    {connectorStackButton}
-                  </Popover>
+                  <Tooltip title={connectorTooltip}>
+                    <span className="tw:inline-flex tw:flex-none">
+                      <Popover
+                        open={connectorPickerOpen}
+                        onOpenChange={setConnectorPickerOpen}
+                        trigger={["click"]}
+                        placement="topLeft"
+                        arrow={false}
+                        destroyOnHidden
+                        classNames={{
+                          root: presentationClasses(
+                            "composer-connector-picker-popover",
+                          ),
+                        }}
+                        content={connectorPickerContent}
+                      >
+                        {connectorStackButton}
+                      </Popover>
+                    </span>
+                  </Tooltip>
                 )
               )}
               {editingMode && canUseEditingMode ? (
@@ -543,21 +551,24 @@ const ComposerActionsPure: React.FC<
             {!sendDisabled && !isVoiceMode ? (
               renderSendButton(true)
             ) : (
-              <UiButton
-                className={INTERRUPT_BUTTON_CLASS}
-                id="interrupt-btn"
-                variant="ghost"
-                color="danger"
-                size="sm"
-                iconOnly
-                disabled={interruptDisabled}
-                onClick={() => void interruptCurrentRun()}
-                aria-label={t("composer.actions.interrupt")}
-              >
-                <SkinVisual slot="chat.stop" size={28}>
-                  <MaterialIcon name="stop_circle" style={{ fontSize: 28 }} />
-                </SkinVisual>
-              </UiButton>
+              withTooltip(
+                t("composer.actions.interrupt"),
+                <UiButton
+                  className={INTERRUPT_BUTTON_CLASS}
+                  id="interrupt-btn"
+                  variant="ghost"
+                  color="danger"
+                  size="sm"
+                  iconOnly
+                  disabled={interruptDisabled}
+                  onClick={() => void interruptCurrentRun()}
+                  aria-label={t("composer.actions.interrupt")}
+                >
+                  <SkinVisual slot="chat.stop" size={28}>
+                    <MaterialIcon name="stop_circle" style={{ fontSize: 28 }} />
+                  </SkinVisual>
+                </UiButton>,
+              )
             )}
           </>
         ) : !isVoiceMode ? (

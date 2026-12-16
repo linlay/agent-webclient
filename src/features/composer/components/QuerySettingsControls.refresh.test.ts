@@ -52,7 +52,7 @@ describe("Composer model refresh click", () => {
       accessLevel: "ask_for_approval", modelOverride: { key: "embedded" }, interactionConfig: interactionDefaults("CODER"),
       onAccessLevelChange: jest.fn(), onModelOverrideChange: jest.fn(),
     })));
-    await act(async () => container.querySelector<HTMLButtonElement>('[title="composer.query.model.title"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>(".query-model-btn")!.click());
     // 模型列表在一级菜单直接展开，刷新入口打开后即可见，不需要再悬停子菜单。
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(button()).not.toBeNull();
@@ -115,7 +115,7 @@ describe("Composer model refresh click", () => {
     expect(container.textContent).toContain("Saved Model");
     expect(container.textContent).toContain("composer.query.reasoning.HIGH");
     expect(container.textContent).not.toContain("composer.query.reasoning.MEDIUM");
-    await act(async () => container.querySelector<HTMLButtonElement>('[title="composer.query.model.title"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>(".query-model-btn")!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     await act(async () => button().click());
     expect(onChange.mock.calls.every(([value]) => value.key === "saved-model" && value.reasoningEffort === "HIGH")).toBe(true);
