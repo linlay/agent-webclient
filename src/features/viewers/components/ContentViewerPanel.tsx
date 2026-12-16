@@ -458,12 +458,19 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
         }
       : {}),
   }), [chatId, documentAgentKey, documentLinkBase, onOpenTarget]);
+  const fileRequestKey = target.type === "file" ? `${target.agentKey}:${target.path}` : "";
   const fileRequest = React.useMemo(
     () => target.type === "file"
       ? { agentKey: target.agentKey, path: target.path }
       : undefined,
-    [target],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fileRequestKey],
   );
+  // 加载 effect 只认文档身份和会影响加载分支的字段：调用方每次渲染传入新 target 引用时不再反复重拉。
+  const documentLoadKey = target.type === "file"
+    ? `file:${fileRequestKey}`
+    : `resource:${target.url}:${target.contentKind ?? ""}:${target.documentKind ?? ""}:${target.mimeType ?? ""}:${target.revision ?? ""}`;
+  const loadedDocumentKeyRef = React.useRef("");
   const workspaceFileResponse =
     fileRequest &&
     workspaceFile?.agentKey === fileRequest.agentKey &&
@@ -579,23 +586,31 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   }, [contentKind, viewerUrl, mediaUrl, documentReloadRequest]);
 
   React.useEffect(() => {
-    setWorkspaceFile(null);
-    setResourceHtmlContent(null);
-    setSavedTextContent("");
-    setDocumentRevision("");
-    setResourceDocumentKind(undefined);
-    setResourceMimeType("");
-    setResourceSizeBytes(undefined);
-    setDocumentSaving(false);
-    setDocumentAnnotationCount(0);
-    setBrowserImageState({ dirty: false, busy: false, annotationCount: 0 });
+    // 同一文档的重新加载（轮询、失效通知、手动重载）不清空内容也不进 loading，
+    // 否则编辑器会被卸载再挂载，内容看起来一直在闪。
+    const isReload = loadedDocumentKeyRef.current === documentLoadKey;
+    loadedDocumentKeyRef.current = documentLoadKey;
+    setTextError("");
+    if (!isReload) {
+      setWorkspaceFile(null);
+      setResourceHtmlContent(null);
+      setSavedTextContent("");
+      setDocumentRevision("");
+      setResourceDocumentKind(undefined);
+      setResourceMimeType("");
+      setResourceSizeBytes(undefined);
+      setDocumentSaving(false);
+      setDocumentAnnotationCount(0);
+      setBrowserImageState({ dirty: false, busy: false, annotationCount: 0 });
+    }
 
     if (fileRequest) {
       let disposed = false;
-      setTextLoading(true);
-      setTextError("");
-      setTextContent("");
-      setTextTruncated(false);
+      if (!isReload) {
+        setTextLoading(true);
+        setTextContent("");
+        setTextTruncated(false);
+      }
 
       void getAgentFile(fileRequest)
         .then((response) => {
@@ -630,18 +645,20 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
       target.type !== "resource" ||
       (target.contentKind !== "text" && target.contentKind !== "html")
     ) {
-      setTextContent("");
-      setTextTruncated(false);
-      setTextLoading(false);
-      setTextError("");
+      if (!isReload) {
+        setTextContent("");
+        setTextTruncated(false);
+        setTextLoading(false);
+      }
       return;
     }
 
     const controller = new AbortController();
-    setTextLoading(true);
-    setTextError("");
-    setTextContent("");
-    setTextTruncated(false);
+    if (!isReload) {
+      setTextLoading(true);
+      setTextContent("");
+      setTextTruncated(false);
+    }
 
     void readViewerResourceDocument(target.url, chatId, controller.signal, teamChat)
       .then((document) => {
@@ -678,7 +695,8 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
       });
 
     return () => controller.abort();
-  }, [chatId, documentReloadRequest, fileRequest, target, teamChat]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, documentLoadKey, documentReloadRequest, teamChat]);
 
   React.useEffect(() => {
     if (target.type !== "resource") return;
@@ -709,7 +727,8 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
         if (!controller.signal.aborted) setTextLoading(false);
       });
     return () => controller.abort();
-  }, [chatId, documentReloadRequest, target, teamChat]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, documentLoadKey, documentReloadRequest, teamChat]);
 
   React.useEffect(() => {
     if (

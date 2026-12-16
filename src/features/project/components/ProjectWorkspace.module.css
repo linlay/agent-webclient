@@ -118,7 +118,7 @@
   cursor: default;
   text-align: left;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 :global(.project-tree-row):hover { background: var(--bg-hover); }
@@ -136,6 +136,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 搜索结果行：文件名不省略，目录路径靠右单行省略，命中片段高亮。 */
+:global(.project-search-row) :global(.project-tree-name) {
+  flex: 0 1 auto;
+}
+
+:global(.project-search-path) {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+:global(.project-search-match) {
+  color: var(--accent-electric);
 }
 
 :global(.project-tree-change-dot) {
