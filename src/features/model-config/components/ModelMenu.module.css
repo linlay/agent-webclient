@@ -160,6 +160,11 @@ html[data-theme="dark"] .query-model-menu-icon:global(.is-monochrome) {
     width: 16px;
     height: 16px;
     background: url("./model-vision.png") center / contain no-repeat;
+    filter: saturate(55%) contrast(70%);
+}
+
+html[data-theme="dark"] .query-model-menu-vision {
+    filter: saturate(55%) contrast(55%) brightness(1.25);
 }
 
 .query-model-menu-name {
