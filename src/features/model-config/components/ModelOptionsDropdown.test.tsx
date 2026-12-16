@@ -13,7 +13,11 @@ const select = jest.fn();
 const refresh = jest.fn();
 const openChange = jest.fn();
 const items = () => buildModelMenuItems({
-  models: [{ key: "a", name: "Model A" }, { key: "b", name: "Model B with a long provider name" }],
+  models: [
+    { key: "a", name: "Model A", isVision: true },
+    { key: "b", name: "Model B with a long provider name", isVision: false },
+    { key: "c", name: "Model C" },
+  ],
   reasoningEfforts: [{ key: "HIGH", label: "High" }, { key: "MEDIUM", label: "Medium" }],
   modelOverride: { key: "a", reasoningEffort: "HIGH" },
   modelListAction: { label: "Refresh models", onTrigger: refresh }, status: "loaded", t: key => key,
@@ -44,6 +48,17 @@ function modelRow(text: string) {
 function menuItemRows() {
   return [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item")];
 }
+it.each(["/", "/mobile"])("marks only vision models next to their name on %s", async path => {
+  window.history.replaceState({}, "", path);
+  await open();
+  const row = path === "/" ? modelRow : option;
+  const icon = row("Model A").querySelector('[data-model-name] + [role="img"]');
+  expect(icon?.getAttribute("aria-label")).toBe("composer.query.model.vision");
+  expect(icon?.getAttribute("title")).toBe("composer.query.model.vision");
+  for (const model of ["Model B", "Model C"]) {
+    expect(row(model).querySelector(".query-model-menu-vision")).toBeNull();
+  }
+});
 it("lists reasoning, speed mode and models inline in the same pane", async () => {
   await open();
   // 分组标题和档位选项都在同一层：没有二级菜单，也没有返回按钮。

@@ -147,6 +147,21 @@ html[data-theme="dark"] .query-model-menu-icon:global(.is-monochrome) {
     min-width: 0;
 }
 
+.query-model-menu-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.query-model-menu-vision {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: url("./model-vision.png") center / contain no-repeat;
+}
+
 .query-model-menu-name {
     overflow: hidden;
     color: var(--text-main);

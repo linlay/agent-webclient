@@ -1398,6 +1398,7 @@ export const enUSMessages = {
   "composer.query.model.default": "Default model",
   "composer.query.model.empty": "No models available",
   "composer.query.model.group": "Models",
+  "composer.query.model.vision": "Supports image recognition",
   "composer.query.model.tooltipLabel": "Model",
   "composer.query.model.loadFailed": "Failed to load models. Reopen to retry",
   "composer.query.model.loading": "Loading models...",

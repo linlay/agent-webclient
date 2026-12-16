@@ -14,7 +14,7 @@ export interface AgentEditorModelOption extends ModelMenuOption {
   reasoningEfforts?: string[];
 }
 
-// Native menu entries only carry presentation fields and optional service tiers.
+// Native menu entries include isVision. Older platforms may omit it.
 // External engines expose their own session configuration via agentEngine.ts.
 export interface CoderModelOption extends ModelMenuOption {
   modelId?: string;

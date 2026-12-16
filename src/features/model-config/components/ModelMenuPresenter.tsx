@@ -140,27 +140,34 @@ export function buildModelMenuItems({
     ...models.map((model) => {
       const key = toModelOptionText(model.key);
       const presentation = resolveModelPresentation(model);
+      const visionLabel = model.isVision === true ? t("composer.query.model.vision") : "";
       return {
         key: `model:${encodeURIComponent(key)}`,
-        label: React.createElement(
-          "span",
-          { className: MODEL_MENU_ITEM_CLASS },
-          React.createElement("img", {
-            className: presentationClasses(`query-model-menu-icon${presentation.isMonochrome ? " is-monochrome" : ""}`),
-            src: presentation.icon,
-            alt: "",
-            "aria-hidden": true,
-          }),
-          React.createElement(
-            "span",
-            { className: presentationClasses("query-model-menu-copy") },
-            React.createElement(
-              "span",
-              { className: presentationClasses("query-model-menu-name"), "data-model-name": true },
-              getModelDisplayName(model),
-            ),
-            React.createElement("span", { className: presentationClasses("query-model-menu-provider") }, presentation.provider),
-          ),
+        label: (
+          <span className={MODEL_MENU_ITEM_CLASS}>
+            <img
+              className={presentationClasses(`query-model-menu-icon${presentation.isMonochrome ? " is-monochrome" : ""}`)}
+              src={presentation.icon}
+              alt=""
+              aria-hidden
+            />
+            <span className={presentationClasses("query-model-menu-copy")}>
+              <span className={presentationClasses("query-model-menu-title")}>
+                <span className={presentationClasses("query-model-menu-name")} data-model-name>
+                  {getModelDisplayName(model)}
+                </span>
+                {visionLabel && (
+                  <span
+                    className={presentationClasses("query-model-menu-vision")}
+                    role="img"
+                    aria-label={visionLabel}
+                    title={visionLabel}
+                  />
+                )}
+              </span>
+              <span className={presentationClasses("query-model-menu-provider")}>{presentation.provider}</span>
+            </span>
+          </span>
         ),
         extra: activeModelKey === key ? React.createElement(MaterialIcon, { name: "check" }) : null,
       };
