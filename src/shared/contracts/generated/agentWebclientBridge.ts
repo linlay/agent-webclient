@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:bb777b98a7b061d6a3185a1b5f90e8169efc4d98363f6b85444d62ee0c63c5ce
+// sha256:0ca2b5cce189e6d57c70056ea7f7475af501f81ee6031ad0bd6e880774bbc378
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -995,3 +995,87 @@ export type AgentWebclientTerminalHostBridge = {
     listener: (event: AgentWebclientTerminalShortcutEvent) => void,
   ): () => void;
 };
+
+// Independent native host bridge for fullscreen media/diagram lightbox preview.
+export const DESKTOP_MEDIA_PREVIEW_GLOBAL = "__DESKTOP_MEDIA_PREVIEW__" as const;
+export const DESKTOP_MEDIA_PREVIEW_CHANNEL = "desktop.mediaPreview.open" as const;
+export const DESKTOP_MEDIA_PREVIEW_EVENT_CHANNEL = "desktop.mediaPreview.opened" as const;
+export const DESKTOP_MEDIA_PREVIEW_MAX_DATA_URL_LENGTH = 8 * 1024 * 1024;
+
+export type DesktopMediaPreviewRequest = {
+  dataUrl: string;
+  mimeType: "image/svg+xml" | "image/png";
+  width?: number;
+  height?: number;
+  backgroundColor?: string;
+  title?: string;
+};
+
+export type DesktopMediaPreviewResult = {
+  ok: boolean;
+  message?: string;
+};
+
+export type DesktopMediaPreviewBridge = {
+  readonly version: 1;
+  open(input: DesktopMediaPreviewRequest): Promise<DesktopMediaPreviewResult>;
+};
+
+export function parseDesktopMediaPreviewRequest(
+  value: unknown,
+): DesktopMediaPreviewRequest | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const input = value as Record<string, unknown>;
+  const allowedKeys = new Set(["dataUrl", "mimeType", "width", "height", "backgroundColor", "title"]);
+  if (Object.keys(input).some((key) => !allowedKeys.has(key))) return null;
+
+  const mimeType = input.mimeType;
+  if (mimeType !== "image/svg+xml" && mimeType !== "image/png") return null;
+
+  const dataUrl = input.dataUrl;
+  if (
+    typeof dataUrl !== "string" ||
+    dataUrl.length === 0 ||
+    dataUrl.length > DESKTOP_MEDIA_PREVIEW_MAX_DATA_URL_LENGTH
+  ) {
+    return null;
+  }
+  const expectedPrefix =
+    mimeType === "image/svg+xml" ? "data:image/svg+xml;" : "data:image/png;base64,";
+  if (!dataUrl.startsWith(expectedPrefix)) return null;
+
+  const result: DesktopMediaPreviewRequest = { dataUrl, mimeType };
+
+  for (const dimensionKey of ["width", "height"] as const) {
+    const rawDimension = input[dimensionKey];
+    if (rawDimension !== undefined) {
+      if (
+        typeof rawDimension !== "number" ||
+        !Number.isFinite(rawDimension) ||
+        rawDimension <= 0 ||
+        rawDimension > 32768
+      ) {
+        return null;
+      }
+      result[dimensionKey] = Math.ceil(rawDimension);
+    }
+  }
+
+  if (input.backgroundColor !== undefined) {
+    if (
+      typeof input.backgroundColor !== "string" ||
+      !/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(input.backgroundColor.trim())
+    ) {
+      return null;
+    }
+    result.backgroundColor = input.backgroundColor.trim();
+  }
+
+  if (input.title !== undefined) {
+    if (typeof input.title !== "string" || input.title.length > 200) return null;
+    const trimmed = input.title.trim();
+    if (trimmed) result.title = trimmed;
+  }
+
+  return result;
+}

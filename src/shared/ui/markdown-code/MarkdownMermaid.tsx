@@ -1,21 +1,34 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { ConfigProvider } from "antd";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, MutableRefObject, PointerEvent as ReactPointerEvent } from "react";
 import { BusyInk } from "../BusyInk";
 import { MaterialIcon } from "../MaterialIcon";
 import { UiButton } from "../UiButton";
 import { useI18n } from "@/shared/i18n";
+import {
+  createMermaidPreviewPayload,
+  svgToPngBlob,
+  type MermaidPreviewPayload,
+} from "./mermaidExport";
+import {
+  buildMermaidRenderConfig,
+  enhanceMermaidSvg,
+  ensureMermaidElkRegistered,
+  extractMermaidSvgNaturalWidth,
+  readDocumentMermaidPalette,
+  type MermaidPalette,
+} from "./mermaidStyle";
 
 type RenderState =
   | { status: "empty" }
   | { status: "loading" }
-  | { status: "ready"; svg: string }
+  | { status: "ready"; svg: string; naturalWidth?: number | null }
   | { status: "error" };
 
 type ReadyRenderState = Extract<RenderState, { status: "ready" }>;
 type VisibleRenderState =
   | RenderState
-  | { status: "ready"; svg: string; stale: boolean };
+  | (ReadyRenderState & { stale: boolean });
 
 export const MERMAID_ZOOM_DEFAULT = 1;
 export const MERMAID_ZOOM_MIN = 0.5;
@@ -29,7 +42,17 @@ export const MERMAID_SECURITY_CONFIG = Object.freeze({
   suppressErrorRendering: true,
 });
 
-type MermaidZoomAction = "in" | "out" | "reset";
+export type MermaidZoomAction = "in" | "out" | "reset";
+
+export type MermaidStatusSnapshot = {
+  ready: boolean;
+  stale: boolean;
+};
+
+export type MermaidExportHandle = {
+  toPngBlob: () => Promise<Blob>;
+  getPreviewPayload: () => MermaidPreviewPayload;
+};
 
 type MermaidDragState = {
   pointerId: number;
@@ -80,21 +103,17 @@ export function getVisibleMermaidRenderState(
   return state;
 }
 
-export function getMermaidRenderConfig(theme: "default" | "dark") {
-  return {
-    startOnLoad: false,
-    ...MERMAID_SECURITY_CONFIG,
-    flowchart: {
-      htmlLabels: true,
-      curve: "basis" as const,
-    },
-    theme,
-  };
-}
-
-function getMermaidTheme(): "default" | "dark" {
-  if (typeof document === "undefined") return "default";
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "default";
+export function getMermaidRenderConfig(
+  theme: "default" | "dark",
+  options?: { useElk?: boolean; palette?: MermaidPalette },
+) {
+  const palette =
+    options?.palette ??
+    readDocumentMermaidPalette(theme === "dark" ? "dark" : "light");
+  return buildMermaidRenderConfig(palette, {
+    useElk: options?.useElk,
+    securityConfig: MERMAID_SECURITY_CONFIG,
+  });
 }
 
 // Only call on Mermaid's strict, sanitized SVG output. Keep the host's style
@@ -111,11 +130,86 @@ export function mermaidSvgWithStyleNonce(svg: string, nonce?: string): string {
   return template.innerHTML;
 }
 
+export const MarkdownMermaidToolbar: React.FC<{
+  zoom: number;
+  isStale?: boolean;
+  onZoom: (action: MermaidZoomAction) => void;
+  inline?: boolean;
+}> = ({ zoom, isStale = false, onZoom, inline = false }) => {
+  const { t } = useI18n();
+  const buttonProps = inline
+    ? { variant: "ghost" as const, className: "ui-icon-hover-24", iconOnly: true }
+    : { variant: "ghost" as const, size: "sm" as const, iconOnly: true };
+
+  const handleZoomClick = (
+    event: React.MouseEvent,
+    action: MermaidZoomAction,
+  ) => {
+    if (inline) event.stopPropagation();
+    onZoom(action);
+  };
+
+  return (
+    <div
+      className={`markdown-mermaid-toolbar ${inline ? "markdown-mermaid-toolbar-inline" : ""}`.trim()}
+      onClick={inline ? (event) => event.stopPropagation() : undefined}
+    >
+      {isStale && (
+        <span className="markdown-mermaid-render-status">
+          {t("mermaid.status.updating")}
+        </span>
+      )}
+      <span className="markdown-mermaid-zoom">{Math.round(zoom * 100)}%</span>
+      <UiButton
+        {...buttonProps}
+        aria-label={t("mermaid.zoom.outAria")}
+        title={t("mermaid.zoom.out")}
+        disabled={zoom <= MERMAID_ZOOM_MIN}
+        onClick={(event) => handleZoomClick(event, "out")}
+      >
+        <MaterialIcon name="zoom_out" />
+      </UiButton>
+      <UiButton
+        {...buttonProps}
+        aria-label={t("mermaid.zoom.resetAria")}
+        title={t("mermaid.zoom.reset")}
+        disabled={zoom === MERMAID_ZOOM_DEFAULT}
+        onClick={(event) => handleZoomClick(event, "reset")}
+      >
+        <MaterialIcon name="fit_screen" />
+      </UiButton>
+      <UiButton
+        {...buttonProps}
+        aria-label={t("mermaid.zoom.inAria")}
+        title={t("mermaid.zoom.in")}
+        disabled={zoom >= MERMAID_ZOOM_MAX}
+        onClick={(event) => handleZoomClick(event, "in")}
+      >
+        <MaterialIcon name="zoom_in" />
+      </UiButton>
+    </div>
+  );
+};
+
 export const MarkdownMermaid: React.FC<{
   code: string;
   streamStatus?: "loading" | "done";
   diagramTheme?: "light" | "dark";
-}> = ({ code, streamStatus, diagramTheme }) => {
+  zoom?: number;
+  onZoomChange?: (action: MermaidZoomAction) => void;
+  showToolbar?: boolean;
+  onStatusChange?: (status: MermaidStatusSnapshot) => void;
+  exportRef?: MutableRefObject<MermaidExportHandle | null>;
+}> = ({
+  code,
+  streamStatus,
+  diagramTheme,
+  zoom,
+  onZoomChange,
+  showToolbar = true,
+  onStatusChange,
+  exportRef,
+}) => {
   const { t } = useI18n();
   const { csp } = useContext(ConfigProvider.ConfigContext);
   const styleNonce = csp?.nonce;
@@ -134,17 +228,38 @@ export const MarkdownMermaid: React.FC<{
   const [state, setState] = useState<RenderState>(() =>
     code.trim() ? { status: "loading" } : { status: "empty" },
   );
-  const [pageTheme, setPageTheme] = useState(getMermaidTheme);
-  const theme = diagramTheme === "light" ? "default" : (diagramTheme ?? pageTheme);
-  const [zoom, setZoom] = useState(MERMAID_ZOOM_DEFAULT);
+  const forcedMode =
+    diagramTheme === "light"
+      ? "light"
+      : diagramTheme === "dark"
+        ? "dark"
+        : undefined;
+  const [palette, setPalette] = useState<MermaidPalette>(() =>
+    readDocumentMermaidPalette(forcedMode),
+  );
+  const [internalZoom, setInternalZoom] = useState(MERMAID_ZOOM_DEFAULT);
+  const activeZoom = zoom ?? internalZoom;
+  const canDrag = activeZoom > MERMAID_ZOOM_DEFAULT;
   const [isDragging, setIsDragging] = useState(false);
+  const [baseViewportHeight, setBaseViewportHeight] = useState<number | null>(null);
 
   const updateZoom = (action: MermaidZoomAction) => {
-    setZoom((currentZoom) => getNextMermaidZoom(currentZoom, action));
+    if (onZoomChange) {
+      onZoomChange(action);
+      return;
+    }
+    setInternalZoom((currentZoom) => getNextMermaidZoom(currentZoom, action));
   };
 
+  useEffect(() => {
+    if (!canDrag) {
+      dragState.current = null;
+      setIsDragging(false);
+    }
+  }, [canDrag]);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!viewportRef.current || event.button !== 0) return;
+    if (!canDrag || !viewportRef.current || event.button !== 0) return;
     const viewport = viewportRef.current;
     dragState.current = {
       pointerId: event.pointerId,
@@ -186,11 +301,9 @@ export const MarkdownMermaid: React.FC<{
   const handlePointerUp = () => {
     const currentDrag = dragState.current;
     if (!currentDrag || !viewportRef.current) return;
-    const didDrag = currentDrag.dragged;
     viewportRef.current.releasePointerCapture(currentDrag.pointerId);
     dragState.current = null;
     setIsDragging(false);
-    if (!didDrag) updateZoom("in");
   };
 
   const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -201,18 +314,20 @@ export const MarkdownMermaid: React.FC<{
   };
 
   useEffect(() => {
-    if (diagramTheme || typeof document === "undefined") return;
+    const syncPalette = () => {
+      const next = readDocumentMermaidPalette(forcedMode);
+      setPalette((current) => (current.key === next.key ? current : next));
+    };
+    syncPalette();
+    if (forcedMode || typeof document === "undefined") return;
 
-    setPageTheme(getMermaidTheme());
-    const observer = new MutationObserver(() => {
-      setPageTheme(getMermaidTheme());
-    });
+    const observer = new MutationObserver(syncPalette);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-theme", "data-skin", "style"],
     });
     return () => observer.disconnect();
-  }, [diagramTheme]);
+  }, [forcedMode]);
 
   useEffect(() => {
     const source = code.trim();
@@ -228,7 +343,7 @@ export const MarkdownMermaid: React.FC<{
 
     // 指纹没变却重跑，说明只是 streamStatus 之类的无关依赖在抖（流结束那一下、
     // 英文文案 `t` 换引用等）：直接复用已画好的图，不闪回墨流、也不重复 render。
-    const renderKey = `${theme}\u0000${styleNonce ?? ""}\u0000${source}`;
+    const renderKey = `${palette.key}\u0000${styleNonce ?? ""}\u0000${source}`;
     if (renderedKeyRef.current === renderKey && lastReadyState.current) {
       setState(lastReadyState.current);
       return;
@@ -248,7 +363,12 @@ export const MarkdownMermaid: React.FC<{
             if (disposed) return;
             const hostConfig = diagramTheme ? mermaid.mermaidAPI?.getSiteConfig?.() : undefined;
             try {
-              mermaid.initialize(getMermaidRenderConfig(theme));
+              const useElk = await ensureMermaidElkRegistered(mermaid);
+              if (disposed) return;
+              const mermaidTheme = palette.mode === "dark" ? "dark" : "default";
+              mermaid.initialize(
+                getMermaidRenderConfig(mermaidTheme, { useElk, palette }),
+              );
               const parseResult = await mermaid.parse(source, { suppressErrors: true });
               if (!parseResult) throw new Error(t("mermaid.status.parseFailed"));
               if (disposed) return;
@@ -260,9 +380,11 @@ export const MarkdownMermaid: React.FC<{
               );
 
               if (!disposed) {
+                const naturalWidth = extractMermaidSvgNaturalWidth(result.svg);
                 const readyState: ReadyRenderState = {
                   status: "ready",
-                  svg: mermaidSvgWithStyleNonce(result.svg, styleNonce),
+                  svg: mermaidSvgWithStyleNonce(enhanceMermaidSvg(result.svg), styleNonce),
+                  naturalWidth,
                 };
                 lastReadyState.current = readyState;
                 renderedKeyRef.current = renderKey;
@@ -293,14 +415,114 @@ export const MarkdownMermaid: React.FC<{
       disposed = true;
       window.clearTimeout(renderTimer);
     };
-  }, [code, diagramTheme, streamStatus, styleNonce, theme, t]);
+  }, [code, diagramTheme, palette, streamStatus, styleNonce, t]);
 
   const visibleState = getVisibleMermaidRenderState(
     state,
     lastReadyState.current,
     streamStatus,
   );
+  const isReady = visibleState.status === "ready";
   const isStale = "stale" in visibleState;
+  const visibleSvg = visibleState.status === "ready" ? visibleState.svg : null;
+
+  useEffect(() => {
+    if (!isReady || activeZoom !== MERMAID_ZOOM_DEFAULT) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const measure = () => {
+      const height = Math.ceil(viewport.getBoundingClientRect().height);
+      if (height > 0) {
+        setBaseViewportHeight((current) => (current === height ? current : height));
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [isReady, activeZoom, visibleSvg]);
+
+  const viewportStyle =
+    activeZoom !== MERMAID_ZOOM_DEFAULT && baseViewportHeight !== null
+      ? ({ height: `${baseViewportHeight}px` } as CSSProperties)
+      : undefined;
+
+  const toPngBlob = useCallback(async (): Promise<Blob> => {
+    const svgTarget =
+      viewportRef.current?.querySelector("svg") ?? lastReadyState.current?.svg;
+    if (!svgTarget) {
+      throw new Error("Mermaid SVG is not ready");
+    }
+    try {
+      return await svgToPngBlob(svgTarget, palette.canvasBg);
+    } catch {
+      const source = code.trim();
+      if (!source) throw new Error("Mermaid SVG export failed");
+      const module = await import("mermaid");
+      const mermaid = module.default;
+      const renderFallback = async () => {
+        const hostConfig = diagramTheme
+          ? mermaid.mermaidAPI?.getSiteConfig?.()
+          : undefined;
+        try {
+          const useElk = await ensureMermaidElkRegistered(mermaid);
+          const mermaidTheme = palette.mode === "dark" ? "dark" : "default";
+          const baseConfig = getMermaidRenderConfig(mermaidTheme, {
+            useElk,
+            palette,
+          });
+          mermaid.initialize({
+            ...baseConfig,
+            flowchart: {
+              ...baseConfig.flowchart,
+              htmlLabels: false,
+            },
+          });
+          renderCount.current += 1;
+          const result = await mermaid.render(
+            `${renderBaseId.current}-export-${renderCount.current}`,
+            source,
+          );
+          return enhanceMermaidSvg(result.svg);
+        } finally {
+          if (hostConfig) mermaid.initialize(hostConfig);
+        }
+      };
+      let fallbackSvg: string;
+      if (diagramTheme) {
+        const pending = embeddedRenderQueue.then(renderFallback, renderFallback);
+        embeddedRenderQueue = pending.then(() => undefined, () => undefined);
+        fallbackSvg = await pending;
+      } else {
+        fallbackSvg = await renderFallback();
+      }
+      return svgToPngBlob(fallbackSvg, palette.canvasBg);
+    }
+  }, [code, diagramTheme, palette]);
+
+  const getPreviewPayload = useCallback((): MermaidPreviewPayload => {
+    const svgTarget =
+      viewportRef.current?.querySelector("svg") ?? lastReadyState.current?.svg;
+    if (!svgTarget) {
+      throw new Error("Mermaid SVG is not ready");
+    }
+    return createMermaidPreviewPayload(svgTarget, palette.canvasBg);
+  }, [palette.canvasBg]);
+
+  useEffect(() => {
+    if (!exportRef) return;
+    exportRef.current = isReady ? { toPngBlob, getPreviewPayload } : null;
+    return () => {
+      exportRef.current = null;
+    };
+  }, [exportRef, getPreviewPayload, isReady, toPngBlob]);
+
+  useEffect(() => {
+    onStatusChange?.({ ready: isReady, stale: isStale });
+  }, [isReady, isStale, onStatusChange]);
 
   if (visibleState.status === "ready") {
     return (
@@ -308,69 +530,32 @@ export const MarkdownMermaid: React.FC<{
         className={`markdown-mermaid ${isStale ? "is-stale" : ""}`.trim()}
         data-mermaid-status={isStale ? "stale" : "ready"}
       >
-        <div className="markdown-mermaid-toolbar">
-          {isStale && (
-            <span className="markdown-mermaid-render-status">
-              {t("mermaid.status.updating")}
-            </span>
-          )}
-          <span className="markdown-mermaid-zoom">{Math.round(zoom * 100)}%</span>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            iconOnly
-            aria-label={t("mermaid.zoom.outAria")}
-            title={t("mermaid.zoom.out")}
-            disabled={zoom <= MERMAID_ZOOM_MIN}
-            onClick={() => updateZoom("out")}
-          >
-            <MaterialIcon name="zoom_out" />
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            iconOnly
-            aria-label={t("mermaid.zoom.resetAria")}
-            title={t("mermaid.zoom.reset")}
-            disabled={zoom === MERMAID_ZOOM_DEFAULT}
-            onClick={() => updateZoom("reset")}
-          >
-            <MaterialIcon name="fit_screen" />
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            iconOnly
-            aria-label={t("mermaid.zoom.inAria")}
-            title={t("mermaid.zoom.in")}
-            disabled={zoom >= MERMAID_ZOOM_MAX}
-            onClick={() => updateZoom("in")}
-          >
-            <MaterialIcon name="zoom_in" />
-          </UiButton>
-        </div>
+        {showToolbar ? (
+          <MarkdownMermaidToolbar
+            zoom={activeZoom}
+            isStale={isStale}
+            onZoom={updateZoom}
+          />
+        ) : null}
         <div
           ref={viewportRef}
-          className={`markdown-mermaid-viewport ${isDragging ? "is-dragging" : ""}`}
-          role="button"
-          tabIndex={0}
-          aria-label={t("mermaid.viewport.ariaLabel")}
-          title={t("mermaid.viewport.title")}
+          className={`markdown-mermaid-viewport ${canDrag ? "is-pannable" : ""} ${isDragging ? "is-dragging" : ""}`.trim()}
+          style={viewportStyle}
+          aria-label={canDrag ? t("mermaid.viewport.ariaLabel") : undefined}
+          title={canDrag ? t("mermaid.viewport.title") : undefined}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            updateZoom("in");
-          }}
         >
           <span
             className="markdown-mermaid-svg"
             style={
               {
-                "--mermaid-zoom": String(zoom),
+                "--mermaid-zoom": String(activeZoom),
+                ...(visibleState.naturalWidth && visibleState.naturalWidth > 0
+                  ? { "--mermaid-natural-width": `${visibleState.naturalWidth}px` }
+                  : {}),
               } as CSSProperties
             }
             // This sink only receives SVG returned by Mermaid under the frozen
@@ -389,6 +574,7 @@ export const MarkdownMermaid: React.FC<{
       <div
         className="markdown-mermaid markdown-mermaid-busy"
         data-mermaid-status="loading"
+        data-mermaid-toolbar={showToolbar ? "inline-top" : "external"}
         role="status"
         aria-busy="true"
       >

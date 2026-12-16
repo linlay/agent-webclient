@@ -98,10 +98,24 @@
   gap: 4px;
 }
 
+.root :global(.markdown-mermaid-toolbar-inline) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+  padding-right: 6px;
+  border-right: 1px solid var(--line-soft);
+  background: transparent;
+}
+
 .root :global(.markdown-mermaid-render-status) {
   margin-right: auto;
   color: var(--markdown-muted, currentColor);
   font-size: 12px;
+}
+
+.root :global(.markdown-mermaid-toolbar-inline) :global(.markdown-mermaid-render-status) {
+  margin-right: 4px;
 }
 
 .root :global(.markdown-mermaid-zoom) {
@@ -112,40 +126,49 @@
   text-align: right;
 }
 
+.root :global(.markdown-mermaid-toolbar-inline) :global(.markdown-mermaid-zoom) {
+  min-width: 36px;
+  margin-right: 2px;
+}
+
 .root :global(.markdown-mermaid-viewport) {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   min-height: var(--markdown-mermaid-viewport-min-height);
-  overflow-x: auto;
+  overflow: auto;
   padding: 14px;
   border: 0;
   background: transparent;
   color: inherit;
-  cursor: grab;
-  user-select: none;
+  cursor: default;
   touch-action: pan-y;
 }
 
-.root :global(.markdown-mermaid-viewport:focus-visible) {
-  outline: 2px solid var(--markdown-accent, #3559e0);
-  outline-offset: -3px;
+.root :global(.markdown-mermaid-viewport.is-pannable) {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
 
 .root :global(.markdown-mermaid-viewport.is-dragging) {
   cursor: grabbing;
+  user-select: none;
 }
 
 .root :global(.markdown-mermaid-svg) {
   display: block;
-  width: max(560px, calc(var(--mermaid-zoom, 1) * 100%));
+  width: calc(
+    min(100%, var(--mermaid-natural-width, 100%)) * var(--mermaid-zoom, 1)
+  );
   margin: 0 auto;
 }
 
 .root :global(.markdown-mermaid-svg svg) {
   display: block;
-  width: 100%;
-  max-width: none;
-  height: auto;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
   margin: 0 auto;
 }
 
@@ -175,6 +198,10 @@
   border-radius: 10px;
   color: var(--ink-muted, currentColor);
   font-size: 14px;
+}
+
+.root :global(.markdown-mermaid-busy[data-mermaid-toolbar="external"]) {
+  min-height: var(--markdown-mermaid-viewport-min-height);
 }
 
 .root :global(.markdown-mermaid-busy-label) {

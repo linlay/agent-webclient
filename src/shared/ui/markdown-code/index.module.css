@@ -43,3 +43,84 @@ div:has(> .Block) + div:has(> .Block) {
 .ExpandIconOpen {
   transform: rotate(90deg);
 }
+
+.FullscreenOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(6px);
+}
+
+.FullscreenToolbar {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.3));
+  border-radius: 999px;
+  background: var(--desktop-overlay-panel-bg, var(--bg-elev-2, #ffffff));
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22);
+  color: var(--ink, #1d2129);
+}
+
+.FullscreenZoom {
+  min-width: 44px;
+  padding: 0 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ink-soft, currentColor);
+}
+
+.FullscreenDivider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line, rgba(148, 163, 184, 0.3));
+}
+
+.FullscreenStage {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 56px 28px 28px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.FullscreenStageDragging {
+  cursor: grabbing;
+}
+
+.FullscreenCard {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 90vw;
+  max-height: 85vh;
+  padding: 20px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.25));
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.3);
+  transform-origin: center center;
+}
+
+.FullscreenImage {
+  display: block;
+  max-width: min(86vw, 1280px);
+  max-height: 80vh;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}

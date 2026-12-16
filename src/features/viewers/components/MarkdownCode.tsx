@@ -19,6 +19,9 @@ import { useAppDispatch, useAppState } from "@/app/state/AppContext";
 import { useI18n } from "@/shared/i18n";
 import { useDesktopContextMenuTarget } from "@/shared/data/desktop/desktopContextMenu";
 import { copyText } from "@/shared/utils/copy";
+import { saveBlob } from "@/shared/data/saveFile";
+import { openDesktopMediaPreview } from "@/shared/data/desktop/mediaPreview";
+import { copyPngBlobToClipboard } from "@/shared/ui/markdown-code/mermaidExport";
 import {
   buildResourceViewerTarget,
   getViewerTargetKey,
@@ -61,6 +64,32 @@ export const MarkdownCode: React.FC<ConversationMarkdownCodeProps> = ({
       throw error;
     }),
     [message, t, text],
+  );
+  const copyImage = useCallback(
+    (getBlob: () => Promise<Blob>) =>
+      copyPngBlobToClipboard(getBlob)
+        .then(() => {
+          message.success(t("mermaid.action.copyImageSuccess"));
+        })
+        .catch((error: unknown) => {
+          message.error(t("mermaid.action.copyImageFailed"));
+          throw error;
+        }),
+    [message, t],
+  );
+  const saveImage = useCallback(
+    (blob: Blob, filename: string) =>
+      saveBlob(blob, { filename })
+        .then((outcome) => {
+          if (outcome.status !== "canceled") {
+            message.success(t("mermaid.action.downloadSuccess"));
+          }
+        })
+        .catch((error: unknown) => {
+          message.error(t("mermaid.action.downloadFailed"));
+          throw error;
+        }),
+    [message, t],
   );
   const contextTarget = useMemo(
     () => block ? ({
@@ -170,6 +199,9 @@ export const MarkdownCode: React.FC<ConversationMarkdownCodeProps> = ({
       lang={lang}
       block={block}
       copyCode={copyCode}
+      copyImage={copyImage}
+      saveImage={saveImage}
+      openMermaidPreview={openDesktopMediaPreview}
       extraActions={previewAction}
       htmlPreview={htmlPreview}
     >

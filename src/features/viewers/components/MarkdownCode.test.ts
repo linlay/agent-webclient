@@ -64,6 +64,8 @@ jest.mock("antd", () => ({
         ),
       ),
     ),
+  Dropdown: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
   Flex: ({ children }: { children?: React.ReactNode }) =>
     React.createElement("div", null, children),
   Tooltip: ({ children }: { children?: React.ReactNode }) =>
@@ -129,9 +131,9 @@ describe("MarkdownCode", () => {
       suppressErrorRendering: true,
       flowchart: {
         htmlLabels: true,
-        curve: "basis",
+        curve: "rounded",
       },
-      theme: "default",
+      theme: "base",
     });
   });
 

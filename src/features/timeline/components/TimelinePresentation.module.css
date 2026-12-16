@@ -57,7 +57,7 @@ html[data-theme="dark"] .timeline-markdown :global(.markdown-mermaid) {
     box-shadow: none;
 }
 
-html[data-theme="dark"] .timeline-markdown :global(.markdown-mermaid-toolbar) {
+html[data-theme="dark"] .timeline-markdown :global(.markdown-mermaid-toolbar:not(.markdown-mermaid-toolbar-inline)) {
     border-bottom-color: color-mix(in srgb, var(--line-soft) 88%, transparent);
     background: color-mix(in srgb, var(--bg-input) 74%, var(--bg-elev-2));
 }
