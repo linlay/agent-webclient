@@ -7,6 +7,7 @@ import type { ChatPinningSnapshot } from '@/features/chats/lib/chatPinning';
 import { getAgent, getAgents, getChats, setAccessToken, invalidateChatNavigationCache } from '@/shared/data';
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { Chat } from "@/features/chats/lib/chatState";
+import { hasAgentProjectWorkspace } from '@/features/agents/lib/agentState';
 import type { WorkerListItem, WorkerRow } from "@/features/workers/lib/workerState";
 import { isAppMode } from '@/shared/utils/routing';
 import {
@@ -181,6 +182,21 @@ export function useWorkerData(input: {
 
   const fetchAgentsWithScopeFallback = useCallback(async (options: AgentListRequestOptions): Promise<WorkerListItem[]> => {
     if (options.scope === 'nav') return readSidebarAgents(options);
+    const search = new URLSearchParams(window.location.search);
+    if (search.get('wsSource') === 'desktop-copilot' && search.get('webWorkspace') === 'website') {
+      // This controls only the picker. A Website grants page access to a Run in Desktop.
+      const [copilot, navigation] = await Promise.allSettled([
+        getAgents(options),
+        getAgents({ ...options, scope: 'nav', hasWorkspace: false }),
+      ]);
+      if (copilot.status === 'rejected' && navigation.status === 'rejected') throw copilot.reason;
+      const dedicated: WorkerListItem[] = copilot.status === 'fulfilled' && Array.isArray(copilot.value.data) ? copilot.value.data : [];
+      const ordinary: WorkerListItem[] = navigation.status === 'fulfilled' && Array.isArray(navigation.value.data) ? navigation.value.data : [];
+      const keys = new Set(dedicated.map(agent => agent.key));
+      return [...dedicated, ...ordinary.filter(agent =>
+        !keys.has(agent.key) && !hasAgentProjectWorkspace(agent) && agent.mode?.trim().toUpperCase() !== 'BOT',
+      )];
+    }
     const response = await getAgents(options);
     const items = Array.isArray(response.data) ? (response.data as WorkerListItem[]) : [];
     const fallbackOptions = shouldFallbackMixedWorkerList(items, options)

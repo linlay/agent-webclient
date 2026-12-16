@@ -194,6 +194,18 @@ describe("worker data initialization and refresh", () => {
     expect(mockStateRef.current.chatPinnedOrder).toEqual(["pinned"]);
   });
 
+  it("offers ordinary Agents in a Website dock even with a populated Copilot catalog", async () => {
+    window.history.replaceState(null, "", "/copilot?wsSource=desktop-copilot&webWorkspace=website");
+    requestAgents.mockResolvedValueOnce({ code: 0, msg: "", data: [{ key: "both", name: "Both" }] })
+      .mockResolvedValueOnce({ code: 0, msg: "", data: [
+        { key: "both", name: "Both" }, { key: "regular", name: "Regular" },
+        { key: "bot", name: "Bot", mode: "BOT" }, { key: "project", name: "Project", workspaceDir: "/repo" },
+      ] });
+    await act(async () => root.render(<Harness />));
+    expect(requestAgents).toHaveBeenCalledWith(expect.objectContaining({ scope: "nav", hasWorkspace: false }));
+    expect(mockStateRef.current.agents.map(agent => agent.key)).toEqual(["both", "regular"]);
+  });
+
   it("keeps a TEAM Agent in the Copilot catalog without falling back to normal navigation", async () => {
     window.history.replaceState(null, "", "/copilot");
     requestAgents.mockResolvedValue({ code: 0, msg: "", data: [{ key: "team", mode: "TEAM", name: "Team" }] });

@@ -15,7 +15,7 @@ Worker 是对话选择和历史归属的内部模型，继续兼容 Agent 与 Te
 - 展示 pending awaiting、active run、最近对话和 worker 状态。
 
 ## 核心流程
-首页、侧栏刷新和项目创建完成后，`readSidebarAgents` 使用一次 `/api/agents` 读取 `scope=all`。初始加载携带 `includeChats=5&chatsPinned=false`。普通导航只收录 `visibilityScopes` 含 `nav` 的条目，项目收录所有有工作区的条目。本地项目使用 `workspaceDir`，远端目录用 `hasWorkspace` 标记项目。两组分别保留服务端顺序。旧 Platform 的普通摘要缺少可见范围时，客户端补查 `scope=nav&hasWorkspace=false`，项目仍取首次响应。一次读取要求本机 Platform 的目录摘要也返回有效 `visibilityScopes`。Copilot 继续使用自己的 scope 与回退规则。
+首页、侧栏刷新和项目创建完成后，`readSidebarAgents` 使用一次 `/api/agents` 读取 `scope=all`。初始加载携带 `includeChats=5&chatsPinned=false`。普通导航只收录 `visibilityScopes` 含 `nav` 的条目，项目收录所有有工作区的条目。本地项目使用 `workspaceDir`，远端目录用 `hasWorkspace` 标记项目。两组分别保留服务端顺序。旧 Platform 的普通摘要缺少可见范围时，客户端补查 `scope=nav&hasWorkspace=false`，项目仍取首次响应。一次读取要求本机 Platform 的目录摘要也返回有效 `visibilityScopes`。独立 Copilot 保留原有目录和回退规则。Desktop Website 侧栏在 Copilot 目录后追加普通导航中可选的非项目、非 BOT 智能体，按 Agent key 去重。切换智能体和 New Chat 沿用当前网站标签组。路由参数只影响候选列表，网站实例和每次 Run 的网页操作权限由 Desktop 校验。
 
 直连 Platform 的 WebSocket 在完整目录返回时记录其中所有远端设备 ID。首次加载普通聊天预览时复用该连接的设备集合，分别读取本机和每台远端的 `/api/chats`，再按更新时间合并和截取。空集合只读本机。连接关闭或收到 `agents.changed` 时清除设备记录，独立历史、手动刷新或翻页时的全局聊天查询自行发现设备。
 
