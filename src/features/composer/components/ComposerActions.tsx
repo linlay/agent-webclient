@@ -35,8 +35,10 @@ const presentationClasses = bindCssModuleClasses({
   ...composerPresentation,
 });
 
+// 横向仍要裁掉溢出内容，但纵向不能裁：语音按钮的 3px 监听光环和发送按钮的投影都在行外，
+// overflow-hidden 会把它们切掉。clip 允许另一轴保持 visible。
 const COMPOSER_CONTROL_ROW_CLASS =
-  "composer-control-row tw:flex tw:w-full tw:items-center tw:gap-2.5 tw:overflow-hidden";
+  "composer-control-row tw:flex tw:w-full tw:items-center tw:gap-2.5 tw:overflow-x-clip";
 const COMPOSER_PLUS_WRAP_CLASS =
   "composer-plus-wrap tw:relative tw:inline-flex tw:flex-1 tw:items-center tw:overflow-auto tw:whitespace-nowrap";
 const CONTEXT_TOGGLE_BUTTON_CLASS =
