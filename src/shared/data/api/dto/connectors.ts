@@ -150,6 +150,7 @@ export interface ImportConnectorArchiveRequest {
 
 export interface ImportConnectorMCPRequest {
   mcpUrl: string;
+  requestModelProof?: boolean;
   name: string;
   id?: string;
   description?: string;

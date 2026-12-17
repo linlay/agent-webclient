@@ -227,6 +227,31 @@ it("uses overview as the single manifest editor and removes the redundant detail
   expect(getConnectorAuthStatus).toHaveBeenCalledTimes(1);
 });
 
+it("updates only the selected MCP component default and preserves both types of tool overrides", async () => {
+  const main = {
+    type: "streamableHttp", url: "https://mcp.test", requestModelProof: true,
+    tools: [{ name: "lookup", requestModelProof: false }],
+    platform: { tools: [{ name: "submit", requires_model_proof: true }] },
+  };
+  const other = { type: "stdio", command: "demo" };
+  const content = JSON.stringify({ mcpServers: { main, other } });
+  jest.mocked(getConnectorDefinition).mockImplementation(async target => ({
+    code: 0, msg: "", data: { ...target, sha256: "original", content: target.file === "mcp.json" ? content : JSON.stringify(item) },
+  }));
+  jest.mocked(updateConnectorDefinition).mockImplementation(async params => ({
+    code: 0, msg: "", data: { ...params, sha256: "saved" },
+  }));
+  await mount();
+  await click("配置");
+  const switches = detail().querySelectorAll<HTMLButtonElement>('[role="switch"]');
+  expect(Array.from(switches, node => node.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  await act(async () => switches[0].click());
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
+  const [saved] = jest.mocked(updateConnectorDefinition).mock.calls[0];
+  expect(saved).toMatchObject({ file: "mcp.json", baseSha256: "original" });
+  expect(JSON.parse(saved.content)).toEqual({ mcpServers: { main: { ...main, requestModelProof: false }, other } });
+});
+
 it("keeps an unsaved overview draft when switching to component configuration is canceled", async () => {
   await mount();
   await click("JSON 源码");

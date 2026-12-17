@@ -82,11 +82,34 @@ MCP 点击登录后自动打开授权页面：普通浏览器在点击时预留�
 
 存在未保存配置时，导入前确认丢弃；取消或请求失败保留原草稿。上传期间禁止重复提交、关闭弹窗、切换连接器和保存配置。成功后刷新目录、清除搜索筛选并选中返回的 id；目录刷新失败单独展示加载错误，不把已完成安装报告为导入失败。
 
+ZIP 和 MCP 地址导入只安装连接器。弹窗不查询智能体列表，导入成功后不发起挂载。需要挂载时使用智能体管理或对话中的连接器选择入口。
+
 ## MCP 地址导入
 
 导入弹窗支持 ZIP 安装包与 MCP 地址切换。MCP 方式填写完整 HTTP(S) 地址，并显式选择 MCP 标准授权（默认）、企业 SSO（OneID）、Token/API Key/账号密码或无需认证；认证语义由 Platform 决定。标准授权仅支持 HTTPS 或本机 HTTP，导入后在概览中登录；无需认证用于不要求平台登录的服务。URL 保存在可查看的连接器配置中，输入只在弹窗内存中保留，关闭或成功后清空。
 
-请求通过 direct HTTP `POST /api/admin/connectors/import-mcp` 发送 `{mcpUrl,name,id?,description?,iconPng?,iconPreset?,authMode,tokenAuth?,headerName?}`，不进入 WS/data-request 调试帧或查询缓存，不自动重放写入。地址在客户端做基本格式检查，完整校验归 Platform。导入支持 mcp、none、oneid 与 token，不提供 self；OneID 使用 Desktop 企业身份且仅允许 HTTPS 默认端口。tokenAuth 支持 bearer（缺省）、header（需 headerName）与 basic；Platform 生成凭据表单与请求头模板，导入后在概览配置 Token、API Key 或 HTTP Basic 账号密码，导入请求不含凭据值。名称必填（最多 128 字符），导入先填写 URL，连接器标识从主机和非默认端口生成（小写、非字母数字替换连字符，最长 64 位），本机与回环地址使用 local 加端口。路径与查询参数不进入标识；名称可以是中文。用户手动修改后，后续 URL 或名称编辑不覆盖标识。界面仅保留字段与操作，移除标识规则、图标大小和底部常驻说明，输入无效或上传失败时显示错误。名称与目录标识在保存时去除首尾空白，描述选填（最多 2000 字符）。图标可选内置 hub/database/terminal/code/folder/search/bolt/build，或上传最多 32 KiB 的 PNG；两者互斥，随包保存至 assets/icon.svg 或 assets/icon.png，使用既有图标接口回读。同一 URL 可使用不同标识分别导入，目录标识相同则拒绝覆盖；已有目录不自动改名；`409 connector_exists` 提示编辑已有连接器，不出现 ZIP 的覆盖操作。成功、失败、草稿保护和刷新行为复用 ZIP 导入流程；导入成功不代表远端可用或已完成授权。
+请求通过 direct HTTP `POST /api/admin/connectors/import-mcp` 发送 `{mcpUrl,name,id?,description?,iconPng?,iconPreset?,authMode,tokenAuth?,headerName?,requestModelProof?}`，不进入 WS/data-request 调试帧或查询缓存，不自动重放写入。地址在客户端做基本格式检查，完整校验归 Platform。导入支持 mcp、none、oneid 与 token，不提供 self；OneID 使用 Desktop 企业身份且仅允许 HTTPS 默认端口。tokenAuth 支持 bearer（缺省）、header（需 headerName）与 basic；Platform 生成凭据表单与请求头模板，导入后在概览配置 Token、API Key 或 HTTP Basic 账号密码，导入请求不含凭据值。名称必填（最多 128 字符），导入先填写 URL，连接器标识从主机和非默认端口生成（小写、非字母数字替换连字符，最长 64 位），本机与回环地址使用 local 加端口。路径与查询参数不进入标识；名称可以是中文。用户手动修改后，后续 URL 或名称编辑不覆盖标识。界面仅保留字段与操作，移除标识规则、图标大小和底部常驻说明，输入无效或上传失败时显示错误。名称与目录标识在保存时去除首尾空白，描述选填（最多 2000 字符）。图标可选内置 hub/database/terminal/code/folder/search/bolt/build，或上传最多 32 KiB 的 PNG；两者互斥，随包保存至 assets/icon.svg 或 assets/icon.png，使用既有图标接口回读。同一 URL 可使用不同标识分别导入，目录标识相同则拒绝覆盖；已有目录不自动改名；`409 connector_exists` 提示编辑已有连接器，不出现 ZIP 的覆盖操作。成功、失败、草稿保护和刷新行为复用 ZIP 导入流程；导入成功不代表远端可用或已完成授权。
+
+## 请求模型证明
+
+「导入连接器 → MCP 地址」和「配置 → mcp.json」均提供组件级「请求模型证明」开关。新导入默认关闭，开启后随地址提交 `requestModelProof: true`，写入 `mcpServers.main.requestModelProof`。配置页按组件分别读写，内置包只读。开关控制直接 MCP 工具的默认取证行为。未收到证明时仍可调用，服务端可独立拒绝。
+
+需要为个别工具指定例外时，在「JSON 源码」中编辑组件的 `tools` 数组。下例默认请求证明，排除 `context_get`。也可以关闭组件开关，只为指定工具写入 `requestModelProof: true`。
+
+```json
+{
+  "mcpServers": {
+    "main": {
+      "type": "streamableHttp",
+      "url": "https://example.com/mcp",
+      "requestModelProof": true,
+      "tools": [{ "name": "context_get", "requestModelProof": false }]
+    }
+  }
+}
+```
+
+表单切换开关保留工具覆盖、其他组件及原有的 `platform.tools`。单个工具如有 `requires_model_proof: true` 强制要求，缺证时平台始终拒绝出站。
 
 ## 删除连接器
 

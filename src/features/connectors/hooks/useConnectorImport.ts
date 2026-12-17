@@ -8,10 +8,9 @@ interface Options {
   onImport: (file: File, overwrite: boolean) => Promise<string | null>;
   onImportMCP: (params: ImportConnectorMCPRequest) => Promise<string | null>;
   onImported: (id: string) => void;
-  onMount: (id: string, agentKey: string) => Promise<void>;
 }
 
-export function useConnectorImport({ onImport, onImportMCP, onImported, onMount }: Options) {
+export function useConnectorImport({ onImport, onImportMCP, onImported }: Options) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"archive" | "mcp">("archive");
@@ -31,9 +30,7 @@ export function useConnectorImport({ onImport, onImportMCP, onImported, onMount 
   const [tokenAuth, setTokenAuth] = useState<NonNullable<ImportConnectorMCPRequest["tokenAuth"]>>("bearer");
   const [headerName, setHeaderName] = useState("X-API-Key");
   const [archive, setArchive] = useState<File | null>(null);
-  const [mountAgentKey, setMountAgentKey] = useState<string>();
-  const [importedId, setImportedId] = useState<string>();
-  const [mounting, setMounting] = useState(false);
+  const [requestModelProof, setRequestModelProof] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [overwriteRequired, setOverwriteRequired] = useState(false);
   const [error, setErrorMessage] = useState("");
@@ -43,6 +40,7 @@ export function useConnectorImport({ onImport, onImportMCP, onImported, onMount 
 
   const clearMetadata = () => {
     idEdited.current = false;
+    setRequestModelProof(false);
     iconRevision.current += 1; iconPending.current = false;
     setMCPName(""); setMCPId(""); setDescription(""); setIconPng(""); setIconName(""); setIconPreset(undefined); setIconReading(false);
   };
@@ -72,16 +70,16 @@ export function useConnectorImport({ onImport, onImportMCP, onImported, onMount 
   };
 
   const submit = async () => {
-    if (submittingRef.current || (importedId ? !mountAgentKey : mode === "archive" ? !archive : !mcpUrl.trim())) return;
-    if (!importedId && mode === "mcp" && !validateConnectorMCPURL(mcpUrl)) {
+    if (submittingRef.current || (mode === "archive" ? !archive : !mcpUrl.trim())) return;
+    if (mode === "mcp" && !validateConnectorMCPURL(mcpUrl)) {
       setError(t("connectors.import.mcp.invalidUrl"));
       return;
     }
-    if (!importedId && mode === "mcp" && (iconPending.current || !mcpName.trim() || !validConnectorImportId(mcpId.trim()))) {
+    if (mode === "mcp" && (iconPending.current || !mcpName.trim() || !validConnectorImportId(mcpId.trim()))) {
       if (!iconPending.current) setError(t(!mcpName.trim() ? "connectors.import.mcp.nameRequired" : "connectors.import.mcp.invalidId"));
       return;
     }
-    if (!importedId && mode === "mcp" && authMode === "token" && tokenAuth === "header" && !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(headerName.trim())) {
+    if (mode === "mcp" && authMode === "token" && tokenAuth === "header" && !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(headerName.trim())) {
       setError(t("connectors.import.mcp.invalidHeader"));
       return;
     }
@@ -89,27 +87,23 @@ export function useConnectorImport({ onImport, onImportMCP, onImported, onMount 
     setSubmitting(true);
     setError("");
     try {
-      const id = importedId ?? (mode === "archive" ? await onImport(archive!, overwriteRequired) : await onImportMCP({ mcpUrl: mcpUrl.trim(), name: mcpName.trim(), id: mcpId.trim(), ...(description.trim() ? { description: description.trim() } : {}), ...(iconPng ? { iconPng } : iconPreset ? { iconPreset } : {}), authMode, ...(authMode === "token" ? { tokenAuth, ...(tokenAuth === "header" ? { headerName: headerName.trim() } : {}) } : {}) }));
+      const id = mode === "archive"
+        ? await onImport(archive!, overwriteRequired)
+        : await onImportMCP({
+            mcpUrl: mcpUrl.trim(), name: mcpName.trim(), id: mcpId.trim(),
+            ...(description.trim() ? { description: description.trim() } : {}),
+            ...(iconPng ? { iconPng } : iconPreset ? { iconPreset } : {}),
+            authMode,
+            ...(authMode === "token" ? { tokenAuth, ...(tokenAuth === "header" ? { headerName: headerName.trim() } : {}) } : {}),
+            ...(requestModelProof ? { requestModelProof } : {}),
+          });
       if (!id) return;
-      if (!importedId) onImported(id);
-      if (mountAgentKey) {
-        setImportedId(id);
-        setOverwriteRequired(false);
-        setMounting(true);
-        try {
-          await onMount(id, mountAgentKey);
-        } catch (cause) {
-          setError(t("connectors.import.mountFailed", { id, agent: mountAgentKey }));
-          setErrorDetails(connectorErrorDetails(cause));
-          return;
-        }
-      }
+      onImported(id);
       setOpen(false);
       setMCPURL("");
       clearMetadata();
       setArchive(null);
       setOverwriteRequired(false);
-      setImportedId(undefined);
     } catch (cause) {
       const conflict = mode === "archive" && isConnectorImportConflict(cause);
       setOverwriteRequired(conflict);
@@ -123,14 +117,13 @@ export function useConnectorImport({ onImport, onImportMCP, onImported, onMount 
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
-      setMounting(false);
     }
   };
 
   return {
-    open, archive, submitting, mounting, importedId, mountAgentKey, mode, mcpUrl, mcpName, mcpId, description, iconPng, iconName, iconPreset, iconReading, acceptIcon, authMode, tokenAuth, headerName,
-    setMountAgentKey: (key?: string) => { if (!submittingRef.current) { setMountAgentKey(key); setError(""); } },
-    canSubmit: importedId ? !!mountAgentKey : mode === "archive" ? !!archive : !!mcpUrl.trim() && !!mcpName.trim() && validConnectorImportId(mcpId.trim()) && !iconReading,
+    open, archive, submitting, requestModelProof, mode, mcpUrl, mcpName, mcpId, description, iconPng, iconName, iconPreset, iconReading, acceptIcon, authMode, tokenAuth, headerName,
+    setRequestModelProof: (value: boolean) => { if (!submittingRef.current) setRequestModelProof(value); },
+    canSubmit: mode === "archive" ? !!archive : !!mcpUrl.trim() && !!mcpName.trim() && validConnectorImportId(mcpId.trim()) && !iconReading,
     setMode: (value: "archive" | "mcp") => { if (!submittingRef.current) { setMode(value); setOverwriteRequired(false); setError(""); } },
     setMCPURL: (value: string) => { if (!submittingRef.current) { setMCPURL(value); if (!idEdited.current) setMCPId(connectorUrlToId(value)); setError(""); } },
     setMCPName: (value: string) => { if (!submittingRef.current) { setMCPName(value); setError(""); } },
@@ -147,8 +140,6 @@ export function useConnectorImport({ onImport, onImportMCP, onImported, onMount 
     show: () => {
       if (submittingRef.current) return;
       setArchive(null);
-      setImportedId(undefined);
-      setMountAgentKey(undefined);
       setMode("archive");
       setMCPURL("");
       clearMetadata();

@@ -10,6 +10,7 @@ import {
   parseConnectorDefinition,
   updateConnectorField,
 } from "@/features/connectors/lib/connectorDefinition";
+import { ConnectorModelProofSwitch } from "./ConnectorModelProofSwitch";
 import styles from "./ConnectorsConsole.module.css";
 
 interface Props {
@@ -235,6 +236,11 @@ export function ConnectorConfigEditor({
                     </label>
                   )}
                 </div>
+                <ConnectorModelProofSwitch
+                  checked={server.requestModelProof === true}
+                  disabled={disabled || readOnly}
+                  onChange={(value) => onChange(updateConnectorField(draft, ["mcpServers", key, "requestModelProof"], value))}
+                />
               </section>
             );
           })}

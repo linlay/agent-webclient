@@ -436,6 +436,22 @@
   color: var(--ink-muted);
 }
 
+.proofSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.group .proofSetting {
+  padding-bottom: 14px;
+}
+
+.proofSetting label {
+  display: inline-block;
+  margin-bottom: 3px;
+}
+
 .importBody {
   display: flex;
   flex-direction: column;
