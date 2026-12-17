@@ -8,6 +8,8 @@ import { AgentConnectorPicker } from "./AgentConnectorPicker";
 import { useAgentConnectors } from "../hooks/useAgentConnectors";
 import { ConnectorChatError } from "../lib/connectorChat";
 import { decodePlatformApiError } from "@/features/transport/lib/platformFrameCodec";
+import { isDesktopAppMode } from "@/shared/utils/routing";
+import { openDesktopConnectorConfiguration } from "@/shared/data/desktop/desktopConnectorConfiguration";
 
 jest.mock("@/shared/data", () => ({
   ApiError: jest.requireActual("@/shared/data/api/http").ApiError,
@@ -20,6 +22,8 @@ jest.mock("../hooks/useAgentConnectors", () => ({ useAgentConnectors: jest.fn() 
 jest.mock("@/shared/i18n", () => ({ t: (key: string) => key, useI18n: () => ({ t: (key: string, params?: Record<string, string>) => params && key === "composer.addMenu.connectors.selectionConflict" ? `${key}: ${params.name}: ${params.conflicts}` : key }) }));
 jest.mock("@/shared/ui/MaterialIcon", () => ({ MaterialIcon: () => null }));
 jest.mock("@/shared/ui/UiButton", () => ({ UiButton: ({ children, variant: _variant, size: _size, ...props }: any) => React.createElement("button", props, children) }));
+jest.mock("@/shared/utils/routing", () => ({ ...jest.requireActual("@/shared/utils/routing"), isDesktopAppMode: jest.fn(() => false) }));
+jest.mock("@/shared/data/desktop/desktopConnectorConfiguration", () => ({ openDesktopConnectorConfiguration: jest.fn() }));
 const mockMessageError = jest.fn();
 const mockMessageApi = { error: mockMessageError };
 jest.mock("antd", () => ({
@@ -50,6 +54,7 @@ beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   jest.useFakeTimers();
   jest.clearAllMocks();
+  jest.mocked(isDesktopAppMode).mockReturnValue(false);
   jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [connector("docs", "文档"), connector("login", "会议", "mcp")] } });
   container = document.createElement("div");
   document.body.append(container);
@@ -371,20 +376,57 @@ it("loads the scoped usage catalog without exposing platform preset controls", a
   expect(container.querySelector('[role="switch"]')).toBeNull();
 });
 
-it("shows availability from the directory while keeping saved associations independently switchable", async () => {
+it("replaces switches for unavailable connectors with a new-tab link to the connector center", async () => {
   jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [
     { id: "docs", name: "文档", active: false, availability: { state: "unavailable", reason: "authorization_invalid" } },
     { id: "mcp", name: "MCP", availability: { state: "unavailable", reason: "service_unavailable" }, mcp: [{ serverKey: "mcp", status: "unavailable", toolCount: 0 }] },
+    connector("ready", "可用"),
+  ] } });
+  window.history.replaceState({}, "", "/agent/demo?lang=zh-CN&theme=dark");
+  await mount({ initialIds: ["docs"] });
+  expect(container.querySelectorAll('[role="switch"]')).toHaveLength(1);
+  expect(container.textContent).toContain("status.authorization_invalid");
+  expect(container.textContent).toContain("status.mount_pending");
+  expect(container.textContent).toContain("status.service_unavailable");
+  const links = [...container.querySelectorAll<HTMLAnchorElement>("a")];
+  expect(links.map(link => link.getAttribute("href"))).toEqual([
+    "/connectors/docs?lang=zh-CN&theme=dark",
+    "/connectors/mcp?lang=zh-CN&theme=dark",
+  ]);
+  for (const link of links) {
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.textContent).toBe("composer.addMenu.connectors.openCenter");
+  }
+  expect(getConnectorAuthStatus).not.toHaveBeenCalled();
+});
+
+it("opens connector center through the desktop host bridge for unavailable connectors", async () => {
+  jest.mocked(isDesktopAppMode).mockReturnValue(true);
+  jest.mocked(openDesktopConnectorConfiguration).mockResolvedValueOnce();
+  jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [
+    { ...connector("datascope", "DataScope"), availability: { state: "unavailable", reason: "account_not_connected" } },
+  ] } });
+  await mount({ initialIds: ["datascope"] });
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.querySelector('[role="switch"]')).toBeNull();
+  const button = [...container.querySelectorAll<HTMLButtonElement>("button")]
+    .find(candidate => candidate.textContent === "composer.addMenu.connectors.openCenter")!;
+  await act(async () => button.click());
+  expect(openDesktopConnectorConfiguration).toHaveBeenCalledWith("datascope");
+});
+
+it("reports a failed desktop connector center navigation inline", async () => {
+  jest.mocked(isDesktopAppMode).mockReturnValue(true);
+  jest.mocked(openDesktopConnectorConfiguration).mockRejectedValueOnce(new Error("denied"));
+  jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [
+    { ...connector("datascope", "DataScope"), availability: { state: "unavailable", reason: "account_not_connected" } },
   ] } });
   await mount();
-  const switches = container.querySelectorAll<HTMLButtonElement>('[role="switch"]');
-  expect(switches[0].getAttribute("aria-checked")).toBe("true");
-  expect(switches[0].parentElement?.textContent).toContain("status.authorization_invalid");
-  expect(switches[0].parentElement?.textContent).toContain("status.mount_pending");
-  expect(switches[1].parentElement?.textContent).toContain("status.service_unavailable");
-  await act(async () => switches[0].click());
-  expect(onSelectionChange).toHaveBeenCalledWith("docs", false);
-  expect(getConnectorAuthStatus).not.toHaveBeenCalled();
+  const button = [...container.querySelectorAll<HTMLButtonElement>("button")]
+    .find(candidate => candidate.textContent === "composer.addMenu.connectors.openCenter")!;
+  await act(async () => button.click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("composer.addMenu.connectors.openCenterFailed");
 });
 
 it("refreshes only the directory while publication is pending and stops once it completes", async () => {
@@ -422,7 +464,7 @@ it("stops MCP synchronization checks on readiness or when the picker closes", as
   expect(getConnectors).toHaveBeenCalledTimes(3);
 });
 
-it("keeps a disconnected mount on, shows the account reason, and allows removing the mount", async () => {
+it("shows the account reason and replaces a disconnected mount's switch with a center link", async () => {
   const options = [
     connector("builtin.dbx", "dbx"), connector("builtin.httpx", "httpx"), { ...connector("wecom", "企业微信"), active: true },
   ];
@@ -435,23 +477,15 @@ it("keeps a disconnected mount on, shows the account reason, and allows removing
   const disconnected: ConnectorOption = { ...options[2], availability: { state: "unavailable", reason: "account_disconnected" } };
   jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [options[0], options[1], disconnected] } });
   await act(async () => window.dispatchEvent(new Event("focus")));
-  expect([...container.querySelectorAll('[role="switch"]')]).toEqual(switches);
-  expect(switches.map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["true", "true", "true"]);
-  expect(switches[0].parentElement?.textContent).toContain("status.account_disconnected");
-  expect(document.activeElement).toBe(switches[0]);
+  expect(container.querySelectorAll('[role="switch"]')).toHaveLength(2);
+  expect(container.querySelector('a[href="/connectors/wecom"]')?.textContent).toBe("composer.addMenu.connectors.openCenter");
+  expect(container.textContent).toContain("status.account_disconnected");
   expect(onSelectionChange).not.toHaveBeenCalled();
 
   jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: options } });
   await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(switches[0].parentElement?.textContent).not.toContain("status.account_disconnected");
-  expect(switches[0].getAttribute("aria-checked")).toBe("true");
-
-  jest.mocked(getConnectors).mockRejectedValueOnce(new Error("status offline"));
-  await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(switches[0].parentElement?.textContent).toContain("status.status_unknown");
-  expect(switches[0].getAttribute("aria-checked")).toBe("true");
-  await act(async () => switches[0].click());
-  expect(onSelectionChange).toHaveBeenCalledWith("wecom", false);
+  expect(container.querySelectorAll('[role="switch"]')).toHaveLength(3);
+  expect(container.textContent).not.toContain("status.account_disconnected");
 });
 
 it("explains that a disconnected connector must be connected before enabling it", async () => {
@@ -467,8 +501,9 @@ it("lets the user remove an unlinked saved choice from the existing conflict mes
   jest.mocked(getConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [first, second] } });
   await mount({ initialIds: [first.id] });
   const switches = container.querySelectorAll<HTMLButtonElement>('[role="switch"]');
-  expect(switches[0].getAttribute("aria-checked")).toBe("true");
-  await act(async () => switches[1].click());
+  expect(switches).toHaveLength(1);
+  expect(switches[0].getAttribute("aria-checked")).toBe("false");
+  await act(async () => switches[0].click());
   expect(onSelectionChange).not.toHaveBeenCalled();
   const popup = document.createElement("div");
   const popupRoot = createRoot(popup);
@@ -476,9 +511,9 @@ it("lets the user remove an unlinked saved choice from the existing conflict mes
     await act(async () => popupRoot.render(mockMessageError.mock.calls.at(-1)![0].content));
     await act(async () => popup.querySelector<HTMLButtonElement>("button")!.click());
     expect(onSelectionChange).toHaveBeenLastCalledWith(first.id, false);
-    await act(async () => switches[1].click());
+    await act(async () => switches[0].click());
     expect(onSelectionChange).toHaveBeenLastCalledWith(second.id, true);
-    expect(switches[1].getAttribute("aria-checked")).toBe("true");
+    expect(switches[0].getAttribute("aria-checked")).toBe("true");
   } finally {
     await act(async () => popupRoot.unmount());
   }

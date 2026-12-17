@@ -10,7 +10,10 @@ import { useConnectorPickerCatalog } from "../hooks/useConnectorPickerCatalog";
 import { filterConnectorOptions, findConnectorSelectionConflict, connectorSelectionConflictFromError, connectorSelectionConflictNames, connectorOptionStatus, orderConnectorsBuiltinLast } from "../lib/connectorSelection";
 import { ConnectorIcon } from "./ConnectorIcon";
 import { ConnectorChatError } from "../lib/connectorChat";
-import { isMobilePath } from "@/shared/utils/mobileRoutes";
+import { connectorsRoutePath } from "../lib/connectorCatalog";
+import { isMobilePath, toMobileRoute } from "@/shared/utils/mobileRoutes";
+import { isDesktopAppMode } from "@/shared/utils/routing";
+import { openDesktopConnectorConfiguration } from "@/shared/data/desktop/desktopConnectorConfiguration";
 import styles from "./ConnectorPicker.module.css";
 
 export interface ConnectorPickerProps {
@@ -109,11 +112,36 @@ function ConnectorPickerRow({ item, selected, saving, catalogError, disabled, se
 }) {
   const { t } = useI18n();
   const status = catalogError ? "status_unknown" : connectorOptionStatus(item);
-  const warning = !catalogError && item.availability?.state === "unavailable";
+  const unavailable = !catalogError && item.availability?.state === "unavailable";
+  const warning = unavailable;
   const pending = !catalogError && selected && item.active === false;
   const descriptionId = useId();
+  const [openingCenter, setOpeningCenter] = useState(false);
+  const [openCenterFailed, setOpenCenterFailed] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const openDesktopCenter = async () => {
+    if (openingCenter) return;
+    setOpeningCenter(true);
+    setOpenCenterFailed(false);
+    try {
+      await openDesktopConnectorConfiguration(item.id);
+    } catch {
+      if (mountedRef.current) setOpenCenterFailed(true);
+    } finally {
+      if (mountedRef.current) setOpeningCenter(false);
+    }
+  };
+  const centerHref = (() => {
+    if (typeof window === "undefined") return connectorsRoutePath(item.id);
+    const target = connectorsRoutePath(item.id, window.location.search);
+    return isMobilePath(window.location.pathname) ? toMobileRoute(target) : target;
+  })();
   // Keep unrelated switches visually stable while serializing pointer/keyboard changes.
-  return <div className={styles.row}
+  return <div className={styles.row} data-unavailable={unavailable || undefined}
     onClickCapture={event => { if (selectionBlocked) event.stopPropagation(); }}
     onKeyDownCapture={event => {
       if (selectionBlocked && ["ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) {
@@ -130,14 +158,31 @@ function ConnectorPickerRow({ item, selected, saving, catalogError, disabled, se
         </span>}
         {status && <span className={`${styles.availability} ${pickerTypography.description}${warning ? ` ${styles.warning}` : ""}`}>
           {warning && <MaterialIcon name="warning" />}
-          {t(`composer.addMenu.connectors.status.${status}`)}
+          <span className={styles.availabilityText}>{t(`composer.addMenu.connectors.status.${status}`)}</span>
+        </span>}
+        {openCenterFailed && <span role="alert" className={`${styles.availability} ${pickerTypography.description}`}>
+          <span className={styles.availabilityText}>{t("composer.addMenu.connectors.openCenterFailed")}</span>
         </span>}
       </span>}
     </div>
-    <Switch size="small" className={styles.toggle} checked={selected} loading={saving} disabled={disabled || selectionDisabled}
-      aria-disabled={disabled || selectionDisabled || selectionBlocked}
-      aria-label={t("composer.addMenu.connectors.select", { name: item.name || item.id })}
-      aria-describedby={pending || status ? descriptionId : undefined}
-      onChange={checked => onSelectionChange(item, checked)} />
+    {unavailable ? (
+      isDesktopAppMode() ? (
+        <UiButton size="sm" variant="ghost" className={styles.openCenter} loading={openingCenter}
+          onClick={() => void openDesktopCenter()}>
+          {t("composer.addMenu.connectors.openCenter")}
+        </UiButton>
+      ) : (
+        <a className={`ui-btn ui-btn-ghost ui-btn-sm ${styles.openCenter}`} href={centerHref}
+          target="_blank" rel="noopener noreferrer">
+          {t("composer.addMenu.connectors.openCenter")}
+        </a>
+      )
+    ) : (
+      <Switch size="small" className={styles.toggle} checked={selected} loading={saving} disabled={disabled || selectionDisabled}
+        aria-disabled={disabled || selectionDisabled || selectionBlocked}
+        aria-label={t("composer.addMenu.connectors.select", { name: item.name || item.id })}
+        aria-describedby={pending || status ? descriptionId : undefined}
+        onChange={checked => onSelectionChange(item, checked)} />
+    )}
   </div>;
 }

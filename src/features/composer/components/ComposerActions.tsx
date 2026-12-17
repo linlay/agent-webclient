@@ -331,7 +331,15 @@ const ComposerActionsPure: React.FC<
           ? presentationClasses("composer-connector-picker-sheet-content")
           : undefined
       }
-      style={mobile ? undefined : { width: 240 }}
+      style={
+        mobile
+          ? undefined
+          : {
+              width: "max-content",
+              minWidth: 240,
+              maxWidth: "min(520px, calc(100vw - 24px))",
+            }
+      }
       onClick={(event) => event.stopPropagation()}
     >
       <AgentConnectorPicker

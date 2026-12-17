@@ -92,7 +92,7 @@ const sectionMeta: Record<
   connectors: {
     icon: "power_2",
     key: "composer.addMenu.section.connectors",
-    detailWidth: 240,
+    detailWidth: 360,
   },
   chat: {
     icon: "question_answer",

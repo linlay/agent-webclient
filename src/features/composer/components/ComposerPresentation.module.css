@@ -72,6 +72,12 @@
     animation: composer-add-menu-pane-enter 160ms cubic-bezier(.2, .8, .2, 1);
 }
 
+.composer-add-menu-side[data-section="connectors"] {
+    width: max-content;
+    min-width: 240px;
+    max-width: min(520px, calc(100vw - 24px));
+}
+
 /* 技能面板在独立浮层里保持自己的固定高度，与一级导航高度无关。 */
 .composer-add-menu-side[data-section="skills"] {
     height: min(420px, calc(100dvh - 48px));
