@@ -6,6 +6,7 @@ Object.assign(globalThis, { TextEncoder, TextDecoder, IS_REACT_ACT_ENVIRONMENT: 
 const { MemoryRouter, Routes, Route, useNavigate } = require("react-router-dom");
 const { AppProvider, useAppContext } = require("@/app/state/AppContext");
 const { AgentChatShell } = require("./AgentChatShell");
+const { CHAT_PREPARATION_TIMEOUT_MS } = require("@/features/conversation/lib/chatTransition");
 const { getChat, getAgent, deriveChat, submitFeedback } = require("@/shared/data");
 const { message } = require("antd");
 const { I18nProvider } = require("@/shared/i18n");
@@ -281,13 +282,26 @@ describe("whole conversation surface navigation", () => {
     expect(context.state.taskItemsById.size).toBe(0);
     expect((container.querySelector("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
   });
-  it("times out a hung request, ignores its late result, and retries the same target with a fresh seq", async () => {
+  it("applies history that arrives after 20 seconds without retrying", async () => {
+    const load = deferred();
+    getChat.mockReturnValueOnce(load.promise);
+    await go("B");
+    await act(async () => jest.advanceTimersByTime(20_000));
+    expect(context.state.chatTransition.phase).toBe("loading");
+    await act(async () => load.resolve(response("B")));
+    await finishTransition();
+    expect(context.state.chatTransition.phase).toBe("ready");
+    expect(getChat).toHaveBeenCalledTimes(1);
+  });
+  it("times out at 30 seconds, ignores late results, and retries the same target with a fresh seq", async () => {
     const first = deferred(); getChat.mockReturnValueOnce(first.promise);
     await go("B");
     const seq = context.state.chatTransition.seq;
-    await act(async () => jest.advanceTimersByTime(15_000));
+    await act(async () => jest.advanceTimersByTime(29_999));
+    expect(context.state.chatTransition.phase).toBe("loading");
+    await act(async () => jest.advanceTimersByTime(1));
     expect(context.state.chatTransition.phase).toBe("error");
-    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("30");
     // Loading selects B immediately; a late response must not apply its content.
     expect(context.state.chatId).toBe("B");
     const timedOutState = context.state;
@@ -298,6 +312,7 @@ describe("whole conversation surface navigation", () => {
     getChat.mockResolvedValueOnce(response("B"));
     await act(async () => (container.querySelector('.conversation-transition-overlay button') as HTMLButtonElement).click());
     expect(context.state.chatTransition.seq).toBeGreaterThan(seq);
+    expect(getChat).toHaveBeenLastCalledWith("B", false);
     expect(context.state.chatId).toBe("B");
     await finishTransition();
     expect(container.querySelector(".conversation-transition-overlay")).toBeNull();
@@ -323,7 +338,7 @@ describe("whole conversation surface navigation", () => {
     expect(context.state.chatAgentById.get("B")).toBe("deleted");
     expect(context.state.agents.some((agent: any) => agent.key === "deleted")).toBe(false);
     await finishTransition();
-    await act(async () => jest.advanceTimersByTime(15_000));
+    await act(async () => jest.advanceTimersByTime(CHAT_PREPARATION_TIMEOUT_MS));
     expect(context.state.chatTransition?.phase).not.toBe("error");
     expect(container.querySelector(".conversation-transition-overlay")).toBeNull();
   });
@@ -419,14 +434,14 @@ describe("whole conversation surface navigation", () => {
     await go("B");
     let settled = false;
     void mockConversationActions.loadChat("B").then(() => { settled = true; });
-    await act(async () => jest.advanceTimersByTime(15_000));
+    await act(async () => jest.advanceTimersByTime(CHAT_PREPARATION_TIMEOUT_MS));
     expect(settled).toBe(true);
     expect(context.state.chatTransition.phase).toBe("error");
   });
   it("ignores an old attempt arriving after the retry has committed", async () => {
     const old = deferred(); getChat.mockReturnValueOnce(old.promise);
     await go("B");
-    await act(async () => jest.advanceTimersByTime(15_000));
+    await act(async () => jest.advanceTimersByTime(CHAT_PREPARATION_TIMEOUT_MS));
     getChat.mockResolvedValueOnce(response("B"));
     await act(async () => (container.querySelector('.conversation-transition-overlay button') as HTMLButtonElement).click());
     await finishTransition();

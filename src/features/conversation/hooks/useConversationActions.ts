@@ -634,7 +634,9 @@ export function useConversationActions() {
         type: "FAIL_CHAT_TRANSITION",
         seq: current.seq,
         targetChatId: current.targetChatId,
-        error: t("conversationStage.loadTimeout"),
+        error: t("conversationStage.loadTimeout", {
+          seconds: CHAT_PREPARATION_TIMEOUT_MS / 1000,
+        }),
       });
       dispatch({
         type: "APPEND_DEBUG",
