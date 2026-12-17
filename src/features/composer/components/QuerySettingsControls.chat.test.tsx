@@ -220,6 +220,19 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     expect(mockSuccess).not.toHaveBeenCalled();
   });
 
+  it("shows save confirmation only inline on the full button and restores its normal tooltip", async () => {
+    await act(async () => root.render(<Harness />));
+    await click("model");
+    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    await act(async () => { modelButton().focus(); });
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    await act(async () => { modelButton().blur(); });
+    await finishSwitchCooldown();
+    await act(async () => { modelButton().focus(); });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.tooltip");
+  });
+
   it("shows confirmation on the compact icon without requiring hover", async () => {
     await act(async () => root.render(<Harness compact />));
     const save = deferredSave();

@@ -690,7 +690,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       ].filter(Boolean).join(" · ")
     : modelFeedbackText || modelErrorText || t("composer.query.model.title");
   const modelButtonDisabled = disabled || modelSaveFeedback === "switching";
-  const showModelTooltip = !modelMenuOpen;
+  // 文字按钮已直接显示切换和保存状态，只有图标按钮需要用 Tooltip 提示这些状态。
+  const showModelTooltip = !modelMenuOpen && (compact || !modelFeedbackText);
   const showSavedTooltip = showModelTooltip && modelSaveFeedback === "saved";
   const modelTooltip = showModelTooltip &&
     (showSavedTooltip || !mobile) ? (
