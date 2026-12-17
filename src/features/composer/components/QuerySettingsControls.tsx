@@ -3,7 +3,8 @@ import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import modelPresentation from "@/features/model-config/components/ModelMenu.module.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MenuProps } from "antd";
-import { Dropdown, Tooltip } from "antd";
+import { Dropdown } from "antd";
+import { ComposerTooltip } from "@/features/composer/components/ComposerTooltip";
 import { useAppContext } from "@/app/state/AppContext";
 import type { Agent } from "@/features/agents/lib/agentState";
 import {
@@ -946,12 +947,15 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   return (
     <div className={QUERY_SETTINGS_CONTROLS_CLASS}>
       {(interactionConfig?.accessLevel ?? true) && (mobile ? accessDropdown : (
-        <Tooltip title={t("composer.query.access.tooltip")}>
+        <ComposerTooltip
+          title={t("composer.query.access.tooltip")}
+          suppressed={accessMenuOpen}
+        >
           <span className="tw:inline-flex tw:flex-none">{accessDropdown}</span>
-        </Tooltip>
+        </ComposerTooltip>
       ))}
       {shouldShowModelControls ? (
-        <Tooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} open={!modelTooltip ? false : showSavedTooltip || undefined}>
+        <ComposerTooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} suppressed={modelMenuOpen} open={!modelTooltip ? false : showSavedTooltip || undefined}>
           <span
             className="tw:inline-flex tw:flex-none"
             tabIndex={compact && modelButtonDisabled ? 0 : undefined}
@@ -1016,7 +1020,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               </UiButton>
             </ModelOptionsDropdown>
           </span>
-        </Tooltip>
+        </ComposerTooltip>
       ) : null}
       {showDetachedModelError ? (
         <span className={QUERY_MODEL_ERROR_CLASS}>{modelErrorText}</span>

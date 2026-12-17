@@ -16,6 +16,7 @@ import {
 } from "@/features/composer/components/ComposerAddMenu";
 import { QuerySettingsControls } from "@/features/composer/components/QuerySettingsControls";
 import { useComposerContext } from "@/features/composer/components/ComposerContext";
+import { ComposerTooltip } from "@/features/composer/components/ComposerTooltip";
 import type { ComposerContextReferenceInput } from "@/features/composer/lib/composerAttachments";
 import type { QueryAccessLevel, QueryModelOverride } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
@@ -471,7 +472,10 @@ const ComposerActionsPure: React.FC<
                     </BottomSheet>
                   </>
                 ) : (
-                  <Tooltip title={connectorTooltip}>
+                  <ComposerTooltip
+                    title={connectorTooltip}
+                    suppressed={connectorPickerOpen}
+                  >
                     <span className="tw:inline-flex tw:flex-none">
                       <Popover
                         open={connectorPickerOpen}
@@ -490,7 +494,7 @@ const ComposerActionsPure: React.FC<
                         {connectorStackButton}
                       </Popover>
                     </span>
-                  </Tooltip>
+                  </ComposerTooltip>
                 )
               )}
               {editingMode && canUseEditingMode ? (

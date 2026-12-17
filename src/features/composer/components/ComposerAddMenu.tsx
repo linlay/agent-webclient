@@ -4,7 +4,8 @@ import composerPresentation from "@/features/composer/components/ComposerPresent
 import { skillDisplayName, skillPackageDisplayName } from "@/shared/utils/skillDisplayName";
 import { SkinVisual } from "@/shared/ui/SkinVisual";
 import React, { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Input, Popover, Tooltip } from "antd";
+import { Input, Popover } from "antd";
+import { ComposerTooltip } from "@/features/composer/components/ComposerTooltip";
 import { useChatReferenceCandidates } from "@/features/chats/hooks/useChatReferenceCandidates";
 import { CHAT_REFERENCE_LIMIT } from "@/features/chats/lib/chatReferenceCandidates";
 import { formatChatTimeLabel } from "@/features/chats/lib/chatListFormatter";
@@ -968,7 +969,7 @@ export const AddMenuTrigger: React.FC<AddMenuTriggerProps> = (props) => {
     );
   }
   return (
-    <Tooltip title={t("composer.addMenu.tooltip")}>
+    <ComposerTooltip title={t("composer.addMenu.tooltip")} suppressed={open}>
       <span className="tw:inline-flex tw:flex-none">
         <Popover
           open={open}
@@ -984,6 +985,6 @@ export const AddMenuTrigger: React.FC<AddMenuTriggerProps> = (props) => {
           {trigger}
         </Popover>
       </span>
-    </Tooltip>
+    </ComposerTooltip>
   );
 };
