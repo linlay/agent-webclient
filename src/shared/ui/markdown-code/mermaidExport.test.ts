@@ -6,7 +6,6 @@ import {
   computeExportScale,
   copyPngBlobToClipboard,
   createMermaidPreviewPayload,
-  downloadPngBlobInBrowser,
   prepareStandaloneSvg,
 } from "./mermaidExport";
 
@@ -95,40 +94,6 @@ describe("mermaidExport", () => {
       await expect(
         copyPngBlobToClipboard(async () => new Blob(["png"])),
       ).rejects.toThrow("Image clipboard is unavailable");
-    });
-  });
-
-  describe("downloadPngBlobInBrowser", () => {
-    it("clicks a temporary anchor with the diagram filename and revokes the object URL", () => {
-      jest.useFakeTimers();
-      const createObjectURL = jest.fn(() => "blob:mermaid-test");
-      const revokeObjectURL = jest.fn();
-      const origCreate = URL.createObjectURL;
-      const origRevoke = URL.revokeObjectURL;
-      URL.createObjectURL = createObjectURL;
-      URL.revokeObjectURL = revokeObjectURL;
-
-      const clickSpy = jest
-        .spyOn(HTMLAnchorElement.prototype, "click")
-        .mockImplementation(() => undefined);
-
-      try {
-        const blob = new Blob(["png"], { type: "image/png" });
-        downloadPngBlobInBrowser(blob);
-
-        expect(createObjectURL).toHaveBeenCalledWith(blob);
-        expect(clickSpy).toHaveBeenCalledTimes(1);
-        const anchor = clickSpy.mock.instances[0] as HTMLAnchorElement;
-        expect(anchor.getAttribute("download")).toBe(MERMAID_PNG_FILENAME);
-        expect(anchor.getAttribute("href")).toBe("blob:mermaid-test");
-
-        jest.runAllTimers();
-        expect(revokeObjectURL).toHaveBeenCalledWith("blob:mermaid-test");
-      } finally {
-        URL.createObjectURL = origCreate;
-        URL.revokeObjectURL = origRevoke;
-        jest.useRealTimers();
-      }
     });
   });
 

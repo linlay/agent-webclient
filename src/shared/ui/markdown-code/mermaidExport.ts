@@ -2,6 +2,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 export const MERMAID_PNG_FILENAME = "mermaid-diagram.png";
+export const ECHARTS_PNG_FILENAME = "echarts-diagram.png";
+export const SVG_PNG_FILENAME = "svg-diagram.png";
 export const MERMAID_PNG_PADDING = 24;
 export const MERMAID_PNG_TARGET_SCALE = 2;
 export const MERMAID_PNG_MAX_DIMENSION = 4096;
@@ -183,25 +185,4 @@ export async function copyPngBlobToClipboard(
   await navigator.clipboard.write([
     new ClipboardItem({ "image/png": getBlob() }),
   ]);
-}
-
-export function downloadPngBlobInBrowser(
-  blob: Blob,
-  filename = MERMAID_PNG_FILENAME,
-): void {
-  if (
-    typeof document === "undefined" ||
-    typeof URL?.createObjectURL !== "function"
-  ) {
-    throw new Error("File download is unavailable");
-  }
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
 }

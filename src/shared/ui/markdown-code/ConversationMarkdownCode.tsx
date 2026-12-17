@@ -18,12 +18,14 @@ import {
   type MermaidZoomAction,
 } from "./MarkdownMermaid";
 import {
+  ECHARTS_PNG_FILENAME,
   MERMAID_PNG_FILENAME,
+  SVG_PNG_FILENAME,
   copyPngBlobToClipboard,
-  downloadPngBlobInBrowser,
   type MermaidPreviewPayload,
 } from "./mermaidExport";
 import { MermaidFullscreenModal } from "./MermaidFullscreenModal";
+import { MarkdownSvgPreview } from "./MarkdownSvgPreview";
 import { MarkdownHtmlPreview, MarkdownHtmlReceiving } from "./MarkdownHtmlPreview";
 import { isCompleteHtmlDocument } from "./htmlPreviewDocument";
 import { MaterialIcon } from "../MaterialIcon";
@@ -31,6 +33,7 @@ import { UiButton } from "../UiButton";
 import { useI18n } from "@/shared/i18n";
 import { useMarkdownStreaming } from "../MarkdownStreamingContext";
 import { copyWebText } from "@/shared/utils/webClipboard";
+import { saveBlob } from "@/shared/data/saveFile";
 import styles from "./index.module.css";
 import { useHighlightCode } from "./useHighlight";
 import "./highlight-theme.css";
@@ -38,6 +41,14 @@ import "./highlight-theme.css";
 declare const __AI_CHAT_HOST_DIAGRAMS__: boolean | undefined;
 
 const diagramsFromHost = typeof __AI_CHAT_HOST_DIAGRAMS__ !== "undefined" && __AI_CHAT_HOST_DIAGRAMS__;
+
+type DiagramKind = "mermaid" | "echarts" | "svg";
+
+const DIAGRAM_PNG_FILENAMES: Record<DiagramKind, string> = {
+  mermaid: MERMAID_PNG_FILENAME,
+  echarts: ECHARTS_PNG_FILENAME,
+  svg: SVG_PNG_FILENAME,
+};
 
 export type ConversationMarkdownCodeProps = ComponentProps<{
   copyCode?: (text: string) => void | Promise<void>;
@@ -106,37 +117,35 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
   };
   const showECharts = isEChartsLanguage(language) && (!diagramsFromHost || typeof host?.echarts?.init === "function");
   const showMermaid = isMermaidLanguage(language) && (!diagramsFromHost || typeof host?.mermaid?.render === "function");
+  const showSvg = block && language === "svg";
+  const diagramKind: DiagramKind | null = showMermaid
+    ? "mermaid"
+    : showECharts
+      ? "echarts"
+      : showSvg
+        ? "svg"
+        : null;
   // highlight.js escapes source text and emits only span wrappers.
   const highlightedHtml = useHighlightCode(text, language);
   const canPreviewHtml = htmlPreview && language === "html" && streamStatus === "done";
   const autoPreviewHtml = canPreviewHtml && isCompleteHtmlDocument(text);
   const receivingHtml = htmlPreview && language === "html" && streamStatus === "loading" && isStreaming;
-  const svgSource = useMemo(() => {
-    if (!block || language !== "svg" || streamStatus !== "done" || !text.trim()) return null;
-    try {
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
-    } catch {
-      return null;
-    }
-  }, [block, language, streamStatus, text]);
-  const [svgResult, setSvgResult] = useState<{ source: string; loaded: boolean } | null>(null);
-  const svgLoaded = svgResult?.source === svgSource && svgResult.loaded;
-  const svgFailed = svgResult?.source === svgSource && !svgResult.loaded;
+  const svgPreviewSource = showSvg && streamStatus === "done" && text.trim() ? text : null;
   const [activeKey, setActiveKey] = useState<string | string[] | null>(null);
-  const [mermaidZoom, setMermaidZoom] = useState(MERMAID_ZOOM_DEFAULT);
-  const [mermaidStatus, setMermaidStatus] = useState<MermaidStatusSnapshot>({
+  const [diagramZoom, setDiagramZoom] = useState(MERMAID_ZOOM_DEFAULT);
+  const [diagramStatus, setDiagramStatus] = useState<MermaidStatusSnapshot>({
     ready: false,
     stale: false,
   });
-  const handleMermaidZoom = useCallback((action: MermaidZoomAction) => {
-    setMermaidZoom((current) => getNextMermaidZoom(current, action));
+  const handleDiagramZoom = useCallback((action: MermaidZoomAction) => {
+    setDiagramZoom((current) => getNextMermaidZoom(current, action));
   }, []);
-  const handleMermaidStatusChange = useCallback((next: MermaidStatusSnapshot) => {
-    setMermaidStatus((current) =>
+  const handleDiagramStatusChange = useCallback((next: MermaidStatusSnapshot) => {
+    setDiagramStatus((current) =>
       current.ready === next.ready && current.stale === next.stale ? current : next,
     );
   }, []);
-  const mermaidExportRef = useRef<MermaidExportHandle | null>(null);
+  const diagramExportRef = useRef<MermaidExportHandle | null>(null);
   const imageActionBusyRef = useRef(false);
   const [imageActionPending, setImageActionPending] = useState(false);
   const [fullscreenPayload, setFullscreenPayload] =
@@ -144,6 +153,11 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
   const [copyStatus, setCopyStatus] = useState("");
   const copyRequest = useRef(0);
   useEffect(() => () => { copyRequest.current += 1; }, [text]);
+  useEffect(() => {
+    setDiagramZoom(MERMAID_ZOOM_DEFAULT);
+    setDiagramStatus({ ready: false, stale: false });
+    diagramExportRef.current = null;
+  }, [diagramKind]);
   const performCopyCode = useCallback(async () => {
     const request = ++copyRequest.current;
     try {
@@ -157,8 +171,8 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
     event.stopPropagation();
     await performCopyCode();
   }, [performCopyCode]);
-  const handleMermaidCopyImage = useCallback(async () => {
-    const exporter = mermaidExportRef.current;
+  const handleDiagramCopyImage = useCallback(async () => {
+    const exporter = diagramExportRef.current;
     if (!exporter || imageActionBusyRef.current) return;
     imageActionBusyRef.current = true;
     setImageActionPending(true);
@@ -178,19 +192,20 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       setImageActionPending(false);
     }
   }, [copyImage, t]);
-  const handleMermaidDownloadImage = useCallback(async () => {
-    const exporter = mermaidExportRef.current;
+  const handleDiagramDownloadImage = useCallback(async () => {
+    const exporter = diagramExportRef.current;
     if (!exporter || imageActionBusyRef.current) return;
     imageActionBusyRef.current = true;
     setImageActionPending(true);
     const request = ++copyRequest.current;
+    const filename = diagramKind ? DIAGRAM_PNG_FILENAMES[diagramKind] : MERMAID_PNG_FILENAME;
     try {
       const blob = await exporter.toPngBlob();
       if (saveImage) {
-        await saveImage(blob, MERMAID_PNG_FILENAME);
+        await saveImage(blob, filename);
       } else {
-        downloadPngBlobInBrowser(blob, MERMAID_PNG_FILENAME);
-        if (request === copyRequest.current) {
+        const outcome = await saveBlob(blob, { filename });
+        if (outcome.status !== "canceled" && request === copyRequest.current) {
           setCopyStatus(t("mermaid.action.downloadSuccess"));
         }
       }
@@ -202,8 +217,8 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       imageActionBusyRef.current = false;
       setImageActionPending(false);
     }
-  }, [saveImage, t]);
-  const mermaidMenuItems = useMemo<MenuProps["items"]>(() => [
+  }, [diagramKind, saveImage, t]);
+  const diagramMenuItems = useMemo<MenuProps["items"]>(() => [
     {
       key: "copy-code",
       icon: <MaterialIcon name="content_copy" />,
@@ -213,32 +228,32 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       key: "copy-image",
       icon: <MaterialIcon name="content_copy" />,
       label: t("mermaid.action.copyImage"),
-      disabled: !mermaidStatus.ready || imageActionPending,
+      disabled: !diagramStatus.ready || imageActionPending,
     },
     {
       key: "download-image",
       icon: <MaterialIcon name="download" />,
       label: t("mermaid.action.downloadImage"),
-      disabled: !mermaidStatus.ready || imageActionPending,
+      disabled: !diagramStatus.ready || imageActionPending,
     },
-  ], [imageActionPending, mermaidStatus.ready, t]);
-  const handleMermaidMenuClick = useCallback<NonNullable<MenuProps["onClick"]>>(
+  ], [imageActionPending, diagramStatus.ready, t]);
+  const handleDiagramMenuClick = useCallback<NonNullable<MenuProps["onClick"]>>(
     ({ key, domEvent }) => {
       domEvent.stopPropagation();
       if (key === "copy-code") {
         void performCopyCode();
       } else if (key === "copy-image") {
-        void handleMermaidCopyImage();
+        void handleDiagramCopyImage();
       } else if (key === "download-image") {
-        void handleMermaidDownloadImage();
+        void handleDiagramDownloadImage();
       }
     },
-    [handleMermaidCopyImage, handleMermaidDownloadImage, performCopyCode],
+    [handleDiagramCopyImage, handleDiagramDownloadImage, performCopyCode],
   );
-  const handleMermaidFullscreen = useCallback(
+  const handleDiagramFullscreen = useCallback(
     async (event: React.MouseEvent) => {
       event.stopPropagation();
-      const exporter = mermaidExportRef.current;
+      const exporter = diagramExportRef.current;
       if (!exporter) return;
       let payload: MermaidPreviewPayload;
       try {
@@ -258,6 +273,10 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
     },
     [openMermaidPreview],
   );
+  const fullscreenAriaLabel =
+    diagramKind === "mermaid"
+      ? t("mermaid.fullscreen.ariaLabel")
+      : t("chart.fullscreen.ariaLabel");
 
   if (!block) {
     return <code {...rest}>{children}</code>;
@@ -266,36 +285,40 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
   return (
     <Flex vertical gap={10} className={styles.Block}>
       {showECharts ? (
-        <MarkdownECharts code={text} streamStatus={streamStatus} diagramTheme={diagramTheme} />
+        <MarkdownECharts
+          code={text}
+          streamStatus={streamStatus}
+          diagramTheme={diagramTheme}
+          onStatusChange={handleDiagramStatusChange}
+          exportRef={diagramExportRef}
+        />
       ) : null}
       {showMermaid ? (
         <MarkdownMermaid
           code={text}
           streamStatus={streamStatus}
           diagramTheme={diagramTheme}
-          zoom={mermaidZoom}
-          onZoomChange={handleMermaidZoom}
+          zoom={diagramZoom}
+          onZoomChange={handleDiagramZoom}
           showToolbar={false}
-          onStatusChange={handleMermaidStatusChange}
-          exportRef={mermaidExportRef}
+          onStatusChange={handleDiagramStatusChange}
+          exportRef={diagramExportRef}
+        />
+      ) : null}
+      {showSvg ? (
+        <MarkdownSvgPreview
+          source={svgPreviewSource}
+          zoom={diagramZoom}
+          diagramTheme={diagramTheme}
+          onStatusChange={handleDiagramStatusChange}
+          exportRef={diagramExportRef}
         />
       ) : null}
       {canPreviewHtml ? <MarkdownHtmlPreview code={text} autoStart={autoPreviewHtml} /> : null}
       {receivingHtml ? <MarkdownHtmlReceiving /> : null}
-      {svgSource && !svgFailed ? (
-        <img
-          key={svgSource}
-          className={styles.SvgPreview}
-          src={svgSource}
-          alt={t("markdown.svgPreview")}
-          hidden={!svgLoaded}
-          onLoad={() => setSvgResult({ source: svgSource, loaded: true })}
-          onError={() => setSvgResult({ source: svgSource, loaded: false })}
-        />
-      ) : null}
       <Collapse
         className={CODE_COLLAPSE_CLASS_NAME}
-        activeKey={activeKey ?? (showECharts || showMermaid || svgLoaded || autoPreviewHtml || receivingHtml ? "" : language)}
+        activeKey={activeKey ?? (showECharts || showMermaid || (showSvg && diagramStatus.ready) || autoPreviewHtml || receivingHtml ? "" : language)}
         onChange={setActiveKey}
         ghost
         expandIcon={({ isActive }) => (
@@ -315,22 +338,23 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
             ),
             extra: (
               <Flex align="center">
-                {showMermaid && mermaidStatus.ready ? (
+                {diagramKind && diagramKind !== "echarts" && diagramStatus.ready ? (
                   <MarkdownMermaidToolbar
-                    zoom={mermaidZoom}
-                    isStale={mermaidStatus.stale}
-                    onZoom={handleMermaidZoom}
+                    zoom={diagramZoom}
+                    isStale={diagramStatus.stale}
+                    onZoom={handleDiagramZoom}
+                    variant={diagramKind === "mermaid" ? "mermaid" : "chart"}
                     inline
                   />
                 ) : null}
-                {showMermaid ? (
+                {diagramKind ? (
                   <>
                     <Dropdown
                       trigger={["click"]}
                       placement="bottomRight"
                       menu={{
-                        items: mermaidMenuItems,
-                        onClick: handleMermaidMenuClick,
+                        items: diagramMenuItems,
+                        onClick: handleDiagramMenuClick,
                       }}
                     >
                       <Tooltip title={t("mermaid.more.tooltip")}>
@@ -350,9 +374,9 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
                         variant="ghost"
                         className="ui-icon-hover-24"
                         iconOnly
-                        aria-label={t("mermaid.fullscreen.ariaLabel")}
-                        disabled={!mermaidStatus.ready}
-                        onClick={handleMermaidFullscreen}
+                        aria-label={fullscreenAriaLabel}
+                        disabled={!diagramStatus.ready}
+                        onClick={handleDiagramFullscreen}
                       >
                         <MaterialIcon name="expand_content" />
                       </UiButton>

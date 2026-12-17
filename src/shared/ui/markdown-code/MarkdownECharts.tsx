@@ -1,8 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
 import type { EChartsOption, EChartsType } from "echarts";
 import { useI18n } from "@/shared/i18n";
 import { BusyInk } from "@/shared/ui/BusyInk";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
+import {
+  createMermaidPreviewPayload,
+  svgToPngBlob,
+  type MermaidPreviewPayload,
+} from "./mermaidExport";
+import { readDocumentMermaidPalette } from "./mermaidStyle";
+import {
+  type MermaidExportHandle,
+  type MermaidStatusSnapshot,
+} from "./MarkdownMermaid";
 import styles from "./MarkdownECharts.module.css";
 
 const DEFAULT_ECHARTS_HEIGHT = 320;
@@ -31,14 +42,39 @@ export function parseEChartsOption(text: string): EChartsOption {
   return parsed as EChartsOption;
 }
 
+/**
+ * 导出前先让 ECharts 停掉进行中的动画，再取其快照 SVG 字符串。
+ */
+function readEChartsSvgSource(chart: EChartsType): string {
+  const dataUrl = typeof chart.getSvgDataURL === "function" ? chart.getSvgDataURL() : "";
+  const marker = "charset=UTF-8,";
+  const markerIndex = dataUrl.indexOf(marker);
+  if (dataUrl.startsWith("data:image/svg+xml;") && markerIndex >= 0) {
+    return decodeURIComponent(dataUrl.slice(markerIndex + marker.length));
+  }
+  return chart.renderToSVGString();
+}
+
 export const MarkdownECharts: React.FC<{
   code: string;
   streamStatus?: "loading" | "done";
   diagramTheme?: "light" | "dark";
-}> = ({ code, streamStatus, diagramTheme }) => {
+  onStatusChange?: (status: MermaidStatusSnapshot) => void;
+  exportRef?: MutableRefObject<MermaidExportHandle | null>;
+}> = ({
+  code,
+  streamStatus,
+  diagramTheme,
+  onStatusChange,
+  exportRef,
+}) => {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<EChartsType | null>(null);
   const [renderFailed, setRenderFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const forcedTheme =
+    diagramTheme === "light" ? "light" : diagramTheme === "dark" ? "dark" : undefined;
 
   const payload = useMemo(() => {
     try {
@@ -53,21 +89,30 @@ export const MarkdownECharts: React.FC<{
   const height = payload.value ? getEChartsHeight(payload.value) : DEFAULT_ECHARTS_HEIGHT;
 
   useEffect(() => {
-    if (!payload.value || !containerRef.current) return;
+    if (!payload.value || !containerRef.current) {
+      setReady(false);
+      return;
+    }
 
     let disposed = false;
     setRenderFailed(false);
+    setReady(false);
     let resizeObserver: ResizeObserver | null = null;
     let chart: EChartsType | null = null;
     const container = containerRef.current;
     const dispose = () => {
       resizeObserver?.disconnect();
-      chart?.dispose();
-      chart = null;
+      resizeObserver = null;
+      if (chart) {
+        if (chartRef.current === chart) chartRef.current = null;
+        chart.dispose();
+        chart = null;
+      }
     };
     const fail = () => {
       if (disposed) return;
       dispose();
+      setReady(false);
       setRenderFailed(true);
     };
 
@@ -79,7 +124,10 @@ export const MarkdownECharts: React.FC<{
           (diagramTheme ?? document.documentElement.dataset.theme) === "dark" ? "dark" : null,
           { renderer: "svg" },
         );
+      chartRef.current = chart;
       chart.setOption(payload.value, true);
+      if (disposed) return;
+      setReady(true);
 
       resizeObserver = new ResizeObserver(() => {
         try { chart?.resize(); } catch { fail(); }
@@ -92,6 +140,36 @@ export const MarkdownECharts: React.FC<{
       dispose();
     };
   }, [payload.value, diagramTheme]);
+
+  useEffect(() => {
+    onStatusChange?.({ ready, stale: false });
+  }, [ready, onStatusChange]);
+
+  const getSvgSource = useCallback((): string => {
+    const chart = chartRef.current;
+    if (!chart) throw new Error("ECharts is not ready");
+    return readEChartsSvgSource(chart);
+  }, []);
+
+  const toPngBlob = useCallback(async (): Promise<Blob> => {
+    const svg = getSvgSource();
+    const palette = readDocumentMermaidPalette(forcedTheme);
+    return svgToPngBlob(svg, palette.canvasBg);
+  }, [forcedTheme, getSvgSource]);
+
+  const getPreviewPayload = useCallback((): MermaidPreviewPayload => {
+    const svg = getSvgSource();
+    const palette = readDocumentMermaidPalette(forcedTheme);
+    return createMermaidPreviewPayload(svg, palette.canvasBg, "ECharts");
+  }, [forcedTheme, getSvgSource]);
+
+  useEffect(() => {
+    if (!exportRef) return;
+    exportRef.current = ready ? { toPngBlob, getPreviewPayload } : null;
+    return () => {
+      exportRef.current = null;
+    };
+  }, [exportRef, getPreviewPayload, ready, toPngBlob]);
 
   if (!payload.value) {
     // 流式接收中 JSON 天然不完整，用墨流占位而不是报错盒子；
@@ -122,7 +200,11 @@ export const MarkdownECharts: React.FC<{
   return (
     <>
       {renderFailed && <div role="status">{t("markdown.echartsRenderFailed")}</div>}
-      <div ref={containerRef} className="markdown-echarts" style={{ height, display: renderFailed ? "none" : undefined }} />
+      <div
+        ref={containerRef}
+        className="markdown-echarts"
+        style={{ height, display: renderFailed ? "none" : undefined }}
+      />
     </>
   );
 };

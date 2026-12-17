@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { I18nProvider } from "@/shared/i18n";
 import { ConversationMarkdown } from "../ConversationMarkdown";
 import { ConversationMarkdownCode, type ConversationMarkdownCodeProps } from "./ConversationMarkdownCode";
 
@@ -13,7 +14,11 @@ describe("SVG previews in Markdown code blocks", () => {
   const copyCode = jest.fn().mockResolvedValue(undefined);
   const Code = (props: ConversationMarkdownCodeProps) => <ConversationMarkdownCode {...props} copyCode={copyCode} />;
   const render = (content: string, isStreaming = false) => act(async () => {
-    root.render(<ConversationMarkdown content={content} isStreaming={isStreaming} codeComponent={Code} />);
+    root.render(
+      <I18nProvider locale="zh-CN" persistLocale={false}>
+        <ConversationMarkdown content={content} isStreaming={isStreaming} codeComponent={Code} />
+      </I18nProvider>,
+    );
   });
   const sourceToggle = () => host.querySelector<HTMLElement>("[aria-expanded]")!;
 
@@ -48,8 +53,22 @@ describe("SVG previews in Markdown code blocks", () => {
 
     act(() => sourceToggle().click());
     expect(sourceToggle().getAttribute("aria-expanded")).toBe("true");
-    const copyButton = host.querySelector('[data-material-icon="content_copy"]')!.closest("button")!;
-    await act(async () => copyButton.click());
+    const moreButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="更多操作"]',
+    )!;
+    expect(moreButton).not.toBeNull();
+    await act(async () => {
+      moreButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const copyCodeItem = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item"),
+    ).find((item) => item.textContent?.includes("复制为代码"));
+    expect(copyCodeItem).toBeDefined();
+    await act(async () => {
+      copyCodeItem!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(copyCode).toHaveBeenCalledWith(`${svg}\n`);
   });
 

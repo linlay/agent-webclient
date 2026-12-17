@@ -76,6 +76,26 @@
   min-height: 180px;
 }
 
+.root :global(.markdown-svg-viewport) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  cursor: default;
+  touch-action: pan-y;
+}
+
+.root :global(.markdown-svg-viewport.is-pannable) {
+  overflow: auto;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.root :global(.markdown-svg-viewport.is-dragging) {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .root :global(.markdown-echarts-error) {
   display: flex;
   min-height: 120px;

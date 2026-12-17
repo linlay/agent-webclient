@@ -135,8 +135,21 @@ export const MarkdownMermaidToolbar: React.FC<{
   isStale?: boolean;
   onZoom: (action: MermaidZoomAction) => void;
   inline?: boolean;
-}> = ({ zoom, isStale = false, onZoom, inline = false }) => {
+  variant?: "mermaid" | "chart";
+}> = ({ zoom, isStale = false, onZoom, inline = false, variant = "mermaid" }) => {
   const { t } = useI18n();
+  const labels =
+    variant === "chart"
+      ? {
+          zoomOutAria: t("chart.zoom.outAria"),
+          zoomResetAria: t("chart.zoom.resetAria"),
+          zoomInAria: t("chart.zoom.inAria"),
+        }
+      : {
+          zoomOutAria: t("mermaid.zoom.outAria"),
+          zoomResetAria: t("mermaid.zoom.resetAria"),
+          zoomInAria: t("mermaid.zoom.inAria"),
+        };
   const buttonProps = inline
     ? { variant: "ghost" as const, className: "ui-icon-hover-24", iconOnly: true }
     : { variant: "ghost" as const, size: "sm" as const, iconOnly: true };
@@ -162,7 +175,7 @@ export const MarkdownMermaidToolbar: React.FC<{
       <span className="markdown-mermaid-zoom">{Math.round(zoom * 100)}%</span>
       <UiButton
         {...buttonProps}
-        aria-label={t("mermaid.zoom.outAria")}
+        aria-label={labels.zoomOutAria}
         title={t("mermaid.zoom.out")}
         disabled={zoom <= MERMAID_ZOOM_MIN}
         onClick={(event) => handleZoomClick(event, "out")}
@@ -171,7 +184,7 @@ export const MarkdownMermaidToolbar: React.FC<{
       </UiButton>
       <UiButton
         {...buttonProps}
-        aria-label={t("mermaid.zoom.resetAria")}
+        aria-label={labels.zoomResetAria}
         title={t("mermaid.zoom.reset")}
         disabled={zoom === MERMAID_ZOOM_DEFAULT}
         onClick={(event) => handleZoomClick(event, "reset")}
@@ -180,7 +193,7 @@ export const MarkdownMermaidToolbar: React.FC<{
       </UiButton>
       <UiButton
         {...buttonProps}
-        aria-label={t("mermaid.zoom.inAria")}
+        aria-label={labels.zoomInAria}
         title={t("mermaid.zoom.in")}
         disabled={zoom >= MERMAID_ZOOM_MAX}
         onClick={(event) => handleZoomClick(event, "in")}
