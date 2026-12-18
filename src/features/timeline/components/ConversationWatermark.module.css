@@ -1,0 +1,20 @@
+.watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background-repeat: repeat;
+  background-position: 0 0;
+  forced-color-adjust: none;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  .watermark {
+    display: block !important;
+    visibility: visible !important;
+  }
+}

@@ -36,6 +36,7 @@ import {
 } from "@/app/state/AppContext";
 import { formatTimelineTime } from "@/features/timeline/components/TimelineRow";
 import { ConversationStage } from "@/features/timeline/components/ConversationStage";
+import { ConversationWatermark, shouldRenderConversationWatermark } from "@/features/timeline/components/ConversationWatermark";
 import { TimelineInteractionProvider, type TimelineInteractionValue } from "@/features/timeline/components/TimelineInteractionContext";
 import { registerDesktopContextMenuTarget } from "@/shared/data/desktop/desktopContextMenu";
 import { useOpenTarget } from "@/features/surfaces/hooks/useOpenTarget";
@@ -2322,12 +2323,13 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
     <div className={CONVERSATION_STAGE_CLASS_NAME} ref={containerRef}
       onClickCapture={handleStageClickCapture}
       {...fileDrop.handlers}>
+      {shouldRenderConversationWatermark(surfaceMode, readOnly, Boolean(state.chatId)) ? <ConversationWatermark /> : null}
       <div
         className="tw:absolute tw:inset-0 tw:flex tw:flex-col"
         data-conversation-content="timeline"
         aria-hidden={presentation.blocked || undefined}
         {...(presentation.blocked ? { inert: "" } : {})}
-        style={{ visibility: presentation.blocked ? "hidden" : undefined }}
+        style={{ visibility: presentation.blocked ? "hidden" : undefined, zIndex: 1 }}
       >
         {queryAnchorRail
           ? queryAnchorRailHost

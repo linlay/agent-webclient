@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:0ca2b5cce189e6d57c70056ea7f7475af501f81ee6031ad0bd6e880774bbc378
+// sha256:4c3ec4739c09e7b30ac12c23356a618776dd13e8073f10c8ad6cdce67a914fb8
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -45,6 +45,28 @@ export type AgentWebclientNativeShareReadResult =
   | { ok: true; dataBase64: string; eof: boolean }
   | { ok: true; completed: true }
   | { ok: false; code: AgentWebclientNativeShareErrorCode; message: string };
+// Display identity for read-only UI attribution (chat watermark). Host-only
+// read: responses carry id/name only and never credentials or tokens.
+export const AGENT_WEBCLIENT_USER_INFO_REQUEST_TYPE = "desktop:agent-webclient:user-info" as const;
+export const AGENT_WEBCLIENT_USER_INFO_RESPONSE_TYPE = "desktop:agent-webclient:user-info:response" as const;
+export const AGENT_WEBCLIENT_USER_INFO_CHANGED_MESSAGE_TYPE = "desktop:agent-webclient:user-info:changed" as const;
+export const AGENT_WEBCLIENT_USER_INFO_MAX_LENGTH = 256 as const;
+export type AgentWebclientUserInfo = {
+  sub: string;
+  name?: string;
+};
+export function normalizeAgentWebclientUserInfo(value: unknown): AgentWebclientUserInfo | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const sub = typeof record.sub === "string" ? record.sub.trim() : "";
+  const name = typeof record.name === "string" ? record.name.trim() : "";
+  if (
+    !sub || sub.length > AGENT_WEBCLIENT_USER_INFO_MAX_LENGTH ||
+    name.length > AGENT_WEBCLIENT_USER_INFO_MAX_LENGTH ||
+    /[\u0000-\u001f\u007f]/u.test(sub) || /[\u0000-\u001f\u007f]/u.test(name)
+  ) return null;
+  return { sub, ...(name ? { name } : {}) };
+}
 // Appearance has its own version and revision; it is never a navigation or
 // Platform Frame Port operation. No wallpaper bytes or filesystem paths cross it.
 export const AGENT_WEBCLIENT_APPEARANCE_GLOBAL = "__AGENT_WEBCLIENT_APPEARANCE__" as const;
