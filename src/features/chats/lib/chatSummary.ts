@@ -69,6 +69,9 @@ export function upsertChatSummary(
   );
   const existing = existingIndex >= 0 ? currentChats[existingIndex] : undefined;
   const merged = mergeChatSummary(existing, patch);
+  if (existingIndex >= 0 && patch.read?.manualUnreadAt !== undefined) {
+    return currentChats.map((chat, index) => index === existingIndex ? merged : chat);
+  }
   const remaining =
     existingIndex >= 0
       ? [

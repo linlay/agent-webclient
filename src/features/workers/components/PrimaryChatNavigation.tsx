@@ -8,6 +8,7 @@ import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { useI18n } from "@/shared/i18n";
 import { isChatActiveRun } from "@/features/chats/lib/chatRunState";
+import { useChatUnreadAction } from "@/features/chats/hooks/useChatOperations";
 import { isChatUnread } from "@/features/chats/lib/chatReadState";
 import { selectPrimaryNavigation } from "../lib/primaryNavigation";
 import { SidebarOverflowText } from "./SidebarOverflowText";
@@ -30,7 +31,8 @@ export interface PrimaryChatNavigationProps {
 export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
   const { state } = useAppContext();
   const { t } = useI18n();
-  const [menuAgent, setMenuAgent] = useState("");
+  const { canMarkUnread, markUnread } = useChatUnreadAction(t);
+  const [menu, setMenu] = useState<{ agentKey: string; chatId?: string }>();
   const [expanded, setExpanded] = useState(true);
   const order = useSidebarOrder("bots");
   const pins = useSidebarOrder("pinned-bots");
@@ -53,7 +55,7 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
       const unread = Boolean(chat && isChatUnread(chat));
       const preview = chat ? String(chat.lastRunContent || chat.chatName || t("leftSidebar.navigation.primaryNoReply")).replace(/\s+/g, " ") : t("leftSidebar.navigation.primaryNoChat");
       const status = awaiting ? t("leftSidebar.navigation.primaryAwaiting") : running ? t("leftSidebar.navigation.primaryRunning") : "";
-      return <div {...drag} className={`${styles.row} ${drag.className}`} data-menu-open={menuAgent === agent.key || undefined}>
+      return <div {...drag} className={`${styles.row} ${drag.className}`} data-menu-open={menu?.agentKey === agent.key || undefined}>
         <button data-agent-pointer-idle="" data-agent-identity="" type="button"
           className={`${styles.item} ${active ? styles.active : ""}`}
           aria-current={active ? "page" : undefined}
@@ -72,9 +74,11 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
             {awaiting ? <MaterialIcon name="front_hand" /> : (running || loading) ? <MaterialIcon name="progress_activity" className={styles.loading} /> : unread ? <span className={styles.unread} /> : null}
           </span>}
         </button>
-        <Dropdown trigger={["click"]} onOpenChange={open => setMenuAgent(open ? agent.key : "")} menu={{
+        <Dropdown trigger={["click"]} onOpenChange={open => setMenu(open ? { agentKey: agent.key, chatId: chat?.chatId } : undefined)} menu={{
           items: [
             { key: "pin", icon: <MaterialIcon name="push_pin" />, label: t(pins.ids.includes(agent.key) ? "leftSidebar.navigation.unpinBot" : "leftSidebar.navigation.pinBot") },
+            ...(chat ? [{ key: "markUnread", icon: <MaterialIcon name="draft" />, label: t("chatActions.markUnread"),
+              disabled: menu?.chatId !== chat.chatId || !canMarkUnread(chat) }] : []),
             { key: "history", icon: <MaterialIcon name="history" />, label: t("leftSidebar.navigation.showHistory") },
             ...(props.onEditAgent ? [{ key: "settings", icon: <MaterialIcon name="settings" />, label: t("leftSidebar.editAgent") }] : []),
             { type: "divider" },
@@ -83,6 +87,7 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
           onClick: ({ key, domEvent }) => {
             domEvent.stopPropagation();
             if (key === "pin") pins.toggle(agent.key);
+            if (key === "markUnread" && chat && menu?.chatId === chat.chatId) void markUnread(chat, agent.key);
             if (key === "history") props.onOpenHistory(agent.key);
             if (key === "settings") props.onEditAgent?.(agent.key);
             if (key === "clearPrimary" && chat && !running && !awaiting) props.onClearPrimary?.(agent.key, chat.chatId);

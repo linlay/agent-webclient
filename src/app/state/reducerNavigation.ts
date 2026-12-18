@@ -6,7 +6,7 @@ import { reduceAutomationsState } from "@/features/automations/lib/automationsSt
 import type { AppAction } from "@/app/state/actions";
 import type { AppState } from "@/app/state/types";
 import type { Chat } from "@/features/chats/lib/chatState";
-import { upsertChatSummary } from "@/features/chats/lib/chatSummary";
+import { mergeChatSummary, upsertChatSummary } from "@/features/chats/lib/chatSummary";
 import { setMapValue } from "@/app/state/reducerHelpers";
 import {
 	markAgentChatsRead,
@@ -67,12 +67,18 @@ export function reduceNavigationState(
 	action: AppAction,
 ): AppState | null {
 	switch (action.type) {
+		case "SET_CHAT_UNREAD_PENDING":
+			return { ...state, pendingUnreadIds: action.pending
+				? [...state.pendingUnreadIds, action.chatId]
+				: state.pendingUnreadIds.filter(id => id !== action.chatId) };
 		case "SET_CHATS": {
 			// Directory previews do not carry the display metadata loaded by /api/chat.
-			const displayByChat = new Map(state.chats.map(chat => [chat.chatId, chat.display]));
+			const currentById = new Map(state.chats.map(chat => [chat.chatId, chat]));
 			const chats = action.chats.map(chat => {
-			  const display = chat.display ?? displayByChat.get(chat.chatId);
-			  return display ? { ...chat, display } : chat;
+				const current = currentById.get(chat.chatId);
+				if (current?.read?.manualUnreadAt !== undefined) return mergeChatSummary(current, chat);
+				const display = chat.display ?? current?.display;
+				return display ? { ...chat, display } : chat;
 			});
 			return {
 				...state,
@@ -85,10 +91,12 @@ export function reduceNavigationState(
 			};
 		}
 		case "UPSERT_CHAT": {
+			const manual = action.chat.read?.manualUnreadAt !== undefined;
 			const chats = applyChatPinnedOrder(upsertChatSummary(state.chats, action.chat), state.chatPinnedOrder);
 			return {
 				...state,
 				chats,
+				manuallyUnreadId: manual && state.chatId === action.chat.chatId ? state.chatId : state.manuallyUnreadId,
 				temporaryPinnedAgentKey: clearTemporaryPinForChats(state, chats),
 				chatAgentById: syncChatAgentBinding(
 					state.chatAgentById,

@@ -12,6 +12,7 @@ import type { HistoryFilter } from "@/features/chats/components/HistoryFilter";
 import type { Chat } from "@/features/chats/lib/chatState";
 import { I18nProvider, type Locale } from "@/shared/i18n";
 
+const mockMarkUnread = jest.fn();
 const mockConfirm = jest.fn();
 const mockDispatch = jest.fn();
 const mockArchiveChats = jest.fn();
@@ -37,6 +38,7 @@ let mockActiveChatId = "";
 
 jest.mock("@/shared/data", () => ({
   ...jest.requireActual("@/shared/data"),
+  markChatUnread: (id: string) => mockMarkUnread(id),
   getChats: (...args: unknown[]) => mockGetChats(...args),
   searchGlobal: (...args: unknown[]) => mockSearchGlobal(...args),
   archiveChats: (...args: unknown[]) => mockArchiveChats(...args),
@@ -96,6 +98,7 @@ jest.mock("@/app/state/provider", () => ({
     state: {
       chatId: mockActiveChatId,
       chats: stateChats,
+      pendingUnreadIds: [],
       chatAgentById: new Map(),
       workerSelectionKey: "agent:alpha",
       agents: [
@@ -103,6 +106,7 @@ jest.mock("@/app/state/provider", () => ({
         { key: "beta", name: "Beta" },
       ],
     },
+    stateRef: { current: { chats: stateChats, pendingUnreadIds: [], wsStatus: "connected" } },
     dispatch: mockDispatch,
   }),
 }));
@@ -193,6 +197,21 @@ describe("HistoryModal", () => {
     mockActiveChatId = "";
     mockGetChats.mockResolvedValue({ data: [] });
     mockSearchGlobal.mockResolvedValue({ data: { results: [] } });
+  });
+
+  it("marks the history row without selecting it or showing a success message", async () => {
+    const chat = { ...createHistoryChat(), lastRunId: "r1", read: { isRead: true } };
+    mockMarkUnread.mockResolvedValue({ data: { chatId: chat.chatId, read: { isRead: false }, changed: true } });
+    renderHistoryModal([chat]);
+    const button = mockButtons.find(props => props.children?.props?.name === "draft");
+    expect(button?.disabled).toBe(false);
+    button!.onClick();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mockMarkUnread).toHaveBeenCalledWith(chat.chatId);
+    expect(mockSuccess).not.toHaveBeenCalled();
+    expect(mockDispatch.mock.calls.map(([action]) => action.type)).toEqual([
+      "SET_CHAT_UNREAD_PENDING", "SET_CHAT_UNREAD_PENDING",
+    ]);
   });
 
   const clickAction = (icon: string) => {

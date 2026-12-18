@@ -3,6 +3,7 @@ import type { Chat } from "@/features/chats/lib/chatState";
 import type { AppAction } from "@/app/state/AppContext";
 import type { AppState } from "@/app/state/AppContext";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
+import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
 import { createLiveQuerySession } from "@/features/conversation/lib/conversationSession";
 import { registerMainChatRunActivationListener } from "@/features/runs/hooks/useMainChatRunActivation";
@@ -2078,21 +2079,36 @@ describe("createConversationPushHandler continued", () => {
 		expect(handleEvent).not.toHaveBeenCalled();
 	});
 
-	it("leaves manual unread on the open chat for the next visit", () => {
-		const state = createState({
-			chatId: "chat_1",
+	it("keeps an open chat unread until leaving, without reordering or accepting stale receipts", () => {
+		const chat = { chatId: "chat_1", lastRunId: "run_1", updatedAt: EPOCH_MS - 20,
+			read: { isRead: true, readAt: EPOCH_MS - 10, readRunId: "run_1" } };
+		const stateRef = { current: { ...createInitialState(),
+			chatId: chat.chatId, chats: [{ chatId: "first" }, chat],
 			agents: [{ key: "agent_alpha", name: "Alpha", stats: { unreadCount: 0 } }],
+		} as AppState };
+		const apply = (action: AppAction) => { stateRef.current = appReducer(stateRef.current, action); };
+		const onPush = createConversationPushHandler({ dispatch: apply, stateRef, handleEvent });
+		const unread = { chatId: chat.chatId, agentKey: "agent_alpha", manual: true,
+			lastRunId: "run_1", readRunId: "", agentUnreadCount: 4, createdAt: EPOCH_MS };
+		const push = (type: string, payload: object) => onPush(withPushContractTime({ frame: "push", type, payload }) as WsPushFrame);
+		push("chat.unread", unread);
+		expect(stateRef.current.chats.map(row => row.chatId)).toEqual(["first", chat.chatId]);
+		push("chat.unread", { ...unread, agentUnreadCount: 8 });
+		push("chat.read", { ...chat, agentKey: "agent_alpha", readAt: EPOCH_MS - 1, agentUnreadCount: 0 });
+		apply({ type: "SET_CHATS", chats: [{ chatId: "first" }, chat] });
+		expect(stateRef.current.manuallyUnreadId).toBe(chat.chatId);
+		expect(stateRef.current.chats.find(row => row.chatId === chat.chatId)).toMatchObject({
+			updatedAt: chat.updatedAt, read: { isRead: false, manualUnreadAt: EPOCH_MS },
 		});
-		const onPush = createConversationPushHandler({
-			dispatch, stateRef: { current: state }, handleEvent, ensureAccessTokenImpl: jest.fn(),
-		});
-		onPush(withPushContractTime({
-			frame: "push", type: "chat.unread",
-			payload: { chatId: "chat_1", agentKey: "agent_alpha", manual: true,
-				lastRunId: "run_1", readRunId: "", agentUnreadCount: 1, createdAt: EPOCH_MS },
-		}) as WsPushFrame);
-		expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "UPSERT_CHAT" }));
-		expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "SET_AGENTS" }));
+		expect(stateRef.current.agents[0].stats?.unreadCount).toBe(4);
+		apply({ type: "SET_CHAT_ID", chatId: "first" });
+		apply({ type: "SET_CHAT_ID", chatId: chat.chatId });
+		expect(stateRef.current.manuallyUnreadId).toBe("");
+		push("chat.read", { chatId: chat.chatId, readRunId: chat.lastRunId, agentKey: "agent_alpha",
+			readAt: EPOCH_MS + 5, agentUnreadCount: 3 });
+		push("chat.unread", unread);
+		expect(stateRef.current.chats[0].read?.isRead).toBe(true);
+		expect(stateRef.current.agents[0].stats?.unreadCount).toBe(3);
 	});
 
 	it("applies a manual reset to a background chat without changing content time", () => {
@@ -2105,7 +2121,7 @@ describe("createConversationPushHandler continued", () => {
 				lastRunId: "run_1", readRunId: "", agentUnreadCount: 1, createdAt: EPOCH_MS },
 		}) as WsPushFrame);
 		const action = dispatch.mock.calls.find(([a]) => a.type === "UPSERT_CHAT")?.[0];
-		expect(action?.chat).toMatchObject({ chatId: "chat_1", read: { isRead: false }, resetReadThrough: EPOCH_MS });
+		expect(action?.chat).toMatchObject({ chatId: "chat_1", read: { isRead: false, manualUnreadAt: EPOCH_MS } });
 		expect(action?.chat).not.toHaveProperty("updatedAt");
 	});
 

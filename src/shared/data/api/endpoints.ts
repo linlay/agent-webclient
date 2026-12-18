@@ -1041,6 +1041,13 @@ export const dataEndpoints = createEndpointRegistry({
     transport: "ws",
     payload: buildQueryPayload,
   }),
+  unread: defineEndpoint({
+    key: "chat.unread",
+    path: "/api/chat/unread",
+    method: "POST",
+    transport: "auto",
+    wsBackends: PLATFORM_AND_GATEWAY_WS_BACKENDS,
+  }),
   read: defineEndpoint({
     key: "chat.read",
     path: "/api/read",

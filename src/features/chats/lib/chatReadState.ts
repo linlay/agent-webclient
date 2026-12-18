@@ -63,6 +63,10 @@ export function mergeChatReadState(input: {
 	const existingReadRunId = toText(existing.readRunId);
 	const incomingReadRunId = toText(incoming.readRunId);
 
+	// Keep the manual reset across stale snapshots and late read confirmations for this Run.
+	if (existing.manualUnreadAt !== undefined && existingLastRunId === incomingLastRunId &&
+		(incoming.manualUnreadAt ?? incoming.readAt ?? 0) <= existing.manualUnreadAt) return existing;
+
 	if (incoming.isRead) {
 		if (incomingReadRunId) {
 			if (existingLastRunId && isRunIdAfter(existingLastRunId, incomingReadRunId)) {
@@ -93,8 +97,9 @@ export function mergeChatReadState(input: {
 		if (existingLastRunId && isRunIdAfter(existingLastRunId, incomingLastRunId)) {
 			return existing;
 		}
-		if (input.resetReadThrough !== undefined && !incomingReadRunId &&
-			incomingLastRunId === existingLastRunId && (existing.readAt ?? 0) <= input.resetReadThrough) {
+		const resetThrough = incoming.manualUnreadAt ?? input.resetReadThrough;
+		if (resetThrough !== undefined && !incomingReadRunId &&
+			incomingLastRunId === existingLastRunId && (existing.readAt ?? 0) <= resetThrough) {
 			return incoming;
 		}
 		if (existing.isRead && existingReadRunId && !isRunIdAfter(incomingLastRunId, existingReadRunId)) {

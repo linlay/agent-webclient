@@ -1,7 +1,12 @@
 import { useState, useRef, type Dispatch } from "react";
+import { useAppContext } from "@/app/state/AppContext";
+import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
+import { useAppMessage } from "@/shared/ui/useAppMessage";
+import type { Chat } from "../lib/chatState";
 import type { AppAction } from "@/app/state/actions";
 import {
   archiveChats,
+  markChatUnread,
   deleteChat,
   downloadChatExport,
   downloadConversationHtmlExport,
@@ -37,6 +42,54 @@ function isActiveRunConflict(error: unknown): boolean {
         marker.toLowerCase().includes(text),
       ),
   );
+}
+
+export function useChatUnreadAction(t: (key: string) => string) {
+  const { state, stateRef, dispatch } = useAppContext();
+  const message = useAppMessage();
+  const identity = resolveStorageIdentity(state.accessToken);
+  const canMarkUnread = (chat?: Chat) => Boolean(
+    chat?.read?.isRead && chat.lastRunId?.trim() && !state.pendingUnreadIds.includes(chat.chatId),
+  );
+
+  async function markUnread(chat?: Chat, botKey?: string) {
+    if (!chat || !canMarkUnread(chat)) return;
+    const { chatId } = chat;
+    const current = stateRef.current;
+    const sameAccount = () => identity === resolveStorageIdentity(stateRef.current.accessToken);
+    const findTarget = () => {
+      const { agents, chats } = stateRef.current;
+      const primary = botKey ? agents.find(agent => agent.key === botKey)?.primaryChat : undefined;
+      if (botKey && primary?.chatId !== chatId) return;
+      return chats.find(row => row.chatId === chatId) ?? primary;
+    };
+    const latest = findTarget();
+    if (!sameAccount() || current.pendingUnreadIds.includes(chatId) ||
+        !latest?.read?.isRead || latest.lastRunId !== chat.lastRunId) return;
+    dispatch({ type: "SET_CHAT_UNREAD_PENDING", chatId, pending: true });
+    try {
+      const { data } = await markChatUnread(chatId);
+      if (!sameAccount()) return;
+      if (data?.chatId !== chatId || data.read?.isRead !== false) throw new Error("Invalid unread response");
+      if (!data.changed || stateRef.current.wsStatus !== "connected") {
+        // A retry may have no push. Only clear the cursor observed before this request.
+        const row = findTarget();
+        if (row?.read?.isRead && row.read.readAt === latest.read.readAt &&
+            row.lastRunId === latest.lastRunId && data.lastRunId === latest.lastRunId) {
+          dispatch({
+            type: "UPSERT_CHAT",
+            chat: { chatId, lastRunId: data.lastRunId, read: { isRead: false, manualUnreadAt: latest.read.readAt ?? 0 } },
+          });
+        }
+        window.dispatchEvent(new CustomEvent("agent:refresh-worker-data"));
+      }
+    } catch {
+      if (sameAccount()) message.error(t("chatActions.markUnread.failed"));
+    } finally {
+      dispatch({ type: "SET_CHAT_UNREAD_PENDING", chatId, pending: false });
+    }
+  }
+  return { canMarkUnread, markUnread };
 }
 
 // Confirmation dialogs and notifications belong to each entry point.

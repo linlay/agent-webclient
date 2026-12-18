@@ -58,7 +58,7 @@ import {
   getChatRawJsonl as getChatRawJsonlHttp,
   getResourceText,
 } from "@/shared/data/api/resources";
-import { ensureAccessToken, getCurrentAccessToken, setAccessToken } from "@/shared/data/api/http";
+import { postJson, ensureAccessToken, getCurrentAccessToken, setAccessToken } from "@/shared/data/api/http";
 import { getAgentFile as getAgentFileHttp } from "@/shared/data/api/requests/projects";
 import { getView as getViewHttp, queryView as queryViewHttp, invokeView as invokeViewHttp } from "@/shared/data/api/requests/views";
 import { uploadFile } from "@/shared/data/api/requests/uploads";
@@ -560,6 +560,15 @@ export {
   triggerAutomation,
   updateAutomation,
 } from "@/shared/data/api/requests/automations";
+
+export async function markChatUnread(chatId: string) {
+	const payload = { chatId };
+	type Result = { chatId: string; changed: boolean; lastRunId?: string; read: { isRead: boolean } };
+	const response = await routeEndpoint<Result, typeof payload>(dataEndpoints.unread, payload,
+		() => postJson(dataEndpoints.unread.path, payload));
+	invalidateChatNavigationCache();
+	return response;
+}
 
 export function markChatRead(params: MarkChatReadParams): Promise<ApiResponse> {
 	return routeEndpoint(dataEndpoints.read, params, () => markChatReadHttp(params)).then((response) => {

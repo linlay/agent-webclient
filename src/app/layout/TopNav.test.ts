@@ -24,6 +24,7 @@ jest.mock("@/app/state/AppContext", () => {
 	return {
 		...actual,
 		useAppState: jest.fn(),
+		useAppContext: () => useOptionalAppContext(),
 		useAppDispatch: jest.fn(),
     useOptionalAppContext: jest.fn()
 	};
@@ -318,6 +319,18 @@ describe("TopNav", () => {
 		expect(html).not.toContain("model request failed");
 		expect(html).toContain('title="运行异常:');
 		expect(html).toContain('aria-label="运行异常:');
+	});
+
+	it("offers mark unread for an open chat even when it is outside the preview list", () => {
+		const state = createInitialState();
+		state.chatId = "existing";
+		state.chats = [{ chatId: state.chatId, lastRunId: "r1", read: { isRead: true } }];
+		useAppState.mockReturnValue(state);
+		useOptionalAppContext.mockReturnValue({
+			state, stateRef: { current: state }, querySessionsRef: { current: new Map() },
+			activeQuerySessionRequestIdRef: { current: "" },
+		});
+		expect(renderToStaticMarkup(React.createElement(TopNav))).toContain('aria-label="标记为未读"');
 	});
 
 	it("renders streaming status as running", () => {

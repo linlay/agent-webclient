@@ -136,9 +136,7 @@ function toChatPatchFromPushEvent(
 	const chatPatch: Partial<Chat> & Pick<Chat, "chatId"> = {
 		chatId,
 	};
-	if (event.type === "chat.unread" && event.manual === true) {
-		chatPatch.resetReadThrough = resolveChatSummaryUpdatedAt(event);
-	} else if (event.type !== "chat.read") {
+	if (event.type !== "chat.read") {
 		chatPatch.updatedAt = resolveChatSummaryUpdatedAt(event);
 	}
 	const canContinue = resolveChatCanContinue(event);
@@ -870,12 +868,28 @@ export function createConversationPushHandler(
 		const type = String(liveEvent.type || "");
 		const currentChatId = String(options.stateRef.current.chatId || "").trim();
 		const eventChatId = String(liveEvent.chatId || "").trim();
-		// Do not trigger automatic reading just because the user marked the
-		// open chat unread. A later visit loads its authoritative cursor.
-		if (type === "chat.unread" && liveEvent.manual === true && eventChatId === currentChatId) {
+		const current = type === "chat.read" || type === "chat.unread"
+			? options.stateRef.current.chats.find(chat => chat.chatId === eventChatId)
+				?? options.stateRef.current.agents.find(agent => agent.primaryChat?.chatId === eventChatId)?.primaryChat
+			: undefined;
+		if (type === "chat.unread" && liveEvent.manual === true) {
+			const manualUnreadAt = Number(liveEvent.createdAt);
+			const lastRunId = String(liveEvent.lastRunId || "");
+			if (!eventChatId || !lastRunId || !manualUnreadAt || liveEvent.readRunId !== "" ||
+				(current?.lastRunId && current.lastRunId !== lastRunId) ||
+				(current?.read?.readAt ?? 0) > manualUnreadAt ||
+				(current?.read?.manualUnreadAt ?? 0) >= manualUnreadAt) return;
+			options.dispatch({ type: "UPSERT_CHAT", chat: {
+				chatId: eventChatId, lastRunId, agentKey: liveEvent.agentKey,
+				read: { isRead: false, manualUnreadAt },
+			} });
 			syncAgentUnreadCountFromPush(options.dispatch, options.stateRef, liveEvent);
 			return;
 		}
+		if (type === "chat.read" && current?.read && (
+			Number(liveEvent.readAt) <= (current.read.manualUnreadAt ?? 0) ||
+			Number(liveEvent.readAt) < (current.read.readAt ?? 0)
+		)) return;
 		// A Link peer can first publish a Chat on rename, run start or a read
 		// update. Apply its public row before the usual incremental handler.
 		const row = liveEvent.summary;

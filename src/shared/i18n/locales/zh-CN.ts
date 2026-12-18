@@ -1888,6 +1888,8 @@ export const zhCNMessages = {
   "leftSidebar.pinned": "置顶",
   "chatActions.pin": "置顶",
   "chatActions.unpin": "取消置顶",
+  "chatActions.markUnread": "标记为未读",
+  "chatActions.markUnread.failed": "标记为未读失败，请检查连接后重试",
   "chatActions.pin.failed": "更新置顶失败，请重试",
   "chatActions.archive.failed": "归档失败",
   "chatActions.archive.menu": "归档",
