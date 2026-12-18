@@ -1,6 +1,6 @@
-export const MODEL_FLY_DURATION_MS = 500;
+export const MODEL_FLY_DURATION_MS = 280;
 
-// 菜单关闭前保留模型名，沿用原标签的样式和菜单项底色。
+// 菜单关闭前保留模型名，沿用原标签的样式，立即平滑飞落到目标按钮位置。
 export function captureModelName(row?: HTMLElement | null) {
   const name = row?.querySelector<HTMLElement>("[data-model-name]");
   if (!row || !name?.textContent?.trim() || !row.animate ||
@@ -11,8 +11,8 @@ export function captureModelName(row?: HTMLElement | null) {
   const chip = document.createElement("div");
   const text = name.cloneNode(true) as HTMLElement;
   text.removeAttribute("data-model-name");
-  const { fontSize, fontFamily, lineHeight, letterSpacing, color } = getComputedStyle(name);
-  Object.assign(text.style, { fontSize, fontFamily, lineHeight, letterSpacing, color });
+  const { fontSize, fontWeight, fontFamily, lineHeight, letterSpacing, color } = getComputedStyle(name);
+  Object.assign(text.style, { fontSize, fontWeight, fontFamily, lineHeight, letterSpacing, color });
   const { padding, borderRadius } = getComputedStyle(row);
   let backgroundColor = "transparent";
   for (let el: HTMLElement | null = row; el; el = el.parentElement) {
@@ -40,22 +40,39 @@ export function captureModelName(row?: HTMLElement | null) {
     const target = label.getBoundingClientRect();
     if (!target.width) return null;
     const style = getComputedStyle(label);
-    text.style.fontSize = style.fontSize;
-    const width = Math.min(text.getBoundingClientRect().width, parseFloat(style.maxWidth) || 320);
-    text.style.maxWidth = `${Math.max(1, width)}px`;
+    label.style.opacity = "0";
     const timing = { duration: MODEL_FLY_DURATION_MS, fill: "both" } as const;
-    const motion = { ...timing, easing: "cubic-bezier(.2,.8,.2,1)" };
+    const motion = { ...timing, easing: "cubic-bezier(.2,.9,.3,1)" };
     const move = chip.animate({ transform: [translate(origin), translate(target)] }, motion);
-    text.animate({ fontSize: [fontSize, style.fontSize] }, motion);
-    chip.animate([{ backgroundColor }, { backgroundColor, offset: 0.35 }, { backgroundColor: "transparent" }], timing);
-    const area = label.animate({ minWidth: [`${target.width}px`, text.style.maxWidth] },
-      { duration: 180, easing: "ease-out", fill: "both" });
-    const cover = label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], timing);
-    move.onfinish = () => { fade(120); done(); };
+    text.animate(
+      {
+        fontSize: [fontSize, style.fontSize],
+        fontWeight: [fontWeight, style.fontWeight],
+        color: [color, style.color],
+      },
+      motion,
+    );
+    chip.animate([{ backgroundColor }, { backgroundColor: "transparent", offset: 0.6 }, { backgroundColor: "transparent" }], timing);
+    let settled = false;
+    const restoreLabel = () => {
+      label.style.opacity = "";
+    };
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      // 先同步恢复目标文本可见，再移除浮层，避免异步重渲染造成 1 帧空白闪烁。
+      restoreLabel();
+      remove();
+      done();
+    };
+    move.onfinish = settle;
+    move.oncancel = settle;
     return () => {
       move.onfinish = null;
-      area.cancel();
-      cover.cancel();
+      move.oncancel = null;
+      settled = true;
+      restoreLabel();
+      remove();
     };
   }
   return { clickedAt: performance.now(), fly, fade, remove };

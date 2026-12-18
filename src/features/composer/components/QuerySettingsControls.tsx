@@ -94,6 +94,7 @@ const QUERY_SETTINGS_CONTROLS_CLASS =
 const QUERY_SETTINGS_BUTTON_CLASS =
   "query-settings-btn tw:!min-h-8 tw:!rounded-lg tw:!px-2 tw:!text-[13px] tw:text-text-muted tw:[&_.material-icon]:flex-none tw:[&_.material-icon]:text-sm tw:[&_.ui-btn-label]:inline-flex tw:[&_.ui-btn-label]:min-w-0 tw:[&_.ui-btn-label]:items-center tw:[&_.ui-btn-label]:gap-1 tw:[&_.ui-btn-label>span:not(.material-icon)]:min-w-0 tw:[&_.ui-btn-label>span:not(.material-icon)]:overflow-hidden tw:[&_.ui-btn-label>span:not(.material-icon)]:text-ellipsis tw:[&_.ui-btn-label>span:not(.material-icon)]:whitespace-nowrap";
 const QUERY_MODEL_BUTTON_CLASS = "query-model-btn tw:overflow-hidden";
+const QUERY_MODEL_SWITCHING_CLASS = "tw:disabled:!opacity-100";
 const QUERY_SETTINGS_ICON_BUTTON_CLASS =
   "query-settings-btn tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:flex-none tw:!rounded-lg tw:!p-0 tw:text-text-muted tw:[&_.material-icon]:text-xl";
 const QUERY_MODEL_BUTTON_STATE_CLASS = {
@@ -109,8 +110,6 @@ const QUERY_MODEL_ERROR_CLASS =
 const QUERY_SETTINGS_MENU_ITEM_CLASS =
   "query-settings-menu-item tw:inline-flex tw:items-center tw:justify-between tw:gap-1.5 tw:text-[13px] tw:[&_.material-icon]:text-sm";
 export const MODEL_SWITCH_FEEDBACK_MS = 1000;
-const MODEL_FLY_GATE_MS = 500;
-const MODEL_FLY_HOLD_MS = 600;
 
 type ModelOptionsStatus = "idle" | "loaded" | "empty" | "failed";
 
@@ -308,13 +307,62 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const [modelSaveFeedback, setModelSaveFeedback] = useState<"switching" | "pending" | "saved" | null>(null);
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelFlySeq, setModelFlySeq] = useState(0);
+  const [isModelFlying, setIsModelFlying] = useState(false);
   // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
   const modelSaveSeqRef = useRef(0);
   const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
   const modelFlyGhostRef = useRef<ReturnType<typeof captureModelName>>(null);
+  const modelFlyStopRef = useRef<(() => void) | null>(null);
   const modelFlyLabelRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => () => modelFlyGhostRef.current?.remove(), []);
+  useEffect(() => () => {
+    modelFlyStopRef.current?.();
+    modelFlyStopRef.current = null;
+    modelFlyGhostRef.current?.remove();
+    modelFlyGhostRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!modelFlySeq) return;
+    const ghost = modelFlyGhostRef.current;
+    modelFlyGhostRef.current = null;
+    if (!ghost) {
+      setIsModelFlying(false);
+      return;
+    }
+    let active = true;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const finishFly = () => {
+      if (!active) return;
+      active = false;
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+      modelFlyStopRef.current = null;
+      setIsModelFlying(false);
+    };
+    const stop = modelFlyLabelRef.current ? ghost.fly(modelFlyLabelRef.current, finishFly) : null;
+    if (!stop) {
+      ghost.remove();
+      setIsModelFlying(false);
+      return;
+    }
+    modelFlyStopRef.current = () => {
+      active = false;
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+      stop();
+    };
+    // 浏览器未派发动画结束事件时也能恢复目标文本可见。
+    fallbackTimer = setTimeout(() => {
+      stop();
+      finishFly();
+    }, MODEL_FLY_DURATION_MS + 60);
+    return () => {
+      active = false;
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+      modelFlyStopRef.current = null;
+      stop();
+    };
+  }, [modelFlySeq]);
 
   useEffect(() => {
     if (modelSaveFeedback === "switching") {
@@ -322,37 +370,10 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       const timer = setTimeout(() => setModelSaveFeedback("pending"), MODEL_SWITCH_FEEDBACK_MS);
       return () => clearTimeout(timer);
     }
-
-    const ghost = modelFlyGhostRef.current;
-    modelFlyGhostRef.current = null;
-    const saved = modelSaveFeedback === "saved";
-    // 只有半秒内保存成功才飞入，其他情况沿用普通提示。
-    if (!saved || !ghost || performance.now() - ghost.clickedAt > MODEL_FLY_GATE_MS) {
-      ghost?.fade();
-      if (!saved) return;
-      const timer = setTimeout(() => setModelSaveFeedback(null), MODEL_SWITCH_FEEDBACK_MS);
-      return () => clearTimeout(timer);
-    }
-
-    let stop: (() => void) | null = null;
-    let landed = false;
-    const finish = () => setModelSaveFeedback(null);
-    // 先完整展示 600ms 保存提示，再按当时的按钮位置飞入。
-    let timer = setTimeout(() => {
-      stop = modelFlyLabelRef.current && ghost.fly(modelFlyLabelRef.current, () => {
-        landed = true;
-        finish();
-      });
-      if (!stop) ghost.fade();
-      // 浏览器未派发 finish 时也能恢复按钮。
-      timer = setTimeout(finish, stop ? MODEL_FLY_DURATION_MS + 60 : MODEL_SWITCH_FEEDBACK_MS - MODEL_FLY_HOLD_MS);
-    }, MODEL_FLY_HOLD_MS);
-    return () => {
-      clearTimeout(timer);
-      stop?.();
-      if (!landed) ghost.remove();
-    };
-  }, [modelSaveFeedback]);
+    if (modelSaveFeedback !== "saved" || isModelFlying) return;
+    const timer = setTimeout(() => setModelSaveFeedback(null), MODEL_SWITCH_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [isModelFlying, modelSaveFeedback]);
 
   useEffect(() => {
     const force = refreshAgentKeyRef.current === agentKey;
@@ -413,6 +434,11 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   useEffect(() => {
     setAccessMenuOpen(false);
     setModelMenuOpen(false);
+    modelFlyStopRef.current?.();
+    modelFlyStopRef.current = null;
+    modelFlyGhostRef.current?.remove();
+    modelFlyGhostRef.current = null;
+    setIsModelFlying(false);
     setModelSaveFeedback(null);
   }, [agentKey, state.chatId]);
 
@@ -502,25 +528,27 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       ].filter(Boolean).join(" · ")
     : modelFeedbackText || modelErrorText || t("composer.query.model.title");
   const modelButtonDisabled = disabled || modelSaveFeedback === "switching";
-  // 文字按钮已直接显示切换和保存状态，只有图标按钮需要用 Tooltip 提示这些状态。
-  const showModelTooltip = !modelMenuOpen && (compact || !modelFeedbackText);
-  const showSavedTooltip = showModelTooltip && modelSaveFeedback === "saved";
-  const modelTooltip = showModelTooltip &&
-    (showSavedTooltip || !mobile) ? (
-    modelFeedbackText ? (
-      <div>{modelFeedbackText}</div>
-    ) : (
-      <div>
-        <div>{t("composer.query.model.tooltip")}</div>
-        {modelErrorText ? <div>{modelErrorText}</div> : null}
-        {compact ? (
-          <>
-            <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
-            <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
-          </>
-        ) : null}
-      </div>
-    )
+  const showSavedTooltip = !modelMenuOpen && !isModelFlying && modelSaveFeedback === "saved";
+  const modelTooltip = showSavedTooltip ? (
+    <div>{modelFeedbackText}</div>
+  ) : !modelMenuOpen && !mobile ? (
+    <div>
+      <div>{t("composer.query.model.tooltip")}</div>
+      {modelErrorText ? <div>{modelErrorText}</div> : null}
+      {compact ? (
+        <>
+          <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
+          <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
+        </>
+      ) : null}
+    </div>
+  ) : !modelMenuOpen && compact ? (
+    <div>
+      <div>{t("composer.query.model.tooltip")}</div>
+      {modelErrorText ? <div>{modelErrorText}</div> : null}
+      <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
+      <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
+    </div>
   ) : undefined;
 
   const handleRefreshModels = useCallback(() => {
@@ -544,7 +572,13 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       onModelOverrideChange(persistedOverride);
       return;
     }
-    modelFlyGhostRef.current = compact ? null : captureModelName(row);
+    modelFlyStopRef.current?.();
+    modelFlyStopRef.current = null;
+    modelFlyGhostRef.current?.remove();
+    const capturedGhost = compact ? null : captureModelName(row);
+    modelFlyGhostRef.current = capturedGhost;
+    setIsModelFlying(Boolean(capturedGhost));
+    if (capturedGhost) setModelFlySeq((value) => value + 1);
     // 选择立即生效，后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新。
     const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey };
     const currentAgent = state.currentAgent || undefined;
@@ -572,6 +606,11 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         setModelSaveFeedback(previous => previous ? "saved" : null);
       } catch (error) {
         if (seq !== modelSaveSeqRef.current) return;
+        modelFlyStopRef.current?.();
+        modelFlyStopRef.current = null;
+        modelFlyGhostRef.current?.remove();
+        modelFlyGhostRef.current = null;
+        setIsModelFlying(false);
         setModelSaveFeedback(null);
         dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
         void messageApi.error((error as Error).message);
@@ -764,6 +803,9 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                   return;
                 }
                 setModelMenuOpen(nextOpen);
+                if (nextOpen) {
+                  setModelSaveFeedback(current => current === "saved" ? null : current);
+                }
                 if (nextOpen && modelOptionsStatus === "failed") {
                   setLoadAttempt(attempt => attempt + 1);
                 }
@@ -778,7 +820,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               trigger={["click"]}
             >
               <UiButton
-                className={`${compact ? QUERY_SETTINGS_ICON_BUTTON_CLASS : QUERY_SETTINGS_BUTTON_CLASS} ${QUERY_MODEL_BUTTON_CLASS} ${queryModelButtonStateClass}`.trim()}
+                className={`${compact ? QUERY_SETTINGS_ICON_BUTTON_CLASS : QUERY_SETTINGS_BUTTON_CLASS} ${QUERY_MODEL_BUTTON_CLASS} ${queryModelButtonStateClass} ${!disabled && modelSaveFeedback === "switching" ? QUERY_MODEL_SWITCHING_CLASS : ""}`.trim()}
                 variant="ghost"
                 size="sm"
                 iconOnly={compact}
@@ -789,17 +831,11 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               >
                 {compact ? (
                   <MaterialIcon name="brain" />
-                ) : modelFeedbackText ? (
-                  <>
-                    <span ref={modelFlyLabelRef} className={QUERY_MODEL_LABEL_CLASS}>
-                      {modelFeedbackText}
-                    </span>
-                    <MaterialIcon name="expand_more" />
-                  </>
                 ) : (
                   <>
                     {showFastBadge ? <MaterialIcon name="bolt" /> : null}
                     <span
+                      ref={modelFlyLabelRef}
                       className={
                         modelUnavailable
                           ? QUERY_MODEL_LABEL_UNAVAILABLE_CLASS

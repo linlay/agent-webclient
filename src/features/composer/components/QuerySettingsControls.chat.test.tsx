@@ -93,7 +93,7 @@ it("a late New Chat save cannot overwrite the old Chat selected while it was pen
   await click("model");
   await loadOld();
   await act(async () => finish({ data: { agentKey: "agent", modelKey: "new-model", reasoningEffort: "HIGH" } }));
-  expect(modelButton().textContent).not.toContain("composer.query.model.savedAsDefault");
+  expect(document.querySelector('[role="tooltip"]')?.textContent ?? "").not.toContain("composer.query.model.savedAsDefault");
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).toContain("composer.query.reasoning.LOW");
 });
@@ -128,8 +128,9 @@ it("uses server-confirmed New Chat settings without writing a Composer model cop
   await click("reasoning");
   expect(updateAgentModelConfig).toHaveBeenCalledWith(expect.objectContaining({ agentKey: "agent", reasoningEffort: "HIGH" }));
   expect(modelButton().disabled).toBe(false);
-  expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
-  expect(modelButton().textContent).not.toContain("New Model");
+  expect(modelButton().textContent).toContain("New Model");
+  expect(modelButton().textContent).toContain("composer.query.reasoning.LOW");
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
   await finishSwitchCooldown();
   expect(modelButton().disabled).toBe(false);
   expect(container.textContent).toContain("New Model");
@@ -183,14 +184,14 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     return { resolve: (data: object) => act(async () => resolve({ data: { agentKey: "agent", ...data } })), reject: (message: string) => act(async () => reject(new Error(message))) };
   }
 
-  it("shows switching state and disables selection for 1s before revealing the new model while save is in flight", async () => {
+  it("locks selection for 1s while keeping the new model visible and shows saved tooltip after save", async () => {
     await act(async () => root.render(<Harness />));
     const save = deferredSave();
     await click("model");
     expect(modelButton().disabled).toBe(true);
-    expect(modelButton().textContent).toContain("composer.query.model.switching");
-    expect(modelButton().textContent).not.toContain("New Model");
-    expect(modelButton().textContent).not.toContain("composer.query.reasoning.LOW");
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
+    expect(modelButton().textContent).toContain("New Model");
+    expect(modelButton().textContent).toContain("composer.query.reasoning.LOW");
     expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
     expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
     // 1 秒内不能再次选择。
@@ -200,12 +201,12 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
 
     await act(async () => { jest.advanceTimersByTime(MODEL_SWITCH_FEEDBACK_MS - 1); });
     expect(modelButton().disabled).toBe(true);
-    expect(modelButton().textContent).toContain("composer.query.model.switching");
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
 
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(modelButton().disabled).toBe(false);
     expect(modelButton().textContent).toContain("New Model");
-    expect(modelButton().textContent).not.toContain("composer.query.model.switching");
+    expect(modelButton().getAttribute("aria-label")).not.toContain("composer.query.model.switching");
     expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
     expect(mockSuccess).not.toHaveBeenCalled();
 
@@ -213,22 +214,21 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
     expect(mockContext.state.pendingAgentModel).toBeNull();
     expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
-    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(modelButton().textContent).toContain("New Model");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
     expect(modelButton().disabled).toBe(false);
     await finishSwitchCooldown();
     expect(modelButton().textContent).toContain("New Model");
     expect(mockSuccess).not.toHaveBeenCalled();
   });
 
-  it("shows save confirmation only inline on the full button and restores its normal tooltip", async () => {
+  it("shows save confirmation tooltip above the full button and restores its normal tooltip", async () => {
     await act(async () => root.render(<Harness />));
     await click("model");
-    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    await act(async () => { modelButton().focus(); });
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    await act(async () => { modelButton().blur(); });
+    expect(modelButton().textContent).toContain("New Model");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
     await finishSwitchCooldown();
+    expect(document.querySelector(".ant-tooltip:not(.ant-tooltip-hidden)")).toBeNull();
     await act(async () => { modelButton().focus(); });
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.tooltip");
   });
@@ -282,15 +282,15 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
     expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "HIGH" });
     await first.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
-    expect(modelButton().textContent).toContain("composer.query.model.switching");
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
     await last.resolve({ modelKey: "new-model", reasoningEffort: "HIGH" });
-    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
     expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
     expect(updateAgentModelConfig).toHaveBeenLastCalledWith(expect.objectContaining({ modelKey: "new-model", reasoningEffort: "HIGH" }));
     expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
     expect(mockContext.state.pendingAgentModel).toBeNull();
     await loadOld();
-    expect(modelButton().textContent).not.toContain("composer.query.model.savedAsDefault");
+    expect(document.querySelector(".ant-tooltip:not(.ant-tooltip-hidden)")).toBeNull();
     expect(mockSuccess).not.toHaveBeenCalled();
   });
 
@@ -303,7 +303,7 @@ describe("New Chat selection takes effect before the Agent default is saved", ()
     expect(modelButton().disabled).toBe(true);
     await first.reject("stale failure");
     expect(mockError).not.toHaveBeenCalled();
-    expect(modelButton().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
     expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
     await finishSwitchCooldown();
     expect(modelButton().disabled).toBe(false);
@@ -327,35 +327,41 @@ describe("New Chat model fly-in", () => {
     else Reflect.deleteProperty(HTMLElement.prototype, "animate");
   });
 
-  it("holds the confirmation, reserves capped width and restores the model on landing", async () => {
+  it("flies immediately to the new model slot without waiting and shows saved tooltip on landing", async () => {
+    await act(async () => root.render(<Harness />));
+    await click("model");
+    // 立即开始飞入：按钮已占位新模型名（同步设为 opacity: 0）并启动动画，不再干等 600ms。
+    expect(ghost()).toBeTruthy();
+    expect(animate).toHaveBeenCalledWith(
+      expect.objectContaining({ transform: expect.any(Array) }),
+      expect.objectContaining({ duration: 280 }),
+    );
+    expect(modelButton().querySelector<HTMLElement>(".query-model-label")?.style.opacity).toBe("0");
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+
+    // 落地时先同步恢复目标文本可见再清除浮层（无空白闪烁帧），再弹出“已保存为默认”轻提示。
+    await act(async () => { animate.mock.results[0].value.onfinish(); });
+    expect(ghost()).toBeNull();
+    expect(modelButton().querySelector<HTMLElement>(".query-model-label")?.style.opacity).toBe("");
+    expect(modelButton().textContent).toContain("New Model");
+    expect(modelButton().className).not.toContain("is-saved");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
+  });
+
+  it("still completes fly-in smoothly even when saving takes over 500ms", async () => {
+    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(input =>
+      new Promise(resolve => setTimeout(() => resolve({ data: { agentKey: "agent", ...input } }), 550)));
     await act(async () => root.render(<Harness />));
     await click("model");
     expect(ghost()).toBeTruthy();
-    await advance(599);
-    expect(animate).not.toHaveBeenCalled();
-    await advance(1);
-    expect(ghost()?.querySelector("span")?.style.maxWidth).toBe("320px");
-    await advance(400);
-    expect(modelButton().textContent).toContain("savedAsDefault");
-    act(() => animate.mock.results[0].value.onfinish());
-    expect(modelButton().textContent).toContain("New Model");
-    animate.mock.results.at(-1)!.value.onfinish();
+    expect(animate).toHaveBeenCalledWith(expect.objectContaining({ transform: expect.any(Array) }), expect.anything());
+    await act(async () => { animate.mock.results[0].value.onfinish(); });
     expect(ghost()).toBeNull();
+    await advance(550);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
   });
 
-  it.each([500, 501])("only flies for saves within 500ms (received after %i ms)", async ms => {
-    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(input =>
-      new Promise(resolve => setTimeout(() => resolve({ data: { agentKey: "agent", ...input } }), ms)));
-    await act(async () => root.render(<Harness />));
-    await click("model");
-    await advance(ms);
-    await advance(600);
-    expect(animate).toHaveBeenCalledWith(ms === 500 ? expect.objectContaining({ transform: expect.any(Array) })
-      : { opacity: [1, 0] }, expect.anything());
-    if (ms > 500) animate.mock.results[0].value.onfinish();
-  });
-
-  it.each([300, 750])("removes the overlay when switching chats after %i ms", async ms => {
+  it.each([100, 260])("removes the overlay when switching chats after %i ms", async ms => {
     await act(async () => root.render(<Harness />));
     await click("model");
     await advance(ms);
