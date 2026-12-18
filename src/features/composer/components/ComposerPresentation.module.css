@@ -118,6 +118,29 @@
     }
 }
 
+.composer-voice-btn-listening:global(.ui-btn) {
+    animation: composer-voice-btn-breathe 2.2s ease-in-out infinite;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-lime) 24%, transparent);
+}
+
+@keyframes composer-voice-btn-breathe {
+    0%, 100% {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-lime) 24%, transparent);
+    }
+    50% {
+        box-shadow:
+            0 0 0 5px color-mix(in srgb, var(--accent-lime) 12%, transparent),
+            0 0 14px 2px color-mix(in srgb, var(--accent-lime) 38%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .composer-voice-btn-listening:global(.ui-btn) {
+        animation: none;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-lime) 25%, transparent);
+    }
+}
+
 @keyframes composer-add-menu-pane-back {
     from {
         opacity: 0;

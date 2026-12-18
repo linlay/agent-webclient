@@ -89,6 +89,7 @@ export const materialIconSymbolIds = {
   match_word: "material-symbol-match-word",
   message: "material-symbol-message",
   mic: "material-symbol-mic",
+  mic_fill: "material-symbol-mic-fill",
   more_horiz: "material-symbol-more-horiz",
   open_in_new: "material-symbol-open-in-new",
   pause_circle: "material-symbol-pause-circle",

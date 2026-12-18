@@ -57,7 +57,7 @@ const VOICE_BUTTON_BASE_CLASS =
 const VOICE_BUTTON_STATE_CLASS = {
   idle: "",
   listening:
-    "is-listening tw:!border-[color-mix(in_srgb,var(--accent-danger)_56%,var(--line-soft))] tw:!bg-[color-mix(in_srgb,var(--accent-danger)_12%,var(--bg-elev-2))] tw:!shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent-danger)_22%,transparent)]",
+    `${presentationClasses("composer-voice-btn-listening")} is-listening tw:!border-[color-mix(in_srgb,var(--accent-lime)_72%,var(--line-soft))] tw:hover:!border-[color-mix(in_srgb,var(--accent-lime)_72%,var(--line-soft))] tw:!bg-[var(--accent-lime)] tw:!text-[var(--accent-on)]`,
 } as const;
 const SEND_BUTTON_CLASS = presentationClasses(
   "send-btn tw:!grid tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:!flex-none tw:!place-items-center tw:self-center tw:!rounded-lg tw:!border-0 tw:!bg-accent-electric tw:!p-0 tw:!text-base tw:!font-bold tw:!text-[var(--accent-on)] tw:!shadow-[0_6px_16px_color-mix(in_srgb,var(--accent)_22%,transparent)] tw:!transition-[transform,box-shadow] tw:duration-[180ms] tw:ease-in-out tw:hover:!scale-[1.03] tw:hover:!bg-[var(--control-primary-hover)] tw:hover:!shadow-[0_6px_12px_color-mix(in_srgb,var(--accent)_28%,transparent)] tw:active:!scale-[0.97] tw:[&_.material-icon]:text-[17px]",
@@ -308,9 +308,13 @@ const ComposerActionsPure: React.FC<
                 : t("composer.actions.voiceInput")
             }
           >
-            <SkinVisual slot="chat.voice">
-              <MaterialIcon name="mic" />
-            </SkinVisual>
+            {speechListening ? (
+              <MaterialIcon name="mic_fill" />
+            ) : (
+              <SkinVisual slot="chat.voice">
+                <MaterialIcon name="mic" />
+              </SkinVisual>
+            )}
           </UiButton>,
         )
       : null;

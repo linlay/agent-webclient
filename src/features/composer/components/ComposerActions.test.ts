@@ -148,6 +148,19 @@ describe("ComposerActions", () => {
     expect(html).not.toContain("voice-btn");
   });
 
+  it("styles the listening voice button with a solid mic icon", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ComposerActions, {
+        ...baseProps,
+        speechListening: true,
+      }),
+    );
+
+    expect(html).toContain("composer-voice-btn-listening");
+    expect(html).toContain('data-material-icon="mic_fill"');
+    expect(html).not.toContain('data-material-icon="mic"');
+  });
+
   it("keeps the screenshot action out of the control row so the add menu owns it", () => {
     const html = renderToStaticMarkup(
       React.createElement(ComposerActions, {
@@ -203,4 +216,3 @@ describe("ComposerActions", () => {
     expect(html).toContain("--connector-avatar-index:1");
   });
 });
-
