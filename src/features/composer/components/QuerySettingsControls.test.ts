@@ -687,9 +687,11 @@ describe("QuerySettingsControls", () => {
       ),
     );
 
-    // 未同步的默认模型不会在档位分组里冒充当前模型，也不会被勾选。
+    // 未同步的默认模型不会在档位分组里冒充当前模型，也不会被高亮为当前模型。
     expect(settingsHtml).not.toContain("DeepSeek V4 Pro");
-    expect(modelItem?.extra).toBeNull();
+    expect(modelItem?.extra).toBeUndefined();
+    expect(modelItem?.className).toContain("query-model-option");
+    expect(modelItem?.className).not.toContain("is-current");
     expect(renderNode(modelItem?.label)).toContain("DeepSeek V4 Pro");
   });
 
@@ -775,9 +777,14 @@ describe("QuerySettingsControls", () => {
     expect(reasoningItems[0]?.extra).toBeUndefined();
     expect(reasoningOptionHtml).toContain("高");
     expect(serviceTierOptionHtml).toContain("标准");
-    // 模型列表项保留当前模型的勾选，未选中的模型没有。
-    expect(currentRow?.extra).toBeTruthy();
-    expect(otherRow?.extra).toBeNull();
+    // 当前模型使用整行高亮类名标识，不再占用右侧勾选图标空间。
+    expect(currentRow?.extra).toBeUndefined();
+    expect(otherRow?.extra).toBeUndefined();
+    expect(currentRow?.className).toContain("query-model-option");
+    expect(currentRow?.className).toContain("is-current");
+    expect((currentRow as { "aria-current"?: string } | undefined)?.["aria-current"]).toBe("true");
+    expect(otherRow?.className).toContain("query-model-option");
+    expect(otherRow?.className).not.toContain("is-current");
     expect(modelChildren.map((item) => item.key)).toEqual([
       "model:babelark-qwen3_5-plus",
       "model:gpt-5.4",

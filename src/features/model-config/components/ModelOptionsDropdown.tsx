@@ -60,7 +60,10 @@ function MobileModelOptionsDropdown(props: DropdownProps) {
       <div className={styles.groupTitle}>{"label" in item ? item.label : null}</div>
       <div className={styles.groupList}>{renderItems(item.children || [])}</div>
     </div>;
+    const ariaCurrent = (item as { "aria-current"?: React.AriaAttributes["aria-current"] })["aria-current"];
+    const hasExtra = isBranch(item) || Boolean("extra" in item && item.extra);
     return <button key={key} type="button" role="menuitem" className={[styles.option, itemClass].filter(Boolean).join(" ")}
+      aria-current={ariaCurrent}
       disabled={Boolean("disabled" in item && item.disabled)}
       aria-haspopup={isBranch(item) ? "menu" : undefined}
       onClick={event => {
@@ -69,7 +72,7 @@ function MobileModelOptionsDropdown(props: DropdownProps) {
         setOpen(false, { source: "menu" });
       }}>
       <span className={styles.label}>{"label" in item ? item.label : null}</span>
-      <span className={styles.extra}>{isBranch(item) ? <MaterialIcon name="chevron_right" /> : "extra" in item ? item.extra as React.ReactNode : null}</span>
+      {hasExtra && <span className={styles.extra}>{isBranch(item) ? <MaterialIcon name="chevron_right" /> : "extra" in item ? item.extra as React.ReactNode : null}</span>}
     </button>;
   });
   const trigger = React.Children.only(props.children) as React.ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>;

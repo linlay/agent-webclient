@@ -54,7 +54,12 @@ it.each(["/", "/mobile"])("marks only vision models next to their name on %s", a
   const row = path === "/" ? modelRow : option;
   const icon = row("Model A").querySelector('[data-model-name] + [role="img"]');
   expect(icon?.getAttribute("aria-label")).toBe("composer.query.model.vision");
-  expect(icon?.getAttribute("title")).toBe("composer.query.model.vision");
+  expect(icon?.getAttribute("title")).toBeNull();
+  await act(async () => {
+    icon!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.vision");
   for (const model of ["Model B", "Model C"]) {
     expect(row(model).querySelector(".query-model-menu-vision")).toBeNull();
   }
@@ -99,7 +104,7 @@ it("selects reasoning and speed mode directly from the mobile pane", async () =>
   await act(async () => option("Standard").click());
   expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ key: "serviceTier:STANDARD" }));
 });
-it("keeps every model selectable on desktop with a check on the current one", async () => {
+it("keeps every model selectable on desktop with current-row styling and no check icon", async () => {
   window.history.replaceState({}, "", "/");
   await open();
   // 模型分组表头在上，速度与智能两行档位在它下面。
@@ -115,10 +120,25 @@ it("keeps every model selectable on desktop with a check on the current one", as
   expect(document.querySelector(".query-model-list-group .query-model-settings-group")).toBeNull();
   expect(document.querySelector(".ant-dropdown-menu-submenu-title")).toBeNull();
   expect(document.querySelector(".ant-menu")).toBeNull();
-  expect(modelRow("Model A").querySelector('[data-material-icon="check"]')).not.toBeNull();
+  expect(modelRow("Model A").className).toContain("query-model-option");
+  expect(modelRow("Model A").className).toContain("is-current");
+  expect(modelRow("Model A").getAttribute("aria-current")).toBe("true");
+  expect(modelRow("Model B").className).toContain("query-model-option");
+  expect(modelRow("Model B").className).not.toContain("is-current");
+  expect(modelRow("Model B").getAttribute("aria-current")).toBeNull();
+  expect(modelRow("Model A").querySelector('[data-material-icon="check"]')).toBeNull();
   expect(modelRow("Model B").querySelector('[data-material-icon="check"]')).toBeNull();
   await act(async () => modelRow("Model B").click());
   expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ key: "model:b" }));
+});
+
+it("marks the current model row without a check icon on mobile", async () => {
+  await open();
+  expect(option("Model A").className).toContain("query-model-option");
+  expect(option("Model A").className).toContain("is-current");
+  expect(option("Model A").getAttribute("aria-current")).toBe("true");
+  expect(option("Model B").className).not.toContain("is-current");
+  expect(option("Model A").querySelector('[data-material-icon="check"]')).toBeNull();
 });
 it("shows reasoning and speed mode without hovering a submenu on desktop", async () => {
   window.history.replaceState({}, "", "/");

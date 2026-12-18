@@ -1,7 +1,7 @@
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import modelPresentation from "@/features/model-config/components/ModelMenu.module.css";
 import React from "react";
-import type { MenuProps } from "antd";
+import { Tooltip, type MenuProps } from "antd";
 import type {
   CoderModelOption,
   QueryModelOverride,
@@ -50,6 +50,11 @@ function itemLabel(content: React.ReactNode): React.ReactElement {
 /** 档位选项排在同一行的分段选择里，选中态由样式高亮表达，不再占用勾选图标。 */
 function chipClass(selected: boolean): string {
   return presentationClasses(selected ? "query-model-chip is-selected" : "query-model-chip");
+}
+
+/** 当前模型改为左渐隐背景与细条呼吸标识，省去右侧勾选图标占用空间。 */
+function modelRowClass(selected: boolean): string {
+  return presentationClasses(selected ? "query-model-option is-current" : "query-model-option");
 }
 
 function modelGroupLabel(
@@ -139,10 +144,13 @@ export function buildModelMenuItems({
     ...(modelStatusItem ? [modelStatusItem] : []),
     ...models.map((model) => {
       const key = toModelOptionText(model.key);
+      const selected = activeModelKey === key;
       const presentation = resolveModelPresentation(model);
       const visionLabel = model.isVision === true ? t("composer.query.model.vision") : "";
       return {
         key: `model:${encodeURIComponent(key)}`,
+        className: modelRowClass(selected),
+        ...(selected ? { "aria-current": "true" as const } : {}),
         label: (
           <span className={MODEL_MENU_ITEM_CLASS}>
             <img
@@ -157,12 +165,13 @@ export function buildModelMenuItems({
                   {getModelDisplayName(model)}
                 </span>
                 {visionLabel && (
-                  <span
-                    className={presentationClasses("query-model-menu-vision")}
-                    role="img"
-                    aria-label={visionLabel}
-                    title={visionLabel}
-                  />
+                  <Tooltip title={visionLabel}>
+                    <span
+                      className={presentationClasses("query-model-menu-vision")}
+                      role="img"
+                      aria-label={visionLabel}
+                    />
+                  </Tooltip>
                 )}
               </span>
               {presentation.provider && (
@@ -171,7 +180,6 @@ export function buildModelMenuItems({
             </span>
           </span>
         ),
-        extra: activeModelKey === key ? React.createElement(MaterialIcon, { name: "check" }) : null,
       };
     }),
   ];

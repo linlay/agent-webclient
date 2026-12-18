@@ -22,6 +22,69 @@
     padding: 3px 6px;
 }
 
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 8px;
+    transition: background 0.2s ease, padding-left 0.2s ease;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option > :global(.ant-dropdown-menu-title-content) {
+    position: relative;
+    z-index: 1;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current) {
+    padding-left: 9px;
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--accent-soft) 92%, transparent) 0%,
+        color-mix(in srgb, var(--accent-soft) 45%, transparent) 60%,
+        transparent 100%
+    );
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current):hover {
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--accent-soft) 98%, var(--colorFillSecondary)) 0%,
+        var(--colorFillSecondary) 68%,
+        var(--colorFillSecondary) 100%
+    );
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current)::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 5px;
+    bottom: 5px;
+    width: 2.5px;
+    border-radius: 999px;
+    background: var(--accent);
+    z-index: 2;
+    pointer-events: none;
+    animation: query-model-pill-pulse 2.8s ease-in-out infinite;
+}
+
+html[data-theme="dark"] .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current) {
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--accent-soft) 100%, transparent) 0%,
+        color-mix(in srgb, var(--accent-soft) 50%, transparent) 62%,
+        transparent 100%
+    );
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current) .query-model-menu-name {
+    font-weight: 600;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current) .query-model-menu-provider {
+    color: color-mix(in srgb, var(--accent) 72%, var(--text-muted));
+}
+
 .query-settings-menu:global(.ant-dropdown-menu) :global(.query-settings-access-menu-option) :global(.material-icon) {
     width: 16px;
     height: 16px;
@@ -201,6 +264,17 @@ html[data-theme="dark"] .query-model-menu-vision {
     transition: transform 0.2s ease;
 }
 
+@keyframes query-model-pill-pulse {
+    0%, 100% {
+        opacity: 0.45;
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+    }
+    50% {
+        opacity: 1;
+        box-shadow: 0 0 8px 1px color-mix(in srgb, var(--accent) 42%, transparent);
+    }
+}
+
 .query-model-menu-refresh-icon:global(.is-spinning) {
     animation: query-model-menu-refresh-spin 0.9s linear infinite;
 }
@@ -208,5 +282,10 @@ html[data-theme="dark"] .query-model-menu-vision {
 @media (prefers-reduced-motion: reduce) {
     .query-model-menu-refresh-icon:global(.is-spinning) {
         animation: none;
+    }
+    .query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-current)::before {
+        animation: none;
+        opacity: 1;
+        box-shadow: none;
     }
 }

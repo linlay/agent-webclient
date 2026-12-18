@@ -1,6 +1,13 @@
 .pane { display: flex; flex-direction: column; width: 100%; max-height: min(520px, calc(100dvh - 100px)); padding-bottom: env(safe-area-inset-bottom, 0px); overflow: hidden; background: var(--bg-base); }
 .back:global(.ui-btn) { flex: none; justify-content: flex-start; min-height: 44px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); border-radius: 0; }
-.option { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--text-main); background: transparent; font: inherit; font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer; }
+.option { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; overflow: hidden; isolation: isolate; color: var(--text-main); background: transparent; font: inherit; font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer; transition: background 0.2s ease, padding-left 0.2s ease; }
+.menu > :global(.query-model-list-group) :global(.query-model-option.is-current) { padding-left: 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent-soft) 92%, transparent) 0%, color-mix(in srgb, var(--accent-soft) 45%, transparent) 60%, transparent 100%); }
+.menu > :global(.query-model-list-group) :global(.query-model-option.is-current:hover) { background: linear-gradient(90deg, color-mix(in srgb, var(--accent-soft) 98%, var(--bg-hover)) 0%, var(--bg-hover) 68%, var(--bg-hover) 100%); }
+.menu > :global(.query-model-list-group) :global(.query-model-option.is-current)::before { content: ""; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 2.5px; border-radius: 999px; background: var(--accent); z-index: 2; pointer-events: none; animation: mobile-model-pill-pulse 2.8s ease-in-out infinite; }
+html[data-theme="dark"] .menu > :global(.query-model-list-group) :global(.query-model-option.is-current) { background: linear-gradient(90deg, color-mix(in srgb, var(--accent-soft) 100%, transparent) 0%, color-mix(in srgb, var(--accent-soft) 50%, transparent) 62%, transparent 100%); }
+.menu > :global(.query-model-list-group) :global(.query-model-option.is-current .query-model-menu-name) { font-weight: 600; }
+@keyframes mobile-model-pill-pulse { 0%, 100% { opacity: 0.45; box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); } 50% { opacity: 1; box-shadow: 0 0 8px 1px color-mix(in srgb, var(--accent) 42%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .menu > :global(.query-model-list-group) :global(.query-model-option.is-current)::before { animation: none; opacity: 1; box-shadow: none; } }
 .option:hover, .option:focus-visible { background: var(--bg-hover); }
 .option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .option:disabled { color: var(--text-muted); cursor: default; }
@@ -23,7 +30,7 @@
 .menu > :global(.query-model-settings-group) :global(.query-model-chip:hover) { background: var(--control-hover-bg); }
 .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected), .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected):hover { color: var(--text-main); background: var(--bg-base); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); font-weight: 500; }
 html[data-theme="dark"] .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected), html[data-theme="dark"] .menu > :global(.query-model-settings-group) :global(.query-model-chip.is-selected):hover { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
-.label { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.label { position: relative; z-index: 1; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .extra { display: inline-flex; flex: none; align-items: center; }
 .groupTitle { padding: 8px 12px 4px; color: var(--text-muted); font-size: 13px; }
 .divider { margin: 4px 0; border: 0; border-top: 1px solid var(--line-soft); }
