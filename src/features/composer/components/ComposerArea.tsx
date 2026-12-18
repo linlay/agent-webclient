@@ -709,8 +709,9 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     holdSpeakActiveRef.current = false;
     stopSpeechInput();
   }, [stopSpeechInput]);
+  // 占位提示只反映当前是否具备长按说话能力；切换对话时的临时输入禁用由输入框单独拦截交互。
   const holdToSpeak =
-    dictationEnabled && speechSupported && !isVoiceMode && !isFrontendActive && !inputDisabled;
+    dictationEnabled && speechSupported && !isVoiceMode && !isFrontendActive;
 
   function resolveHasCompactUsage(events: typeof state.events): boolean {
     for (let i = events.length - 1; i >= 0; i -= 1) {

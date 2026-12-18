@@ -1445,9 +1445,9 @@ export const zhCNMessages = {
   "composer.background.remember.error": "记忆失败",
   "composer.background.remember.pending": "正在记忆中...",
   "composer.input.placeholder.default":
-    "回复消息...（Enter 发送，Shift+Enter 换行）",
+    "Enter 发送，Shift+Enter 换行",
   "composer.input.placeholder.holdToSpeak":
-    "回复消息...（Enter 发送，Shift+Enter 换行，按住可以语音输入）",
+    "Enter 发送，Shift+Enter 换行，长按鼠标 语音输入",
   "composer.input.placeholder.expanded": "↵ 键仅用于换行，Esc 可收起输入框",
   "composer.input.placeholder.frontendActive":
     "前端工具处理中，请在确认面板内提交",

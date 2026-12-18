@@ -42,7 +42,7 @@ describe("ComposerInput hold to speak", () => {
   const onHoldSpeakStart = jest.fn();
   const onHoldSpeakEnd = jest.fn();
 
-  function render(holdToSpeak: boolean) {
+  function render(holdToSpeak: boolean, disabled = false) {
     function Harness() {
       const textareaRef = useRef<TextAreaRef>(null);
       return (
@@ -62,6 +62,7 @@ describe("ComposerInput hold to speak", () => {
           onCompositionStart={() => {}}
           onCompositionEnd={() => {}}
           textareaRef={textareaRef}
+          disabled={disabled}
           holdToSpeak={holdToSpeak}
           onHoldSpeakStart={onHoldSpeakStart}
           onHoldSpeakEnd={onHoldSpeakEnd}
@@ -143,6 +144,20 @@ describe("ComposerInput hold to speak", () => {
     render(false);
     expect(container.querySelector("textarea")!.placeholder).toBe(
       "composer.input.placeholder.default",
+    );
+    act(() => {
+      wrapper().dispatchEvent(pointer("pointerdown"));
+      jest.advanceTimersByTime(400);
+      window.dispatchEvent(pointer("pointerup"));
+    });
+    expect(onHoldSpeakStart).not.toHaveBeenCalled();
+    expect(onHoldSpeakEnd).not.toHaveBeenCalled();
+  });
+
+  it("keeps the voice hint while temporarily disabled but ignores long press", () => {
+    render(true, true);
+    expect(container.querySelector("textarea")!.placeholder).toBe(
+      "composer.input.placeholder.holdToSpeak",
     );
     act(() => {
       wrapper().dispatchEvent(pointer("pointerdown"));

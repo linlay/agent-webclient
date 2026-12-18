@@ -138,9 +138,12 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
   }, [clearHoldTimer, stopHoldTracking]);
 
   useEffect(() => endHoldSpeak, [endHoldSpeak]);
+  useEffect(() => {
+    if (disabled) endHoldSpeak();
+  }, [disabled, endHoldSpeak]);
 
   const handleHoldPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!holdToSpeak || event.pointerType !== "mouse" || event.button !== 0) {
+    if (!holdToSpeak || disabled || event.pointerType !== "mouse" || event.button !== 0) {
       return;
     }
     const target = event.target as HTMLElement | null;
