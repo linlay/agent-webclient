@@ -53,20 +53,24 @@ describe('release build workspace cache', () => {
 
     try {
       createReleaseSource(source, 'first');
+      writeFixtureFile(source, '.env', 'PRIVATE_SETTING=local-only\n');
       const first = prepareReleaseWorkspace(source, build);
       expect({ status: first.status, stderr: first.stderr }).toEqual({ status: 0, stderr: '' });
 
       expect(readFileSync(join(build, 'VERSION'), 'utf8')).toBe('v1.0.0\n');
       expect(readFileSync(join(build, 'scripts/webpack-diagnostics.cjs'), 'utf8')).toBe('module.exports = {};\n');
       expect(existsSync(join(build, 'scripts/check-feature-boundaries.js'))).toBe(true);
+      expect(readFileSync(join(build, '.env'), 'utf8')).toBe('EXAMPLE=true\n');
 
       const sentinel = join(build, 'node_modules/cache-sentinel.txt');
       writeFixtureFile(build, 'node_modules/cache-sentinel.txt', 'preserved\n');
+      writeFixtureFile(build, '.env', 'STALE_SETTING=previous-build\n');
       writeFixtureFile(source, 'src/value.ts', 'export const value = "second";\n');
 
       const second = prepareReleaseWorkspace(source, build);
       expect({ status: second.status, stderr: second.stderr }).toEqual({ status: 0, stderr: '' });
       expect(readFileSync(sentinel, 'utf8')).toBe('preserved\n');
+      expect(readFileSync(join(build, '.env'), 'utf8')).toBe('EXAMPLE=true\n');
       expect(readFileSync(join(build, 'src/value.ts'), 'utf8')).toContain('second');
       expect(second.stdout).toContain('[release-cache] dependency cache hit');
     } finally {

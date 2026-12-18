@@ -1,3 +1,4 @@
+/** @jest-environment jsdom */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDesktopHtmlPreviewDocument } from "@/features/viewers/hooks/useDesktopHtmlPreviewReview";
@@ -12,12 +13,54 @@ describe("Desktop HTML preview review bridge", () => {
     );
 
     expect(result).toContain("<base href=\"artifacts/run_01/dashboard.html\">");
-    expect(result).toContain("__zenmindDesktopHtmlReviewAction");
+    expect(result).toContain("agent-webclient:desktop-html-review:action");
     expect(result).toContain("document.elementsFromPoint");
     expect(result).toContain("<main>Dashboard</main>");
-    expect(result.indexOf("__zenmindDesktopHtmlReviewAction")).toBeLessThan(
+    expect(result.indexOf("agent-webclient:desktop-html-review:action")).toBeLessThan(
       result.indexOf("Content-Security-Policy"),
     );
+  });
+
+  it("syncs the desktop overlay only for the parent and current token", () => {
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const post = jest.spyOn(window, "postMessage").mockImplementation(() => {});
+    try {
+      const child = frame.contentWindow! as Window & typeof globalThis;
+      const html = buildDesktopHtmlPreviewDocument(
+        '<div id="__agent_webclient_html_review_overlay__"></div><main>Example</main>',
+        "", "review-token",
+      );
+      child.document.write(html);
+      child.document.close();
+      child.eval(child.document.scripts[0].textContent!);
+      const dispatch = (source: Window, token: string) => {
+        child.dispatchEvent(new child.MessageEvent("message", {
+          source,
+          data: {
+            type: "agent-webclient:desktop-html-review:action", token, enabled: true,
+            annotations: [{ kind: "html-element", id: "missing", number: 1, fullXPath: "/html/body/aside" }],
+          },
+        }));
+      };
+      dispatch(child, "review-token");
+      dispatch(window, "wrong-token");
+      expect(post).not.toHaveBeenCalled();
+      dispatch(window, "review-token");
+      const overlay = child.document.getElementById("__agent_webclient_desktop_html_review_overlay__")!;
+      expect(overlay.firstElementChild).not.toBeNull();
+      expect(child.document.getElementById("__agent_webclient_html_review_overlay__")!.childElementCount).toBe(0);
+      const envelope = { type: "agent-webclient:desktop-html-review:event", token: "review-token" };
+      expect(post).toHaveBeenCalledWith({
+        ...envelope, payload: { event: "annotation-invalid", annotationId: "missing", reason: "xpath_unresolved" },
+      }, "*");
+      expect(post).toHaveBeenCalledWith({
+        ...envelope, payload: expect.objectContaining({ event: "ready", kind: "html" }),
+      }, "*");
+    } finally {
+      post.mockRestore();
+      frame.remove();
+    }
   });
 
   it("wraps an HTML fragment without granting same-origin sandbox access", () => {

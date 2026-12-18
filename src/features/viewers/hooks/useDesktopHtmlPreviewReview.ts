@@ -7,8 +7,8 @@ import {
 import { useDesktopCurrentPreviewReview } from "@/shared/data/desktop/desktopContextMenu";
 import { resolveHtmlVisualizationAssets } from "@/shared/utils/htmlVisualizationAssets";
 
-const FRAME_ACTION = "__zenmindDesktopHtmlReviewAction";
-const FRAME_EVENT = "__zenmindDesktopHtmlReviewEvent";
+const FRAME_ACTION = "agent-webclient:desktop-html-review:action";
+const FRAME_EVENT = "agent-webclient:desktop-html-review:event";
 
 function emitReviewEvent(detail: Record<string, unknown>) {
   window.dispatchEvent(new CustomEvent(AGENT_WEBCLIENT_WORKPANEL_PREVIEW_REVIEW_PAGE_EVENT, {
@@ -40,7 +40,7 @@ function buildFrameBridgeScript(token: string) {
     const ACTION = ${actionType};
     const EVENT = ${eventType};
     const TOKEN = ${frameToken};
-    const ROOT_ID = "__zenmind_artifact_html_review_overlay__";
+    const ROOT_ID = "__agent_webclient_desktop_html_review_overlay__";
     const COLOR = "#ff4d4f";
     let enabled = false;
     let annotations = [];

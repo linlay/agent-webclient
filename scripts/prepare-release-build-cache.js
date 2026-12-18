@@ -147,9 +147,8 @@ function prepareWorkspace(sourceRoot, buildRoot, version) {
   fs.writeFileSync(path.join(buildRoot, '.webclient-build-source.json'), JSON.stringify({ commit: revision.status === 0 ? revision.stdout.trim() : 'unknown' }));
   const hasLockfile = copyFile(sourceRoot, buildRoot, 'package-lock.json', false);
   copyFile(sourceRoot, buildRoot, '.npmrc', false);
-  if (!copyFile(sourceRoot, buildRoot, '.env', false)) {
-    fs.copyFileSync(path.join(buildRoot, '.env.example'), path.join(buildRoot, '.env'));
-  }
+  // Keep local credentials and deployment-specific settings out of the persistent cache.
+  fs.copyFileSync(path.join(buildRoot, '.env.example'), path.join(buildRoot, '.env'));
   syncDirectory(sourceRoot, buildRoot, 'public');
   syncDirectory(sourceRoot, buildRoot, 'src');
 

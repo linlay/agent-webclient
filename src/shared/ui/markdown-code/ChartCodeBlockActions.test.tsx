@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nProvider } from "@/shared/i18n";
 import { ConversationMarkdownCode } from "./ConversationMarkdownCode";
+import { DiagramSaveContext } from "./DiagramSaveContext";
 import * as mermaidExport from "./mermaidExport";
 
 const mockSetOption = jest.fn();
@@ -116,6 +117,48 @@ const createActions = () => {
   const openMermaidPreview = jest.fn().mockResolvedValue(true);
   return { fakeBlob, copyCode, copyImage, saveImage, openMermaidPreview };
 };
+
+it("uses the app save provider for read-only previews and respects cancellation", async () => {
+  const { fakeBlob } = createActions();
+  const save = jest.fn().mockResolvedValue({ status: "canceled" });
+  await act(async () => {
+    root.render(
+      <I18nProvider locale="zh-CN" persistLocale={false}>
+        <DiagramSaveContext.Provider value={save}>
+          <ConversationMarkdownCode lang="echarts" block streamStatus="done">
+            {ECHARTS_CODE}
+          </ConversationMarkdownCode>
+        </DiagramSaveContext.Provider>
+      </I18nProvider>,
+    );
+  });
+  await flush();
+  await clickMenuItem("下载图像");
+  expect(save).toHaveBeenCalledWith(fakeBlob, { filename: "echarts-diagram.png" });
+  expect(container.querySelector('[role="status"]')).toBeNull();
+});
+
+it("downloads a PNG in an exported document without an app save callback", async () => {
+  const { fakeBlob } = createActions();
+  const createObjectURL = jest.fn(() => "blob:export-chart");
+  const revokeObjectURL = jest.fn();
+  const original = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+  Object.assign(URL, { createObjectURL, revokeObjectURL });
+  const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    await renderCode("echarts", ECHARTS_CODE);
+    await clickMenuItem("下载图像");
+    await flush();
+    expect(createObjectURL).toHaveBeenCalledWith(fakeBlob);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(click.mock.instances[0]).toMatchObject({
+      download: "echarts-diagram.png", href: "blob:export-chart", isConnected: false,
+    });
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:export-chart");
+  } finally {
+    Object.assign(URL, original);
+  }
+});
 
 it("keeps echarts header menu and fullscreen without zoom controls", async () => {
   const { fakeBlob, copyCode, copyImage, saveImage, openMermaidPreview } =

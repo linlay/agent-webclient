@@ -11,13 +11,18 @@ export const CONVERSATION_EXPORT_ASSET_ORIGIN_MARKER =
 export const CONVERSATION_EXPORT_LOCAL_BRAND_ID_MARKER =
   "__CONVERSATION_EXPORT_LOCAL_BRAND_ID__";
 
-export function resolveConversationExportBrandId(): string {
-  const brandId = String(readRuntimeConfigValue("BRAND_ID") || "").trim();
-  if (!brandId) return "";
+function localBrandId(value: unknown): string {
+  if (value == null) return "";
+  const brandId = typeof value === "string" ? value.trim() : value;
+  if (brandId === "") return "";
   if (!isConversationExportBrandId(brandId)) {
     throw new Error("conversation_export_brand_id_invalid");
   }
   return brandId;
+}
+
+export function resolveConversationExportBrandId(): string {
+  return localBrandId(readRuntimeConfigValue("BRAND_ID"));
 }
 
 export function resolveConversationExportAssetOrigin(): string {
@@ -59,6 +64,7 @@ export function buildConversationHtmlBlob(input: {
   assetOrigin: string;
   brandId: string;
 }): Blob {
+  const brandId = localBrandId(input.brandId);
   const parts: BlobPart[] = [];
   let cursor = 0;
   let snapshotMarkers = 0;
@@ -99,7 +105,7 @@ export function buildConversationHtmlBlob(input: {
       cursor = markerIndex + CONVERSATION_EXPORT_ASSET_ORIGIN_MARKER.length;
     } else {
       brandIdMarkers += 1;
-      parts.push(input.brandId);
+      parts.push(brandId);
       cursor = markerIndex + CONVERSATION_EXPORT_LOCAL_BRAND_ID_MARKER.length;
     }
   }

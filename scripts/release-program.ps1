@@ -101,7 +101,7 @@ if ($ConfiguredBuildCacheRoot.Trim()) {
 } else {
     $LocalCacheRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
     if (-not $LocalCacheRoot) { $LocalCacheRoot = [IO.Path]::GetTempPath() }
-    $BuildCacheRoot = Join-Path $LocalCacheRoot "ZenMind/build-cache/$AppName"
+    $BuildCacheRoot = Join-Path $LocalCacheRoot "$AppName/build-cache"
 }
 $BuildRoot = Join-Path $BuildCacheRoot "build"
 try {
@@ -109,12 +109,17 @@ try {
     Write-Host "[release] preparing cached frontend workspace: $BuildRoot"
     & node $BuildWorkspacePreparer --source $RepoRoot --build $BuildRoot --version $Version
     if ($LASTEXITCODE -ne 0) { throw "frontend build cache preparation failed" }
+    $PreviousSourceRoot = $env:AGENT_WEBCLIENT_BUILD_SOURCE_ROOT
     Push-Location $BuildRoot
     try {
+        $env:AGENT_WEBCLIENT_BUILD_SOURCE_ROOT = $RepoRoot
         # Forward --no-cache through both npm scripts to Webpack only.
         & npm run build '--' '--' '--no-cache'
         if ($LASTEXITCODE -ne 0) { throw "npm build failed" }
-    } finally { Pop-Location }
+    } finally {
+        $env:AGENT_WEBCLIENT_BUILD_SOURCE_ROOT = $PreviousSourceRoot
+        Pop-Location
+    }
     if (-not (Test-Path -LiteralPath (Join-Path $BuildRoot "dist/index.html") -PathType Leaf)) {
         throw "Frontend build did not produce dist/index.html"
     }

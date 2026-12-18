@@ -9,11 +9,13 @@ const vendoredPath = path.join(
   repoRoot,
   "src/shared/contracts/generated/agentWebclientBridge.ts",
 );
-const configuredDesktopMirror = process.env.AGENT_WEBCLIENT_CONTRACT_PATH;
+// Isolated release builds still compare against the original checkout's sibling.
+const sourceRoot = process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT || repoRoot;
+const configuredDesktopMirror = process.env.AGENT_WEBCLIENT_CONTRACT_PATH?.trim();
 const desktopMirrorPath = configuredDesktopMirror
-  ? path.resolve(configuredDesktopMirror)
+  ? path.resolve(sourceRoot, configuredDesktopMirror)
   : path.resolve(
-      repoRoot,
+      sourceRoot,
       "../zenmind-desktop/contracts/agent-webclient/agent-webclient-bridge.ts",
     );
 
@@ -29,12 +31,19 @@ if (actualHash !== expectedMirrorHash) {
   process.exit(1);
 }
 
-if (fs.existsSync(desktopMirrorPath)) {
-  const desktopMirror = normalizeContractText(fs.readFileSync(desktopMirrorPath, "utf8"));
-  if (desktopMirror !== vendored) {
-    console.error(`Vendored contract differs from Desktop mirror: ${desktopMirrorPath}`);
+if (!fs.existsSync(desktopMirrorPath)) {
+  if (configuredDesktopMirror) {
+    console.error(`Configured Desktop contract mirror is missing: ${desktopMirrorPath}`);
     process.exit(1);
   }
+  console.warn("Vendored contract hash verified. Desktop mirror unavailable, comparison skipped.");
+  process.exit(0);
+}
+
+const desktopMirror = normalizeContractText(fs.readFileSync(desktopMirrorPath, "utf8"));
+if (desktopMirror !== vendored) {
+  console.error(`Vendored contract differs from Desktop mirror: ${desktopMirrorPath}`);
+  process.exit(1);
 }
 
 console.log(`Agent WebClient bridge contract mirror is synchronized (${actualHash}).`);

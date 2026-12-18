@@ -1,4 +1,5 @@
 import { isDesktopAppMode } from "@/shared/utils/routing";
+import { browserDownload } from "@/shared/utils/browserDownload";
 import { t } from "@/shared/i18n";
 import { DESKTOP_FILE_SAVE_GLOBAL, DESKTOP_FILE_SAVE_CHUNK_BYTES,
   type DesktopFileSaveBridge, type DesktopFileSaveResult } from "@/shared/contracts/generated/agentWebclientBridge";
@@ -15,15 +16,6 @@ function filename(value: string) {
   const safe = value.trim().replace(/[<>:"/\\|?*\u0000-\u001F]/gu, "_").slice(0, 180);
   if (!safe) throw new Error(t("api.saveInvalidFilename"));
   return safe;
-}
-function browserDownload(blob: Blob, name: string): SaveFileOutcome {
-  if (typeof document === "undefined" || typeof URL?.createObjectURL !== "function") throw new Error(t("api.fileDownloadUnsupported"));
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl; anchor.download = name; anchor.rel = "noopener";
-  document.body.appendChild(anchor); anchor.click(); document.body.removeChild(anchor);
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-  return { status: "started" };
 }
 function assertResult(value: DesktopFileSaveResult) {
   if (!value || !["ready", "writing", "committing", "saved", "canceled", "failed"].includes(value.status)) throw new Error(t("api.saveResultUnknown"));
@@ -78,7 +70,7 @@ async function saveChunks(source: AsyncIterable<Uint8Array>, options: Options, s
 export async function saveBlob(blob: Blob, options: Options): Promise<SaveFileOutcome> {
   const name = filename(options.filename);
   if (options.signal?.aborted) return { status: "canceled" };
-  if (!isDesktopAppMode()) return browserDownload(blob, name);
+  if (!isDesktopAppMode()) return browserDownload(blob, { filename: name });
   async function* chunks() {
     for (let offset = 0; offset < blob.size; offset += DESKTOP_FILE_SAVE_CHUNK_BYTES)
       yield new Uint8Array(await blob.slice(offset, offset + DESKTOP_FILE_SAVE_CHUNK_BYTES).arrayBuffer());

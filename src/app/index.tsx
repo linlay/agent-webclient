@@ -8,6 +8,8 @@ import "@/shared/styles/globals.css";
 import "@/shared/styles/overlayScrollbars.css";
 import "katex/dist/katex.min.css";
 import { configureApplicationDataRequestExecutor } from "@/app/bootstrap/configureDataRequestExecutor";
+import { saveBlob } from "@/shared/data/saveFile";
+import { DiagramSaveContext } from "@/shared/ui/markdown-code/DiagramSaveContext";
 
 installRenderDiagnosticInteractions();
 configureApplicationDataRequestExecutor();
@@ -27,7 +29,9 @@ const root = createRoot(container);
 root.render(
 	<React.StrictMode>
 		<WebClientRenderErrorBoundary>
-			<App />
+			<DiagramSaveContext.Provider value={saveBlob}>
+				<App />
+			</DiagramSaveContext.Provider>
 		</WebClientRenderErrorBoundary>
 	</React.StrictMode>,
 );

@@ -170,6 +170,19 @@ module.exports = (env, argv) => {
     module: {
       rules: [
         {
+          // The Node-only createRequire calls in PDF.js would otherwise embed
+          // the build machine's file URL. Leave the viewer's worker URL intact.
+          test: /[\\/]pdfjs-dist[\\/]legacy[\\/]build[\\/]pdf\.mjs$/,
+          use: {
+            loader: 'esbuild-loader',
+            options: {
+              loader: 'js',
+              target: 'es2020',
+              define: { 'import.meta.url': JSON.stringify('file:///pdfjs-dist/legacy/build/pdf.mjs') },
+            },
+          },
+        },
+        {
           test: /\.tsx?$/,
           use: {
             loader: 'esbuild-loader',

@@ -107,4 +107,34 @@ describe("generated Agent WebClient bridge contract", () => {
       rmSync(fixtureRoot, { recursive: true, force: true });
     }
   });
+
+  it("checks a release against the source checkout and fails for a missing explicit mirror", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "agent-webclient-mirror-"));
+    try {
+      const script = join(__dirname, "../../../../scripts/check-agent-webclient-contract.js");
+      const check = (mirror: string) => spawnSync(process.execPath, [script], {
+        cwd: tmpdir(),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          AGENT_WEBCLIENT_BUILD_SOURCE_ROOT: join(fixture, "source"),
+          AGENT_WEBCLIENT_CONTRACT_PATH: mirror,
+        },
+      });
+      const missing = check("../mirror.ts");
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain("Configured Desktop contract mirror is missing");
+      const optional = check("");
+      expect(optional.status).toBe(0);
+      expect(optional.stderr).toContain("comparison skipped");
+      expect(optional.stdout).not.toContain("synchronized");
+      const path = join(fixture, "mirror.ts");
+      writeFileSync(path, "mismatched contract");
+      expect(check("../mirror.ts").status).toBe(1);
+      cpSync(join(__dirname, "agentWebclientBridge.ts"), path);
+      expect(check("../mirror.ts").status).toBe(0);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
 });

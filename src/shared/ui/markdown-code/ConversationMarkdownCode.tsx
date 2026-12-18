@@ -33,7 +33,7 @@ import { UiButton } from "../UiButton";
 import { useI18n } from "@/shared/i18n";
 import { useMarkdownStreaming } from "../MarkdownStreamingContext";
 import { copyWebText } from "@/shared/utils/webClipboard";
-import { saveBlob } from "@/shared/data/saveFile";
+import { DiagramSaveContext } from "./DiagramSaveContext";
 import styles from "./index.module.css";
 import { useHighlightCode } from "./useHighlight";
 import "./highlight-theme.css";
@@ -192,6 +192,7 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       setImageActionPending(false);
     }
   }, [copyImage, t]);
+  const saveDiagram = React.useContext(DiagramSaveContext);
   const handleDiagramDownloadImage = useCallback(async () => {
     const exporter = diagramExportRef.current;
     if (!exporter || imageActionBusyRef.current) return;
@@ -204,7 +205,7 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       if (saveImage) {
         await saveImage(blob, filename);
       } else {
-        const outcome = await saveBlob(blob, { filename });
+        const outcome = await saveDiagram(blob, { filename });
         if (outcome.status !== "canceled" && request === copyRequest.current) {
           setCopyStatus(t("mermaid.action.downloadSuccess"));
         }
@@ -217,7 +218,7 @@ export const ConversationMarkdownCode: React.FC<ConversationMarkdownCodeProps> =
       imageActionBusyRef.current = false;
       setImageActionPending(false);
     }
-  }, [diagramKind, saveImage, t]);
+  }, [diagramKind, saveDiagram, saveImage, t]);
   const diagramMenuItems = useMemo<MenuProps["items"]>(() => [
     {
       key: "copy-code",

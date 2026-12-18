@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { randomUUID } = require('crypto');
+const { pathToFileURL } = require('node:url');
 const webpack = require('webpack');
 
 module.exports = function diagnosticPlugins(root, production) {
@@ -34,6 +35,16 @@ module.exports = function diagnosticPlugins(root, production) {
           compiler.hooks.thisCompilation.tap('DiagnosticBuildInfo', (compilation) => {
             compilation.hooks.processAssets.tap({ name: 'DiagnosticBuildInfo', stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL }, () => {
               compilation.emitAsset(`${directory}/build.json`, new webpack.sources.RawSource(JSON.stringify(build, null, 2)));
+            });
+            compilation.hooks.processAssets.tap({ name: 'CheckBuildPaths', stage: webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT }, () => {
+              const buildUrl = pathToFileURL(root + path.sep).href;
+              for (const { name, source } of compilation.getAssets()) {
+                if (name.startsWith('../') || !/\.(?:[cm]?js|css|html|json|svg)$/i.test(name)) continue;
+                const text = source.source().toString();
+                if (text.includes(buildUrl) || /file:\/\/\/(?:Users|home|[a-z]:\/Users)\//i.test(text)) {
+                  throw new Error('Build machine file URL in public asset: ' + name);
+                }
+              }
             });
           });
         },

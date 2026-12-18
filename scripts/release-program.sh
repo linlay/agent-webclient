@@ -35,7 +35,7 @@ require_file "$REPO_ROOT/postcss.config.js"
 cd "$REPO_ROOT"
 
 cache_base="${XDG_CACHE_HOME:-${HOME:-${TMPDIR:-/tmp}}/.cache}"
-BUILD_CACHE_ROOT="${AGENT_WEBCLIENT_BUILD_CACHE_DIR:-$cache_base/zenmind/build-cache/agent-webclient}"
+BUILD_CACHE_ROOT="${AGENT_WEBCLIENT_BUILD_CACHE_DIR:-$cache_base/$APP_NAME/build-cache}"
 BUILD_ROOT="$BUILD_CACHE_ROOT/build"
 BUNDLE_TMP_DIRS=()
 
@@ -55,7 +55,7 @@ build_frontend_dist() {
   echo "[release] building frontend dist in isolated workspace..."
   (
     cd "$BUILD_ROOT"
-    npm run build
+    AGENT_WEBCLIENT_BUILD_SOURCE_ROOT="$REPO_ROOT" npm run build
   )
   require_file "$BUILD_ROOT/dist/index.html"
 }

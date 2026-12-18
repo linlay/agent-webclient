@@ -66,9 +66,9 @@ describe("resolveConversationExportBrandId", () => {
     expect(resolveConversationExportBrandId()).toBe("");
   });
 
-  it.each(["UPPER", "bad/id", "javascript"])(
-    "rejects invalid brand id %s",
-    (brandId) => {
+  it.each(["UPPER", "bad/id", "javascript", true, { id: "demo" }, ["demo"]].map(brandId => ({ brandId })))(
+    "rejects invalid brand id $brandId",
+    ({ brandId }) => {
       globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { BRAND_ID: brandId };
       expect(() => resolveConversationExportBrandId()).toThrow(
         "conversation_export_brand_id_invalid",
@@ -100,6 +100,15 @@ describe("buildConversationHtmlBlob", () => {
     expect(stringify).not.toHaveBeenCalled();
     parse.mockRestore();
     stringify.mockRestore();
+  });
+
+  it("validates the icon brand ID even when assembling a template directly", () => {
+    const input = {
+      template: "__CONVERSATION_EXPORT_SNAPSHOT_JSON_V1____CONVERSATION_EXPORT_ASSET_ORIGIN____CONVERSATION_EXPORT_LOCAL_BRAND_ID__",
+      snapshot: new Blob(["{}"]), assetOrigin: "https://share.example.test",
+    };
+    expect(() => buildConversationHtmlBlob({ ...input, brandId: 'bad" value="' }))
+      .toThrow("conversation_export_brand_id_invalid");
   });
 
   it("rejects missing or duplicate snapshot markers", () => {
