@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import React, { act, useCallback, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MODEL_SWITCH_FEEDBACK_MS, QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
+import { MODEL_SWITCH_FEEDBACK_MS, QuerySettingsControls } from "./QuerySettingsControls";
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
 import type { AppState } from "@/app/state/types";
@@ -54,7 +54,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockModelAllowed = true;
   mockSuccess.mockClear(); mockError.mockClear();
-  sessionStorage.clear(); clearCoderModelOptionsCacheForTest();
+  sessionStorage.clear();
   (updateAgentModelConfig as jest.Mock).mockReset().mockImplementation(async input => ({ data: { agentKey: "agent", ...input } }));
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
 });

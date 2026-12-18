@@ -7,19 +7,11 @@ const interactionConfig = {
   model: true, accessLevel: true, connectors: true, defaultDetail: 'detailed',
   attachment: { localFiles: true, chatRecords: true, skills: true, kbases: true },
 };
-const modelOptions = {
-  models: [
-    { key: 'demo-model', name: '示例模型', provider: 'demo', serviceTiers: ['STANDARD', 'FAST'] },
-    { key: 'long-model', name: '一个名称较长的模型用于验证手机菜单不会溢出屏幕', provider: 'example-provider' },
-  ],
-  reasoningEfforts: ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH', 'MAX'].map(key => ({ key, label: key })),
-  serviceTiers: [{ key: 'STANDARD', label: 'Standard' }, { key: 'FAST', label: 'Fast' }],
-};
 const agents = [
   { key: 'demo', name: '旅行助手', mode: 'GENERAL', interactionConfig, chats: [chats[0]] },
   { key: 'project', name: '示例项目', mode: 'CODER', workspaceDir: '/demo/project', interactionConfig, chats: [chats[1]] },
   { key: 'bot', name: '任务机器人', mode: 'BOT', primaryChat: chats[2], chats: [] },
-].map(agent => ({ ...agent, modelKey: 'demo-model', reasoningEffort: 'HIGH', modelOptions, status: 'ready', stats: { totalCount: agent.chats.length, unreadCount: 1 } }));
+].map(agent => ({ ...agent, modelKey: 'demo-model', reasoningEffort: 'HIGH', status: 'ready', stats: { totalCount: agent.chats.length, unreadCount: 1 } }));
 
 module.exports = (env, argv) => {
   const config = require('./webpack.management.cjs')(env, argv);
@@ -36,7 +28,6 @@ module.exports = (env, argv) => {
       let data;
       if (pathname === '/api/agents') data = agents;
       if (pathname === '/api/agent') data = agents.find(agent => agent.key === req.query.agentKey) || agents[0];
-      if (pathname === '/api/model-options') data = modelOptions;
       if (pathname === '/api/agents/order') data = { order: agents.map(agent => agent.key) };
       if (pathname === '/api/chats') data = req.query.pinned === 'true' ? [chats[0]] : chats.filter(chat => chat.agentKey === req.query.agentKey || !req.query.agentKey);
       if (pathname === '/api/chats/order') data = { sortMode: 'recent', pinnedOrder: ['mobile-chat'], pinnedChats: [{ ...chats[0], pinned: true }] };

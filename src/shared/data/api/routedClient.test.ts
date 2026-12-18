@@ -2,7 +2,6 @@ const mockGetKBaseOptionsHttp = jest.fn();
 jest.mock("@/shared/data/api/requests/kbases", () => ({getKBaseOptionsHttp: (...args: unknown[]) => mockGetKBaseOptionsHttp(...args)}));
 const mockGetAgents = jest.fn();
 const mockGetAgent = jest.fn();
-const mockGetModelOptions = jest.fn();
 const mockGetAgentFile = jest.fn();
 const mockGetAgentOrder = jest.fn();
 const mockGetChatOrder = jest.fn();
@@ -58,7 +57,6 @@ uploadFile: jest.fn()
 jest.mock("@/shared/data/api/requests/agents", () => ({
 getAgents: (...args: unknown[]) => mockGetAgents(...args),
 getAgent: (...args: unknown[]) => mockGetAgent(...args),
-getModelOptions: (...args: unknown[]) => mockGetModelOptions(...args),
 getAgentOrder: (...args: unknown[]) => mockGetAgentOrder(...args),
 updateAgentName: (...args: unknown[]) => mockUpdateAgentName(...args)
 }));
@@ -101,7 +99,7 @@ describe("routedClient capability routing", () => {
 
 	it.each(["platform", "gateway"])("refreshes model options through %s on every forced request", async (backend) => {
 		mockGetBackendMode.mockReturnValue(backend);
-		const request = backend === "platform" ? mockRequestPlatformData : mockGetModelOptions;
+		const request = mockRequestPlatformData;
 		request.mockResolvedValue(ok({ models: [{ key: "old" }] }));
 		const routed = await import("./routedClient");
 		await routed.getModelOptions("coder");
@@ -116,6 +114,27 @@ describe("routedClient capability routing", () => {
 		expect((await routed.getModelOptions("coder")).data.models).toEqual([{ key: "fresh-2" }]);
 		expect((await routed.getModelOptions("other")).data.models).toEqual([{ key: "old" }]);
 		expect(request).toHaveBeenCalledTimes(4);
+	});
+
+	it("deduplicates by full agent key for 60s and leaves the global query unscoped", async () => {
+		mockGetBackendMode.mockReturnValue("gateway");
+		mockRequestPlatformData.mockResolvedValue(ok({ models: [] }));
+		const routed = await import("./routedClient");
+		const now = jest.spyOn(Date, "now").mockReturnValue(1000);
+		try {
+			const keys = ["~a1~zenmi", "~b2~zenmi", "~b2~other", "zenmi", undefined];
+			await Promise.all([...keys, keys[0]].map(key => routed.getModelOptions(key)));
+			expect(mockRequestPlatformData.mock.calls).toEqual(keys.map(agentKey =>
+				["/api/model-options", agentKey ? { agentKey } : undefined]));
+			now.mockReturnValue(60_999);
+			await routed.getModelOptions(keys[0]);
+			expect(mockRequestPlatformData).toHaveBeenCalledTimes(keys.length);
+			now.mockReturnValue(61_000);
+			await routed.getModelOptions(keys[0]);
+			expect(mockRequestPlatformData).toHaveBeenCalledTimes(keys.length + 1);
+		} finally {
+			now.mockRestore();
+		}
 	});
 
 	it("invalidates welcome query snapshots after editing an agent", async () => {

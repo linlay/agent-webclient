@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import React, { act, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
+import { QuerySettingsControls } from "./QuerySettingsControls";
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
 import type { AppState } from "@/app/state/types";
@@ -74,7 +74,6 @@ describe("QuerySettingsControls menus", () => {
   });
   beforeEach(() => {
     mockWorker.sourceId = "agent-a";
-    clearCoderModelOptionsCacheForTest();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);

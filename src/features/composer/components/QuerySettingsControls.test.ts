@@ -4,17 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Agent } from "@/features/agents/lib/agentState";
 import {
   currentAgentFromModelConfig,
-  
   buildPersistedModelConfigOverride,
-  clearCoderModelOptionsCacheForTest,
-  getCachedCoderModelOptions,
-  loadCoderModelOptions,
   normalizeCoderModelOptionsResponse,
   QuerySettingsControls,
   resolveCoderAgentDefaultModelOverride,
-  resolveEmbeddedCoderModelOptions,
-  resolveModelOptionsSource,
-  shouldRetryModelOptionsOnOpen,
   toAgentConfigKey,
 } from "@/features/composer/components/QuerySettingsControls";
 import { buildModelMenuItems } from "@/features/model-config/components/ModelMenuPresenter";
@@ -25,11 +18,6 @@ jest.mock("@/app/state/AppContext", () => ({
 
 jest.mock("@/features/workers/lib/currentWorker", () => ({
   resolveCurrentWorkerSummary: jest.fn(),
-}));
-
-jest.mock("@/shared/data", () => ({
-  getModelOptions: jest.fn(),
-  updateAgentModelConfig: jest.fn(),
 }));
 
 jest.mock("@/shared/i18n", () => ({
@@ -63,13 +51,6 @@ const { resolveCurrentWorkerSummary } = jest.requireMock(
 ) as {
   resolveCurrentWorkerSummary: jest.Mock;
 };
-const { getModelOptions, updateAgentModelConfig } = jest.requireMock(
-  "@/shared/data",
-) as {
-  getModelOptions: jest.Mock;
-  updateAgentModelConfig: jest.Mock;
-};
-
 type TestMenuItem = {
   key: string;
   type?: string;
@@ -166,9 +147,6 @@ function renderNode(node: React.ReactNode): string {
 
 describe("QuerySettingsControls", () => {
   beforeEach(() => {
-    clearCoderModelOptionsCacheForTest();
-    getModelOptions.mockReset();
-    updateAgentModelConfig.mockReset();
     resolveCurrentWorkerSummary.mockReturnValue({
       type: "agent",
       raw: { mode: "REACT" },
@@ -211,6 +189,7 @@ describe("QuerySettingsControls", () => {
   });
 
   it("normalizes worker agent keys before model config persistence", () => {
+    expect(toAgentConfigKey("agent:~b2~zenmi")).toBe("~b2~zenmi");
     expect(toAgentConfigKey("agent:coder")).toBe("coder");
     expect(toAgentConfigKey("coder")).toBe("coder");
     expect(toAgentConfigKey(" agent:coder ")).toBe("coder");
@@ -308,122 +287,6 @@ describe("QuerySettingsControls", () => {
     );
   });
 
-  it("loads global CODER model options", async () => {
-    getModelOptions.mockResolvedValue({
-      data: {
-        models: [{ key: "coder-model", name: "Qwen Coder", modelId: "qwen3-coder" }],
-        reasoningEfforts: [{ key: "NONE", label: "NONE" }],
-
-
-      },
-    });
-
-    await expect(loadCoderModelOptions()).resolves.toMatchObject({
-      models: [{ key: "coder-model", name: "Qwen Coder", modelId: "qwen3-coder" }],
-      reasoningEfforts: [{ key: "NONE", label: "NONE" }],
-
-
-    });
-    expect(getModelOptions).toHaveBeenCalledWith(undefined, { force: false });
-  });
-
-  it("loads and caches CODER model options by agent key", async () => {
-    getModelOptions.mockResolvedValueOnce({
-      data: {
-        models: [{ key: "claude-sonnet-4-6", name: "MiniMax-M2.7", modelId: "claude-sonnet-4-6" }],
-        reasoningEfforts: [{ key: "LOW", label: "LOW" }],
-      },
-    });
-    getModelOptions.mockResolvedValueOnce({
-      data: {
-        models: [{ key: "codex-model", name: "Codex Model", modelId: "gpt-5.5" }],
-        reasoningEfforts: [{ key: "MEDIUM", label: "MEDIUM" }],
-      },
-    });
-
-    await expect(loadCoderModelOptions("claudeCoder")).resolves.toMatchObject({
-      models: [{ key: "claude-sonnet-4-6", name: "MiniMax-M2.7" }],
-    });
-    await expect(loadCoderModelOptions("claudeCoder")).resolves.toMatchObject({
-      models: [{ key: "claude-sonnet-4-6", name: "MiniMax-M2.7" }],
-    });
-    await expect(loadCoderModelOptions("codexCoder")).resolves.toMatchObject({
-      models: [{ key: "codex-model", name: "Codex Model" }],
-    });
-
-    expect(getModelOptions).toHaveBeenNthCalledWith(1, "claudeCoder", { force: false });
-    expect(getModelOptions).toHaveBeenNthCalledWith(2, "codexCoder", { force: false });
-    expect(getModelOptions).toHaveBeenCalledTimes(2);
-  });
-
-  it("returns cached model options after the first successful load", async () => {
-    getModelOptions.mockResolvedValue({
-      data: {
-        models: [{ key: "cached-model", name: "Cached Coder", modelId: "qwen3-cached" }],
-        reasoningEfforts: [{ key: "MEDIUM", label: "MEDIUM" }],
-      },
-    });
-
-    await expect(loadCoderModelOptions()).resolves.toMatchObject({
-      models: [{ key: "cached-model", name: "Cached Coder" }],
-      reasoningEfforts: [{ key: "MEDIUM" }],
-    });
-    await expect(loadCoderModelOptions()).resolves.toMatchObject({
-      models: [{ key: "cached-model", name: "Cached Coder" }],
-      reasoningEfforts: [{ key: "MEDIUM" }],
-    });
-
-    expect(getModelOptions).toHaveBeenCalledTimes(1);
-    expect(getCachedCoderModelOptions()).toMatchObject({
-      models: [{ key: "cached-model", name: "Cached Coder" }],
-      reasoningEfforts: [{ key: "MEDIUM" }],
-    });
-  });
-
-  it("coalesces concurrent model option loads into one request", async () => {
-    getModelOptions.mockResolvedValue({
-      data: {
-        models: [{ key: "shared-model", name: "Shared Coder", modelId: "qwen3-shared" }],
-        reasoningEfforts: [{ key: "LOW", label: "LOW" }],
-      },
-    });
-
-    const first = loadCoderModelOptions();
-    const second = loadCoderModelOptions();
-
-    expect(getModelOptions).toHaveBeenCalledTimes(1);
-    await expect(Promise.all([first, second])).resolves.toMatchObject([
-      {
-        models: [{ key: "shared-model", name: "Shared Coder", modelId: "qwen3-shared" }],
-        reasoningEfforts: [{ key: "LOW", label: "LOW" }],
-      },
-      {
-        models: [{ key: "shared-model", name: "Shared Coder", modelId: "qwen3-shared" }],
-        reasoningEfforts: [{ key: "LOW", label: "LOW" }],
-      },
-    ]);
-  });
-
-  it("does not cache failed model option loads", async () => {
-    getModelOptions
-      .mockRejectedValueOnce(new Error("network timeout"))
-      .mockResolvedValueOnce({
-        data: {
-          models: [{ key: "retry-model", name: "Retry Coder", modelId: "qwen3-retry" }],
-          reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
-        },
-      });
-
-    await expect(loadCoderModelOptions()).rejects.toThrow("network timeout");
-    expect(getCachedCoderModelOptions()).toBeNull();
-
-    await expect(loadCoderModelOptions()).resolves.toMatchObject({
-      models: [{ key: "retry-model", name: "Retry Coder" }],
-      reasoningEfforts: [{ key: "HIGH" }],
-    });
-    expect(getModelOptions).toHaveBeenCalledTimes(2);
-  });
-
   it("normalizes standard, nested, and bare model option payloads", () => {
     const payload = {
       models: [
@@ -473,61 +336,6 @@ describe("QuerySettingsControls", () => {
 
       recognized: true,
     });
-  });
-
-  it("uses embedded agent model options when they are present", () => {
-    const embedded = resolveEmbeddedCoderModelOptions({
-      mode: "CODER",
-      modelOptions: {
-        models: [
-          {
-            key: "acp-model",
-            name: "ACP Model",
-            icon: "ChatGPT",
-            modelId: "unrecognized-model",
-          },
-        ],
-        reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
-        serviceTiers: [{ key: "FAST", label: "Fast" }],
-
-
-
-      },
-    });
-
-    expect(embedded).toMatchObject({
-      models: [{ key: "acp-model", name: "ACP Model", icon: "ChatGPT" }],
-      reasoningEfforts: [{ key: "HIGH" }],
-      serviceTiers: [{ key: "STANDARD" }, { key: "FAST" }],
-
-
-
-    });
-    expect(getModelOptions).not.toHaveBeenCalled();
-  });
-
-  it("treats empty embedded agent model options as present", () => {
-    const embedded = resolveEmbeddedCoderModelOptions({
-      mode: "CODER",
-      modelOptions: {
-        models: [],
-        reasoningEfforts: [],
-      },
-    });
-
-    expect(embedded).toEqual({
-      models: [],
-      reasoningEfforts: [],
-      serviceTiers: [{ key: "STANDARD", label: "Standard" }],
-
-
-
-    });
-    expect(getModelOptions).not.toHaveBeenCalled();
-  });
-
-  it("returns null when embedded agent model options are absent", () => {
-    expect(resolveEmbeddedCoderModelOptions({ mode: "CODER" })).toBeNull();
   });
 
   it("renders ACP-provided service tiers instead of filtering them to a fixed list", () => {
@@ -609,22 +417,6 @@ describe("QuerySettingsControls", () => {
       defaultModelKey: "stale", defaultReasoningEffort: "MEDIUM", defaultServiceTier: "FAST",
       selectedModelKey: "also-stale", selectedReasoningEffort: "LOW",
     })).toEqual({models: [], reasoningEfforts: [], serviceTiers: [{key: "STANDARD", label: "Standard"}], recognized: true});
-  });
-
-  it("loads nested model options returned by a wrapped response", async () => {
-    getModelOptions.mockResolvedValue({
-      data: {
-        data: {
-          models: [{ key: "nested-model", name: "Nested Model", modelId: "qwen3-nested" }],
-          reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
-        },
-      },
-    });
-
-    await expect(loadCoderModelOptions()).resolves.toMatchObject({
-      models: [{ key: "nested-model", name: "Nested Model", modelId: "qwen3-nested" }],
-      reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
-    });
   });
 
   it("renders selected NONE reasoning label", () => {
@@ -912,55 +704,6 @@ describe("QuerySettingsControls", () => {
     expect(modelHtml).not.toContain("qwen3-missing-name");
   });
 
-  it("retries model loading when the menu opens after an empty or failed load", () => {
-    expect(
-      shouldRetryModelOptionsOnOpen({
-        open: true,
-        modelControlsVisible: true,
-        agentKey: "agent:coder",
-        modelsLoading: false,
-        status: "failed",
-        models: [],
-        reasoningEfforts: [],
-      }),
-    ).toBe(true);
-
-    expect(
-      shouldRetryModelOptionsOnOpen({
-        open: true,
-        modelControlsVisible: true,
-        agentKey: "agent:coder",
-        modelsLoading: false,
-        status: "loaded",
-        models: [
-          {
-            key: "coder-model",
-            provider: "test",
-            modelId: "qwen3-coder",
-            protocol: "OPENAI",
-            isReasoner: true,
-            isVision: false,
-          },
-        ],
-        reasoningEfforts: [],
-      }),
-    ).toBe(false);
-  });
-
-  it("does not retry successful empty model responses on every menu open", () => {
-    expect(
-      shouldRetryModelOptionsOnOpen({
-        open: true,
-        modelControlsVisible: true,
-        agentKey: "agent:coder",
-        modelsLoading: false,
-        status: "empty",
-        models: [],
-        reasoningEfforts: [],
-      }),
-    ).toBe(false);
-  });
-
   it("shows loading, empty, and failed states inside the model list", () => {
     const t = (key: string) => {
       const messages: Record<string, string> = {
@@ -1027,41 +770,6 @@ describe("QuerySettingsControls", () => {
     const merged = currentAgentFromModelConfig(existing, {agentKey: "coder", modelKey: "new", reasoningEffort: "NONE"});
     expect(merged).toEqual({...existing, modelKey: "new", reasoningEffort: "NONE", serviceTier: undefined});
     expect(currentAgentFromModelConfig(merged, {agentKey: "coder", modelKey: "new", reasoningEffort: "HIGH", serviceTier: "FAST"}).serviceTier).toBe("FAST");
-  });
-
-  it("resolves model option sources with manual refresh precedence", () => {
-    expect(
-      resolveModelOptionsSource({
-        forceRefresh: false,
-        manualRefreshActive: false,
-        hasEmbeddedOptions: true,
-        hasCachedOptions: true,
-      }),
-    ).toBe("embedded");
-    expect(
-      resolveModelOptionsSource({
-        forceRefresh: true,
-        manualRefreshActive: true,
-        hasEmbeddedOptions: true,
-        hasCachedOptions: true,
-      }),
-    ).toBe("fetch");
-    expect(
-      resolveModelOptionsSource({
-        forceRefresh: false,
-        manualRefreshActive: true,
-        hasEmbeddedOptions: true,
-        hasCachedOptions: true,
-      }),
-    ).toBe("cache");
-    expect(
-      resolveModelOptionsSource({
-        forceRefresh: false,
-        manualRefreshActive: false,
-        hasEmbeddedOptions: false,
-        hasCachedOptions: false,
-      }),
-    ).toBe("fetch");
   });
 
   it("keeps the model list header plain when no refresh action is provided", () => {
@@ -1133,39 +841,6 @@ describe("QuerySettingsControls", () => {
     expect(labelHtml).not.toContain("is-spinning");
   });
 
-  it("reloads model options on demand even when they are cached", async () => {
-    getModelOptions
-      .mockResolvedValueOnce({
-        data: {
-          models: [{ key: "cached-model", name: "Cached Coder", modelId: "qwen3-cached" }],
-          reasoningEfforts: [{ key: "MEDIUM", label: "MEDIUM" }],
-        },
-      })
-      .mockResolvedValueOnce({
-        data: {
-          models: [{ key: "fresh-model", name: "Fresh Coder", modelId: "qwen3-fresh" }],
-          reasoningEfforts: [{ key: "HIGH", label: "HIGH" }],
-        },
-      });
-
-    await expect(loadCoderModelOptions("coder")).resolves.toMatchObject({
-      models: [{ key: "cached-model", name: "Cached Coder" }],
-    });
-    await expect(
-      loadCoderModelOptions("coder", { force: true }),
-    ).resolves.toMatchObject({
-      models: [{ key: "fresh-model", name: "Fresh Coder" }],
-      reasoningEfforts: [{ key: "HIGH" }],
-    });
-    await expect(loadCoderModelOptions("coder")).resolves.toMatchObject({
-      models: [{ key: "fresh-model", name: "Fresh Coder" }],
-    });
-
-    expect(getModelOptions).toHaveBeenCalledTimes(2);
-    expect(getCachedCoderModelOptions("coder")).toMatchObject({
-      models: [{ key: "fresh-model", name: "Fresh Coder" }],
-    });
-  });
 });
 
  describe("resolved interaction controls", () => {

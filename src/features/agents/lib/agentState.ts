@@ -52,7 +52,6 @@ export interface Agent {
   reasoningEffort?: import("@/shared/data/api/dto/models").QueryReasoningEffort;
   serviceTier?: string;
   modelConfig?: Record<string, unknown>;
-  modelOptions?: Record<string, unknown>;
   stats?: AgentStats;
   chats?: Chat[];
   primaryChat?: Chat;
@@ -64,7 +63,7 @@ export interface Agent {
 export type AgentSummary = Pick<Agent,
   "key" | "name" | "deviceName" | "deviceId" | "kind" | "type" | "mode" | "workspaceDir" | "workspaceName" | "hasWorkspace" | "visibilityScopes" |
   "agentConfigDir" | "source" | "role" | "icon" | "stats" | "chats" | "primaryChat" |
-  "defaultAccessLevel" | "modelConfig" | "modelOptions">;
+  "defaultAccessLevel" | "modelConfig">;
 
 export interface AgentsState {
   agents: AgentSummary[];

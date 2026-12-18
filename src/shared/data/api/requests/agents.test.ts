@@ -1,4 +1,4 @@
-import { createAgent, deleteAgent, deleteAdminAgentPrivateSkill, getAdminAgentDetail, getAdminAgentEditorOptions, getAdminAgents, getAgent, getAgentSkills, getAgentOrder, getAgents, getModelOptions, openAgentDirectory, importAdminAgent, importAdminAgentPrivateSkill, updateAgent, updateAgentName, updateAgentModelConfig, putAdminAgentOrder, putAgentOrder } from "@/shared/data/api/requests/agents";
+import { createAgent, deleteAgent, deleteAdminAgentPrivateSkill, getAdminAgentDetail, getAdminAgentEditorOptions, getAdminAgents, getAgent, getAgentSkills, getAgentOrder, getAgents, openAgentDirectory, importAdminAgent, importAdminAgentPrivateSkill, updateAgent, updateAgentName, putAdminAgentOrder, putAgentOrder } from "@/shared/data/api/requests/agents";
 import { setupRequestHarness } from "@/shared/data/__testUtils__/requestHarness";
 
 describe("requests/agents request contracts", () => {
@@ -27,11 +27,6 @@ describe("requests/agents request contracts", () => {
     await updateAgentName({
       key: "editable-agent",
       name: "Renamed Agent",
-    });
-    await updateAgentModelConfig({
-      agentKey: "editable-agent",
-      modelKey: "coder-model",
-      reasoningEffort: "MAX",
     });
     await deleteAgent({ key: "editable-agent" });
     await openAgentDirectory({
@@ -74,14 +69,6 @@ describe("requests/agents request contracts", () => {
         body: {
           key: "editable-agent",
           name: "Renamed Agent",
-        },
-      },
-      {
-        url: "/api/agent/model-config",
-        body: {
-          agentKey: "editable-agent",
-          modelKey: "coder-model",
-          reasoningEffort: "MAX",
         },
       },
       { url: "/api/admin/agents/delete", body: { key: "editable-agent" } },
@@ -171,15 +158,6 @@ describe("requests/agents request contracts", () => {
       agentKey: "demo-agent",
       id: "private-skill",
     });
-  });
-
-  it("loads global model options", async () => {
-    await getModelOptions();
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/model-options",
-      expect.objectContaining({ method: "GET" }),
-    );
   });
 
   it("requests a single agent by agentKey query param", async () => {

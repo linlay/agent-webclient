@@ -11,8 +11,6 @@ import type {
   ImportAgentArchiveRequest,
   UpdateAgentRequest,
   UpdateAgentNameRequest,
-  UpdateAgentModelConfigRequest,
-  AgentModelConfigResponse,
   DeleteAgentRequest,
   DeleteAgentResponse,
   OpenAgentDirectoryRequest,
@@ -35,9 +33,6 @@ import {
   requestJson,
   postJson,
 } from "@/shared/data/api/http";
-import type {
-  CoderModelOptionsResponse,
-} from "@/shared/data/api/dto/models";
 
 export function getAgents(options: GetAgentsOptions = {}): Promise<ApiResponse> {
   const query = endpointQuery(dataEndpoints.agents, options);
@@ -121,12 +116,6 @@ export function updateAgentName(
   return postJson<AdminAgentSaveResponse>(dataEndpoints.adminAgentUpdateName.path, params);
 }
 
-export function updateAgentModelConfig(
-  params: UpdateAgentModelConfigRequest,
-): Promise<ApiResponse<AgentModelConfigResponse>> {
-  return postJson<AgentModelConfigResponse>(dataEndpoints.agentModelConfig.path, params);
-}
-
 export function deleteAgent(
   params: DeleteAgentRequest,
 ): Promise<ApiResponse<DeleteAgentResponse>> {
@@ -180,12 +169,5 @@ export function listHostDirectories(
   return requestJson<HostDirectoryListResponse>(
     withQuery(dataEndpoints.adminHostDirectories.path, query.toString()),
     { cache: "no-store" },
-  );
-}
-
-export function getModelOptions(agentKey?: string): Promise<ApiResponse<CoderModelOptionsResponse>> {
-  const query = endpointQuery(dataEndpoints.modelOptions, agentKey);
-  return requestJson<CoderModelOptionsResponse>(
-    withQuery(dataEndpoints.modelOptions.path, query),
   );
 }

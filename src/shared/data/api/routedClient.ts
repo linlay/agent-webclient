@@ -31,11 +31,9 @@ import {
   getAgentSkills as getAgentSkillsHttp,
   getAgentOrder as getAgentOrderHttp,
   getAgents as getAgentsHttp,
-  getModelOptions as getModelOptionsHttp,
   openAgentDirectory as openAgentDirectoryHttp,
   updateAgent as updateAgentHttp,
   updateAgentName as updateAgentNameHttp,
-  updateAgentModelConfig as updateAgentModelConfigHttp,
   putAgentOrder as putAgentOrderHttp,
 } from "@/shared/data/api/requests/agents";
 import {
@@ -173,7 +171,7 @@ function invalidateRouteEndpoints(
 function routeEndpoint<T, TInput>(
 	endpoint: EndpointDefinition<TInput>,
 	input: TInput,
-	fallback: () => Promise<ApiResponse<T>>,
+	fallback?: () => Promise<ApiResponse<T>>,
 	frameOptions?: DataRequestOptions,
 ): Promise<ApiResponse<T>> {
 	const payload = emptyPayloadAsUndefined(resolveEndpointPayload(endpoint, input));
@@ -189,6 +187,9 @@ function routeEndpoint<T, TInput>(
 			? requestDataThroughExecutor<T>(endpoint.path, payload, frameOptions)
 			: requestDataThroughExecutor<T>(endpoint.path, payload)
 		: fallback;
+	if (!request) {
+		return Promise.reject(new Error(`Missing HTTP handler for ${endpoint.path}`));
+	}
 	const cache = endpoint.method === "GET" ? endpoint.cache : undefined;
 	if (!cache) {
 		return request();
@@ -314,7 +315,6 @@ export function updateAgentModelConfig(
 	return routeEndpoint<AgentModelConfigResponse, UpdateAgentModelConfigRequest>(
 		dataEndpoints.agentModelConfig,
 		params,
-		() => updateAgentModelConfigHttp(params),
 	).then((response) => {
 		invalidateRouteEndpoints(
 			dataEndpoints.agent,
@@ -358,7 +358,6 @@ export function getModelOptions(
 	return routeEndpoint<CoderModelOptionsResponse, string | undefined>(
 		dataEndpoints.modelOptions,
 		agentKey,
-		() => getModelOptionsHttp(agentKey),
 	);
 }
 
