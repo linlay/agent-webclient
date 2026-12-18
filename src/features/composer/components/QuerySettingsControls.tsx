@@ -114,10 +114,17 @@ const MODEL_FLY_HOLD_MS = 600;
 
 type ModelOptionsStatus = "idle" | "loaded" | "empty" | "failed";
 
-type LoadedCoderModelOptions = {
-  models: CoderModelOption[];
-  reasoningEfforts: ReasoningEffortOption[];
-  serviceTiers: ServiceTierOption[];
+type ModelCatalog = {
+  agentKey: string;
+  options?: ReturnType<typeof normalizeCoderModelOptionsResponse>;
+  loading: boolean;
+  refreshFailed?: boolean;
+};
+
+const EMPTY_MODEL_OPTIONS = {
+  models: [],
+  reasoningEfforts: [],
+  serviceTiers: filterServiceTierOptions([]),
 };
 
 type AgentModelDefaults = {
@@ -125,13 +132,6 @@ type AgentModelDefaults = {
   defaultReasoningEffort?: QueryReasoningEffort;
   defaultServiceTier?: QueryServiceTier;
 };
-
-const globalCoderModelOptionsCacheKey = "__global__";
-const cachedCoderModelOptions = new Map<string, LoadedCoderModelOptions>();
-const pendingCoderModelOptionsPromises = new Map<
-  string,
-  Promise<LoadedCoderModelOptions>
->();
 
 function toText(value: unknown): string {
   return String(value || "").trim();
@@ -146,10 +146,6 @@ function toConfigText(value: unknown): string {
   return typeof value === "string" || typeof value === "number"
     ? String(value).trim()
     : "";
-}
-
-function modelOptionsCacheKey(agentKey = ""): string {
-  return toAgentConfigKey(agentKey) || globalCoderModelOptionsCacheKey;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -169,53 +165,6 @@ function getModelKey(value: unknown): string {
     toConfigText(value.modelKey) ||
     toConfigText(value.id)
   );
-}
-
-export function shouldRetryModelOptionsOnOpen({
-  open,
-  modelControlsVisible,
-  agentKey,
-  modelsLoading,
-  status,
-  models,
-  reasoningEfforts,
-}: {
-  open: boolean;
-  modelControlsVisible: boolean;
-  agentKey: string;
-  modelsLoading: boolean;
-  status: ModelOptionsStatus;
-  models: CoderModelOption[];
-  reasoningEfforts: ReasoningEffortOption[];
-}): boolean {
-  return Boolean(
-    open &&
-    modelControlsVisible &&
-    agentKey &&
-    !modelsLoading &&
-    status !== "empty" &&
-    models.length === 0 &&
-    reasoningEfforts.length === 0,
-  );
-}
-
-export type ModelOptionsSource = "embedded" | "cache" | "fetch";
-
-export function resolveModelOptionsSource({
-  forceRefresh,
-  manualRefreshActive,
-  hasEmbeddedOptions,
-  hasCachedOptions,
-}: {
-  forceRefresh: boolean;
-  manualRefreshActive: boolean;
-  hasEmbeddedOptions: boolean;
-  hasCachedOptions: boolean;
-}): ModelOptionsSource {
-  if (forceRefresh) return "fetch";
-  if (!manualRefreshActive && hasEmbeddedOptions) return "embedded";
-  if (hasCachedOptions) return "cache";
-  return "fetch";
 }
 
 export function normalizeCoderModelOptionsResponse(response: unknown): {
@@ -258,36 +207,6 @@ export function normalizeCoderModelOptionsResponse(response: unknown): {
   };
 }
 
-function toLoadedCoderModelOptions(options: {
-  models: CoderModelOption[];
-  reasoningEfforts: ReasoningEffortOption[];
-  serviceTiers: ServiceTierOption[];
-}): LoadedCoderModelOptions {
-  return {
-    models: options.models,
-    reasoningEfforts: options.reasoningEfforts,
-    serviceTiers: options.serviceTiers,
-  };
-}
-
-export function resolveEmbeddedCoderModelOptions(
-  rawAgent: unknown,
-): LoadedCoderModelOptions | null {
-  const raw = getRecord(rawAgent);
-  if (!isRecord(raw.modelOptions)) {
-    return null;
-  }
-  const options = normalizeCoderModelOptionsResponse(raw.modelOptions);
-  if (!options.recognized) {
-    console.warn(
-      "[QuerySettingsControls] Unrecognized embedded model options response",
-      raw.modelOptions,
-    );
-    return null;
-  }
-  return toLoadedCoderModelOptions(options);
-}
-
 export function resolveCoderAgentDefaultModelOverride(
   currentWorker: Pick<CurrentWorkerSummary, "raw"> | null | undefined,
 ): QueryModelOverride {
@@ -300,55 +219,6 @@ export function resolveCoderAgentDefaultModelOverride(
     ...(reasoningEffort ? {reasoningEffort} : {}),
     ...(serviceTier && serviceTier !== "STANDARD" ? {serviceTier} : {}),
   };
-}
-
-export function clearCoderModelOptionsCacheForTest(): void {
-  cachedCoderModelOptions.clear();
-  pendingCoderModelOptionsPromises.clear();
-}
-
-export function getCachedCoderModelOptions(
-  agentKey = "",
-): LoadedCoderModelOptions | null {
-  return cachedCoderModelOptions.get(modelOptionsCacheKey(agentKey)) || null;
-}
-
-export async function loadCoderModelOptions(
-  agentKey = "",
-  options: { force?: boolean } = {},
-): Promise<LoadedCoderModelOptions> {
-  const cacheKey = modelOptionsCacheKey(agentKey);
-  const force = options.force === true;
-  if (!force) {
-    const cachedOptions = cachedCoderModelOptions.get(cacheKey);
-    if (cachedOptions) {
-      return cachedOptions;
-    }
-  }
-  const pendingOptions = pendingCoderModelOptionsPromises.get(cacheKey);
-  if (pendingOptions) {
-    return pendingOptions;
-  }
-
-  const requestAgentKey = toAgentConfigKey(agentKey) || undefined;
-  const nextPromise = getModelOptions(requestAgentKey, { force })
-    .then((rawResponse) => {
-      const options = normalizeCoderModelOptionsResponse(rawResponse);
-      if (!options.recognized) {
-        console.warn(
-          "[QuerySettingsControls] Unrecognized model options response",
-          rawResponse,
-        );
-      }
-      const loadedOptions = toLoadedCoderModelOptions(options);
-      cachedCoderModelOptions.set(cacheKey, loadedOptions);
-      return loadedOptions;
-    })
-    .finally(() => {
-      pendingCoderModelOptionsPromises.delete(cacheKey);
-    });
-  pendingCoderModelOptionsPromises.set(cacheKey, nextPromise);
-  return nextPromise;
 }
 
 export function buildPersistedModelConfigOverride({
@@ -425,25 +295,19 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         toAgentConfigKey(currentWorker.key) ||
         toAgentConfigKey(currentWorker.row?.key)
       : "";
-  const embeddedModelOptions = useMemo(
-    () => resolveEmbeddedCoderModelOptions(currentWorker?.raw),
-    [currentWorker?.raw],
-  );
-  const [models, setModels] = useState<CoderModelOption[]>([]);
-  const [reasoningEfforts, setReasoningEfforts] = useState<
-    ReasoningEffortOption[]
-  >([]);
-  const [serviceTiers, setServiceTiers] = useState<ServiceTierOption[]>(filterServiceTierOptions([]));
-  const [modelsLoading, setModelsLoading] = useState(false);
-  const [modelOptionsStatus, setModelOptionsStatus] =
-    useState<ModelOptionsStatus>("idle");
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  // 在新请求的 effect 执行前，菜单也只能使用当前完整 agentKey 的结果。
+  const currentCatalog = catalog?.agentKey === agentKey ? catalog : null;
+  const { models, reasoningEfforts, serviceTiers } = currentCatalog?.options ?? EMPTY_MODEL_OPTIONS;
+  const modelsLoading = currentCatalog?.loading ?? Boolean(agentKey && shouldShowModelControls);
+  const modelOptionsStatus: ModelOptionsStatus = currentCatalog?.options
+    ? (models.length || reasoningEfforts.length ? "loaded" : "empty")
+    : (modelsLoading || !currentCatalog ? "idle" : "failed");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [modelRefreshFailed, setModelRefreshFailed] = useState(false);
+  const refreshAgentKeyRef = useRef<string | null>(null);
   const [modelSaveFeedback, setModelSaveFeedback] = useState<"switching" | "pending" | "saved" | null>(null);
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const forceRefreshRef = useRef(false);
-  const manualRefreshAgentKeyRef = useRef<string | null>(null);
   // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
   const modelSaveSeqRef = useRef(0);
   const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -491,94 +355,42 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   }, [modelSaveFeedback]);
 
   useEffect(() => {
+    const force = refreshAgentKeyRef.current === agentKey;
+    refreshAgentKeyRef.current = null;
     if (!shouldShowModelControls || !agentKey) {
-      forceRefreshRef.current = false;
-      manualRefreshAgentKeyRef.current = null;
-      setModels([]);
-      setReasoningEfforts([]);
-      setServiceTiers(filterServiceTierOptions([]));
-      setModelsLoading(false);
-      setModelOptionsStatus("idle");
-      setModelRefreshFailed(false);
+      setCatalog(null);
       setModelSaveFeedback(null);
       return;
     }
-    const forceRefresh = forceRefreshRef.current;
-    forceRefreshRef.current = false;
-    const manualRefreshActive = manualRefreshAgentKeyRef.current === agentKey;
-    const cachedOptions = getCachedCoderModelOptions(agentKey);
-    const source = resolveModelOptionsSource({
-      forceRefresh,
-      manualRefreshActive,
-      hasEmbeddedOptions: Boolean(embeddedModelOptions),
-      hasCachedOptions: Boolean(cachedOptions),
-    });
-    if (source === "embedded" && embeddedModelOptions) {
-      setModels(embeddedModelOptions.models);
-      setReasoningEfforts(embeddedModelOptions.reasoningEfforts);
-      setServiceTiers(embeddedModelOptions.serviceTiers);
-      setModelsLoading(false);
-      setModelOptionsStatus(
-        embeddedModelOptions.models.length > 0 ||
-          embeddedModelOptions.reasoningEfforts.length > 0
-          ? "loaded"
-          : "empty",
-      );
-      return;
-    }
-    if (source === "cache" && cachedOptions) {
-      setModels(cachedOptions.models);
-      setReasoningEfforts(cachedOptions.reasoningEfforts);
-      setServiceTiers(cachedOptions.serviceTiers);
-      setModelsLoading(false);
-      setModelOptionsStatus(
-        cachedOptions.models.length > 0 ||
-          cachedOptions.reasoningEfforts.length > 0
-          ? "loaded"
-          : "empty",
-      );
-      return;
-    }
+
     let cancelled = false;
-    setModelsLoading(true);
-    if (!forceRefresh) {
-      setModelOptionsStatus("idle");
-    }
-    void loadCoderModelOptions(agentKey, { force: forceRefresh })
-      .then((options) => {
+    setCatalog(previous => ({
+      agentKey,
+      loading: true,
+      options: force && previous?.agentKey === agentKey ? previous.options : undefined,
+    }));
+    void getModelOptions(agentKey, { force })
+      .then(response => {
         if (cancelled) return;
-        setModels(options.models);
-        setReasoningEfforts(options.reasoningEfforts);
-        setServiceTiers(options.serviceTiers);
-        setModelOptionsStatus(
-          options.models.length > 0 || options.reasoningEfforts.length > 0
-            ? "loaded"
-            : "empty",
-        );
-        if (forceRefresh) {
-          manualRefreshAgentKeyRef.current = agentKey;
+        const options = normalizeCoderModelOptionsResponse(response);
+        if (!options.recognized) {
+          console.warn("[QuerySettingsControls] Unrecognized model options response", response);
         }
-        setModelRefreshFailed(false);
+        setCatalog({ agentKey, loading: false, options });
       })
       .catch(() => {
         if (cancelled) return;
-        if (forceRefresh) {
-          setModelRefreshFailed(true);
-          return;
-        }
-        setModels([]);
-        setReasoningEfforts([]);
-        setServiceTiers(filterServiceTierOptions([]));
-        setModelOptionsStatus("failed");
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setModelsLoading(false);
+        setCatalog(previous => ({
+          agentKey,
+          loading: false,
+          options: previous?.options,
+          refreshFailed: force,
+        }));
       });
     return () => {
       cancelled = true;
     };
-  }, [agentKey, embeddedModelOptions, shouldShowModelControls, loadAttempt]);
+  }, [agentKey, shouldShowModelControls, loadAttempt]);
 
   // Desktop 的侧栏与 Composer 分处宿主和 guest 两个文档，切换对话的点击
   // 不会进入 guest，Dropdown 收不到 outside-click；会话切换一开始 composer
@@ -668,7 +480,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const modelUnavailableText = modelUnavailable
     ? t("composer.query.model.unavailable")
     : "";
-  const modelRefreshFailedText = modelRefreshFailed
+  const modelRefreshFailedText = currentCatalog?.refreshFailed
     ? t("composer.query.model.refreshFailed")
     : "";
   const modelFeedbackText = modelSaveFeedback === "saved"
@@ -713,8 +525,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
 
   const handleRefreshModels = useCallback(() => {
     if (!agentKey || modelsLoading || modelButtonDisabled) return;
-    setModelRefreshFailed(false);
-    forceRefreshRef.current = true;
+    refreshAgentKeyRef.current = agentKey;
     setLoadAttempt((attempt) => attempt + 1);
   }, [agentKey, modelButtonDisabled, modelsLoading]);
 
@@ -735,8 +546,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     }
     modelFlyGhostRef.current = compact ? null : captureModelName(row);
     // 选择立即生效，后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新。
-    const configKey = toAgentConfigKey(agentKey);
-    const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey: configKey };
+    const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey };
     const currentAgent = state.currentAgent || undefined;
     const seq = ++modelSaveSeqRef.current;
     dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: persistedOverride });
@@ -746,7 +556,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       if (seq !== modelSaveSeqRef.current) return;
       try {
         const response = await updateAgentModelConfig({
-          agentKey: configKey,
+          agentKey,
           modelKey: nextModelKey,
           reasoningEffort: nextReasoningEffort,
           serviceTier: nextOverride.serviceTier || null,
@@ -820,6 +630,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       if (!encoded) return;
       const nextModelKey = decodeURIComponent(encoded);
       const nextModel = models.find((model) => toText(model.key) === nextModelKey);
+      if (!nextModel) return;
       const currentServiceTier = serviceTier;
       void persistModelConfig({
         ...buildPersistedModelConfigOverride({
@@ -891,24 +702,6 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     }
   };
 
-  const onModelMenuOpenChange = (open: boolean) => {
-    if (
-      !shouldRetryModelOptionsOnOpen({
-        open,
-        modelControlsVisible: shouldShowModelControls,
-        agentKey,
-        modelsLoading,
-        status: modelOptionsStatus,
-        models,
-        reasoningEfforts,
-      })
-    ) {
-      return;
-    }
-    setModelOptionsStatus("idle");
-    setLoadAttempt((attempt) => attempt + 1);
-  };
-
   const accessDropdown = (
     <Dropdown
       disabled={accessDisabled || accessPending}
@@ -963,6 +756,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
             aria-label={compact && modelButtonDisabled ? modelButtonTitle : undefined}
           >
             <ModelOptionsDropdown
+              key={agentKey}
               open={modelMenuOpen && !modelButtonDisabled}
               onOpenChange={(nextOpen) => {
                 if (modelButtonDisabled) {
@@ -970,7 +764,9 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                   return;
                 }
                 setModelMenuOpen(nextOpen);
-                onModelMenuOpenChange(nextOpen);
+                if (nextOpen && modelOptionsStatus === "failed") {
+                  setLoadAttempt(attempt => attempt + 1);
+                }
               }}
               disabled={modelButtonDisabled}
               menu={{

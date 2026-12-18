@@ -2,27 +2,22 @@
 import { interactionDefaults } from "@/shared/contracts/interaction";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
+import { QuerySettingsControls } from "./QuerySettingsControls";
 
 jest.mock("@/app/state/AppContext", () => ({
   useAppContext: () => ({ state: { agents: [] }, dispatch: jest.fn() }),
 }));
 jest.mock("@/shared/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock("@/shared/data", () => ({
-  getModelOptions: jest.fn(),
-  updateAgentModelConfig: jest.fn(),
-}));
-const worker = {
-  type: "agent",
-  sourceId: "coder",
-  raw: {
-    mode: "CODER",
-    modelOptions: {
+  getModelOptions: jest.fn(async () => ({
+    data: {
       models: [{ key: "available-model", name: "Available Model" }],
       reasoningEfforts: [{ key: "HIGH", label: "High" }],
     },
-  },
-};
+  })),
+  updateAgentModelConfig: jest.fn(),
+}));
+const worker = { type: "agent", sourceId: "coder", raw: { mode: "CODER" } };
 jest.mock("@/features/workers/lib/currentWorker", () => ({
   resolveCurrentWorkerSummary: () => worker,
 }));
@@ -55,7 +50,6 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  clearCoderModelOptionsCacheForTest();
   document.body.innerHTML = "";
 });
 

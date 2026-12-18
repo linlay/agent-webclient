@@ -2,7 +2,7 @@
 import { interactionDefaults } from "@/shared/contracts/interaction";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QuerySettingsControls, clearCoderModelOptionsCacheForTest } from "./QuerySettingsControls";
+import { QuerySettingsControls } from "./QuerySettingsControls";
 import { dataQueryCache } from "@/shared/data/query/serverState";
 import { getModelOptions } from "@/shared/data/api/routedClient";
 
@@ -10,24 +10,21 @@ const mockRequest = jest.fn();
 jest.mock("@/shared/data/api/dataRequestExecutor", () => ({
   requestDataThroughExecutor: (...args: unknown[]) => mockRequest(...args),
 }));
-jest.mock("@/shared/config/backendMode", () => ({ getBackendMode: () => "platform" }));
-jest.mock("@/shared/data", () => ({
-  getModelOptions: (...args: unknown[]) => jest.requireActual("@/shared/data/api/routedClient").getModelOptions(...args),
-  updateAgentModelConfig: jest.fn(),
-}));
+jest.mock("@/shared/config/backendMode", () => ({ getBackendMode: () => "gateway" }));
+let mockChatId = "";
 jest.mock("@/app/state/AppContext", () => ({
-  useAppContext: () => ({ state: { agents: [] }, dispatch: jest.fn() }),
+  useAppContext: () => ({ state: { agents: [], chatId: mockChatId }, dispatch: jest.fn() }),
 }));
 const worker: { type: string; sourceId: string; raw: Record<string, unknown> } = {
   type: "agent", sourceId: "coder",
-  raw: { mode: "CODER", modelOptions: { models: [{ key: "embedded", name: "Embedded" }] } },
+  raw: { mode: "CODER" },
 };
 jest.mock("@/features/workers/lib/currentWorker", () => ({ resolveCurrentWorkerSummary: () => worker }));
 jest.mock("@/shared/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 const response = (key: string) => ({ data: { models: [{ key, name: key }] } });
 
-describe("Composer model refresh click", () => {
+describe("Composer model catalog", () => {
   let container: HTMLDivElement;
   let root: Root;
   beforeAll(() => {
@@ -36,8 +33,8 @@ describe("Composer model refresh click", () => {
   });
   beforeEach(() => {
     worker.sourceId = "coder";
-    worker.raw = {mode:"CODER",modelOptions:{models:[{key:"embedded",name:"Embedded"}]}};
-    clearCoderModelOptionsCacheForTest();
+    worker.raw = { mode: "CODER" };
+    mockChatId = "";
     dataQueryCache.clear();
     mockRequest.mockReset().mockResolvedValue(response("cached"));
     container = document.createElement("div");
@@ -47,19 +44,24 @@ describe("Composer model refresh click", () => {
   afterEach(() => { act(() => root.unmount()); container.remove(); });
 
   const button = () => document.querySelector<HTMLButtonElement>('[aria-label="composer.query.model.refresh"]')!;
-  async function openMenu() {
+  const modelNames = () => Array.from(document.querySelectorAll("[data-model-name]"), node => node.textContent);
+  async function renderAgent(agentKey: string, onChange = jest.fn()) {
+    worker.sourceId = agentKey;
     await act(async () => root.render(React.createElement(QuerySettingsControls, {
-      accessLevel: "ask_for_approval", modelOverride: { key: "embedded" }, interactionConfig: interactionDefaults("CODER"),
-      onAccessLevelChange: jest.fn(), onModelOverrideChange: jest.fn(),
+      accessLevel: "ask_for_approval", modelOverride: {}, interactionConfig: interactionDefaults("CODER"),
+      onAccessLevelChange: jest.fn(), onModelOverrideChange: onChange,
     })));
+  }
+  async function openMenu() {
     await act(async () => container.querySelector<HTMLButtonElement>(".query-model-btn")!.click());
     // 模型列表在一级菜单直接展开，刷新入口打开后即可见，不需要再悬停子菜单。
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(button()).not.toBeNull();
   }
 
-  it("sends a new request for each click despite embedded options and a warm route cache", async () => {
+  it("refreshes on every click even with a warm route cache", async () => {
     await getModelOptions("coder");
+    await renderAgent("coder");
     await openMenu();
     expect(mockRequest).toHaveBeenCalledTimes(1);
     for (const [index, key] of ["fresh-1", "fresh-2"].entries()) {
@@ -73,6 +75,7 @@ describe("Composer model refresh click", () => {
   });
 
   it("keeps the list on failure, shows loading, and permits retry", async () => {
+    await renderAgent("~b2~zenmi");
     await openMenu();
     let reject!: (error: Error) => void;
     mockRequest.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
@@ -80,26 +83,75 @@ describe("Composer model refresh click", () => {
     expect(button().disabled).toBe(true);
     expect(button().getAttribute("aria-busy")).toBe("true");
     await act(async () => reject(new Error("unavailable")));
-    expect(document.body.textContent).toContain("Embedded");
+    expect(modelNames()).toEqual(["cached"]);
     expect(document.body.textContent).toContain("composer.query.model.refreshFailed");
     expect(button().disabled).toBe(false);
     mockRequest.mockResolvedValue(response("recovered"));
     await act(async () => button().click());
-    expect(mockRequest).toHaveBeenCalledTimes(2);
+    expect(mockRequest).toHaveBeenCalledTimes(3);
+    expect(mockRequest).toHaveBeenLastCalledWith("/api/model-options", { agentKey: "~b2~zenmi" });
     expect(document.body.textContent).toContain("recovered");
     expect(document.body.textContent).not.toContain("composer.query.model.refreshFailed");
   });
-  it.each([undefined, null, {}])("loads agent models when embedded options are %p", async (modelOptions) => {
-    worker.sourceId = "example-agent";
-    worker.raw = {mode:"REACT", modelOptions, modelKey:"example-model", reasoningEffort:"HIGH", serviceTier:"STANDARD"};
-    mockRequest.mockResolvedValue({data:{models:[{key:"example-model",name:"Example Model"}]}});
-    await act(async () => root.render(React.createElement(QuerySettingsControls, {
-      accessLevel:"ask_for_approval", modelOverride:{}, interactionConfig:interactionDefaults("REACT"),
-      onAccessLevelChange:jest.fn(), onModelOverrideChange:jest.fn(),
-    })));
-    expect(mockRequest).toHaveBeenCalledWith("/api/model-options", {agentKey:"example-agent"});
-    expect(container.textContent).toContain("Example Model");
-    expect(container.textContent).not.toContain("composer.query.model.loading");
+
+  it("drops A's list immediately and keeps it out on B loading, failure and retry", async () => {
+    mockRequest.mockResolvedValueOnce(response("only-A"));
+    await renderAgent("~a1~zenmi");
+    await openMenu();
+    expect(modelNames()).toEqual(["only-A"]);
+
+    let fail!: (error: Error) => void;
+    mockRequest.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    await renderAgent("~b2~zenmi");
+    expect(modelNames()).toEqual([]);
+    await openMenu();
+    expect(button().disabled).toBe(true);
+    expect(modelNames()).toEqual([]);
+    await act(async () => fail(new Error("offline")));
+    expect(document.body.textContent).toContain("composer.query.model.loadFailed");
+    expect(modelNames()).toEqual([]);
+    expect(button().disabled).toBe(false);
+    mockRequest.mockResolvedValueOnce(response("only-B"));
+    await act(async () => button().click());
+    expect(modelNames()).toEqual(["only-B"]);
+    expect(mockRequest.mock.calls).toEqual(["~a1~zenmi", "~b2~zenmi", "~b2~zenmi"].map(agentKey =>
+      ["/api/model-options", { agentKey }]));
+  });
+
+  it.each(["resolve", "reject"])("ignores a late %s from A's refresh after switching to B", async outcome => {
+    await renderAgent("~a1~zenmi");
+    await openMenu();
+    let finish!: () => void;
+    mockRequest.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === "resolve" ? resolve(response("late-A")) : reject(new Error("offline"));
+    }));
+    await act(async () => button().click());
+    mockRequest.mockResolvedValueOnce(response("only-B"));
+    await renderAgent("~b2~zenmi");
+    await openMenu();
+    expect(modelNames()).toEqual(["only-B"]);
+    await act(async () => finish());
+    expect(modelNames()).toEqual(["only-B"]);
+    expect(document.body.textContent).not.toContain("composer.query.model.refreshFailed");
+  });
+
+  it.each(["", "~b2~existing"])("only saves the device default in a new chat (chatId=%s)", async chatId => {
+    mockChatId = chatId;
+    const onChange = jest.fn();
+    const agentKey = "~b2~zenmi";
+    const config = { agentKey, modelKey: "chosen", reasoningEffort: "MEDIUM", serviceTier: null };
+    mockRequest.mockResolvedValueOnce(response("chosen")).mockResolvedValueOnce({ data: config });
+    await renderAgent(agentKey, onChange);
+    await openMenu();
+    await act(async () => document.querySelector<HTMLElement>("[data-model-name]")!.click());
+    expect(mockRequest).toHaveBeenNthCalledWith(1, "/api/model-options", { agentKey });
+    if (chatId) {
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith({ key: "chosen", reasoningEffort: "MEDIUM", serviceTier: "STANDARD" });
+    } else {
+      expect(mockRequest).toHaveBeenNthCalledWith(2, "/api/agent/model-config", config);
+      expect(onChange).not.toHaveBeenCalled();
+    }
   });
 
   it.each(["REACT", "CODER"])("restores %s selection from detail despite stale options defaults", async mode => {
@@ -124,7 +176,7 @@ describe("Composer model refresh click", () => {
 
   it.each(["empty", "failed"])("does not display loading after a %s response", async (status) => {
     worker.sourceId = "example-agent";
-    worker.raw = {mode:"REACT", modelOptions:undefined};
+    worker.raw = { mode: "REACT" };
     if (status === "empty") mockRequest.mockResolvedValue({data:{models:[],reasoningEfforts:[]}});
     else mockRequest.mockRejectedValue(new Error("unavailable"));
     await act(async () => root.render(React.createElement(QuerySettingsControls, {
@@ -133,6 +185,10 @@ describe("Composer model refresh click", () => {
     })));
     expect(container.textContent).not.toContain("composer.query.model.loading");
     expect(container.textContent).toContain(status === "empty" ? "composer.query.model.empty" : "composer.query.model.loadFailed");
+    mockRequest.mockResolvedValue(response("recovered"));
+    await openMenu();
+    expect(mockRequest).toHaveBeenCalledTimes(status === "empty" ? 1 : 2);
+    expect(modelNames()).toEqual(status === "empty" ? [] : ["recovered"]);
   });
 
 });

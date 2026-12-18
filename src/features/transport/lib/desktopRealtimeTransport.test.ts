@@ -1,3 +1,6 @@
+import { configureDataRequestExecutor } from "@/shared/data/api/dataRequestExecutor";
+import { getModelOptions, updateAgentModelConfig } from "@/shared/data/api/routedClient";
+import { requestPlatformData } from "./platformDataRequestTransport";
 import type {
   AgentPlatformRequestFrame,
   AgentPlatformRealtimeFrame,
@@ -452,6 +455,39 @@ describe("DesktopRealtimeTransport", () => {
     expect((await interrupt).data).toEqual({ runId: "~2a~r" });
     session.frame({ frame: "stream", id: query.requestId, reason: "done", lastSeq: 1 });
     transport.dispose();
+  });
+
+  it("routes model options and defaults through the Desktop port for local and linked agents", async () => {
+    const session = new FakeDesktopPlatformSession();
+    const transport = new DesktopRealtimeTransport({ transportVersion: 2, createSession: () => session });
+    const original = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true };
+    configureDataRequestExecutor(requestPlatformData);
+    session.connected();
+    try {
+      for (const [agentKey, device] of [["zenmi", undefined], ["~b2~zenmi", "b2"]] as const) {
+        const read = getModelOptions(agentKey);
+        await flush();
+        const request = session.sent.shift()!;
+        expect(request.type).toBe("/api/model-options");
+        expect(request.targetDeviceId).toBe(device);
+        expect(request.payload).toEqual({ agentKey: "zenmi" });
+        session.frame({ frame: "response", id: request.id, code: 0, data: { models: [] } });
+        await read;
+
+        const save = updateAgentModelConfig({ agentKey, modelKey: "chosen" });
+        await flush();
+        const write = session.sent.shift()!;
+        expect(write.type).toBe("/api/agent/model-config");
+        expect(write.targetDeviceId).toBe(device);
+        expect(write.payload).toEqual({ agentKey: "zenmi", modelKey: "chosen" });
+        session.frame({ frame: "response", id: write.id, code: 0, data: write.payload });
+        expect((await save).data.agentKey).toBe(agentKey);
+      }
+    } finally {
+      globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = original;
+      transport.dispose();
+    }
   });
 
   it("registers the Frame Port client for ordinary Platform requests", async () => {

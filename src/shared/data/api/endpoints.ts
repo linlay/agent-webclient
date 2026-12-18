@@ -606,8 +606,7 @@ export const dataEndpoints = createEndpointRegistry({
     key: "agent.modelConfig.update",
     path: "/api/agent/model-config",
     method: "POST",
-    transport: "auto",
-    wsBackends: PLATFORM_WS_BACKENDS,
+    transport: "ws",
   }),
   agentOpenDirectory: defineEndpoint({
     key: "agent.openDirectory",
@@ -1016,8 +1015,7 @@ export const dataEndpoints = createEndpointRegistry({
     key: "model.options",
     path: "/api/model-options",
     method: "GET",
-    transport: "auto",
-    wsBackends: PLATFORM_WS_BACKENDS,
+    transport: "ws",
     cache: { ttlMs: 60_000, dedupe: true },
     payload: (agentKey?: string) =>
       compactPayload({ agentKey: String(agentKey || "").trim() }),

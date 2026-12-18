@@ -1,3 +1,7 @@
+import { configureDataRequestExecutor } from "@/shared/data/api/dataRequestExecutor";
+import { getModelOptions, updateAgentModelConfig } from "@/shared/data/api/routedClient";
+import { requestPlatformData } from "./platformDataRequestTransport";
+import { destroyWsClient } from "./wsClientSingleton";
 import { configureI18nRuntime, getI18nRuntimeConfig } from "@/shared/i18n/runtime";
 
 import { resetCompactIdStateForTests } from "@/shared/utils/compactId";
@@ -312,6 +316,53 @@ describe("WsClient", () => {
 			code: 0,
 			data: { items: ["agent-a"] },
 		});
+	});
+
+	it("routes Gateway model reads and writes to the selected device or the cloud without HTTP fallback", async () => {
+		globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { BACKEND_MODE: "gateway" };
+		configureDataRequestExecutor(requestPlatformData);
+		const http = jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected HTTP"));
+		try {
+			const targets = [["~a1~zenmi", "a1"], ["~b2~zenmi", "b2"], ["zenmi", undefined]] as const;
+			const reads = targets.map(([agentKey]) => getModelOptions(agentKey));
+			await waitForSocketCount(1);
+			const socket = MockWebSocket.instances[0];
+			socket.open();
+			async function nextRequest(type: string, target: string | undefined, payload: unknown) {
+				await waitForSentFrame(socket);
+				const frame = JSON.parse(socket.sent.shift()!);
+				expect(frame.type).toBe(type);
+				expect(frame.targetDeviceId).toBe(target);
+				expect(frame.payload).toEqual(payload);
+				return frame.id;
+			}
+			for (const [, device] of targets) {
+				const id = await nextRequest("/api/model-options", device, { agentKey: "zenmi" });
+				socket.message(JSON.stringify({ frame: "response", id, code: 0, data: { models: [{ key: device || "cloud" }] } }));
+			}
+			expect((await Promise.all(reads)).map(result => result.data.models[0].key)).toEqual(["a1", "b2", "cloud"]);
+
+			const config = { modelKey: "selected", reasoningEffort: "HIGH", serviceTier: null } as const;
+			for (const [agentKey, device] of targets) {
+				const save = updateAgentModelConfig({ agentKey, ...config });
+				const id = await nextRequest("/api/agent/model-config", device, { agentKey: "zenmi", ...config });
+				socket.message(JSON.stringify({ frame: "response", id, code: 0, data: { agentKey: "zenmi", modelKey: "selected" } }));
+				expect((await save).data.agentKey).toBe(agentKey);
+			}
+
+			const failedRead = getModelOptions("~b2~zenmi");
+			const failedSave = updateAgentModelConfig({ agentKey: "~b2~zenmi", ...config });
+			for (const pending of [failedRead, failedSave]) {
+				await waitForSentFrame(socket);
+				const { id } = JSON.parse(socket.sent.shift()!);
+				socket.message(JSON.stringify({ frame: "error", id, code: 503, type: "offline", msg: "device offline" }));
+				await expect(pending).rejects.toThrow("device offline");
+			}
+			expect(socket.sent).toHaveLength(0);
+			expect(http).not.toHaveBeenCalled();
+		} finally {
+			destroyWsClient();
+		}
 	});
 
 	it("reuses the complete directory for a delayed sidebar preview and rediscovers devices after a change", async () => {

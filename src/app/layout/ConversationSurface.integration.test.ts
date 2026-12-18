@@ -100,7 +100,7 @@ describe("whole conversation surface navigation", () => {
     jest.clearAllMocks();
     Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) });
     (globalThis as any).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-    getAgent.mockResolvedValue({ data: { key: "demo", name: "Demo", mode: "CODER", modelOptions: [] } });
+    getAgent.mockResolvedValue({ data: { key: "demo", name: "Demo", mode: "CODER" } });
     getChat.mockReset();
     getChat.mockImplementation(() => new Promise(() => {}));
     container = document.createElement("div");
@@ -122,7 +122,7 @@ describe("whole conversation surface navigation", () => {
         artifacts: [{ artifactId: "old-file", artifact: { name: "old-artifact-A.txt", sizeBytes: 100, url: "", type: "file" } }],
         plan: { planId: "old-plan", tasks: [{ taskId: "task-A", description: "old-task-A", status: "completed" }] },
       } });
-      context.dispatch({ type: "SET_AGENTS", agents: [{ key: "demo", name: "Demo", mode: "CODER", modelOptions: [] }] });
+      context.dispatch({ type: "SET_AGENTS", agents: [{ key: "demo", name: "Demo", mode: "CODER" }] });
       context.dispatch({ type: "SET_WORKER_SELECTION_KEY", workerKey: "agent:demo" });
       context.dispatch({ type: "BEGIN_CHAT_TRANSITION", transition: {
         seq: 1, sourceChatId: "", targetChatId: "A", phase: "ready", kind: "initial-load",
