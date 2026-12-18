@@ -1338,7 +1338,7 @@ export const zhCNMessages = {
   "composer.addMenu.connectors.search": "搜索连接器",
   "composer.addMenu.connectors.select": "选择 {name}",
   "composer.addMenu.connectors.connect": "连接",
-  "composer.addMenu.connectors.openCenter": "前往连接器中心",
+  "composer.addMenu.connectors.openCenter": "前往",
   "composer.addMenu.connectors.openCenterFailed": "无法打开连接器中心",
   "composer.addMenu.connectors.loadFailed": "连接器加载失败",
   "composer.addMenu.connectors.empty": "暂无可用连接器",

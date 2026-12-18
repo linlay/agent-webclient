@@ -31,7 +31,6 @@
 }
 
 .row:hover { background: var(--bg-hover); }
-.row[data-unavailable="true"] { padding-right: 0; }
 .picker .icon { flex: 0 0 auto; color: var(--accent); font-size: 16px; }
 .details { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-main); }

@@ -1269,7 +1269,7 @@ export const enUSMessages = {
   "composer.addMenu.connectors.search": "Search connectors",
   "composer.addMenu.connectors.select": "Select {name}",
   "composer.addMenu.connectors.connect": "Connect",
-  "composer.addMenu.connectors.openCenter": "Open connector center",
+  "composer.addMenu.connectors.openCenter": "Open",
   "composer.addMenu.connectors.openCenterFailed": "Unable to open connector center",
   "composer.addMenu.connectors.loadFailed": "Could not load connectors",
   "composer.addMenu.connectors.empty": "No connectors available",

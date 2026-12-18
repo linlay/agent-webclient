@@ -141,7 +141,7 @@ function ConnectorPickerRow({ item, selected, saving, catalogError, disabled, se
     return isMobilePath(window.location.pathname) ? toMobileRoute(target) : target;
   })();
   // Keep unrelated switches visually stable while serializing pointer/keyboard changes.
-  return <div className={styles.row} data-unavailable={unavailable || undefined}
+  return <div className={styles.row}
     onClickCapture={event => { if (selectionBlocked) event.stopPropagation(); }}
     onKeyDownCapture={event => {
       if (selectionBlocked && ["ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) {
