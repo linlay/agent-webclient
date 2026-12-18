@@ -1899,6 +1899,18 @@ describe("LeftSidebar", () => {
     expect(renderSidebar()).toContain('data-material-icon="progress_activity"');
   });
 
+  it("uses the whole product name as text and keeps the same brand on mobile", () => {
+    const state = createWorkerState(); state.leftDrawerOpen = true;
+    mockState(state);
+    globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { PRODUCT_NAME: "  Example Team <One>  " };
+    for (const html of [renderSidebar(), renderSidebar(true)]) {
+      expect(html).toContain("<strong>Example Team &lt;One&gt;</strong></div>");
+      expect(html).not.toContain("<span>Webclient</span>");
+    }
+    globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { BRAND_ID: "team", PRODUCT_NAME: "   " };
+    expect(renderSidebar()).toContain("<strong>AGENT</strong><span>Webclient</span>");
+  });
+
   it("links to mobile beside the brand and removes the bot visibility button from the header", () => {
     const state = createWorkerState(); state.leftDrawerOpen = true;
     state.chatId = "chat_5";

@@ -1,8 +1,4 @@
 {
-  "src/features/workers/components/WorkerNavigator.tsx": [
-    { "text": "AGENT", "reason": "产品品牌字样。" },
-    { "text": "Webclient", "reason": "产品品牌字样。" }
-  ],
   "src/features/composer/components/ComposerActions.tsx": [
     { "text": "Shift + Tab", "reason": "键盘快捷键组合。" },
     { "text": "Enter", "reason": "键盘快捷键组合。" }

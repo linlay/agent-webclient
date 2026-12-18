@@ -96,7 +96,7 @@ describe("TerminalPage", () => {
     mockCwd = "";
     mockProfile = "";
     localStorage.clear();
-    document.title = "AGENT Webclient";
+    document.title = "Example Product";
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -129,6 +129,7 @@ describe("TerminalPage", () => {
     expect(container.querySelector('[data-testid="single-terminal-pane"]')).not.toBeNull();
     expect(capturedPaneProps).toHaveLength(1);
     expect(typeof capturedPaneProps[0].onMetaChange).toBe("function");
+    expect(document.title).toBe("");
 
     await act(async () => {
       capturedPaneProps[0].onMetaChange?.({ shell: "/bin/zsh", cwd: "/repo" });
@@ -183,6 +184,13 @@ describe("TerminalPage", () => {
     expect(capturedPaneProps).toHaveLength(1);
     expect(capturedPaneProps[0].initialProfile).toBe("wsl");
     expect(capturedPaneProps[0].macOptionIsMeta).toBe(true);
+    const key = "agent-webclient.terminal.macOptionIsMeta";
+    expect(localStorage.getItem(key)).toBe("true");
+    localStorage.setItem(key, "false");
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+    expect(capturedPaneProps.at(-1)?.macOptionIsMeta).toBe(false);
     expect(container.querySelector(".terminal-single-header")).toBeNull();
     expect(container.querySelector("header")).toBeNull();
   });

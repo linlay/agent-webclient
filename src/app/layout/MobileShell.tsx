@@ -6,11 +6,11 @@ import { ClientNavigationContext } from "@/shared/ui/ClientNavigationContext";
 import { toMobileRoute } from "@/shared/utils/mobileRoutes";
 import { useAppState } from "@/app/state/AppContext";
 import { useMobileViewportLock } from "./hooks/useMobileViewportLock";
+import { readProductBrand } from "@/shared/config/runtimeConfig";
 
 /** The parent route stays mounted while management and project pages are open. */
 export const MobileShell: React.FC = () => {
   const location = useLocation();
-  const defaultTitle = useRef(document.title);
   const navigate = useNavigate();
   const navigatePage = React.useCallback((target: string, options?: NavigateOptions) => navigate(toMobileRoute(target), options), [navigate]);
   const state = useAppState();
@@ -25,7 +25,7 @@ export const MobileShell: React.FC = () => {
   useMobileViewportLock();
 
   useEffect(() => {
-    if (location.pathname === "/mobile") document.title = defaultTitle.current;
+    if (location.pathname === "/mobile") document.title = readProductBrand().title;
   }, [location.pathname]);
 
   useEffect(() => {

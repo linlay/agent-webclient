@@ -135,7 +135,13 @@ html[data-theme="dark"] .ui-input {
 .brand-text {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     line-height: 1.06;
+}
+.brand-text strong, .brand-text span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .brand-text strong {
     font-size: 13px;

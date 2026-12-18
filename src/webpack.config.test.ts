@@ -1,3 +1,5 @@
+import vm from 'node:vm';
+
 describe('webpack devServer proxy', () => {
   const originalEnv = process.env;
 
@@ -169,6 +171,25 @@ describe('webpack devServer proxy', () => {
     });
 
     expect(body).toContain('"BACKEND_MODE":');
+    expect(body).toContain('"PRODUCT_NAME":');
+    expect(body).not.toContain('"PRODUCT_DOWNLOAD_PAGE_URL":');
+    const manifest = require('../scripts/release-assets/program/manifest.template.json');
+    expect(manifest.desktop.hosting.runtimeConfig.envKeys).toContain('PRODUCT_NAME');
+  });
+
+  it('sets the browser title before React and leaves Desktop titles to each surface', () => {
+    const { config } = loadApiProxyRule();
+    const plugin = config.plugins.find((item: { constructor: { name: string } }) =>
+      item.constructor.name === 'HtmlWebpackPlugin');
+    const { appearanceBootstrap } = plugin.userOptions.templateParameters();
+    function initialTitle(runtime?: Record<string, unknown>) {
+      const document = { title: '', documentElement: { dataset: {} } };
+      vm.runInNewContext(appearanceBootstrap, { document, URLSearchParams, __AGENT_WEBCLIENT_RUNTIME_CONFIG__: runtime });
+      return document.title;
+    }
+    expect(initialTitle()).toBe('AGENT Webclient');
+    expect(initialTitle({ PRODUCT_NAME: '  Example <Team>  ' })).toBe('Example <Team>');
+    expect(initialTitle({ DESKTOP_APP: 'true', PRODUCT_NAME: 'Example Team' })).toBe('');
   });
 
   it('derives webpack mode from argv mode without NODE_ENV', () => {

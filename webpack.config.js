@@ -27,6 +27,7 @@ const runtimeConfigEnvKeys = [
   'MEMORY_ENABLED',
   'CONVERSATION_EXPORT_ASSET_ORIGIN',
   'BRAND_ID',
+  'PRODUCT_NAME',
   'VOICE_ENABLED',
   'DICTATION_ENABLED',
 ];
@@ -77,6 +78,14 @@ function resolveRuntimeConfig() {
 
 function createRuntimeConfigScript() {
   return `globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = ${JSON.stringify(resolveRuntimeConfig())};\n`;
+}
+
+function inlineBootModule(file) {
+  const source = fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  });
+  return `(() => { const exports = {}; ${outputText} return exports; })()`;
 }
 
 class PublicAssetPlugin {
@@ -263,9 +272,12 @@ module.exports = (env, argv) => {
       })),
       new HtmlWebpackPlugin({
         template: './public/index.html',
-        title: 'AGENT Webclient',
         templateParameters: () => ({
-          appearanceBootstrap: `(() => { const exports = {}; ${ts.transpileModule(fs.readFileSync(path.resolve(__dirname, 'src/shared/styles/appearance/bootstrap.ts'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText} exports.applyBootAppearance(); })();`,
+          // Desktop delegates titles to each surface. A bootstrap title would overwrite terminal tabs.
+          appearanceBootstrap: `(() => {
+            const { desktop } = ${inlineBootModule('src/shared/styles/appearance/bootstrap.ts')}.applyBootAppearance();
+            if (!desktop) document.title = ${inlineBootModule('src/shared/config/runtimeConfig.ts')}.readProductBrand().title;
+          })();`,
           appearanceTokens: fs.readFileSync(path.resolve(__dirname, 'src/shared/styles/appearance/tokens.css'), 'utf8'),
         }),
       }),

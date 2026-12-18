@@ -120,6 +120,14 @@ describe("App routing", () => {
     expect(matched?.[matched.length - 1]?.params).toEqual({ agentKey: "zenmi" });
   });
 
+  it.each([false, true])("delegates the title to the terminal only in Desktop mode (%s)", async desktop => {
+    mockDesktopMode = desktop;
+    await import("./App");
+    const routes = createBrowserRouterMock.mock.calls[0][0] as Array<{ children: Array<{ path: string; element: React.ReactElement }> }>;
+    const terminal = routes[0].children.find(route => route.path === "/terminal/:agentKey")!;
+    expect(terminal.element.props.titleKey).toBe(desktop ? null : "terminal.panelAria");
+  });
+
   it("registers full mobile navigation using the shared management and viewer pages", async () => {
     await import("./App");
     const routes = createBrowserRouterMock.mock.calls[0][0] as Array<{ children: Array<{ path: string; children?: Array<{ path: string }> }> }>;

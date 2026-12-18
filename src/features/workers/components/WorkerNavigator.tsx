@@ -33,6 +33,7 @@ import {
   isQuickActionsEnabled,
   isSettingsMenuEnabled,
 } from "@/shared/config/featureFlags";
+import { readProductBrand } from "@/shared/config/runtimeConfig";
 import { useI18n } from "@/shared/i18n";
 import { selectNavigationState } from "@/app/state/selectors";
 import { AgentIcon } from "@/shared/icons/agent";
@@ -668,6 +669,7 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
     }),
   });
 
+  const brand = readProductBrand();
   const mobileHref = !mobile && expanded
     ? buildClientLayoutHref(
       "/mobile",
@@ -735,10 +737,10 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
               gap={12}
               className={LEFT_SIDEBAR_TOP_ROW_CLASS}
             >
-              <Flex align="center" gap={6}>
-                <div className={presentationClasses("brand-text")}>
-                  <strong>AGENT</strong>
-                  <span>Webclient</span>
+              <Flex align="center" gap={6} style={{ minWidth: 0 }}>
+                <div className={presentationClasses("brand-text")} title={brand.title}>
+                  <strong>{brand.name}</strong>
+                  {brand.subtitle && <span>{brand.subtitle}</span>}
                 </div>
                 {mobileHref && (
                   <a
@@ -751,7 +753,7 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
                   </a>
                 )}
               </Flex>
-              <Flex gap={4}>
+              <Flex gap={4} style={{ flexShrink: 0 }}>
                 {mobile && <UiButton size="sm" variant="ghost" iconOnly active={sorting}
                   aria-label={t("mobile.sort")} aria-pressed={sorting} onClick={() => setSorting(!sorting)}>
                   <MaterialIcon name="list_arrow" />

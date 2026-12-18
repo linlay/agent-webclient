@@ -166,6 +166,8 @@ export function viewDocumentHTML(document: ViewDocument, usage: "display" | "for
   // The SDK runs before template scripts so they can register onData.
   if (usage === "display") {
     const sdk = parsed.createElement("script");
+    sdk.setAttribute("data-view-host-sdk", "");
+    // Retain the previous selector for already published templates.
     sdk.setAttribute("data-zenmind-view", "");
     sdk.textContent = VIEW_DISPLAY_SDK;
     parsed.head.prepend(sdk);

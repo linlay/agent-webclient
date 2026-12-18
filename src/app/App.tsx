@@ -18,6 +18,7 @@ import { MobileShell } from "@/app/layout/MobileShell";
 import { CopilotShell } from "@/app/layout/CopilotShell";
 import { AgentChatShell } from "@/app/layout/AgentChatShell";
 import { isDesktopAppMode } from "@/shared/utils/routing";
+import { readProductBrand } from "@/shared/config/runtimeConfig";
 import {
   I18nProvider,
   readUrlLocale,
@@ -73,9 +74,6 @@ const SelectionExplainPage = lazyPage(() => import("./pages/surfaces/SelectionEx
 const SkillViewerPage = lazyPage(() => import("./pages/surfaces/SkillViewerPage"), (m) => m.SkillViewerPage);
 const SourceViewerPage = lazyPage(() => import("./pages/surfaces/SourceViewerPage"), (m) => m.SourceViewerPage);
 const WebViewerPage = lazyPage(() => import("./pages/surfaces/WebViewerPage"), (m) => m.WebViewerPage);
-
-const defaultDocumentTitle =
-  typeof document === "undefined" ? "" : document.title;
 
 const BaseShell = () => {
   useDesktopRouteChange();
@@ -141,12 +139,14 @@ const RootInteractiveRoute: React.FC = () => {
 };
 const DocumentTitleRoute: React.FC<{
   title?: string;
-  titleKey?: string;
+  titleKey?: string | null;
   children: React.ReactNode;
 }> = ({ title, titleKey, children }) => {
   const { t } = useI18n();
   useEffect(() => {
-    document.title = titleKey ? t(titleKey) : title || defaultDocumentTitle;
+    // A null key delegates the title to the page, including on locale changes.
+    if (titleKey === null) return;
+    document.title = titleKey ? t(titleKey) : title || readProductBrand().title;
   }, [t, title, titleKey]);
 
   return (
@@ -351,7 +351,7 @@ const standaloneRoutes = [
         {
           path: SURFACE_ROUTE_PATHS.terminal,
           element: (
-            <DocumentTitleRoute titleKey="terminal.panelAria">
+            <DocumentTitleRoute titleKey={isDesktopAppMode() ? null : "terminal.panelAria"}>
               <TerminalPage />
             </DocumentTitleRoute>
           ),

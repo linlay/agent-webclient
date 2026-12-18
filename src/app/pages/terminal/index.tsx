@@ -8,7 +8,7 @@ import {
 import { TerminalWorkspace } from "@/features/terminal/components/TerminalWorkspace";
 import { formatTerminalTabTitle } from "@/features/terminal/lib/terminalCommandTracker";
 import {
-  MAC_OPTION_IS_META_STORAGE_KEY,
+  isMacOptionPreferenceChange,
   readMacOptionIsMeta,
 } from "@/features/terminal/lib/terminalPreferences";
 import { useI18n } from "@/shared/i18n";
@@ -48,7 +48,7 @@ export const TerminalPage: React.FC = () => {
       return;
     }
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === MAC_OPTION_IS_META_STORAGE_KEY) {
+      if (isMacOptionPreferenceChange(event.key)) {
         setMacOptionIsMeta(readMacOptionIsMeta());
       }
     };
@@ -69,10 +69,7 @@ export const TerminalPage: React.FC = () => {
     if (!desktopMode || typeof document === "undefined") {
       return;
     }
-    const nextTitle = formatTerminalTabTitle(terminalMeta, "");
-    if (nextTitle) {
-      document.title = nextTitle;
-    }
+    document.title = formatTerminalTabTitle(terminalMeta, "");
   }, [desktopMode, terminalMeta]);
 
   const handleMetaChange = useCallback((meta: TerminalMeta) => {

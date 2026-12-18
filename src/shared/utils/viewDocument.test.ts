@@ -26,10 +26,12 @@ test("QLC definition is text and form collection retains HITL protocol", () => {
 test("display views get the host SDK before template scripts; forms do not", () => {
   const display = new DOMParser().parseFromString(viewDocumentHTML({ view, html: "<head><script>window.mine=1</script></head><body></body>" }, "display"), "text/html");
   const scripts = Array.from(display.querySelectorAll("script"));
-  expect(scripts[0].hasAttribute("data-zenmind-view")).toBe(true);
+  expect(scripts).toHaveLength(2);
+  expect(display.querySelector("script[data-view-host-sdk][data-zenmind-view]")).toBe(scripts[0]);
   expect(scripts[1].textContent).toBe("window.mine=1");
   expect(display.head.firstElementChild?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
   const form = viewDocumentHTML({ view, html: "<p>form</p>" }, "form");
+  expect(form).not.toContain("data-view-host-sdk");
   expect(form).not.toContain("data-zenmind-view");
 });
 
