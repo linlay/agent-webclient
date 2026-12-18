@@ -1795,6 +1795,8 @@ export const enUSMessages = {
   "leftSidebar.pinned": "Pinned",
   "chatActions.pin": "Pin chat",
   "chatActions.unpin": "Unpin chat",
+  "chatActions.markUnread": "Mark as unread",
+  "chatActions.markUnread.failed": "Could not mark as unread. Check your connection and try again.",
   "chatActions.pin.failed": "Could not update pinned chats. Please try again.",
   "chatActions.archive.failed": "Archive failed",
   "chatActions.archive.menu": "Archive",

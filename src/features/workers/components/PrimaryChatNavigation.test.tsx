@@ -7,7 +7,9 @@ import { PrimaryChatNavigation } from "./PrimaryChatNavigation";
 import { PinnedChatSection } from "./PinnedChatSection";
 
 const mockState = createInitialState();
-jest.mock("@/app/state/AppContext", () => ({ useAppContext: () => ({ state: mockState }) }));
+const mockMarkUnread = jest.fn();
+jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), markChatUnread: (id: string) => mockMarkUnread(id) }));
+jest.mock("@/app/state/AppContext", () => ({ useAppContext: () => ({ state: mockState, stateRef: { current: mockState }, dispatch: jest.fn() }) }));
 jest.mock("@/features/chats/components/ChatActionsMenu", () => ({ ChatActionsMenu: ({ renderTrigger }: any) => renderTrigger(jest.fn()) }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 beforeEach(() => localStorage.clear());
@@ -53,6 +55,36 @@ it.each([false, true])("clicking an Agent directly opens its Platform primary ch
       expect(onClearPrimary).toHaveBeenCalledWith("platform", "primary-chat");
       expect(onSelectChat).toHaveBeenCalledTimes(1);
     }
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it("binds the unread menu to the primary at open time and never substitutes another chat", async () => {
+  const primary = (chatId: string) => ({ chatId, lastRunId: "run", read: { isRead: true } });
+  mockState.agents = [{ key: "bot", name: "Bot", mode: "BOT", primaryChat: primary("old") }];
+  mockState.chats = [primary("recent")];
+  mockState.wsStatus = "connected";
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const render = () => act(async () => root.render(<I18nProvider locale="zh-CN" persistLocale={false}>
+    <PrimaryChatNavigation onOpenHistory={jest.fn()} onStartPrimary={jest.fn()} onSelectChat={jest.fn()} getChatLoading={() => false} />
+  </I18nProvider>));
+  const toggle = () => act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Bot: 更多操作"]')!.click());
+  const item = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent === "标记为未读");
+  try {
+    await render();
+    await toggle();
+    expect(item()).toBeDefined();
+    mockState.agents = [{ ...mockState.agents[0], primaryChat: primary("new") }];
+    await render();
+    expect(item()?.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => item()!.click());
+    expect(mockMarkUnread).not.toHaveBeenCalled();
+    await toggle();
+    await toggle();
+    mockMarkUnread.mockResolvedValue({ data: { chatId: "new", changed: true, read: { isRead: false } } });
+    await act(async () => item()!.click());
+    expect(mockMarkUnread).toHaveBeenCalledWith("new");
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 

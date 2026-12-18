@@ -97,6 +97,18 @@ describe("routedClient capability routing", () => {
 		mockGetBackendMode.mockReturnValue("platform");
 	});
 
+	it.each(["platform", "gateway"])("routes a single unread request through %s", async backend => {
+		mockGetBackendMode.mockReturnValue(backend);
+		mockRequestPlatformData.mockResolvedValue(ok({ changed: true }));
+		const { markChatUnread } = await import("./routedClient");
+		const { linkRequest } = await import("./linkIdentity");
+		await markChatUnread("~a~local");
+		expect(mockRequestPlatformData).toHaveBeenCalledWith("/api/chat/unread", { chatId: "~a~local" });
+		expect(linkRequest(mockRequestPlatformData.mock.calls[0][1])).toEqual({
+			targetDeviceId: "a", payload: { chatId: "local" },
+		});
+	});
+
 	it.each(["platform", "gateway"])("refreshes model options through %s on every forced request", async (backend) => {
 		mockGetBackendMode.mockReturnValue(backend);
 		const request = mockRequestPlatformData;

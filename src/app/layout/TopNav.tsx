@@ -38,6 +38,7 @@ import { useTerminalAgentStatuses } from "@/features/terminal/hooks/useActiveTer
 import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import { useOpenTarget } from "@/features/surfaces/hooks/useOpenTarget";
 import { isDesktopAppMode } from "@/shared/utils/routing";
+import { useChatUnreadAction } from "@/features/chats/hooks/useChatOperations";
 import { supportsPrimaryChat } from "@/features/chats/lib/primaryChatIntent";
 const presentationClasses = bindCssModuleClasses({ ...appPresentation, ...sharedPresentation });
 
@@ -161,6 +162,20 @@ export function resolveTopNavStatus(
     statusClass: "is-idle",
     statusText: "topNav.status.idle",
   };
+}
+
+function CurrentChatUnreadButton() {
+  const state = useAppState();
+  const { t } = useI18n();
+  const { canMarkUnread, markUnread } = useChatUnreadAction(t);
+  const chat = state.chats.find(row => row.chatId === state.chatId);
+  return (
+    <UiButton className={TOP_NAV_ICON_BUTTON_CLASS} variant="ghost" size="sm" iconOnly
+      aria-label={t("chatActions.markUnread")} title={t("chatActions.markUnread")}
+      disabled={!canMarkUnread(chat)} onClick={() => void markUnread(chat)}>
+      <MaterialIcon name="draft" />
+    </UiButton>
+  );
 }
 
 export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; onOpenNavigation?: () => void }> = ({
@@ -417,12 +432,14 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
         className="tw:text-[16px]" style={surface === "root" ? { transform: "scaleX(-1)" } : undefined} />
     </UiButton>
   );
+  const unreadButton = appContext && state.chatId && !hideDesktopAgentActions ? <CurrentChatUnreadButton /> : null;
   const tools = hideDesktopAgentActions ? (
           <div className={NAV_GROUP_CLASS}>
             {debugButton}
           </div>
         ) : (
           <div className={NAV_GROUP_CLASS}>
+            {unreadButton}
             {showProjectButton ? (
               <UiButton
                 className={TOP_NAV_ICON_BUTTON_CLASS}
@@ -620,6 +637,7 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
 
         {mobile ? (
           <div className="mobile-topbar-actions">
+            {unreadButton}
             {showNewConversationAction ? (
               <UiButton className="mobile-header-action" variant="ghost" size="sm" iconOnly
                 aria-label={t("topNav.newConversation")} title={t("topNav.newConversation")}

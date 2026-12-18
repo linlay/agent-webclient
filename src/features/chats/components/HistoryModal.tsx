@@ -37,7 +37,7 @@ import { ModalTitleBar } from "@/shared/ui/ModalTitleBar";
 import { AwaitingStatusChip } from "@/shared/ui/AwaitingStatusChip";
 import { StatusChip } from "@/shared/ui/StatusChip";
 import { readEpochMillis } from "@/shared/utils/platformTime";
-import { useChatOperations } from "@/features/chats/hooks/useChatOperations";
+import { useChatOperations, useChatUnreadAction } from "@/features/chats/hooks/useChatOperations";
 
 function isChatForAgent(chat: Chat, agentKey: string): boolean {
   if (!agentKey) return true;
@@ -111,6 +111,7 @@ export const HistoryModal: React.FC<{
   const historyItemRefs = useRef<Array<HTMLElement | null>>([]);
   const { state, dispatch } = useAppContext();
   const { t } = useI18n();
+  const { canMarkUnread, markUnread } = useChatUnreadAction(t);
   const { pending, archive, remove, removeMany, exportChat } = useChatOperations(
     state.chatId, dispatch, t,
   );
@@ -196,7 +197,6 @@ export const HistoryModal: React.FC<{
               lastRunId: String(result.runId || ""),
               lastRunContent: String(result.snippet || ""),
               searchSnippet: String(result.snippet || ""),
-              isRead: true,
             };
             if (!chat.chatId || seenChatIds.has(chat.chatId)) return;
             seenChatIds.add(chat.chatId);
@@ -224,7 +224,11 @@ export const HistoryModal: React.FC<{
     if (remoteHistoryRows) {
       const openedMatches = localHistoryRows.filter(chat => openedHistory.agentKey === selectedAgentKey && openedHistory.ids.has(chat.chatId) &&
         [chat.chatName, chat.chatId, chat.lastRunContent].join(" ").toLowerCase().includes(search));
-      return mergeFetchedChats(openedMatches, remoteHistoryRows).sort(compareChatFreshness);
+      const byId = new Map(localHistoryRows.map(row => [row.chatId, row]));
+      return mergeFetchedChats(openedMatches, remoteHistoryRows.map(row => {
+        const local = byId.get(row.chatId);
+        return local ? { ...row, read: local.read, lastRunId: local.lastRunId } : row;
+      })).sort(compareChatFreshness);
     }
     if (!search) return localHistoryRows;
     return localHistoryRows.filter((chat) =>
@@ -673,6 +677,15 @@ export const HistoryModal: React.FC<{
                 </Flex>
                 {selectMode ? null : (
                   <Flex align="center" className="history-list-actions">
+                    <Tooltip title={t("chatActions.markUnread")}>
+                      <span onClick={event => event.stopPropagation()}>
+                        <UiButton className="ui-icon-hover-24" size="sm" variant="ghost" iconOnly
+                          aria-label={t("chatActions.markUnread")} disabled={!canMarkUnread(chat)}
+                          onClick={() => void markUnread(chat)}>
+                          <MaterialIcon name="draft" />
+                        </UiButton>
+                      </span>
+                    </Tooltip>
                     <Tooltip title={t("history.action.export")}>
                       <UiButton
                         className="ui-icon-hover-24"

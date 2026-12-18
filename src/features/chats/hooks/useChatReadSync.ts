@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAppContext } from "@/app/state/AppContext";
 import type { Chat } from "@/features/chats/lib/chatState";
+import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
 import { markChatRead } from "@/shared/data";
 import {
 	normalizeChatReadState,
@@ -85,11 +86,15 @@ export function useChatReadSync(): void {
 			if (!shouldAutoMarkChatRead(chat)) {
 				return;
 			}
+			const identity = resolveStorageIdentity(stateRef.current.accessToken);
 			try {
 				const response = await markChatRead({
 					chatId: String(chat?.chatId || "").trim(),
 					runId: String(chat?.lastRunId || "").trim() || undefined,
 				});
+				const current = stateRef.current.chats.find(row => row.chatId === chat?.chatId);
+				if (identity !== resolveStorageIdentity(stateRef.current.accessToken) || !current ||
+					current.read?.isRead || current.lastRunId !== chat?.lastRunId || current.read?.manualUnreadAt !== chat?.read?.manualUnreadAt) return;
 				syncMarkReadResult(String(chat?.chatId || "").trim(), response.data);
 			} catch (error) {
 				dispatch({
@@ -98,7 +103,7 @@ export function useChatReadSync(): void {
 				});
 			}
 		},
-		[dispatch, syncMarkReadResult],
+		[dispatch, stateRef, syncMarkReadResult],
 	);
 
 	const activeChat = useMemo(
@@ -111,17 +116,17 @@ export function useChatReadSync(): void {
 	const autoReadTriggerKey = useMemo(
 		() => isChatContentCommitted({
 			chatId: String(state.chatId || ""),
-			blocked: state.chatSurfaceBlocked,
+			blocked: state.chatSurfaceBlocked || (state.manuallyUnreadId === state.chatId && activeChat?.read?.manualUnreadAt !== undefined),
 			transition: state.chatTransition,
 		})
 			? getAutoReadTriggerKey(activeChat)
 			: "",
-		[activeChat, state.chatId, state.chatSurfaceBlocked, state.chatTransition],
+		[activeChat, state.manuallyUnreadId, state.chatId, state.chatSurfaceBlocked, state.chatTransition],
 	);
 
 	useEffect(() => {
 		// A later visit can have the same Run and cursor after a manual reset.
-		if (activeChat?.read?.isRead) lastAutoReadTriggerKeyRef.current = "";
+		if (!autoReadTriggerKey) lastAutoReadTriggerKeyRef.current = "";
 		if (
 			!autoReadTriggerKey ||
 			!activeChat ||

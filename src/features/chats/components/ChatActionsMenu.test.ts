@@ -9,7 +9,16 @@ import { ChatActionsMenu } from "@/features/chats/components/ChatActionsMenu";
 
 let mockPinnedOrder: string[] | null = null;
 const mockPutChatOrder = jest.fn();
-const mockDispatch = jest.fn();
+const mockUnread = jest.fn();
+const mockState = {
+	accessToken: "initial",
+	chatId: "chat_1", pendingUnreadIds: [] as string[],
+	chats: [{ chatId: "chat_1", lastRunId: "run_1", read: { isRead: true } }],
+	wsStatus: "connected",
+};
+const mockDispatch = jest.fn(action => {
+	if (action.type === "SET_CHAT_UNREAD_PENDING") mockState.pendingUnreadIds = action.pending ? [action.chatId] : [];
+});
 const mockRenameChat = jest.fn();
 const mockGetChat = jest.fn();
 const mockArchiveChats = jest.fn();
@@ -25,12 +34,14 @@ let mockMenuGroups: Array<Record<string, any>> = [];
 
 jest.mock("@/app/state/AppContext", () => ({
 	useAppContext: () => ({
-		state: { chatId: "chat_1", chatPinnedOrder: mockPinnedOrder },
+		state: { ...mockState, chatPinnedOrder: mockPinnedOrder },
+		stateRef: { current: mockState },
 		dispatch: mockDispatch,
 	}),
 }));
 
 jest.mock("@/shared/data", () => ({
+  markChatUnread: (id: string) => mockUnread(id),
   putChatOrder: (...args: unknown[]) => mockPutChatOrder(...args),
 	archiveChats: (...args: unknown[]) => mockArchiveChats(...args),
 	deleteChat: (...args: unknown[]) => mockDeleteChat(...args),
@@ -101,6 +112,7 @@ jest.mock("antd", () => {
 describe("ChatActionsMenu", () => {
 	beforeEach(() => {
 		mockDispatch.mockClear();
+		mockUnread.mockReset();
 		mockRenameChat.mockReset();
 		mockGetChat.mockReset();
 		mockArchiveChats.mockReset();
@@ -125,6 +137,68 @@ describe("ChatActionsMenu", () => {
 			msg: "ok",
 			data: { results: [{ chatId: "chat_1", success: true }] },
 		});
+	});
+
+	it.each([
+		{ chatId: "other", read: { isRead: false } },
+		{ chatId: "chat_1", read: { isRead: true } },
+		{ chatId: "chat_1" },
+	])("rejects an invalid unread receipt %j", async data => {
+		mockUnread.mockResolvedValueOnce({ data: { ...data, changed: true } });
+		renderToStaticMarkup(React.createElement(ChatActionsMenu, { chatId: "chat_1" }));
+		mockMenuItems.find(item => item.key === "markUnread")!.onClick();
+		await new Promise(resolve => setTimeout(resolve, 0));
+		expect(mockMessageError).toHaveBeenCalledTimes(1);
+		expect(mockDispatch.mock.calls.every(([action]) => action.type === "SET_CHAT_UNREAD_PENDING")).toBe(true);
+	});
+
+	it("refreshes an unchanged result but drops a receipt after switching accounts", async () => {
+		const refresh = jest.fn();
+		window.addEventListener("agent:refresh-worker-data", refresh);
+		const data = { chatId: "chat_1", lastRunId: "run_1", read: { isRead: false }, changed: false };
+		try {
+			mockUnread.mockResolvedValue({ data });
+			renderToStaticMarkup(React.createElement(ChatActionsMenu, { chatId: "chat_1" }));
+			const item = mockMenuItems.find(item => item.key === "markUnread")!;
+			item.onClick();
+			await new Promise(resolve => setTimeout(resolve, 0));
+			expect(refresh).toHaveBeenCalledTimes(1);
+			expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "UPSERT_CHAT" }));
+			mockDispatch.mockClear();
+			item.onClick();
+			mockState.accessToken = "other";
+			await new Promise(resolve => setTimeout(resolve, 0));
+			expect(refresh).toHaveBeenCalledTimes(1);
+			expect(mockDispatch.mock.calls.every(([action]) => action.type === "SET_CHAT_UNREAD_PENDING")).toBe(true);
+		} finally {
+			mockState.accessToken = "initial";
+			window.removeEventListener("agent:refresh-worker-data", refresh);
+		}
+	});
+
+	it("keeps one request per open chat, reports failure and leaves state unchanged", async () => {
+		mockUnread.mockRejectedValueOnce(new Error("offline"));
+		const render = () => {
+			renderToStaticMarkup(React.createElement(ChatActionsMenu, { chatId: "chat_1" }));
+			return mockMenuItems.find(item => item.key === "markUnread")!;
+		};
+		const item = render();
+		expect(item.disabled).toBe(false);
+		item.onClick();
+		item.onClick();
+		expect(render().disabled).toBe(true);
+		expect(mockUnread).toHaveBeenCalledTimes(1);
+		expect(mockUnread).toHaveBeenCalledWith("chat_1");
+		await new Promise(resolve => setTimeout(resolve, 0));
+		expect(mockMessageError).toHaveBeenCalledTimes(1);
+		expect(render().disabled).toBe(false);
+		expect(mockDispatch.mock.calls.every(([action]) => action.type === "SET_CHAT_UNREAD_PENDING")).toBe(true);
+		mockState.chats[0].read.isRead = false;
+		expect(render().disabled).toBe(true);
+		mockState.chats[0].read.isRead = true;
+		mockState.chats[0].lastRunId = "";
+		expect(render().disabled).toBe(true);
+		mockState.chats[0].lastRunId = "run_1";
 	});
 
 	it("opens rename modal, submits trimmed name, and dispatches local rename", async () => {
@@ -313,23 +387,25 @@ describe("ChatActionsMenu", () => {
 
 		expect(html).toContain("chat-actions-trigger ui-icon-hover-24");
 		expect(html).toContain("ui-icon-hover-24-target");
-		expect(mockMenuItems).toHaveLength(6);
+		expect(mockMenuItems).toHaveLength(7);
 		expect(mockMenuItems.map((item) => item.key)).toEqual([
+			"rename",
+			"markUnread",
 			"export",
 			"exportHtml",
-			"rename",
 			"archive",
 			"delete",
 			"copyInfo",
 		]);
 		expect(mockMenuGroups.map((item) => item.key)).toEqual([
-			"exportGroup",
 			"rename",
+			"markUnread",
+			"exportGroup",
 			"archive",
 			"delete",
 			"copyInfo",
 		]);
-		expect(mockMenuGroups[0].children.map((item: Record<string, any>) => item.key)).toEqual([
+		expect(mockMenuGroups[2].children.map((item: Record<string, any>) => item.key)).toEqual([
 			"export",
 			"exportHtml",
 		]);

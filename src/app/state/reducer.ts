@@ -78,5 +78,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     next.chatId !== state.chatId || next.workerSelectionKey !== state.workerSelectionKey ||
     next.pendingNewChatAgentKey !== state.pendingNewChatAgentKey ||
     action.type === "RESET_CONVERSATION" || action.type === "RESET_ACTIVE_CONVERSATION";
-  return edited ? { ...next, composerEditVersion: next.composerEditVersion + 1 } : next;
+  return edited ? {
+    ...next, composerEditVersion: next.composerEditVersion + 1,
+    manuallyUnreadId: next.chatId === state.chatId ? next.manuallyUnreadId : "",
+  } : next;
 }

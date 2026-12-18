@@ -11,7 +11,7 @@ import {
 import { CopyInfoModal } from "@/shared/ui/CopyInfoModal";
 import { buildChatCopyInfoGroups } from "@/features/chats/lib/chatCopyInfo";
 import { UiButton } from "@/shared/ui/UiButton";
-import { useChatOperations } from "@/features/chats/hooks/useChatOperations";
+import { useChatOperations, useChatUnreadAction } from "@/features/chats/hooks/useChatOperations";
 
 import { useChatPinActions } from "@/features/chats/hooks/useChatPinActions";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
@@ -41,6 +41,8 @@ export const ChatActionsMenu: React.FC<{
   const { pending, archive, remove, rename, exportChat } = useChatOperations(
     state.chatId, dispatch, t,
   );
+  const { canMarkUnread, markUnread } = useChatUnreadAction(t);
+  const chat = state.chats?.find(row => row.chatId === chatId);
   const pinActions = useChatPinActions();
   const isPinned = state.chatPinnedOrder?.includes(chatId) ?? false;
   const pinningSupported = Array.isArray(state.chatPinnedOrder);
@@ -184,6 +186,9 @@ export const ChatActionsMenu: React.FC<{
     info.domEvent.stopPropagation();
     if (menuOpen) setMenuOpen(false);
     switch (info.key) {
+      case "markUnread":
+        void markUnread(chat);
+        break;
       case "pin":
         if (!normalizedChatId || pinActions.pending || !pinningSupported) return;
         void pinActions.update({ operation: "set_pinned", chatId: normalizedChatId, pinned: !isPinned })
@@ -211,6 +216,12 @@ export const ChatActionsMenu: React.FC<{
   };
 
   const items: MenuProps["items"] = [
+    {
+      key: "rename",
+      className: menuItemClassName,
+      icon: <MaterialIcon name="rename" className={menuIconClassName} />,
+      label: t("chatActions.rename.menu"),
+    },
     ...(pinningSupported ? [{
       key: "pin",
       className: menuItemClassName,
@@ -218,6 +229,13 @@ export const ChatActionsMenu: React.FC<{
       label: t(isPinned ? "chatActions.unpin" : "chatActions.pin"),
       disabled: pending || pinActions.pending,
     }] : []),
+    {
+      key: "markUnread",
+      className: menuItemClassName,
+      icon: <MaterialIcon name="draft" className={menuIconClassName} />,
+      label: t("chatActions.markUnread"),
+      disabled: !canMarkUnread(chat),
+    },
     {
       key: "exportGroup",
       className: menuItemClassName,
@@ -235,12 +253,6 @@ export const ChatActionsMenu: React.FC<{
           label: t("chatActions.exportHtml"),
         },
       ],
-    },
-    {
-      key: "rename",
-      className: menuItemClassName,
-      icon: <MaterialIcon name="rename" className={menuIconClassName} />,
-      label: t("chatActions.rename.menu"),
     },
     {
       key: "archive",
