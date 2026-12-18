@@ -60,7 +60,10 @@ describe("authCoordinator", () => {
 		expect(sanitizeRelativeReturnTo("https://evil.example/path")).toBe("/");
 		expect(sanitizeRelativeReturnTo("/safe?q=1#two")).toBe("/safe?q=1#two");
 		expect(buildGatewayLoginUrl("https://evil.example/login", "/safe")).toBe(
-			"/auth/zenmind/start?return_to=%2Fsafe",
+			"/auth/login?return_to=%2Fsafe",
+		);
+		expect(buildGatewayLoginUrl("/auth/custom?tenant=example", "/safe")).toBe(
+			"/auth/custom?tenant=example&return_to=%2Fsafe",
 		);
 	});
 
@@ -76,7 +79,7 @@ describe("authCoordinator", () => {
 
 		expect(navigate).toHaveBeenCalledTimes(1);
 		expect(navigate).toHaveBeenCalledWith(
-			"/auth/zenmind/start?return_to=%2Fagent%2Fpublic-key%3Fchat%3Done%23latest",
+			"/auth/login?return_to=%2Fagent%2Fpublic-key%3Fchat%3Done%23latest",
 		);
 	});
 

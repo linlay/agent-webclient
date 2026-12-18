@@ -1,6 +1,6 @@
 import { isGatewayBackendMode } from "@/shared/config/backendMode";
 
-export const DEFAULT_GATEWAY_LOGIN_PATH = "/auth/zenmind/start";
+export const DEFAULT_GATEWAY_LOGIN_PATH = "/auth/login";
 
 export interface GatewaySessionUser {
 	subject: string;

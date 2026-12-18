@@ -369,7 +369,7 @@ function openWorkPanelDescriptor(
 	]);
 	if (!isSupportedRightSidebarTab(descriptor.module)) {
 		return unsupportedInCurrentView(
-			"this WebClient module is unsupported in the current view",
+			"this module is unsupported in the current view",
 		);
 	}
 	const context = requireRecord(descriptor.context);

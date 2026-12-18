@@ -1144,7 +1144,7 @@ export class StandaloneSocketDriver extends PlatformFrameClient {
 					: new WsInboundRequestError(
 							"internal_error",
 							500,
-							"WebClient action request failed",
+							"Client action request failed",
 						);
 			this.trySendOutboundFrame({
 				frame: "error",

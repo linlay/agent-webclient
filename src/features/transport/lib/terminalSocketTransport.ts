@@ -118,7 +118,7 @@ function toTerminalError(event: Record<string, unknown>): RealtimeTransportError
       : "";
     return new RealtimeTransportError(
       "protocol_version_mismatch",
-      `Terminal protocol version mismatch (426 Upgrade Required)${versionInfo}. Please upgrade WebClient and agent-platform to matching versions.`,
+      `Terminal protocol version mismatch (426 Upgrade Required)${versionInfo}. Update the client and agent-platform to compatible versions.`,
       { retryable: false, details: { status: 426, serverVersion } },
     );
   }

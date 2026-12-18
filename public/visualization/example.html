@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WebClient 本地图表运行时</title>
+  <title>本地图表预览</title>
   <link rel="stylesheet" href="/assets/visualization/preview.css">
   <script src="/assets/visualization/echarts.min.js"></script>
   <script src="/assets/visualization/mermaid.min.js"></script>
@@ -11,19 +11,19 @@
 <body>
   <main class="viz-shell">
     <section class="viz-panel">
-      <h1>WebClient 本地图表运行时</h1>
-      <p class="viz-muted">此页仅加载 WebClient 自带资源，可在 HTML 预览中运行。</p>
+      <h1>本地图表预览</h1>
+      <p class="viz-muted">此页仅加载内置资源，可在 HTML 预览中运行。</p>
       <p id="status" role="status">正在绘制图表…</p>
       <details>
         <summary>可复制到 Agent 提示词的约定</summary>
-        <pre>生成供 WebClient 预览的 HTML 时，使用以下内置资源，不使用外部 CDN：
+        <pre>生成用于预览的 HTML 时，使用以下内置资源，不使用外部 CDN：
 ECharts：&lt;script src="/assets/visualization/echarts.min.js"&gt;&lt;/script&gt;
 Mermaid：&lt;script src="/assets/visualization/mermaid.min.js"&gt;&lt;/script&gt;
 可选页面样式：&lt;link rel="stylesheet" href="/assets/visualization/preview.css"&gt;
 只加载页面实际使用的库，使用普通 script 标签，分别通过 echarts 和 mermaid 全局对象调用。
 ECharts 容器必须有明确高度；Mermaid 使用 securityLevel: "strict"。
 先创建容器，再执行初始化；布局变化时调用 ECharts resize。
-这些资源地址用于 WebClient 预览，下载后直接双击 HTML 不保证可用。</pre>
+这些资源地址仅供在线预览，下载后直接双击 HTML 不保证可用。</pre>
       </details>
     </section>
     <section class="viz-panel">

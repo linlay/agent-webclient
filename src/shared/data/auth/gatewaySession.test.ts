@@ -22,6 +22,11 @@ describe("gatewaySession", () => {
 		delete runtime.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
 	});
 
+	it("defaults to the public login endpoint if the session omits the URL or sends whitespace", () => {
+		expect(parseGatewaySession({}).auth.loginUrl).toBe("/auth/login");
+		expect(parseGatewaySession({ auth: { loginUrl: "  " } }).auth.loginUrl).toBe("/auth/login");
+	});
+
 	it("parses Bot Gateway SSO and display-only tenant data", () => {
 		const session = parseGatewaySession({
 			code: 0,

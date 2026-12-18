@@ -19,6 +19,8 @@ describe("WebClient render error fallback", () => {
     expect(html).toContain('data-webclient-render-error="true"');
     expect(html).toContain('role="alert"');
     expect(html).toContain("broken timeline node");
+    expect(html).toContain("页面无法显示");
+    expect(html).toContain("重新加载页面");
     expect((html.match(/<button/g) || [])).toHaveLength(3);
   });
 

@@ -1653,9 +1653,9 @@ export const zhCNMessages = {
   "contentViewer.localAction.openDefault": "用默认应用打开",
   "contentViewer.localAction.checking": "正在连接本机文件服务…",
   "contentViewer.localAction.unavailable":
-    "本机文件服务不可用，请重启 WebClient 的 make dev 服务。",
+    "本机文件服务不可用，请运行 make dev 重启开发服务。",
   "contentViewer.localAction.localOnly":
-    "请在运行 WebClient 服务的电脑上通过 localhost 访问后使用。",
+    "请在运行开发服务的电脑上通过 localhost 访问此页面。",
   "contentViewer.localAction.failed":
     "无法打开本地文件，请确认系统已安装对应应用。",
   "contentViewer.localAction.tooLarge":
@@ -2707,15 +2707,15 @@ export const zhCNMessages = {
   "agentRoute.error.authenticationHint": "请重新登录后再试",
   "agentRoute.error.networkHint": "请检查网络连接后重试",
   "agentRoute.error.retry": "重试",
-  "renderError.title": "WebClient 页面渲染失败",
+  "renderError.title": "页面无法显示",
   "renderError.description":
-    "页面遇到未预期的渲染异常。可先重试当前视图；若仍然失败，请重新加载 WebClient。",
+    "请先重试当前视图。如果问题仍然存在，请重新加载页面。",
   "renderError.copy": "复制诊断信息",
   "renderError.copied": "诊断信息已复制",
   "renderError.copyFailed": "复制失败，请手动复制技术详情中的内容",
   "renderError.details": "技术详情",
   "renderError.retry": "重试视图",
-  "renderError.reload": "重新加载 WebClient",
+  "renderError.reload": "重新加载页面",
   "leftSidebar.quickActions.memory": "记忆",
   "leftSidebar.quickActions.kbases": "知识库",
   "leftSidebar.quickActions.agents": "智能体",
@@ -2823,7 +2823,7 @@ export const zhCNMessages = {
   "terminal.restart": "重启终端",
   "terminal.sessionRestored": "已从上次会话恢复（{time}）",
   "terminal.error.versionMismatch":
-    "终端协议版本不匹配（426），请将 WebClient 与 agent-platform 升级到匹配版本。",
+    "终端协议版本不匹配（426），请将客户端与 agent-platform 升级到兼容版本。",
   "terminal.error.handshakeFailed":
     "无法连接 /api/terminal/ws，请检查登录鉴权或反向代理是否已放行 WebSocket 升级。",
   "artifactPanel.count": "{count} 个文件",
