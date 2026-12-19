@@ -157,21 +157,13 @@ it('shows tool name, status, dot and clickable path in the header and keeps deta
   expect(container.textContent).toContain('/private/outside.png');
 });
 
-it('shows streamed progress thumbnails while recognition is still running', () => {
-  const runningWithProgress: TimelineNode = {
-    ...runningCall,
-    progressImages: [{
-      name: 'demo.png',
-      url: '@chat/demo.png',
-      thumbnail: { dataUrl: 'data:image/jpeg;base64,EEEE', width: 128, height: 96 },
-    }],
-  };
-  render([runningWithProgress], true);
+it('previews chat-scoped argument images with scan overlay while recognition is still running', () => {
+  render([runningCall], true);
   expect(container.querySelector('[data-vision-status="analyzing"]')).not.toBeNull();
   const tile = container.querySelector('[data-vision-image-index="0"] [data-vision-image-state="ready"]');
   expect(tile).not.toBeNull();
-  expect(tile?.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,EEEE');
   expect(tile?.querySelector('[data-vision-scan]')).not.toBeNull();
+  expect(mockResource).toHaveBeenCalledWith('@chat/demo.png', 'owner', expect.anything());
 });
 
 it('offers the path tooltip only when the header path overflows', () => {
@@ -203,7 +195,6 @@ it('flattens the recognition result inside the panel on success', () => {
             url: '@chat/demo.png',
             hostPath: '/Users/alice/chats/owner/demo.png',
             sha256: 'sha-1',
-            thumbnail: { dataUrl: 'data:image/jpeg;base64,AAAA', width: 128, height: 96 },
             mimeType: 'image/png',
             sizeBytes: 128,
           },
@@ -212,7 +203,6 @@ it('flattens the recognition result inside the panel on success', () => {
             filePath: '/private/outside.png',
             hostPath: '/private/outside.png',
             sha256: 'sha-2',
-            thumbnail: { dataUrl: 'data:image/jpeg;base64,BBBB', width: 128, height: 64 },
             mimeType: 'image/png',
             sizeBytes: 64,
           },
@@ -230,12 +220,10 @@ it('flattens the recognition result inside the panel on success', () => {
   expect(panelHeader().textContent).toContain('/Users/alice/chats/owner/demo.png');
   expect(panelHeader().textContent).not.toContain('Analyzed');
   expect(container.querySelector('[role="status"]')).toBeNull();
-  // 图片行在折叠面板外常驻展示。
-  const imgs = Array.from(container.querySelectorAll('img'));
-  expect(imgs.map((img) => img.getAttribute('src'))).toEqual([
-    'data:image/jpeg;base64,AAAA',
-    'data:image/jpeg;base64,BBBB',
-  ]);
+  // 图片行在折叠面板外常驻展示：chat 资源走原图预览，宿主路径显示占位 chip。
+  expect(mockResource).toHaveBeenCalledWith('@chat/demo.png', 'owner', expect.anything());
+  expect(container.querySelector('[data-vision-image-index="0"]')?.textContent).not.toContain('data:image');
+  expect(container.querySelector('[data-vision-image-index="1"]')?.textContent).toContain('outside.png');
   expect(container.textContent).toContain('/Users/alice/chats/owner/demo.png');
   // 路径行已移除：只保留头部第一条图片路径。
   expect(container.querySelectorAll('[data-vision-open-path]')).toHaveLength(1);
@@ -267,7 +255,7 @@ it('flattens the recognition result inside the panel on success', () => {
   expect(firstImageRow.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it('falls back to base64 lightbox when clicking the missing header path', async () => {
+it('marks the image missing when opening a host path fails', async () => {
   mockGetAbsoluteResourceBlob.mockRejectedValue(new Error('404'));
 
   const node: TimelineNode = {
@@ -283,8 +271,7 @@ it('falls back to base64 lightbox when clicking the missing header path', async 
         ok: true,
         images: [{
           name: 'crop_lower.png',
-          hostPath: '/private/tmp/crop_lower.png',
-          thumbnail: { dataUrl: 'data:image/jpeg;base64,CCCC', width: 128, height: 80 },
+          filePath: '/private/tmp/crop_lower.png',
         }],
       }),
       isCode: true,
@@ -297,12 +284,7 @@ it('falls back to base64 lightbox when clicking the missing header path', async 
   await act(async () => { pathBtn.click(); });
   expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledWith('/private/tmp/crop_lower.png', { chatId: 'owner' });
   expect(mockWarning).toHaveBeenCalled();
-  expect(document.body.textContent).toContain('Original image was moved or deleted; showing thumbnail preview');
-  // 原图预览失败时，有缩略图的 tile 继续展示缩略图而不是异常占位。
-  expect(container.querySelector('[data-vision-image-state="missing"]')).toBeNull();
-  expect(
-    container.querySelector<HTMLImageElement>('[data-vision-image-index="0"] img')?.getAttribute('src'),
-  ).toBe('data:image/jpeg;base64,CCCC');
+  expect(container.querySelector('[data-vision-image-state="missing"]')).not.toBeNull();
 });
 
 it('renders error details inside the panel when vision recognition fails', () => {
@@ -407,7 +389,7 @@ it('shows duration, wrap toggle and copy action at the top right of the header',
   expect(rawCode.style.whiteSpace).toBe('nowrap');
 });
 
-it('hides unavailable images and keeps the missing placeholder after loading fails', async () => {
+it('shows host-path placeholders and converts failed loads into missing placeholders', async () => {
   mockGetAbsoluteResourceBlob.mockRejectedValue(new Error('404'));
   const node: TimelineNode = {
     id: 'v4',
@@ -421,12 +403,8 @@ it('hides unavailable images and keeps the missing placeholder after loading fai
       text: JSON.stringify({
         ok: true,
         images: [
-          { name: 'ghost.png', hostPath: '/private/tmp/ghost.png' },
-          {
-            name: 'broken.png',
-            hostPath: '/private/tmp/broken.png',
-            thumbnail: { dataUrl: 'data:image/jpeg;base64,EEEE', width: 128, height: 80 },
-          },
+          { name: 'ghost.png', filePath: '/private/tmp/ghost.png' },
+          { name: 'broken.png', filePath: '/private/tmp/broken.png' },
         ],
       }),
       isCode: true,
@@ -434,10 +412,9 @@ it('hides unavailable images and keeps the missing placeholder after loading fai
   };
 
   render([node], false);
-  // 没有缩略图和 url 的图片直接隐藏，有缩略图的图片正常展示。
-  expect(container.querySelector('[data-vision-image-state="unavailable"]')).toBeNull();
-  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
-  expect(container.querySelector('[data-vision-image-index="1"]')).not.toBeNull();
+  expect(container.querySelector('[data-vision-image-index="0"]')?.textContent).toContain('ghost.png');
+  expect(container.querySelector('[data-vision-image-index="1"]')?.textContent).toContain('broken.png');
+  expect(container.querySelectorAll('img')).toHaveLength(0);
 
   // 从头部路径点击尝试加载原图失败后出现文件不存在异常占位。
   await act(async () => {
@@ -449,10 +426,9 @@ it('hides unavailable images and keeps the missing placeholder after loading fai
     container.querySelector('[data-vision-image-index="0"] [data-vision-image-state="missing"]')?.textContent,
   ).toContain('File does not exist');
 
-  // 缩略图本身加载失败也转为异常占位。
-  const thumb = container.querySelector<HTMLImageElement>('[data-vision-image-index="1"] img')!;
-  act(() => {
-    thumb.dispatchEvent(new Event('error'));
+  // 点击第二张占位 tile 加载失败同样转为异常占位。
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[data-vision-image-index="1"] button')!.click();
   });
   expect(
     container.querySelector('[data-vision-image-index="1"] [data-vision-image-state="missing"]'),

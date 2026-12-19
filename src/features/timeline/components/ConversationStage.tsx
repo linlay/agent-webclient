@@ -12,8 +12,6 @@ import { RunTerminalNotice } from "./RunTerminalNotice";
 import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import { buildRunRenderEntries, type TimelineDisplayItem, type TimelineRenderEntry } from "../lib/timelineDisplay";
 import { isImageGenerationTool } from "../lib/imageGenerationDisplay";
-import { collectVisionThumbnails } from "../lib/visionRecognizeDisplay";
-import { VisionThumbnailProvider } from "./VisionThumbnailContext";
 import { buildDocumentRunSections } from "../lib/runPresentationSections";
 import "./Timeline.module.css";
 
@@ -86,19 +84,6 @@ export function ConversationStage({
   pointerSurface = false,
 }: ConversationStageProps): React.ReactElement {
   const { t } = useI18n();
-  const visionThumbnails = React.useMemo(() => {
-    const nodes: import("../lib/timelineState").TimelineNode[] = [];
-    for (const listItem of items) {
-      if (listItem.kind === "run") {
-        nodes.push(...listItem.item.nodes);
-      } else if (listItem.kind === "standalone") {
-        const entry = listItem.item.renderEntry;
-        if (entry.kind === "node") nodes.push(entry.node);
-        else if (entry.kind === "tool-group" || entry.kind === "task-group") nodes.push(...entry.nodes);
-      }
-    }
-    return collectVisionThumbnails(nodes);
-  }, [items]);
   const renderEntry = (entry: TimelineRenderEntry) => <TimelineRenderEntryView
     key={entry.key} entry={entry} agents={agents} skills={skills}
     fallbackAgentKey={fallbackAgentKey} expandedTaskGroups={expandedTasks}
@@ -165,12 +150,12 @@ export function ConversationStage({
       }
       return renderEntry(listItem.item.renderEntry);
     };
-  if (viewport?.mode === "document") return <VisionThumbnailProvider value={visionThumbnails}><div>
+  if (viewport?.mode === "document") return <div>
     {items.map((item, index) => <ConversationItem key={item.key} item={item}>
       {renderItem(index, item)}
     </ConversationItem>)}
-  </div></VisionThumbnailProvider>;
-  return <VisionThumbnailProvider value={visionThumbnails}><Virtuoso
+  </div>;
+  return <Virtuoso
     key={viewport?.instanceKey}
     ref={viewport?.ref}
     data={items}
@@ -195,5 +180,5 @@ export function ConversationStage({
     data-agent-pointer-surface={pointerSurface ? "" : undefined}
     components={{ Footer: viewport?.Footer, Item: ConversationItem }}
     itemContent={renderItem}
-  /></VisionThumbnailProvider>;
+  />;
 }

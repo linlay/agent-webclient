@@ -190,8 +190,6 @@ export interface TimelineNode {
 	argsText?: string;
 	result?: ToolResultPayload | null;
 	toolOutput?: ToolOutputState;
-	/** Live-only image metadata streamed through tool.output before vision_recognize completes. */
-	progressImages?: unknown[];
  toolWait?: { startedAt: number; deadlineAt: number; description: string; match: string; conditions: {index:number; satisfied:boolean; status:string; condition:Record<string,unknown>}[] };
 	startedAt?: number;
 	endedAt?: number;

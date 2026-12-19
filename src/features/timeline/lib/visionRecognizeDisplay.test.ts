@@ -1,4 +1,4 @@
-import { buildVisionRecognizeDisplay, collectVisionThumbnails, isVisionRecognizeTool } from './visionRecognizeDisplay';
+import { buildVisionRecognizeDisplay, isVisionRecognizeTool } from './visionRecognizeDisplay';
 import { buildRunRenderEntries } from './timelineDisplay';
 import type { TimelineNode } from './timelineState';
 
@@ -206,19 +206,11 @@ describe('vision recognize display', () => {
     expect(legacyExternal.images).toEqual([{ index: 0, name: 'crop_lower.png', url: undefined, hostPath: '/private/tmp/crop_lower.png' }]);
   });
 
-  it('prefers streamed progress images with thumbnails while analyzing', () => {
+  it('previews chat-scoped argument images while analyzing', () => {
     const running = buildVisionRecognizeDisplay(
       call(
         'p1',
         { images: [{ referenceName: 'demo.png' }], prompt: 'inspect' },
-        {
-          progressImages: [{
-            name: 'demo.png',
-            url: '@chat/demo.png',
-            sha256: 'abc',
-            thumbnail: { dataUrl: 'data:image/jpeg;base64,AAAA', width: 128, height: 96 },
-          }],
-        },
       ),
       { active: true },
     );
@@ -226,9 +218,6 @@ describe('vision recognize display', () => {
     expect(running.images[0]).toMatchObject({
       name: 'demo.png',
       url: '@chat/demo.png',
-      thumbnailDataUrl: 'data:image/jpeg;base64,AAAA',
-      thumbnailWidth: 128,
-      thumbnailHeight: 96,
     });
   });
 
@@ -269,56 +258,32 @@ describe('vision recognize display', () => {
     expect(doneWithoutImages.images).toEqual([]);
   });
 
-  it('parses base64 thumbnail and reuses it across deduplicated nodes via sha256', () => {
-    const thumbDataUrl = 'data:image/jpeg;base64,AAAA';
-    const first = call(
-      't1',
-      { images: [{ filePath: '@chat/1.jpg' }], prompt: 'pass 1' },
-      {
-        status: 'success',
-        result: {
-          text: JSON.stringify({
-            ok: true,
-            images: [{
-              name: '1.jpg',
-              url: '@chat/1.jpg',
-              hostPath: '/Users/alice/chats/c1/1.jpg',
-              sha256: 'DEADbeef',
-              thumbnail: { dataUrl: thumbDataUrl, width: 128, height: 96 },
-            }],
-          }),
-          isCode: true,
+  it('parses result image references without thumbnails', () => {
+    const done = buildVisionRecognizeDisplay(
+      call(
+        't1',
+        { images: [{ filePath: '@chat/1.jpg' }], prompt: 'pass 1' },
+        {
+          status: 'success',
+          result: {
+            text: JSON.stringify({
+              ok: true,
+              images: [{
+                name: '1.jpg',
+                filePath: '@chat/1.jpg',
+                sha256: 'DEADbeef',
+              }],
+            }),
+            isCode: true,
+          },
         },
-      },
+      ),
+      { active: false },
     );
-    const second = call(
-      't2',
-      { images: [{ filePath: '@chat/1.jpg' }], prompt: 'pass 2' },
-      {
-        status: 'success',
-        result: {
-          text: JSON.stringify({
-            ok: true,
-            images: [{
-              name: '1.jpg',
-              url: '@chat/1.jpg',
-              hostPath: '/Users/alice/chats/c1/1.jpg',
-              sha256: 'deadbeef',
-            }],
-          }),
-          isCode: true,
-        },
-      },
-    );
-    const lookup = collectVisionThumbnails([first, second]);
-    expect(buildVisionRecognizeDisplay(second, { active: false }, lookup).images[0]).toMatchObject({
+    expect(done.images[0]).toMatchObject({
       name: '1.jpg',
       url: '@chat/1.jpg',
-      hostPath: '/Users/alice/chats/c1/1.jpg',
       sha256: 'deadbeef',
-      thumbnailDataUrl: thumbDataUrl,
-      thumbnailWidth: 128,
-      thumbnailHeight: 96,
     });
   });
 });

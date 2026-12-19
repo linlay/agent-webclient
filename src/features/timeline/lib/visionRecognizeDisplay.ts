@@ -1,22 +1,11 @@
 import type { TimelineNode } from './timelineState';
 
-export interface VisionThumbnailEntry {
-  dataUrl: string;
-  width?: number;
-  height?: number;
-}
-
-export type VisionThumbnailLookup = ReadonlyMap<string, VisionThumbnailEntry>;
-
 export interface VisionRecognizedImage {
   index: number;
   name: string;
   url?: string;
   hostPath?: string;
   sha256?: string;
-  thumbnailDataUrl?: string;
-  thumbnailWidth?: number;
-  thumbnailHeight?: number;
   mimeType?: string;
   sizeBytes?: number;
 }
@@ -92,20 +81,6 @@ function safeChatAliasUrl(rawPath: string): string | undefined {
   return trimmed;
 }
 
-function parseThumbnail(value: unknown): VisionThumbnailEntry | undefined {
-  const obj = record(value);
-  if (!obj) return undefined;
-  const dataUrl = typeof obj.dataUrl === 'string' ? obj.dataUrl.trim() : '';
-  if (!/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i.test(dataUrl)) {
-    return undefined;
-  }
-  return {
-    dataUrl,
-    ...(typeof obj.width === 'number' && obj.width > 0 ? { width: obj.width } : {}),
-    ...(typeof obj.height === 'number' && obj.height > 0 ? { height: obj.height } : {}),
-  };
-}
-
 function extractErrorText(result: Record<string, unknown> | null, node: TimelineNode): string {
   if (typeof result?.message === 'string' && result.message.trim()) {
     return result.message.trim();
@@ -118,27 +93,6 @@ function extractErrorText(result: Record<string, unknown> | null, node: Timeline
 
 export function isVisionRecognizeTool(node: TimelineNode): boolean {
   return node.kind === 'tool' && node.toolName?.trim() === 'vision_recognize';
-}
-
-/** Collects sha256 -> thumbnail entries across vision_recognize nodes for dedup reuse. */
-export function collectVisionThumbnails(nodes: readonly TimelineNode[]): Map<string, VisionThumbnailEntry> {
-  const map = new Map<string, VisionThumbnailEntry>();
-  for (const node of nodes) {
-    if (!isVisionRecognizeTool(node) || !node.result?.text) continue;
-    const result = record(node.result.text);
-    if (!Array.isArray(result?.images)) continue;
-    for (const raw of result.images) {
-      const item = record(raw);
-      if (!item) continue;
-      const sha256 = typeof item.sha256 === 'string' ? item.sha256.trim().toLowerCase() : '';
-      if (!sha256 || map.has(sha256)) continue;
-      const thumb = parseThumbnail(item.thumbnail);
-      if (thumb) {
-        map.set(sha256, thumb);
-      }
-    }
-  }
-  return map;
 }
 
 function parseArgsImages(args: Record<string, unknown> | null): VisionRecognizedImage[] {
@@ -177,7 +131,6 @@ function parseArgsImages(args: Record<string, unknown> | null): VisionRecognized
 function parseVisionImages(
   rawImages: readonly unknown[],
   argsImages: readonly VisionRecognizedImage[],
-  thumbnails?: VisionThumbnailLookup,
 ): VisionRecognizedImage[] {
   const images: VisionRecognizedImage[] = [];
   for (const [index, value] of rawImages.slice(0, 8).entries()) {
@@ -195,7 +148,6 @@ function parseVisionImages(
     const sha256 = typeof item.sha256 === 'string' && item.sha256.trim()
       ? item.sha256.trim().toLowerCase()
       : undefined;
-    const thumbnail = parseThumbnail(item.thumbnail) ?? (sha256 ? thumbnails?.get(sha256) : undefined);
     const name =
       (typeof item.name === 'string' && item.name.trim()) ||
       (url ? basename(url) : '') ||
@@ -208,13 +160,6 @@ function parseVisionImages(
       url,
       hostPath,
       sha256,
-      ...(thumbnail
-        ? {
-            thumbnailDataUrl: thumbnail.dataUrl,
-            thumbnailWidth: thumbnail.width,
-            thumbnailHeight: thumbnail.height,
-          }
-        : {}),
       mimeType: typeof item.mimeType === 'string' ? item.mimeType : undefined,
       sizeBytes: typeof item.sizeBytes === 'number' ? item.sizeBytes : undefined,
     });
@@ -229,7 +174,6 @@ function parseVisionImages(
 export function buildVisionRecognizeDisplay(
   node: TimelineNode,
   runtime: VisionRecognizeRuntime,
-  thumbnails?: VisionThumbnailLookup,
 ): VisionRecognizeDisplay {
   const args = record(node.argsText);
   const result = record(node.result?.text);
@@ -267,18 +211,13 @@ export function buildVisionRecognizeDisplay(
   }
 
   const argsImages = parseArgsImages(args);
-  const progressImages = Array.isArray(node.progressImages) ? node.progressImages : [];
   let images: VisionRecognizedImage[] = [];
   if (hasResultImages) {
-    images = parseVisionImages(resultImages, argsImages, thumbnails);
+    images = parseVisionImages(resultImages, argsImages);
   } else if (status === 'preparing' || status === 'analyzing' || status === 'ocr') {
-    // Prefer live progress images (with thumbnails) streamed before the model
-    // call; only fall back to argument images when no progress arrived yet.
-    // Terminal results without images (e.g. image load failures) must not show
-    // a thumbnail for a file that was never loaded.
-    images = progressImages.length > 0
-      ? parseVisionImages(progressImages, argsImages, thumbnails)
-      : argsImages;
+    // Platform no longer streams progress images or thumbnails; while running
+    // only chat-scoped argument references can be previewed.
+    images = argsImages;
   }
 
   const errorText = status === 'failed' ? extractErrorText(result, node) : '';
