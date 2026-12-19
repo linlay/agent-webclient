@@ -69,6 +69,16 @@ function parseResultObject(value: unknown): Record<string, unknown> | null {
   return isObjectRecord(parsed) ? parsed : null;
 }
 
+function parseVisionProgressImages(delta: string): Record<string, unknown>[] | null {
+  const parsed = parseResultObject(delta);
+  const images = parsed?.images;
+  if (!Array.isArray(images) || images.length === 0) {
+    return null;
+  }
+  const valid = images.slice(0, 8).filter(isObjectRecord);
+  return valid.length > 0 ? valid : null;
+}
+
 function readLineStat(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return Math.max(0, value);
@@ -150,7 +160,7 @@ export function processToolEvent(
   const priorNodeId = event.toolId ? state.getToolNodeId(event.toolId) : undefined;
   const priorNode = priorNodeId ? state.getTimelineNode(priorNodeId) : undefined;
   if (priorNode?.status === "failed" && priorNode.errorDetail) return [];
-  if (priorNode?.toolName === "image_generate" && priorNode.result && type.startsWith("tool.")) {
+  if ((priorNode?.toolName === "image_generate" || priorNode?.toolName === "vision_recognize") && priorNode.result && type.startsWith("tool.")) {
     return commands;
   }
 
@@ -362,6 +372,33 @@ export function processToolEvent(
     });
     const existing = state.getTimelineNode(nodeId);
     const existingToolState = state.getToolState(toolId);
+    const resolvedToolName = pickToolName(
+      existing?.toolName,
+      existingToolState?.toolName,
+      event.toolName,
+    );
+    if (resolvedToolName === "vision_recognize") {
+      const progressImages = parseVisionProgressImages(delta);
+      if (!progressImages) {
+        return commands;
+      }
+      commands.push({
+        cmd: "SET_TIMELINE_NODE",
+        id: nodeId,
+        node: {
+          ...(existing ?? {
+            id: nodeId,
+            kind: "tool" as const,
+            toolId,
+            toolName: resolvedToolName,
+            ts: timestamp,
+          }),
+          id: nodeId,
+          progressImages,
+        },
+      });
+      return commands;
+    }
     commands.push({
       cmd: "SET_TIMELINE_NODE",
       id: nodeId,
@@ -417,7 +454,7 @@ export function processToolEvent(
       event.toolName,
     );
     const failed = isToolResultFailure(event, resultValue) ||
-      (resolvedToolName === "image_generate" && parseResultObject(resultValue)?.ok === false);
+      ((resolvedToolName === "image_generate" || resolvedToolName === "vision_recognize") && parseResultObject(resultValue)?.ok === false);
     const resultRunId =
       toText(event.runId) || existingToolState?.runId || state.runId;
     const fileChange = failed

@@ -1,6 +1,7 @@
 import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import { MODEL_RETRY_NODE_ID } from "@/shared/ui/modelRetry";
 import { isImageGenerationTool } from "./imageGenerationDisplay";
+import { isVisionRecognizeTool } from "./visionRecognizeDisplay";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { TaskItemMeta } from "@/features/tasks/lib/tasksState";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
@@ -151,6 +152,8 @@ function buildToolRenderEntries(nodes: TimelineNode[]): TimelineRenderEntry[] {
       pendingToolNodes.length > 0 &&
       nextToolName !== "wait" &&
       nextToolName !== "run_query" &&
+      // 图像识别每次调用单独成卡：同名同标签、同 run 也不合并。
+      !isVisionRecognizeTool(node) &&
       pendingToolName === nextToolName &&
       pendingToolLabel === nextToolLabel &&
       (!isImageGenerationTool(node) || pendingToolNodes[0].runId === node.runId);

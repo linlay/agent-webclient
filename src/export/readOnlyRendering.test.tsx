@@ -2,6 +2,7 @@
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ImageGenerationCard } from "@/features/timeline/components/ImageGenerationCard";
+import { VisionRecognizeCard } from "@/features/timeline/components/VisionRecognizeCard";
 import { ReferenceCard } from "@/features/artifacts/components/ReferenceCard";
 import { PlanningTimeline } from "@/features/timeline/components/planning";
 import { TimelineInteractionProvider } from "@/features/timeline/components/TimelineInteractionContext";
@@ -193,6 +194,7 @@ it("renders successful generation, references and planning without an applicatio
       <ImageGenerationCard nodes={[{ id: "image", kind: "tool", ts: 1, toolName: "image_generate", status: "completed", result: { text: '{"images":[{"url":"image.png","artifactId":"original-id"}]}', isCode: true } }]} />
       <ReferenceCard reference={{ id: "skill", name: "skill", type: "skill" }} variant="timeline" />
       <PlanningTimeline node={{ id: "plan", kind: "planning", planningId: "plan-id", text: "Plan remains readable", status: "completed", ts: 1 }} />
+      <VisionRecognizeCard nodes={[{ id: "vision", kind: "tool", ts: 1, toolName: "vision_recognize", status: "success", result: { text: '{"ok":true,"content":"diagram summary","images":[{"name":"image.png","url":"@chat/image.png","thumbnail":{"dataUrl":"data:image/jpeg;base64,AAAA","width":128,"height":96}}]}', isCode: true } }]} />
     </TimelineInteractionProvider>));
     expect(host.querySelector("img")?.getAttribute("src")).toBe("/frozen.png");
     expect(host.textContent).toContain("Plan remains readable");

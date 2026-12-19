@@ -686,7 +686,7 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
   );
 };
 
-const JsonToTable: React.FC<{
+export const JsonToTable: React.FC<{
   text: any;
   className?: string;
   emptyText?: string;

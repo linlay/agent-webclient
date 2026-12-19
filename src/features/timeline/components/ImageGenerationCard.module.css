@@ -21,7 +21,6 @@
 
 .tile {
   width: 180px;
-  height: 180px;
   box-sizing: border-box;
   position: relative;
   min-width: 0;

@@ -5,7 +5,7 @@ import { resolveTimelineToolIcon, type TimelineToolIconKind } from "../lib/timel
 const MATERIAL_ICONS: Partial<Record<TimelineToolIconKind, MaterialIconName>> = {
   fallback: "build",
   image: "image",
-  vision: "visibility",
+  vision: "image_search",
   plan: "checklist",
 };
 

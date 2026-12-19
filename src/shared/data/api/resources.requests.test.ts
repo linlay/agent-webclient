@@ -4,7 +4,7 @@ import { ReadableStream } from "node:stream/web";
 import { getResourceBlob, getResourceDocumentMetadata, getResourceText, downloadResource, downloadChatExport, downloadConversationHtmlExport, getChatLLMTraceRaw, getChatRawJsonl, downloadAdminSkill, downloadAdminSkillFile, fetchAdminSkillFileBlob, fetchAdminSkillIcon, fetchConnectorIcon } from "@/shared/data/api/resources";
 import { setAccessToken } from "@/shared/data/api/http";
 import { setupRequestHarness } from "@/shared/data/__testUtils__/requestHarness";
-import { getAgentFileContentBlob } from "@/shared/data/api/resources";
+import { getAgentFileContentBlob, getAbsoluteResourceBlob } from "@/shared/data/api/resources";
 
 const TEST_SNAPSHOT_LIMIT = 1024;
 function responseBody(text: string) {
@@ -337,6 +337,21 @@ describe("resources request contracts", () => {
       await expect(getResourceBlob(source, { chatId: "chat_01" })).rejects.toThrow(Error);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads host absolute paths via /api/resource?file=<abs>&chatId=<chatId> with getAbsoluteResourceBlob", async () => {
+    setAccessToken("abs-token");
+    const blob = new Blob(["img"], { type: "image/png" });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, blob: async () => blob });
+    await expect(getAbsoluteResourceBlob("/private/tmp/crop_lower.png", { chatId: "chat_01" })).resolves.toBe(blob);
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/resource?file=%2Fprivate%2Ftmp%2Fcrop_lower.png&chatId=chat_01");
+    expect(options.headers).toEqual({
+      "X-Locale": "zh-CN",
+      Authorization: "Bearer abs-token",
+    });
+    await expect(getAbsoluteResourceBlob("relative/file.png", { chatId: "chat_01" })).rejects.toThrow(Error);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("downloads resources with auth headers and a browser blob download", async () => {

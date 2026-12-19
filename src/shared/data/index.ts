@@ -31,6 +31,7 @@ export {
   fetchConnectorIcon,
   downloadConversationHtmlExport,
   getResourceBlob,
+  getAbsoluteResourceBlob,
   getAgentFileContentBlob,
   getResourceDocumentMetadata,
   getResourceDocumentText,

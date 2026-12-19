@@ -74,6 +74,7 @@ export const materialIconSymbolIds = {
   html: "material-symbol-html",
   hub: "material-symbol-hub",
   image: "material-symbol-image",
+  image_search: "material-symbol-image-search",
   info: "material-symbol-info",
   inventory_2: "material-symbol-inventory-2",
   javascript: "material-symbol-javascript",

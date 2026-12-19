@@ -1,5 +1,6 @@
 import { saveBlob, saveResponse, type SaveFileOutcome } from "@/shared/data/saveFile";
 import {
+  buildResourceUrl,
   getResourceRequestTarget,
 } from "@/shared/data/api/resources/urls";
 import {
@@ -131,6 +132,31 @@ export async function getResourceBlob(
   options: { signal?: AbortSignal; chatId?: string; teamChat?: boolean } = {},
 ): Promise<Blob> {
   const response = await requestResource(path, options, t("contentViewer.error.loadText"));
+  await requireResourceSuccess(response, "api.downloadFailedWithStatus");
+  return response.blob();
+}
+
+/** Reads a host absolute path through /api/resource (e.g. system temp or workspace files). */
+export async function getAbsoluteResourceBlob(
+  absPath: string,
+  options: { chatId: string; signal?: AbortSignal },
+): Promise<Blob> {
+  const normalized = String(absPath || "").trim();
+  const chatId = String(options.chatId || "").trim();
+  if (
+    !chatId ||
+    !normalized ||
+    normalized.includes("\0") ||
+    !(normalized.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(normalized))
+  ) {
+    throw new Error("invalid absolute resource path");
+  }
+  const response = await requestWithAuth(buildResourceUrl(normalized, chatId), {
+    method: "GET",
+    signal: options.signal,
+    jsonContentType: false,
+    authFailureSource: "download",
+  });
   await requireResourceSuccess(response, "api.downloadFailedWithStatus");
   return response.blob();
 }

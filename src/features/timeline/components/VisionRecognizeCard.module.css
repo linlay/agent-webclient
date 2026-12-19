@@ -1,0 +1,627 @@
+.root {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.call {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 右上角功能按钮与折叠头同行：耗时、换行开关、复制。 */
+.headerActions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 18px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.headerDuration {
+  margin-right: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--ink-muted) 78%, transparent);
+}
+
+/* 给右上角按钮留位，避免长文件名和状态文案钻到按钮下面。 */
+.call .collapse.collapseWithActions :global(> .ant-collapse-item > .ant-collapse-header) {
+  max-width: calc(100% - 88px);
+}
+
+.call .collapse.collapseWithActions.collapseWithDuration :global(> .ant-collapse-item > .ant-collapse-header) {
+  max-width: calc(100% - 140px);
+}
+
+.collapse {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* TimelineCollapse 默认让头部文本出现滚动条；这里改成省略号截断长文件名。 */
+.collapse.collapse :global(> .ant-collapse-item > .ant-collapse-header > .ant-collapse-header-text) {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.toolLabel {
+  flex: 0 0 auto;
+  max-width: min(46vw, 260px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-1);
+}
+
+.filePath {
+  direction: rtl;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.filePathText {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* 路径 Tooltip：按字母断行，避免在连字符处断成参差不齐的短行。 */
+.pathTooltip:global(.ant-tooltip) {
+  max-width: min(480px, calc(100vw - 32px));
+}
+
+.pathTooltip :global(.ant-tooltip-inner) {
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.filePath:hover {
+  color: var(--accent-electric);
+  text-decoration: underline;
+}
+
+.filePath:focus-visible {
+  outline: 2px solid var(--accent-electric);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.statusText {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.imageList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.imageRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tile {
+  position: relative;
+  width: 180px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 420px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.thumbButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.thumbButton:focus-visible {
+  outline: 3px solid var(--accent-electric);
+  outline-offset: -4px;
+}
+
+.thumbButton img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tile :global(.attachment-card) {
+  width: 100%;
+  height: 100%;
+}
+
+.tile :global(.attachment-card-timeline.is-image) {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.tile :global(.attachment-card-file-shell) {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  padding: 8px;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tileBusy {
+  position: relative;
+}
+
+.tileMessage {
+  background: var(--bg-elev-2);
+}
+
+.tileOverlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+/* 识别中激光扫描：淡彩扫描带单向自上而下（中速），线上方带点亮网格与余晖，四角标呼吸。 */
+.scanOverlay {
+  /* 淡彩三段横向渐变（冰蓝 → 淡紫 → 淡粉紫），比参考配色深一档以保证在图片上可读。 */
+  --scan-band-a: #cfe2ff;
+  --scan-band-b: #dcd9f8;
+  --scan-band-c: #f1dcf6;
+  --scan-band: linear-gradient(
+    90deg,
+    var(--scan-band-a) 0%,
+    var(--scan-band-b) 50%,
+    var(--scan-band-c) 100%
+  );
+  --scan-wash: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--scan-band-a) 46%, transparent) 0%,
+    color-mix(in srgb, var(--scan-band-b) 46%, transparent) 50%,
+    color-mix(in srgb, var(--scan-band-c) 46%, transparent) 100%
+  );
+  --scan-core: #f6f9ff;
+  --scan-line: #b8d0ff;
+  --scan-tint: color-mix(in srgb, var(--scan-band-b) 14%, transparent);
+  --scan-grid: color-mix(in srgb, var(--scan-band-a) 26%, transparent);
+  /* 点亮网格：实色亮线 + 一圈柔光晕，存在感靠亮度而不是加粗。 */
+  --scan-grid-core: color-mix(in srgb, #fff 42%, var(--scan-band-b));
+  --scan-grid-glow: color-mix(in srgb, var(--scan-band-b) 42%, transparent);
+  --scan-shadow: color-mix(in srgb, var(--scan-line) 22%, transparent);
+  --scan-duration: 2.5s;
+  --scan-delay: 0s;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  /* 静态层：淡彩细网格；不再压暗图片，深色底会吃掉淡彩。 */
+  background-image:
+    linear-gradient(var(--scan-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--scan-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+  box-shadow: inset 0 0 18px var(--scan-shadow);
+  animation: visionScanFadeIn 180ms ease-out both;
+}
+
+/* 退场：识别结束后覆盖层多挂载约 240ms 做淡出再卸载。 */
+.scanOverlayLeaving {
+  animation: visionScanFadeOut 240ms ease-in both;
+}
+
+/* 已扫描窗口：整块随扫描线平移，底边即扫描线；遮罩让淡彩余晖与点亮网格离线越远越淡。 */
+.scanTrail {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(to top, color-mix(in srgb, #fff 34%, transparent) 0%, transparent 30%),
+    var(--scan-wash),
+    linear-gradient(var(--scan-tint), var(--scan-tint));
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 88%);
+  mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 88%);
+  animation: visionScanMove var(--scan-duration) linear infinite;
+  animation-delay: var(--scan-delay);
+  will-change: transform;
+}
+
+/* 点亮网格：反向位移抵消父级平移保持与静态网格对齐，并随扫描周期呼吸（无 → 有 → 无）。 */
+.scanTrail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* 每条线 = 1px 实色亮芯 + 上下各 3px 的柔光晕，光晕层反向偏移使亮芯居中。 */
+  background-image:
+    linear-gradient(var(--scan-grid-core) 1px, transparent 1px),
+    linear-gradient(var(--scan-grid-glow) 0, transparent 6px),
+    linear-gradient(90deg, var(--scan-grid-core) 1px, transparent 1px),
+    linear-gradient(90deg, var(--scan-grid-glow) 0, transparent 6px);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 -3px, 0 0, -3px 0;
+  animation:
+    visionScanPin var(--scan-duration) linear infinite,
+    visionGridBreathe var(--scan-duration) ease-in-out infinite;
+  animation-delay: var(--scan-delay);
+  will-change: transform, opacity;
+}
+
+/* 扫描线载体：与已扫描窗口同相位平移，线画在底边。 */
+.scanLine {
+  position: absolute;
+  inset: 0;
+  animation: visionScanMove var(--scan-duration) linear infinite;
+  animation-delay: var(--scan-delay);
+  will-change: transform;
+}
+
+/* 柔边带：以扫描线为中心上下淡出的淡彩渐变，取代原先的硬边外发光。 */
+.scanLine::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 16px;
+  margin-top: -8px;
+  background: var(--scan-band);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 50%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 50%, transparent 100%);
+  opacity: 0.9;
+}
+
+/* 线芯：近白 1px + 略深锚线 1px，浅色图片上仍能看清扫描位置。 */
+.scanLine::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(
+    to bottom,
+    var(--scan-core) 0%,
+    var(--scan-core) 50%,
+    var(--scan-line) 50%,
+    var(--scan-line) 100%
+  );
+  box-shadow:
+    0 0 6px color-mix(in srgb, var(--scan-band-a) 70%, transparent),
+    0 0 16px color-mix(in srgb, var(--scan-band-b) 50%, transparent);
+}
+
+.scanCorner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 0 solid var(--scan-line);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--scan-band-a) 80%, transparent));
+  animation: visionScanCorner 2.4s ease-in-out infinite;
+  animation-delay: var(--scan-delay);
+}
+
+.scanCornerTL {
+  top: 8px;
+  left: 8px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+  border-top-left-radius: 4px;
+}
+
+.scanCornerTR {
+  top: 8px;
+  right: 8px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+  border-top-right-radius: 4px;
+}
+
+.scanCornerBL {
+  bottom: 8px;
+  left: 8px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+  border-bottom-left-radius: 4px;
+}
+
+.scanCornerBR {
+  bottom: 8px;
+  right: 8px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+  border-bottom-right-radius: 4px;
+}
+
+/* 扫描线与已扫描窗口共用同一位移动画：底边自顶部匀速下移到底部。 */
+@keyframes visionScanMove {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0.15;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0.15;
+  }
+}
+
+/* 与父级反向等量位移，把点亮网格钉在图片原位，只由窗口裁剪出已扫描区域。 */
+@keyframes visionScanPin {
+  0% {
+    transform: translateY(100%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* 点亮网格呼吸：起止不可见、中段最亮，同时盖住循环重启时的跳变。 */
+@keyframes visionGridBreathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes visionScanCorner {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes visionScanFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes visionScanFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanOverlay,
+  .scanOverlayLeaving {
+    animation: none;
+  }
+
+  .scanTrail {
+    animation: none;
+    transform: translateY(-50%);
+  }
+
+  .scanTrail::before {
+    animation: none;
+    transform: translateY(50%);
+  }
+
+  .scanLine {
+    animation: none;
+    transform: translateY(-50%);
+  }
+
+  .scanCorner {
+    animation: none;
+  }
+}
+
+.placeholderTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.placeholderTile :global(.material-icon) {
+  font-size: 24px;
+  width: 24px;
+  height: 24px;
+}
+
+.fileChipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--accent-danger, #d93b58);
+}
+
+.summaryBody {
+  width: 100%;
+  max-width: min(100%, 720px);
+  box-sizing: border-box;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.resultPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 结果折叠头复用 UiButton，只改成胶囊形状：图标 + “查看”。 */
+.call .resultPanel .resultToggle {
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.call .resultPanel .resultToggle :global(.ui-btn-label) {
+  gap: 3px;
+}
+
+.call .resultPanel .resultToggle :global(.material-icon) {
+  font-size: 12px;
+  width: 12px;
+  height: 12px;
+}
+
+.summaryText {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+}
+
+.summaryCode {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.truncatedNotice {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* 工具原始参数与结果代码块，沿用 ToolPill 的 tool-call-card / tool-call-result 样式。 */
+.rawDetails {
+  min-width: 0;
+}
+
+.rawCode {
+  display: block;
+  word-break: break-word;
+}
+
+.lightboxBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.lightboxImage {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.lightboxNotice {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.lightboxPath {
+  margin: 0;
+  width: 100%;
+  font-size: 12px;
+  color: var(--ink-muted);
+  word-break: break-all;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  text-align: center;
+}
