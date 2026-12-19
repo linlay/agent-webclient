@@ -1,4 +1,5 @@
 import { isDesktopAppMode } from "./routing";
+import { installDesktopErrors } from "../data/desktop/desktopErrors";
 
 declare const __WEBCLIENT_BUILD__: { version: string; commit: string; builtAt: string; id: string };
 
@@ -21,13 +22,17 @@ export function recordRenderBreadcrumb(kind: Breadcrumb["kind"], name: string): 
 }
 
 export function installRenderDiagnosticInteractions(): () => void {
+  const stopReporting = installDesktopErrors(typeof __WEBCLIENT_BUILD__ === "undefined" ? "" : __WEBCLIENT_BUILD__.id);
   const onClick = (event: MouseEvent) => {
     if (!(event.target instanceof Element)) return;
     const target = event.target.closest("button,a,[role=button],input,textarea,select");
     if (target) recordRenderBreadcrumb("interaction", target.tagName.toLowerCase());
   };
   document.addEventListener("click", onClick, true);
-  return () => document.removeEventListener("click", onClick, true);
+  return () => {
+    stopReporting();
+    document.removeEventListener("click", onClick, true);
+  };
 }
 
 export function createRenderDiagnosticReport(message: string, stack: string) {
