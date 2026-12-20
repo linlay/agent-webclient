@@ -225,10 +225,6 @@ module.exports = (env, argv) => {
         ],
       }),
       new PublicAssetPlugin({ from: "public/agent-creation.json", to: "agent-creation.json" }),
-      new PublicAssetPlugin({
-        from: 'public/default-skill.png',
-        to: 'default-skill.png',
-      }),
       ...[
         { from: 'node_modules/echarts/dist/echarts.min.js', name: 'echarts.min.js', minimized: true },
         { from: 'node_modules/mermaid/dist/mermaid.min.js', name: 'mermaid.min.js', minimized: true },
@@ -236,7 +232,7 @@ module.exports = (env, argv) => {
         { from: 'node_modules/echarts/NOTICE', name: 'echarts.NOTICE.txt' },
         { from: 'node_modules/mermaid/LICENSE', name: 'mermaid.LICENSE.txt' },
         { from: 'public/visualization/preview.css', name: 'preview.css' },
-        { from: 'public/visualization/example.html', name: 'example.html' },
+        ...(isProd ? [] : [{ from: 'public/visualization/example.html', name: 'example.html' }]),
       ].map(({ from, name, minimized }) => new PublicAssetPlugin({
         from,
         to: `assets/visualization/${name}`,

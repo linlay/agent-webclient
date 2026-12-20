@@ -10,8 +10,6 @@ jest.mock('@/app/state/AppContext', () => ({ useAppState: () => ({ chatId: 'owne
 const mockOpen = jest.fn();
 const mockGetResourceBlob = jest.fn();
 const mockGetAbsoluteResourceBlob = jest.fn();
-const mockCanReveal = jest.fn(() => false);
-const mockRevealPath = jest.fn();
 const mockWarning = jest.fn();
 const mockSuccess = jest.fn();
 const mockResource = jest.fn((url: string, _chatId: string, _options: unknown) => ({ url, loading: false, error: null }));
@@ -27,10 +25,6 @@ jest.mock('@/shared/ui/useAppMessage', () => ({
   useAppMessage: () => ({ error: jest.fn(), warning: mockWarning, success: mockSuccess }),
 }));
 jest.mock('@/shared/data/desktop/desktopContextMenu', () => ({ useDesktopContextMenuTarget: () => null }));
-jest.mock('@/shared/data/desktop/desktopLocalPathReveal', () => ({
-  canRevealDesktopLocalPath: () => mockCanReveal(),
-  requestDesktopLocalPathReveal: (targetPath: string) => mockRevealPath(targetPath),
-}));
 jest.mock('@/shared/data', () => ({
   ...jest.requireActual('@/shared/data'),
   getResourceBlob: (...args: unknown[]) => mockGetResourceBlob(...args),
@@ -95,8 +89,6 @@ beforeEach(() => {
   mockResource.mockClear();
   mockGetResourceBlob.mockReset();
   mockGetAbsoluteResourceBlob.mockReset();
-  mockCanReveal.mockReturnValue(false);
-  mockRevealPath.mockReset();
   mockWarning.mockClear();
   mockSuccess.mockClear();
 });

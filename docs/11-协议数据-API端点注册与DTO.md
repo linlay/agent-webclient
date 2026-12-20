@@ -32,7 +32,7 @@ Agent 顺序有两条 HTTP-only 数据边界：普通客户端通过 `GET/PUT /a
 
 技能详情返回 `AdminSkillDetailResponse`。文本通过 `getAdminSource`、`updateAdminSource` 读写，文件操作使用各自的 `AdminSkill*` DTO。聚合列表与置顶见[技能目录与技能包管理](#技能目录与技能包管理)。统一 ZIP 导入通过 `importAdminSkill` 向 `POST /api/admin/skills/import` 发送 multipart `file` 与可选 `id`；前端不解压、不从文件名猜身份，也不选择单技能或技能包类型。Platform 读取包根 `package.json` 识别技能包，否则沿用单技能规则；单技能缺省 Key 从 `SKILL.md` 的 `id/name` 读取，包身份来自 `package.json.name`。包清单维护自身元数据及有序的 `skills:[{id}]` 成员声明，id 是包内单段目录名；成员的名称、描述与版本仍来自各自 `SKILL.md`。未声明目录不自动成为成员，空包使用 `skills:[]`。`AdminSkillImportResponse` 通过 `kind` 区分：`skill` 保留原顶层 `AdminSkillDetailResponse` 字段；`skill-package` 返回 `package`（包 ID、名称、版本、成员、归档摘要与安装时间）。旧单技能响应省略 kind 仍兼容。包导入后重新加载全部技能、清除列表过滤，并进入一个已安装成员；当前成员被更新时强制刷新详情。ZIP 上传上限 512 MiB，识别为单技能后由 Platform 执行原 32 MiB 限额。409 保留服务端具体冲突消息，422 文件级诊断留在导入弹窗中。
 
-后端只在发现 `skills-center/<skill-id>/assets/<skill-id>.png` 时返回可直接访问的可选 `icon` URL；未发现则省略该字段。Skills 列表直接使用该 URL，字段为空或图片加载失败时回退到前端静态资源 `/default-skill.png`。
+后端只在发现 `skills-center/<skill-id>/assets/<skill-id>.png` 时返回可选的 `icon` URL，未发现则省略该字段。图标缺失或加载失败时，技能列表显示闪电图标，技能包显示文件夹图标，移动端技能详情显示星光图标。
 
 ## Agent 创建与管理导入契约
 

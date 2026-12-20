@@ -13,11 +13,6 @@ require_file() {
   [[ -f "$path" ]] || die "required file not found: $path"
 }
 
-require_dir() {
-  local path="$1"
-  [[ -d "$path" ]] || die "required directory not found: $path"
-}
-
 detect_arch() {
   case "$(uname -m)" in
     x86_64|amd64) echo "amd64" ;;

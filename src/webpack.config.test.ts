@@ -252,6 +252,22 @@ describe('webpack devServer proxy', () => {
     expect(configFactory({}, { mode: 'production' }).mode).toBe('production');
   });
 
+  it('serves the chart demo only in development and ships the chart runtime in production', () => {
+    process.env = { ...originalEnv, BASE_URL: 'http://backend.example.com' };
+    const configFactory = require('../webpack.config.js');
+    const assets = (mode: string) => configFactory({}, { mode }).plugins
+      .map((plugin: { to?: string }) => plugin.to);
+
+    expect(assets('development')).toContain('assets/visualization/example.html');
+    const production = assets('production');
+    expect(production).not.toContain('assets/visualization/example.html');
+    expect(production).toEqual(expect.arrayContaining([
+      'assets/visualization/echarts.min.js',
+      'assets/visualization/mermaid.min.js',
+      'assets/visualization/preview.css',
+    ]));
+  });
+
   it('does not rewrite query errors into SSE success responses', () => {
     const { apiRule } = loadApiProxyRule();
     const req = {
@@ -354,21 +370,6 @@ describe('html template asset paths', () => {
     expect(globalsCss).not.toContain('assets/fonts');
     expect(template).not.toContain('assets/fonts/fonts.css');
     expect(template).not.toContain('fonts.googleapis.com');
-  });
-
-  it('emits the default skill icon as a root static asset', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const configFactory = require('../webpack.config.js');
-    const config = configFactory({}, { mode: 'production' });
-    const publicAssetPlugin = config.plugins?.find(
-      (plugin: { constructor?: { name?: string }; from?: string }) =>
-        plugin.constructor?.name === 'PublicAssetPlugin' && plugin.from === 'public/default-skill.png',
-    ) as { from?: string; to?: string } | undefined;
-
-    expect(publicAssetPlugin).toMatchObject({
-      from: 'public/default-skill.png',
-      to: 'default-skill.png',
-    });
   });
 
   it('emits only the main application entry', () => {

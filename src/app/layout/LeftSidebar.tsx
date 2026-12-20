@@ -14,10 +14,6 @@ import { WorkerNavigator } from "@/features/workers/components/WorkerNavigator";
 import { useGlobalSearchActions } from "@/features/search/components/GlobalSearchOverlayProvider";
 import { useClientPageNavigation } from "@/shared/ui/ClientNavigationContext";
 
-export {
-  buildCoderAgentCreateRequest,
-  buildKbaseAgentCreateRequest,
-} from "@/features/agents/lib/agentCreate";
 export { handleCreateAgentSuccess } from "@/features/workers/lib/agentProjectCreated";
 
 export interface LeftSidebarProps {

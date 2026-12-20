@@ -10,7 +10,6 @@ import { useOptionalTerminalTransport } from "@/features/transport/hooks/useReal
 export {
   getTerminalAgentStatuses,
   notifyTerminalActivityChanged,
-  resetTerminalActivityForTests,
   terminalAgentKeysFromStatusEvent,
   terminalAgentKeysFromStatusSessions,
   terminalAgentStatusesFromStatusEvent,
