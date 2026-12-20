@@ -5,7 +5,11 @@ import { AppProvider } from "@/app/state/AppContext";
 import { AppearanceProvider } from "@/features/appearance/components/AppearanceProvider";
 import { DESKTOP_SKINS } from "@/features/appearance/lib/skins";
 import { applyBootAppearance } from "@/shared/styles/appearance/bootstrap";
-import { AGENT_WEBCLIENT_APPEARANCE_COLOR_TOKENS } from "@/shared/contracts/generated/agentWebclientBridge";
+import {
+  AGENT_WEBCLIENT_APPEARANCE_COLOR_TOKENS,
+  type AgentWebclientAppearanceBridge,
+  type AgentWebclientAppearanceSnapshot,
+} from "@/shared/contracts/generated/agentWebclientBridge";
 import { I18nProvider } from "@/shared/i18n";
 import { AgentsPage } from "@/app/pages/agents";
 import { SkillsPage } from "@/app/pages/skills";
@@ -22,15 +26,23 @@ import "@/features/command-center/components/CommandSurface.module.css";
 globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true };
 applyBootAppearance();
 let revision = 0;
-let current: any;
-const listeners = new Set<(value: any) => void>();
-function appearance(mode = "light", skinId = "mist", background = "host") {
+let current: AgentWebclientAppearanceSnapshot | null = null;
+const listeners = new Set<(value: AgentWebclientAppearanceSnapshot | null) => void>();
+function appearance(mode: "light" | "dark" = "light", skinId = "mist", background: "host" | "opaque" = "host") {
   const skin = DESKTOP_SKINS.find(skin => skin.id === skinId)!;
-  const tokens = Object.fromEntries(Object.entries(skin.tokens[mode as "light" | "dark"]).filter(([key]) => (AGENT_WEBCLIENT_APPEARANCE_COLOR_TOKENS as readonly string[]).includes(key)));
-  current = { schemaVersion: 1, revision: ++revision, resolvedTheme: mode, skinId, tokens, background: { mode: background } };
+  const tokens = Object.fromEntries(Object.entries(skin.tokens[mode]).filter(([key]) => (AGENT_WEBCLIENT_APPEARANCE_COLOR_TOKENS as readonly string[]).includes(key)));
+  current = { schemaVersion: "1.1", revision: ++revision, resolvedTheme: mode, skinId, tokens, background: { mode: background } };
   listeners.forEach(listener => listener(current));
 }
-Object.defineProperty(window, "__AGENT_WEBCLIENT_APPEARANCE__", { value: { version: 1, getSnapshot: async () => current, subscribe: (fn: any) => { listeners.add(fn); return () => listeners.delete(fn); } } });
+const bridge: AgentWebclientAppearanceBridge = {
+  version: "1.1",
+  getSnapshot: async () => current,
+  subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+};
+Object.defineProperty(window, "__AGENT_WEBCLIENT_APPEARANCE__", { value: bridge });
 appearance(new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
 window.addEventListener("message", event => {
   if (event.source !== parent || event.origin !== location.origin || event.data?.type !== "qa-appearance") return;

@@ -5,7 +5,6 @@ module.exports = (_env, argv) => {
  const config = require('../webpack.config.js')({}, argv);
  config.entry = './qa/management-preview.tsx';
  config.output.path = path.resolve(__dirname, '../build/management');
- config.module.rules[0].use = { loader: 'ts-loader', options: { transpileOnly: true, compilerOptions: { rootDir: '/' } } };
  if (process.env.QA_BASELINE) config.resolve.alias['@'] = path.join(process.env.QA_BASELINE, 'src');
  config.resolve.alias = { '@/shared/data/api/routedClient$': path.join(__dirname, 'management-routed.ts'), '@/features/transport/hooks/useRealtimeTransport$': path.join(__dirname, 'management-push.ts'), ...config.resolve.alias };
  for (const rule of config.module.rules) if (Array.isArray(rule.use)) rule.use = rule.use.map(loader => loader === 'postcss-loader' ? { loader, options: { postcssOptions: { config: path.resolve(__dirname, '../postcss.config.js') } } } : loader);
