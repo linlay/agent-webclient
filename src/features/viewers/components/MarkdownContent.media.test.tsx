@@ -47,7 +47,7 @@ describe("Markdown media through the real Markdown parser and resource hook", ()
     ["audio", "mp3", "audio"],
     ["video", "mp4", "video"],
   ])("loads a Workspace %s with Chinese names and spaces using its owner", async (kind, extension, tag) => {
-    const path = `docs/期权诞生 短片.${extension}`;
+    const path = `docs/示例 短片.${extension}`;
     await act(async () => root.render(<MarkdownContent
       content={`![${kind}](<@workspace/${path}>)`} chatId={`workspace-${kind}`} agentKey="history-owner"
     />));
@@ -59,7 +59,7 @@ describe("Markdown media through the real Markdown parser and resource hook", ()
   });
 
   it("reads a local absolute MP4 from the Workspace, like a link to it, and reports playback errors", async () => {
-    const path = "/Users/linlay/project/期权诞生 短片.mp4";
+    const path = "/workspace/videos/示例 短片.mp4";
     await act(async () => root.render(<MarkdownContent content={`![短片](<${path}>)`} chatId="absolute-video" agentKey="owner" />));
     expect(getAgentFileContentBlob).toHaveBeenCalledWith({ agentKey: "owner", path });
     expect(getResourceBlob).not.toHaveBeenCalled();
@@ -71,12 +71,12 @@ describe("Markdown media through the real Markdown parser and resource hook", ()
     expect(container.querySelector("video")).toBeNull();
   });
 
-  it("renders the originally reported video syntax with an unescaped space", async () => {
+  it("renders an absolute video path with an unescaped space", async () => {
     await act(async () => root.render(<MarkdownContent
-      content="![期权诞生 短片.mp4](/Users/linlay/project/期权诞生 短片.mp4)" chatId="bare-space-video" agentKey="owner"
+      content="![示例 短片.mp4](/workspace/videos/示例 短片.mp4)" chatId="bare-space-video" agentKey="owner"
     />));
     expect(container.querySelector("video")?.getAttribute("src")).toBe("blob:media-preview");
-    expect(getAgentFileContentBlob).toHaveBeenCalledWith({ agentKey: "owner", path: "/Users/linlay/project/期权诞生 短片.mp4" });
+    expect(getAgentFileContentBlob).toHaveBeenCalledWith({ agentKey: "owner", path: "/workspace/videos/示例 短片.mp4" });
   });
 
   it.each([
@@ -90,11 +90,11 @@ describe("Markdown media through the real Markdown parser and resource hook", ()
 
   it("keeps media examples in code literal and leaves web links with spaces alone", async () => {
     await act(async () => root.render(<MarkdownContent content={[
-      "`![短片](/tmp/期权 短片.mp4)`",
-      "![外链](https://example.com/期权 短片.mp4)",
+      "`![短片](/tmp/示例 短片.mp4)`",
+      "![外链](https://example.com/示例 短片.mp4)",
     ].join("\n\n")} chatId="code-example" />));
     expect(container.querySelector("video")).toBeNull();
-    expect(container.querySelector("code")?.textContent).toContain("/tmp/期权 短片.mp4");
+    expect(container.querySelector("code")?.textContent).toContain("/tmp/示例 短片.mp4");
     expect(getResourceBlob).not.toHaveBeenCalled();
   });
 

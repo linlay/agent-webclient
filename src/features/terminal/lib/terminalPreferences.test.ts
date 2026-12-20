@@ -1,4 +1,5 @@
 import {
+  isMacOptionPreferenceChange,
   isMacTerminalPlatform,
   MAC_OPTION_IS_META_STORAGE_KEY,
   readMacOptionIsMeta,
@@ -16,14 +17,9 @@ describe("terminalPreferences", () => {
 
   it("reads and persists macOptionIsMeta preference", () => {
     const store = new Map<string, string>();
-    const storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = {
+    const storage: Pick<Storage, "getItem" | "setItem"> = {
       getItem: (key) => store.get(key) ?? null,
-      setItem: (key, value) => {
-        store.set(key, value);
-      },
-      removeItem: (key) => {
-        store.delete(key);
-      },
+      setItem: (key, value) => store.set(key, value),
     };
 
     expect(readMacOptionIsMeta(storage)).toBe(false);
@@ -35,31 +31,19 @@ describe("terminalPreferences", () => {
     expect(readMacOptionIsMeta(storage)).toBe(false);
   });
 
-  it.each(["true", "false"])("migrates legacy %s once without deleting it", value => {
-    const legacy = "zenmind.terminal.macOptionIsMeta";
-    const store = new Map([[legacy, value]]);
-    const storage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, next: string) => store.set(key, next),
-    };
-    expect(readMacOptionIsMeta(storage)).toBe(value === "true");
-    expect(store.get("agent-webclient.terminal.macOptionIsMeta")).toBe(value);
-    writeMacOptionIsMeta(value !== "true", storage);
-    expect(store.get(legacy)).toBe(value);
-    expect(readMacOptionIsMeta(storage)).toBe(value !== "true");
+  it("reads only the current key and leaves missing or invalid preferences untouched", () => {
+    const getItem = jest.fn().mockReturnValueOnce(null).mockReturnValueOnce("bad");
+    const setItem = jest.fn();
+    expect(readMacOptionIsMeta({ getItem, setItem })).toBe(false);
+    expect(readMacOptionIsMeta({ getItem, setItem })).toBe(false);
+    expect(getItem.mock.calls).toEqual([[MAC_OPTION_IS_META_STORAGE_KEY], [MAC_OPTION_IS_META_STORAGE_KEY]]);
+    expect(setItem).not.toHaveBeenCalled();
   });
 
-  it("ignores corrupt legacy data and preserves the preference on migration failure", () => {
-    const setItem = jest.fn(() => { throw new Error("quota"); });
-    const storage = {
-      getItem: (key: string) => key === MAC_OPTION_IS_META_STORAGE_KEY ? null : "bad",
-      setItem,
-    };
-    expect(readMacOptionIsMeta(storage)).toBe(false);
-    expect(setItem).not.toHaveBeenCalled();
-    storage.getItem = key => key === MAC_OPTION_IS_META_STORAGE_KEY ? null : "true";
-    expect(readMacOptionIsMeta(storage)).toBe(true);
-    expect(setItem).toHaveBeenCalledTimes(1);
+  it("refreshes only for the current key or a storage clear", () => {
+    expect(isMacOptionPreferenceChange(MAC_OPTION_IS_META_STORAGE_KEY)).toBe(true);
+    expect(isMacOptionPreferenceChange(null)).toBe(true);
+    expect(isMacOptionPreferenceChange("other.terminal.macOptionIsMeta")).toBe(false);
   });
 
   it("falls back safely when storage throws", () => {

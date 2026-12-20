@@ -27,12 +27,12 @@ test("display views get the host SDK before template scripts; forms do not", () 
   const display = new DOMParser().parseFromString(viewDocumentHTML({ view, html: "<head><script>window.mine=1</script></head><body></body>" }, "display"), "text/html");
   const scripts = Array.from(display.querySelectorAll("script"));
   expect(scripts).toHaveLength(2);
-  expect(display.querySelector("script[data-view-host-sdk][data-zenmind-view]")).toBe(scripts[0]);
+  expect(scripts[0].getAttributeNames()).toEqual(["data-view-host-sdk"]);
+  expect(scripts[0].textContent).toBe(VIEW_DISPLAY_SDK);
   expect(scripts[1].textContent).toBe("window.mine=1");
   expect(display.head.firstElementChild?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
   const form = viewDocumentHTML({ view, html: "<p>form</p>" }, "form");
   expect(form).not.toContain("data-view-host-sdk");
-  expect(form).not.toContain("data-zenmind-view");
 });
 
 test("SDK delivers host data to late and early handlers and reports height", () => {
@@ -90,37 +90,6 @@ test("SDK query round-trips through the host and applies host theme", async () =
     window.postMessage = original;
   }
 });
-
-
-test("frozen legacy templates retain onData and raw query results alongside the new SDK", async () => {
-  const posted: Array<Record<string, unknown>> = [];
-  const original = window.postMessage;
-  window.postMessage = ((message: Record<string, unknown>) => { posted.push(message); }) as typeof window.postMessage;
-  window.requestAnimationFrame = ((callback: FrameRequestCallback) => { callback(0); return 1; }) as typeof window.requestAnimationFrame;
-  try {
-    new Function(VIEW_DISPLAY_SDK)();
-    type SDK = { onData: (fn: (payload: unknown) => void) => void; query: (name: string, params?: Record<string, unknown>) => Promise<unknown>; resize: () => void };
-    const { zenmindView: legacy, viewHost: modern } = window as unknown as { zenmindView: SDK; viewHost: SDK };
-    const received: unknown[] = [];
-    legacy.onData(payload => received.push(payload));
-    window.dispatchEvent(new MessageEvent("message", { source: window, data: { type: "view_init", data: { view, payload: { items: ["saved"] } } } }));
-    expect(received).toEqual([{ items: ["saved"] }]);
-    const oldResult = legacy.query("list", { offset: 0 });
-    const newResult = modern.query("list", { offset: 20 });
-    const requests = posted.filter(message => message.type === "view_query");
-    for (const [index, request] of requests.entries()) {
-      window.dispatchEvent(new MessageEvent("message", { source: window, data: { type: "view_query_result", id: request.id, ok: true, data: { items: [index] }, executedAt: 1700000000000 } }));
-    }
-    await expect(oldResult).resolves.toEqual({ items: [0] });
-    await expect(newResult).resolves.toEqual({ data: { items: [1] }, executedAt: 1700000000000 });
-    const failure = legacy.query("list");
-    const request = posted.filter(message => message.type === "view_query").at(-1)!;
-    window.dispatchEvent(new MessageEvent("message", { source: window, data: { type: "view_query_result", id: request.id, ok: false, error: "connector_auth_required" } }));
-    await expect(failure).rejects.toThrow("connector_auth_required");
-    expect(legacy.resize).toBe(modern.resize);
-  } finally { window.postMessage = original; }
-});
-
 
 test("write SDK uses only the parent bridge and preserves invocation receipts", async () => {
   const posted: any[] = [];

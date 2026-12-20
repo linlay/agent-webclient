@@ -13,8 +13,6 @@
     "build:conversation-export": "node ./scripts/build-conversation-export-template.js",
     "preview:conversation-export": "webpack serve --config qa/webpack.conversation-export.cjs",
     "release:conversation-export": "npm run build:conversation-export && npm run check:conversation-export && node ./scripts/package-conversation-export.js",
-    "sync:conversation-export": "node ./scripts/sync-conversation-export-artifacts.js",
-    "check:conversation-export-sync": "node ./scripts/sync-conversation-export-artifacts.js --check",
     "test": "npm run check:i18n && npm run check:boundaries && npm run test:unit --",
     "test:unit": "node ./node_modules/jest/bin/jest.js --passWithNoTests --watchman=false",
     "check:boundaries": "node ./scripts/check-feature-boundaries.js",

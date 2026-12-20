@@ -2,6 +2,7 @@
 
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MAC_OPTION_IS_META_STORAGE_KEY } from "@/features/terminal/lib/terminalPreferences";
 import { formatTerminalShellName } from "@/features/terminal/lib/terminalWorkspace";
 import { TerminalPage } from "./index";
 
@@ -172,7 +173,8 @@ describe("TerminalPage", () => {
 
   it("forwards profile query param and macOptionIsMeta preference to TerminalPane in desktop mode", async () => {
     globalConfig.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: "true" };
-    localStorage.setItem("zenmind.terminal.macOptionIsMeta", "true");
+    const key = MAC_OPTION_IS_META_STORAGE_KEY;
+    localStorage.setItem(key, "true");
     mockAgentKey = "coder";
     mockTerminalKey = "tab-profile";
     mockProfile = "wsl";
@@ -184,8 +186,6 @@ describe("TerminalPage", () => {
     expect(capturedPaneProps).toHaveLength(1);
     expect(capturedPaneProps[0].initialProfile).toBe("wsl");
     expect(capturedPaneProps[0].macOptionIsMeta).toBe(true);
-    const key = "agent-webclient.terminal.macOptionIsMeta";
-    expect(localStorage.getItem(key)).toBe("true");
     localStorage.setItem(key, "false");
     await act(async () => {
       window.dispatchEvent(new StorageEvent("storage", { key }));

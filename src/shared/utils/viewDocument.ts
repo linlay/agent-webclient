@@ -11,7 +11,6 @@ const VIEW_CSP = "default-src 'none'; script-src 'unsafe-inline' data:; style-sr
  *   viewHost.query(name, params) → Promise<{data, executedAt}>  — declared queries only;
  *     a newer call with the same name rejects the older one with view_query_superseded
  *   viewHost.resize()                               — re-reports the height
- * Frozen legacy templates retain zenmindView with query() returning raw data.
  * Native, CLI and MCP queries share this interface for every connector.
  * Height is reported as {type:"view_resize",height}; the host applies it with
  * a 48px floor and no ceiling, so content must not size itself by vh units.
@@ -96,12 +95,6 @@ export const VIEW_DISPLAY_SDK = `(() => {
     },
     resize() { lastHeight = 0; schedule(); },
   });
-  // Historical snapshots keep their original scripts and return-value contract.
-  window.zenmindView = Object.freeze({
-    onData: window.viewHost.onData,
-    query(name, params) { return window.viewHost.query(name, params).then(result => result.data); },
-    resize: window.viewHost.resize,
-  });
 })();`;
 
 function escapeHTML(value: string): string {
@@ -167,8 +160,6 @@ export function viewDocumentHTML(document: ViewDocument, usage: "display" | "for
   if (usage === "display") {
     const sdk = parsed.createElement("script");
     sdk.setAttribute("data-view-host-sdk", "");
-    // Retain the previous selector for already published templates.
-    sdk.setAttribute("data-zenmind-view", "");
     sdk.textContent = VIEW_DISPLAY_SDK;
     parsed.head.prepend(sdk);
   }

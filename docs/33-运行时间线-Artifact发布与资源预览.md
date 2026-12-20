@@ -36,15 +36,15 @@ Desktop 原生图片 Surface 负责区域批注、PNG 合成和 Composer 暂存�
 
 ```markdown
 ![Workspace 图片](@workspace/docs/images/screenshots/debug-sidebar.png)
-![Workspace 视频](<@workspace/videos/期权诞生 短片.mp4>)
+![Workspace 视频](<@workspace/videos/示例 短片.mp4>)
 ![Workspace 音频](@workspace/audio/voice.mp3)
-![本地视频](</实际/Workspace/绝对路径/期权诞生 短片.mp4>)
+![本地视频](</workspace/videos/示例 短片.mp4>)
 ![Chat 文件](<@chat/artifacts/run_01/申请 表 100%.png>)
 ```
 
 绝对路径与 `@workspace/` 一样经 `/api/file` 读取，是否位于该 Agent 的 Workspace 由 Platform 判定；Workspace 之外（包括系统临时目录和 chats 根）明确失败，不回退到 ChatScope。HTTP(S) 外链继续直接交给媒体元素加载。
 
-文件目标（`@chat/`、`@workspace/`、主机绝对路径）在 Markdown 中是字面路径：渲染器不对其做 URL 编码，Viewer 也不解码，`a%20b.png` 就是名为 `a%20b.png` 的文件。路径含空格或不成对括号时使用 `<...>` 包裹；为兼容模型直接输出的本地媒体，Markdown tokenizer 也识别 `![短片](/实际/Workspace/期权诞生 短片.mp4)`，仅作用于本地媒体引用，不修改代码块、行内代码或外部网址。播放器使用鉴权 Blob URL，具体 MIME 缺失时按后缀补齐；读取失败或浏览器解码失败时显示对应媒体加载失败提示。
+文件目标（`@chat/`、`@workspace/`、主机绝对路径）在 Markdown 中是字面路径：渲染器不对其做 URL 编码，Viewer 也不解码，`a%20b.png` 就是名为 `a%20b.png` 的文件。路径含空格或不成对括号时使用 `<...>` 包裹；为兼容模型直接输出的本地媒体，Markdown tokenizer 也识别 `![短片](/workspace/videos/示例 短片.mp4)`，仅作用于本地媒体引用，不修改代码块、行内代码或外部网址。播放器使用鉴权 Blob URL，具体 MIME 缺失时按后缀补齐；读取失败或浏览器解码失败时显示对应媒体加载失败提示。
 
 `qa/markdown-media-preview.tsx` 与 `qa/webpack.markdown-media.cjs` 提供本地媒体夹具页。通过 `MEDIA_QA_VIDEO`、`MEDIA_QA_AUDIO` 指定实际视频和 WAV 文件，启动 `node node_modules/webpack-cli/bin/cli.js serve --config qa/webpack.markdown-media.cjs --mode development` 后访问 `http://127.0.0.1:11963/`。此页面验证前端解析、接口请求和实际解码，不代表真实 Platform 授权联调。
 
