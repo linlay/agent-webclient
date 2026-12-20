@@ -91,6 +91,31 @@ describe('webpack devServer proxy', () => {
     expect(queryWsRule.ws).toBe(true);
   });
 
+  it('redacts proxy queries and groups connection refusals until recovery or the next interval', () => {
+    const { apiRule, config } = loadApiProxyRule();
+    const ws = config.devServer.proxy.find((rule: { context: string[] }) => rule.context.includes('/ws'));
+    const error = jest.fn();
+    const logger = apiRule.logProvider({ error });
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const failure = '[HPM] Error occurred while proxying request localhost/ws?token=secret&deviceId=test to undefined';
+    expect(config.devServer.proxy.every((rule: typeof apiRule) =>
+      rule.logProvider === apiRule.logProvider && rule.logLevel === 'warn')).toBe(true);
+
+    logger.error(`${failure} [ECONNREFUSED]`);
+    logger.error(`${failure} [ECONNREFUSED]`);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('http://backend.example.com [ECONNREFUSED]'));
+    logger.error(`${failure} [ETIMEDOUT]`);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('localhost/ws to http://backend.example.com [ETIMEDOUT]'));
+    now.mockReturnValue(11_000);
+    logger.error(`${failure} [ECONNREFUSED]`);
+    expect(error).toHaveBeenCalledTimes(3);
+    ws.onOpen();
+    logger.error(`${failure} [ECONNREFUSED]`);
+    expect(error).toHaveBeenCalledTimes(4);
+    expect(JSON.stringify(error.mock.calls)).not.toMatch(/secret|deviceId|undefined/);
+  });
+
   it('rewrites only same-origin media upgrades for the shared Platform', () => {
     const { config } = loadApiProxyRule();
     const voiceRule = config.devServer.proxy.find((rule: { context: string[] }) => rule.context.includes('/api/voice/ws'));
