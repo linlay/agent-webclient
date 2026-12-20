@@ -105,6 +105,36 @@ function createSameOriginWsProxyRule(contextPath, apiTarget) {
   };
 }
 
+function createProxyLogging(apiTarget) {
+  // HPM 2 shares one logger across rules and omits the target on WS errors.
+  let nextRefusalLog = 0;
+  return {
+    logLevel: 'warn',
+    logProvider(logger) {
+      const origin = new URL(apiTarget).origin;
+      return {
+        ...logger,
+        error(message) {
+          // Only sanitize the log. The upstream still needs the original query.
+          const safe = message.replace(/\?\S*/g, '')
+            .replace(/ to (?:undefined|https?:\/\/\S+) \[/, ` to ${origin} [`);
+          if (safe.includes(' [ECONNREFUSED]')) {
+            const now = Date.now();
+            if (now < nextRefusalLog) return;
+            nextRefusalLog = now + 10_000;
+            logger.error(`[HPM] ${origin} [ECONNREFUSED] Check that the backend is listening at BASE_URL. Repeats suppressed for 10s.`);
+            return;
+          }
+          logger.error(safe);
+        },
+      };
+    },
+    onOpen() {
+      nextRefusalLog = 0;
+    },
+  };
+}
+
 module.exports = (env, argv) => {
   const isProd = argv.mode === 'production';
   const webpackCacheDirectory = String(process.env.AGENT_WEBCLIENT_WEBPACK_CACHE_DIR || '').trim();
@@ -119,6 +149,7 @@ module.exports = (env, argv) => {
   if (!isProd && !apiTarget) {
     throw new Error('BASE_URL is required for development. Copy .env.example to .env and set BASE_URL.');
   }
+  const proxyLogging = createProxyLogging(apiTarget);
   return {
     entry: './src/app/index.tsx',
     mode: isProd ? 'production' : 'development',
@@ -329,7 +360,7 @@ module.exports = (env, argv) => {
             }
           }
         },
-      ],
+      ].map(rule => ({ ...rule, ...proxyLogging })),
       setupMiddlewares: (middlewares, devServer) => {
         const { createStandaloneFileActions } = require('./scripts/standalone-file-actions.cjs');
         middlewares.unshift({
