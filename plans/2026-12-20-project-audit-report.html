@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-webclient 全仓深度审计报告 (2026-12-20)</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --p0: #dc2626;
+      --p0-bg: #fef2f2;
+      --p0-border: #fecaca;
+      --p1: #d97706;
+      --p1-bg: #fffbeb;
+      --p1-border: #fde68a;
+      --p2: #2563eb;
+      --p2-bg: #eff6ff;
+      --p2-border: #bfdbfe;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --ok-border: #bbf7d0;
+      --code-bg: #f1f5f9;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --radius: 12px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-subtle: #1e293b;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --p0: #f87171;
+      --p0-bg: rgba(239, 68, 68, 0.14);
+      --p0-border: rgba(248, 113, 113, 0.35);
+      --p1: #fbbf24;
+      --p1-bg: rgba(245, 158, 11, 0.14);
+      --p1-border: rgba(251, 191, 36, 0.35);
+      --p2: #60a5fa;
+      --p2-bg: rgba(59, 130, 246, 0.14);
+      --p2-border: rgba(96, 165, 250, 0.35);
+      --ok: #4ade80;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --ok-border: rgba(74, 222, 128, 0.35);
+      --code-bg: #1e293b;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.6; font-size: 14px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--code-bg);
+      padding: 1px 5px;
+      border-radius: 5px;
+      word-break: break-word;
+      cursor: pointer;
+    }
+    code:hover { outline: 1px solid var(--accent); }
+
+    .header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 28px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow);
+    }
+    .header-title h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .header-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-input {
+      width: 280px; max-width: 100%;
+      padding: 7px 12px; border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg); color: var(--text); font-size: 13px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .btn {
+      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-subtle); }
+    .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .container { max-width: 1420px; margin: 0 auto; padding: 24px 28px 64px; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 600; letter-spacing: 0.02em; }
+    .kpi-value { font-size: 24px; font-weight: 800; margin: 4px 0 2px; line-height: 1.2; }
+    .kpi-sub { font-size: 12px; color: var(--text-secondary); }
+    .kpi.danger .kpi-value { color: var(--p0); }
+    .kpi.warn .kpi-value { color: var(--p1); }
+    .kpi.info .kpi-value { color: var(--p2); }
+    .kpi.ok .kpi-value { color: var(--ok); }
+
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    .tab {
+      padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-secondary); font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tab:hover { border-color: var(--accent); color: var(--accent); }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tab-badge {
+      font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.08); font-weight: 700;
+    }
+    .tab.active .tab-badge { background: rgba(255, 255, 255, 0.22); color: #fff; }
+
+    .section { display: none; }
+    .section.active { display: block; }
+    .section-all .section { display: block; margin-bottom: 32px; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow);
+    }
+    .card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card h3 { margin: 18px 0 10px; font-size: 14.5px; font-weight: 700; color: var(--text); }
+    .card-desc { margin: 0 0 14px; color: var(--text-secondary); font-size: 13px; }
+
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      border: 1px solid transparent; white-space: nowrap;
+    }
+    .badge-p0 { color: var(--p0); background: var(--p0-bg); border-color: var(--p0-border); }
+    .badge-p1 { color: var(--p1); background: var(--p1-bg); border-color: var(--p1-border); }
+    .badge-p2 { color: var(--p2); background: var(--p2-bg); border-color: var(--p2-border); }
+    .badge-ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+    .badge-neutral { color: var(--text-secondary); background: var(--surface-subtle); border-color: var(--border); }
+
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left; vertical-align: top;
+      padding: 9px 11px; border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-subtle); font-weight: 700; font-size: 12px;
+      color: var(--text-secondary); white-space: nowrap;
+    }
+    tr:hover td { background: var(--accent-soft); }
+    td.center, th.center { text-align: center; }
+
+    .callout {
+      padding: 12px 15px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-subtle); margin: 12px 0; font-size: 13px;
+    }
+    .callout.danger { background: var(--p0-bg); border-color: var(--p0-border); }
+    .callout.warn { background: var(--p1-bg); border-color: var(--p1-border); }
+    .callout.ok { background: var(--ok-bg); border-color: var(--ok-border); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 18px; }
+    ul.clean { margin: 8px 0 0; padding-left: 20px; }
+    ul.clean li { margin-bottom: 6px; }
+
+    details {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+      margin-top: 12px; background: var(--bg);
+    }
+    summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
+
+    .progress-bar-wrap {
+      display: flex; align-items: center; gap: 12px; margin: 10px 0 14px;
+      padding: 10px 14px; background: var(--surface-subtle); border-radius: 10px; border: 1px solid var(--border);
+    }
+    .progress-track { flex: 1; height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--ok); width: 0%; transition: width 0.2s ease; }
+    .progress-label { font-size: 12.5px; font-weight: 700; color: var(--text-secondary); white-space: nowrap; }
+    tr.task-done td { opacity: 0.55; text-decoration: line-through; }
+    tr.task-done td:first-child, tr.task-done td:nth-child(2) { text-decoration: none; }
+    .check-cell { width: 36px; text-align: center; }
+    .check-cell input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--ok); }
+
+    .hidden-row { display: none !important; }
+    .toast {
+      position: fixed; right: 24px; bottom: 24px; z-index: 100;
+      padding: 8px 14px; border-radius: 8px; background: var(--text); color: var(--surface);
+      font-size: 12.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+      box-shadow: var(--shadow);
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 720px) {
+      .header { padding: 14px 16px; }
+      .container { padding: 16px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-title">
+      <h1>agent-webclient 全仓深度审计报告</h1>
+      <div class="header-meta">审计日期：2026-12-20 · 基准提交：<code>1e763816</code> (v0.5.89) · 覆盖 1,741 个源码文件 / 35 篇专题文档 / 35 个 QA 文件 / 32 个脚本 · 点击任意 <code>代码路径</code> 可复制</div>
+    </div>
+    <div class="header-controls">
+      <input id="searchInput" class="search-input" type="search" placeholder="搜索文件名、变量、关键词（如 zenmind、rules[0]）…" />
+      <button class="btn sev-btn active" data-sev="ALL">全部级别</button>
+      <button class="btn sev-btn" data-sev="P0">仅 P0</button>
+      <button class="btn sev-btn" data-sev="P1">仅 P1</button>
+      <button class="btn sev-btn" data-sev="P2">仅 P2</button>
+      <button id="themeBtn" class="btn">切换暗色</button>
+    </div>
+  </header>
+
+  <main class="container" id="appRoot">
+    <section class="kpi-grid">
+      <div class="kpi danger">
+        <div class="kpi-label">旧品牌 zenmind 残留</div>
+        <div class="kpi-value">3 处生产/脚本</div>
+        <div class="kpi-sub">VIEW SDK、终端存储键、跨仓契约默认路径 + 5 个单测夹具</div>
+      </div>
+      <div class="kpi danger">
+        <div class="kpi-label">配置契约失配</div>
+        <div class="kpi-value">4 项高危</div>
+        <div class="kpi-sub"><code>MEMORY_ENABLED</code> 死开关、<code>DESKTOP_BROWSER_SESSION</code> 漏注册、env 覆写反转</div>
+      </div>
+      <div class="kpi warn">
+        <div class="kpi-label">品牌 / 命名分裂</div>
+        <div class="kpi-value">8 种自称</div>
+        <div class="kpi-sub"><code>智能助理</code> / <code>AGENT Webclient</code> / <code>Agent WebClient</code> + 5 套存储前缀</div>
+      </div>
+      <div class="kpi warn">
+        <div class="kpi-label">文档 vs 代码冲突</div>
+        <div class="kpi-value">15 处直接冲突</div>
+        <div class="kpi-sub">另含 7 处文档间自相矛盾、<code>AGENTS.md</code> 漏 23 个 feature、<code>62-</code> 重号</div>
+      </div>
+      <div class="kpi danger">
+        <div class="kpi-label">QA 资产破损 + 孤立</div>
+        <div class="kpi-value">8/9 配置错位</div>
+        <div class="kpi-sub"><code>rules[0]</code> 覆盖 bug、2 处 TS 报错、12 个完全孤立文件 (~433 KB HTML 原型)</div>
+      </div>
+      <div class="kpi danger">
+        <div class="kpi-label">本地磁盘与过程文档</div>
+        <div class="kpi-value">13 GB + 2 篇文档</div>
+        <div class="kpi-sub"><code>diagnostics/</code> 119 个 UUID 目录无清理上限；根目录滞留 2 份已入库过程文档</div>
+      </div>
+      <div class="kpi info">
+        <div class="kpi-label">死代码与重复抽象</div>
+        <div class="kpi-value">5 死文件 / 10 重灾区</div>
+        <div class="kpi-sub">空转 3 秒 Artifact 定时器、死 <code>/remember</code>/<code>/learn</code>、35+ 处 <code>isRecord</code>、11 处 <code>spin</code></div>
+      </div>
+      <div class="kpi ok">
+        <div class="kpi-label">单元测试健康度</div>
+        <div class="kpi-value">609 套 · 0 skip</div>
+        <div class="kpi-sub">0 断链 import、0 注释测试块、0 空测试；<code>check-i18n</code> 存在 5 个扫描盲区</div>
+      </div>
+    </section>
+
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="overview">总览与整改清单 <span class="tab-badge">可勾选</span></button>
+      <button class="tab" data-tab="hardcode">1. 硬编码审计 <span class="tab-badge">配置/路径/i18n</span></button>
+      <button class="tab" data-tab="brand">2. Brand 不分 <span class="tab-badge">品牌/前缀/文案</span></button>
+      <button class="tab" data-tab="legacy">3. 过期与遗留功能 <span class="tab-badge">死状态/兼容债</span></button>
+      <button class="tab" data-tab="redundant">4. 冗余与死代码 <span class="tab-badge">孤立/重复/脚本</span></button>
+      <button class="tab" data-tab="docs">5. 文档与代码匹配 <span class="tab-badge">35 篇 + AGENTS</span></button>
+      <button class="tab" data-tab="process">6. 过程文档 / QA / Test <span class="tab-badge">35 QA 全表</span></button>
+      <button class="tab" data-tab="all">展开全部视图</button>
+    </nav>
+
+    <!-- ==================== TAB 0: OVERVIEW & REMEDIATION ==================== -->
+    <section class="section active" data-section="overview">
+      <div class="card">
+        <h2>审计结论与高危项一览</h2>
+        <p class="card-desc">近期仓库已完成多轮去品牌化（引入 <code>PRODUCT_NAME</code>、<code>BRAND_ID</code>、<code>FORBIDDEN_BRAND_TERMS</code>），但全仓交叉核验显示：<strong>白标品牌边界、运行时配置契约、QA 预览体系、文档体系、以及早期历史状态机</strong>仍存在显著技术债。</p>
+
+        <div class="callout danger">
+          <strong>最值得立刻处理的 6 颗“实锤地雷”：</strong>
+          <ul class="clean">
+            <li><strong>旧品牌 <code>zenmind</code> 仍留在生产与构建链</strong>：<code>src/shared/utils/viewDocument.ts:100,171</code>（注入 <code>window.zenmindView</code> 与 <code>data-zenmind-view</code>）、<code>src/features/terminal/lib/terminalPreferences.ts:2</code>（<code>zenmind.terminal.macOptionIsMeta</code>）、<code>scripts/check-agent-webclient-contract.js:19</code>（默认指向 <code>../zenmind-desktop/...</code>）。</li>
+            <li><strong>产品名与品牌硬编码未收口</strong>：<code>scripts/release-assets/program/manifest.template.json:4</code> 写死 <code>"name": "智能助理"</code>；i18n 直接把内部仓库名 <code>agent-platform</code>、协议名 <code>Desktop v1</code>、命令名 <code>desktop.display</code> 暴露给终端用户；导出页 <code>public/conversation-export.html:43</code> 写死中文加载文案。</li>
+            <li><strong>运行时配置契约严重失配</strong>：<code>DESKTOP_BROWSER_SESSION</code> 被 <code>src/shared/data/api/requests/dictation.ts:7</code> 消费却缺失于 <code>webpack.config.js</code>、<code>manifest.template.json</code>、<code>.env.example</code>；<code>MEMORY_ENABLED</code> 已死（<code>featureFlags.ts:39</code> 写死 <code>return true</code>）却仍留在 webpack 与 manifest；<code>webpack.config.js:68-71</code> 让本地 <code>.env</code> 反向覆盖 CI 的 <code>process.env</code>。</li>
+            <li><strong>8/9 个 QA Webpack 配置已静默损坏</strong>：<code>webpack.config.js</code> 在 2026-12-18 把 <code>pdfjs-dist</code> 插入 <code>rules[0]</code>，而 <code>qa/webpack.appearance.cjs:8</code> 与 <code>qa/webpack.management.cjs:8</code> 仍覆写 <code>rules[0].use = ts-loader</code>；同时 <code>qa/management-routed.ts:4</code> 引用已删的 <code>getSkillOrder</code>（TS2305），<code>qa/appearance-preview.tsx:104</code> 传入已删的 <code>onDragOver/onDrop</code>（TS2322），<code>qa/management-preview.tsx:286</code> 使用已被拒收的旧 <code>schemaVersion: 1</code>。</li>
+            <li><strong>运行期空转死状态机与废资产</strong>：每次收到 <code>artifact.publish</code> 都在启动 3 秒 <code>setTimeout</code> 修改无人读取的 <code>artifactExpanded</code>；大量死状态（<code>EmbeddedViewport</code>、<code>pendingTools</code>、<code>actionStates</code>、<code>timelineDomCache</code>、<code>renderQueue</code>、<code>messagesById</code>、<code>/remember</code>、<code>/learn</code>）每次切换会话都在反复克隆/重置；<code>public/default-skill.png</code>（0 引用）与 <code>public/visualization/example.html</code>（仅 QA 引用）仍在打入生产包。</li>
+            <li><strong>过程文件与 13 GB 本地磁盘黑洞</strong>：已入库 <code>HTML元素批注需求说明.md</code>、<code>design-qa.md</code>（含本机 <code>/var/folders</code> 和 <code>/private/tmp</code> 路径）、12 个孤立 <code>qa/</code> 文件（含 8 个 ~433 KB 一次性 HTML 动效原型）、私人视频名 <code>期权诞生 短片.mp4</code>、<code>docs/92:9</code> 个人路径 <code>/Users/linlay/Project/cligrep/cli-mock</code>；本地 <code>diagnostics/</code> 已堆积 119 个 UUID 目录（<strong>13 GB</strong>）且无自动清理。</li>
+          </ul>
+        </div>
+
+        <h3>分优先级整改清单（勾选状态保存在浏览器本地）</h3>
+        <div class="progress-bar-wrap">
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-label" id="progressLabel">已完成 0 / 12 项</div>
+          <button class="btn" id="resetChecklistBtn">重置勾选</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th class="check-cell">完成</th><th>优先级</th><th>批次 / 治理项</th><th>具体动作与涉及核心文件</th><th>收益 / 风险</th></tr>
+            </thead>
+            <tbody>
+              <tr data-sev="P0" data-task-id="p0-config">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p0">P0</span></td>
+                <td>修复配置契约失配与环境变量优先级</td>
+                <td>① 核实并补齐 <code>DESKTOP_BROWSER_SESSION</code> 至 <code>webpack.config.js</code>、<code>manifest.template.json</code>、<code>.env.example</code>、<code>docs/03</code>；② 删净死开关 <code>MEMORY_ENABLED</code>（<code>webpack.config.js:27</code>、<code>manifest.template.json:71</code>、<code>featureFlags.ts:39</code> 及 3 处单测）；③ 修正 <code>webpack.config.js:68-71</code> 为 <code>process.env</code> 优先于 <code>.env</code>；④ 修正 <code>scripts/test-program-deploy.ps1:38</code> 旧 <code>WEBCLIENT_API_BASE_URL</code>。</td>
+                <td>消除线上/CI 隐蔽行为漂移</td>
+              </tr>
+              <tr data-sev="P0" data-task-id="p0-gitignore">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p0">P0</span></td>
+                <td>修复 <code>.gitignore</code> 3 处缺陷并治理 13 GB <code>diagnostics/</code></td>
+                <td>① 从 <code>.gitignore:10-11</code> 移除自相矛盾的 <code>package-lock.json</code> 与 <code>!backend/package-lock.json</code>；② 删除 L41-47 无效 HTML 注释 <code>&lt;!-- xgraph:start/end --&gt;</code>；③ 将 L50-55 白名单式 <code>/build/*</code> 改为 <code>/build/</code>；④ 清理本地 119 个历史 <code>diagnostics/</code> 目录并为 <code>scripts/webpack-diagnostics.cjs</code> 增加本地保留份数上限（如最近 5 份）。</td>
+                <td>立省 13 GB 磁盘，消除未跟踪产物误提交风险</td>
+              </tr>
+              <tr data-sev="P0" data-task-id="p0-zenmind-paths">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p0">P0</span></td>
+                <td>清理旧品牌 <code>zenmind</code>、跨仓写死路径与个人路径泄露</td>
+                <td>① 去品牌化 <code>scripts/check-agent-webclient-contract.js:19</code>（<code>../zenmind-desktop</code>）；② 为 <code>scripts/sync-conversation-export-artifacts.js:16</code>（<code>../tunnel-hub-server</code>）增加环境变量参数；③ 规划并移除 <code>viewDocument.ts:100,171</code>（<code>window.zenmindView</code>）与 <code>terminalPreferences.ts:2</code>（<code>zenmind.terminal.macOptionIsMeta</code>）；④ 清除 <code>docs/92:9</code> 个人路径 <code>/Users/linlay/...</code>、<code>qa/webpack.markdown-media.cjs</code> 与 <code>docs/33</code> 的 <code>期权诞生 短片.mp4</code>、单测 <code>/zenmind-env/</code>。</td>
+                <td>通过白标审计与隐私检查</td>
+              </tr>
+              <tr data-sev="P0" data-task-id="p0-process-qa">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p0">P0</span></td>
+                <td>清理已入库过程文档 &amp; 修复破损的 QA 预览链</td>
+                <td>① 删除根目录 <code>design-qa.md</code> 与 <code>HTML元素批注需求说明.md</code>；② 移除/归档 <code>qa/</code> 12 个完全孤立文件（8 个 ~433 KB HTML 动效原型 + <code>composer-context</code> / <code>kbase-composer</code>）；③ 修复 <code>qa/webpack.appearance.cjs:8</code> 与 <code>qa/webpack.management.cjs:8</code>（改按 <code>/\.tsx?$/</code> 查找 rule 而非硬写 <code>rules[0]</code>）；④ 修复 <code>qa/management-routed.ts:4</code>、<code>qa/appearance-preview.tsx:104</code>、<code>qa/management-preview.tsx:286</code> 并消解端口冲突（<code>11959</code>/<code>11962</code>）。</td>
+                <td>恢复全部现役预览工具，大幅瘦身仓库</td>
+              </tr>
+              <tr data-sev="P1" data-task-id="p1-brand-i18n">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p1">P1</span></td>
+                <td>统一产品名、消除 i18n 内部词泄露并补齐 <code>check-i18n</code></td>
+                <td>① 统一 <code>manifest.template.json:4</code>（<code>"智能助理"</code>）、<code>runtimeConfig.ts</code>、<code>README.md</code>（<code>AGW Web Client</code>）；② 清除用户文案中暴露的 <code>agent-platform</code> / <code>Desktop v1</code> / <code>desktop.display</code>，统一 <code>Desktop</code>/<code>Platform</code>/<code>Gateway</code>/<code>Copilot</code> 译名与 <code>toolSource.platform</code>；③ 国际化 <code>public/conversation-export.html:43</code>、<code>voiceSession.ts</code> 等 20 条英文错误与 <code>SkillConsole</code>/<code>ConnectorConfigEditor</code>/<code>modelOptions</code> 漏网文案；④ 补齐 <code>scripts/check-i18n.js</code> 5 处盲区。</td>
+                <td>实现完整白标化与中英文一致体验</td>
+              </tr>
+              <tr data-sev="P1" data-task-id="p1-dead-files">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p1">P1</span></td>
+                <td>删除确认死文件、死资源与仅测试/QA 引用的僵尸模块</td>
+                <td>① 删除 5 个 0 引用项：<code>source-score/index.module.css</code>、<code>public/default-skill.png</code>（同步清 <code>webpack.config.js:256</code> 与测试）、<code>scripts/release.sh</code>、<code>scripts/release-assets/program/README.txt</code>、空目录 <code>src/shared/icons/agent-icons/</code>；② 清理 <code>desktopLocalPathReveal.ts</code>、<code>KBaseSelectionTags.tsx</code>、<code>agentCreate.ts</code> 僵尸构建函数、7 个未用 Material Icon、0 引用死导出（<code>theme.ts</code> 3 项等）；③ 评估将 <code>public/visualization/example.html</code> 移出生产 <code>dist/</code>。</td>
+                <td>零风险净减死代码与无效构建产物</td>
+              </tr>
+              <tr data-sev="P1" data-task-id="p1-dead-state">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p1">P1</span></td>
+                <td>清除空转状态机、废弃命令分支与僵尸 API</td>
+                <td>① 移除空转的 3 秒 Artifact 自动折叠定时器；② 删净废弃 <code>/remember</code> 与 <code>/learn</code> 分支及 4 条死 i18n 文案；③ 删除 <code>EmbeddedViewport</code>、<code>action.*</code> 空转、<code>pendingTools/actionStates/executedActionIds</code>、<code>timelineDomCache/renderQueue/messagesById/messageOrder</code>、<code>planManualOverride</code>、<code>workerChatPanelCollapsed</code>、<code>chatFilter</code>、零 dispatch actions；④ 清理单边死链 CustomEvent（<code>agent:chat-runtime-updated</code> / <code>agent:open-worker-history</code>）、<code>wsClientSingleton</code> 僵尸销毁机与 6 处死 API 端点/封装。</td>
+                <td>消除运行期无意义定时器与会话快照冗余拷贝</td>
+              </tr>
+              <tr data-sev="P1" data-task-id="p1-docs">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p1">P1</span></td>
+                <td>全面对齐 <code>AGENTS.md</code>、<code>README.md</code>、<code>manifest</code> 与 35 篇 <code>docs/</code></td>
+                <td>① 修正 <code>AGENTS.md</code>（删 <code>@ant-design/x</code>、删 <code>GET /api/data</code>、删 <code>modals/effects</code>、补 23 个 feature、改 <code>appearance 1.1</code>、修 L251 与 L8 冲突、重组顶底 20 段补丁）；② 修正 <code>README.md</code>（改掉 <code>AGW</code>、修 <code>make release</code> 说明、补 4 个环境变量与 2 条 WS 代理、更新/移除 2026-07-07 旧图与 <code>business-viewport.png</code>）；③ 修复 15 处文档 vs 代码冲突（含 <code>/selection-explain</code>、<code>docs/23:62</code>、<code>docs/53</code>、<code>docs/60</code>、<code>docs/62</code>、<code>docs/81</code>）与 7 处文档间矛盾；④ 解决 <code>62-</code> 重号、整理 <code>docs/92</code> 错位结构、补齐 <code>manifest.template.json</code> 缺失的 8 条 <code>spaRoutes</code>。</td>
+                <td>恢复文档作为可信架构真相源</td>
+              </tr>
+              <tr data-sev="P1" data-task-id="p1-scripts-drift">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p1">P1</span></td>
+                <td>对齐 <code>release-program.{sh,ps1}</code> 行为漂移与跨仓测试环境变量</td>
+                <td>① 补齐 <code>release-program.sh</code> 缺失的部署自测、bundle 结构校验与 <code>.sha256</code> 输出（或统一收敛为 Node 编排）；② 抽取 <code>conversation-export</code> 脚本群重复的 4 份 <code>walkFiles</code> 与 sha 工具；③ 统一跨仓测试环境变量 <code>PLATFORM_SOURCE</code> / <code>AGENT_PLATFORM_SOURCE</code>。</td>
+                <td>消除 Unix/Windows 发布包校验不一致隐患</td>
+              </tr>
+              <tr data-sev="P2" data-task-id="p2-dedup-utils">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p2">P2</span></td>
+                <td>抽取高频重复工具函数与 Desktop RPC 通用层</td>
+                <td>统一收敛 <code>isPlainRecord</code>（35+ 处）、<code>formatBytes</code>（8 处）、<code>getErrorMessage</code>（8+ 处）、<code>pathNameFromPath</code>（10+ 处）、<code>bindCssModuleClasses</code>（7 处）、<code>requestDesktopHostMessage</code>（12 处 <code>desktop*.ts</code> 样板）、让 <code>MarkdownMermaid.tsx</code> 复用 <code>useDiagramPan.ts</code>、统一 Loopback 校验与虚拟 URL 基址。</td>
+                <td>显著降低代码重复率与维护成本</td>
+              </tr>
+              <tr data-sev="P2" data-task-id="p2-ui-css-types">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p2">P2</span></td>
+                <td>收拢目录结构、重复类型、重复 <code>@keyframes</code> 与硬编码色值</td>
+                <td>① 合并 <code>shared/components/</code> → <code>shared/ui/</code>（<code>dot-loading</code>/<code>logo-loading</code> 下沉至 <code>features/timeline</code>，清理 <code>file-icon</code> 56 条废映射）；② 合并 <code>shared/types/</code> → <code>shared/contracts/</code>，消除 <code>agentEvents.ts</code> 与 <code>dto/chats.ts</code> 的 Usage 双写及 12 处 <code>TranslateFn</code>；③ 收拢 11 份重复 <code>spin</code> 动画与 11+ 处硬编码色值为语义 Token；④ 消除 1~3 行透传壳与双入口 <code>MaterialIcon</code>。</td>
+                <td>架构边界更清晰，白标换肤更彻底</td>
+              </tr>
+              <tr data-sev="P2" data-task-id="p2-compat-deps">
+                <td class="check-cell"><input type="checkbox" /></td>
+                <td><span class="badge badge-p2">P2</span></td>
+                <td>按版本窗口清理历史兼容债务与精简依赖</td>
+                <td>① 推进 <code>FrontendToolContainer</code> 迁入受控 VIEW 沙箱（去 <code>allow-same-origin</code>）；② 按后端最低支持版本计划退场 <code>/mcp-servers</code>、<code>tool.wait.update</code>、旧 <code>skill.name</code>、<code>REACT/ONESHOT</code>、v3→v2 迁移、旧 <code>openResource</code>；③ 替换全仓仅 3 处使用的 <code>lodash/debounce</code> 与 Tailwind v4 下冗余的 <code>autoprefixer</code>；④ 统一新键的 storage/bridge/header 命名规范。</td>
+                <td>降低安全面、历史包袱与依赖体积</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1: HARDCODE ==================== -->
+    <section class="section" data-section="hardcode">
+      <div class="card">
+        <h2>1.1 环境变量与 <code>runtimeConfig</code> 全量消费矩阵（20 项核对）</h2>
+        <p class="card-desc">横向对照 <code>.env.example</code>、<code>webpack.config.js</code>、<code>manifest.template.json</code>、<code>README.md</code> 配置表、<code>docs/03</code> 与实际代码消费点。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>级别</th><th>变量名</th><th class="center">.env.example</th><th class="center">webpack</th><th class="center">manifest</th><th class="center">README表</th><th class="center">docs/03</th><th>代码实际消费 &amp; 结论</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>DESKTOP_BROWSER_SESSION</code></td><td class="center">❌</td><td class="center">❌</td><td class="center">❌</td><td class="center">❌</td><td class="center">❌</td><td><code>src/shared/data/api/requests/dictation.ts:7</code> 显式读取 <code>=== "true"</code>，全配置链路漏注册且不兼容布尔值</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>MEMORY_ENABLED</code></td><td class="center">❌ 已删</td><td class="center">⚠️ L27</td><td class="center">⚠️ L71</td><td class="center">❌</td><td class="center">声称解耦</td><td><strong>死开关</strong>：<code>featureFlags.ts:39-41</code> 写死 <code>return true</code>，生产 0 调用，仍被注入前端</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>DESKTOP_APP</code></td><td class="center">❌</td><td class="center">✅ L21</td><td class="center">✅ L65</td><td class="center">❌</td><td class="center">未具名</td><td><code>routing.ts:12</code>（大小写敏感）与 <code>bootstrap.ts:38</code> 消费，未写入 <code>.env.example</code> 与 README 表</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>DICTATION_ENABLED</code></td><td class="center">✅ L15</td><td class="center">✅ L32</td><td class="center">✅ L76</td><td class="center">❌</td><td class="center">❌</td><td><code>featureFlags.ts:36</code> 消费；README 表与 <code>docs/03</code> 漏写</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>PRODUCT_DOWNLOAD_PAGE_URL</code></td><td class="center">✅ L38</td><td class="center">—</td><td class="center">—</td><td class="center">❌</td><td class="center">❌</td><td>仅 <code>qa/webpack.conversation-export.cjs:15,58</code> 预览读取；README 配置表漏写</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>FORBIDDEN_BRAND_TERMS</code></td><td class="center">✅ L41</td><td class="center">—</td><td class="center">—</td><td class="center">❌</td><td class="center">❌</td><td>仅 Node 校验 <code>conversation-export-package.js:16-18</code> 读取；README 配置表漏写</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>WEBCLIENT_API_BASE_URL</code></td><td class="center">❌</td><td class="center">❌</td><td class="center">❌</td><td class="center">❌</td><td class="center">❌</td><td><strong>废弃名残留</strong>：<code>scripts/test-program-deploy.ps1:38,53</code> 仍在使用</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>CONVERSATION_EXPORT_ASSET_ORIGIN</code></td><td class="center">✅ L30</td><td class="center">✅ L28</td><td class="center">✅ L72</td><td class="center">✅ L223</td><td class="center">❌</td><td><code>conversationExport.ts:30</code> 消费；<code>docs/03</code> 漏写</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>DEBUG_RUN_OBSERVATION_ENABLED</code></td><td class="center">✅ L25</td><td class="center">✅ L23</td><td class="center">✅ L67</td><td class="center">✅ L219</td><td class="center">未具名</td><td><code>featureFlags.ts:16</code> 消费；<code>docs/03</code> 未具名列出</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>DEV_SERVER_ALLOWED_HOSTS</code> / <code>AGENT_WEBCLIENT_WEBPACK_CACHE_DIR</code></td><td class="center">❌</td><td class="center">✅ L11/145</td><td class="center">—</td><td class="center">❌</td><td class="center">❌</td><td>仅构建/devServer 消费，未写入 <code>.env.example</code> 或运维文档</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-ok">OK</span></td><td>其余 10 项（<code>BASE_URL</code>, <code>PORT</code>, <code>BACKEND_MODE</code>, <code>VOICE_ENABLED</code>, <code>DEBUG_PANEL_ENABLED</code>, <code>SETTINGS_MENU_ENABLED</code>, <code>QUICK_ACTIONS_ENABLED</code>, <code>DELTA_LOGS_ENABLED</code>, <code>BRAND_ID</code>, <code>PRODUCT_NAME</code>）</td><td class="center">✅</td><td class="center">✅</td><td class="center">✅</td><td class="center">✅</td><td class="center">✅</td><td>契约基本一致（注：<code>webpack.config.js:68-71</code> 存在本地 <code>.env</code> 反向覆盖 <code>process.env</code> 的 P0 Bug）</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>1.2 写死的跨仓库路径、本机路径、URL 与端口</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>分类</th><th>精确位置</th><th>硬编码内容与问题</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>跨仓库路径（构建校验）</td><td><code>scripts/check-agent-webclient-contract.js:17-20</code></td><td>默认硬编码旧品牌兄弟仓库：<code>../zenmind-desktop/contracts/agent-webclient/agent-webclient-bridge.ts</code>（虽有 <code>AGENT_WEBCLIENT_CONTRACT_PATH</code> 可覆写，但默认值强绑定旧品牌目录名）。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>跨仓库路径（无 env 覆写）</td><td><code>scripts/sync-conversation-export-artifacts.js:14-17</code></td><td>无任何环境变量覆盖，直接硬编码并向外部目录 <code>../tunnel-hub-server/internal/shareassets</code> 写入产物。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>个人路径 &amp; 私人文件名</td><td><code>docs/92-质量验证-手工测试用例.md:9</code><br><code>design-qa.md</code>（多处）<br><code>qa/webpack.markdown-media.cjs:14,18</code><br><code>qa/markdown-media-preview.tsx:10,12</code><br><code>docs/33-运行时间线-Artifact发布与资源预览.md:39,41,47</code></td><td>泄露开发者本机路径 <code>/Users/linlay/Project/cligrep/cli-mock</code>、<code>/var/folders/55/...</code>、<code>/private/tmp/*.png</code>，以及私人测试视频名 <code>期权诞生 短片.mp4</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>跨仓库测试 env 命名不统一</td><td><code>src/features/tools/components/AwaitingHtmlContainer.submit.test.tsx:278</code><br><code>src/shared/utils/builtinViewTemplates.test.ts:9</code></td><td>同样指向 <code>../agent-platform</code>，前者读 <code>PLATFORM_SOURCE</code>，后者读 <code>AGENT_PLATFORM_SOURCE</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>端口硬编码 &amp; QA 端口冲突</td><td><code>webpack.config.js:9,293</code>、<code>manifest.template.json:53</code>、<code>.env.example:8</code><br><code>qa/webpack.*.cjs</code></td><td><code>11948</code> 三处重复写死；devServer <code>host: '0.0.0.0'</code> 不可配置；QA 端口两组撞车：<code>11959</code>（image-generation vs conversation-export）、<code>11962</code>（composer-context vs markdown-html），且 4 个配置不支持 <code>PORT</code> 覆写；<code>appearance</code>/<code>management</code> 用 <code>http://127.0.0.1:9</code> discard 端口 hack。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>URL 虚拟基址 &amp; Loopback 重复实现</td><td><code>AgentChatShell.tsx:208</code>、<code>viewDocument.ts:140</code>、<code>mobileRoutes.ts:40</code>、<code>useDesktopRouteChange.ts:249</code>、<code>conversationExport.ts:40-46</code>、<code>publicShareBrand.ts:20</code>、<code>standaloneFileActions.ts:15</code>、<code>connectorImport.ts:43</code></td><td>虚拟基址 5 种写法（<code>agent-webclient.local</code> / <code>view.invalid</code> / <code>client.invalid</code> / <code>desktop.invalid</code> / <code>localhost</code>）；Loopback 校验 5 套实现且 IPv6 括号/IPv4 规则互异。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>模板与表单占位符硬编码 URL</td><td><code>AgentEditor.tsx:1139</code>、<code>ConnectorImportModal.tsx:40</code>、<code>registryConsole.ts:93</code>；3 个单测文件</td><td><code>http://127.0.0.1:3210</code>（写入了 i18n allowlist）、<code>https://example.com/mcp</code>、<code>https://api.example.com</code>；3 个单测硬编码外网 <code>https://www.baidu.com/</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>1.3 写死的业务常量与硬编码色值</h2>
+        <div class="grid-2">
+          <div>
+            <h3>强耦合后端的业务常量</h3>
+            <ul class="clean">
+              <li><code>public/agent-creation.json:20-87</code>：写死 3 个 agent 类型（<code>general</code>/<code>coder</code>/<code>kbase</code>）、5 个分组、11 个内置 skill 名与 3 个 <code>builtin.*</code> connectorId。</li>
+              <li><code>src/features/connectors/lib/connectorSelection.ts:6-14</code>：硬编码 7 个 <code>BUILTIN_CONNECTOR_IDS</code>（<code>web-control</code>/<code>platform-control</code>/<code>kanban-control</code>/<code>kbase-control</code>/<code>task-control</code>/<code>dbx</code>/<code>httpx</code>）。</li>
+              <li><code>src/shared/i18n/conversationExport.ts:35-191</code>：硬编码 45+ 个内置工具中英文标签，还残留已删的 <code>kbase_refresh</code>（L173）。</li>
+              <li>特定 Tool Name 业务分支：<code>result_submit</code>（<code>AgentConsole.tsx:1380</code>）、<code>image_generate</code>/<code>vision_recognize</code>（<code>eventProcessorTool.ts:163</code>）、<code>wait</code>/<code>run_query</code>（<code>TimelineRow.tsx:625,645</code>）、<code>file_write</code>/<code>file_edit</code>（<code>ToolPill.tsx:110</code>）。</li>
+              <li>特定模型/协议硬编码：<code>dto/kbases.ts:3</code>（<code>"raw" | "qwen3"</code>）、<code>shared/icons/model.ts:18-70</code>（13 个模型家族）、<code>registryConsole.ts:97-113</code>（<code>OPENAI</code> / <code>/v1/chat/completions</code> / <code>128000</code> / <code>8192</code>）、<code>agentDefinition.ts:127-136</code>（超时与步数预算）。</li>
+              <li>音频协议与限额常量分散：<code>dictation.ts:21-23</code>（PCM 16kHz 20ms）、<code>voiceSession.ts</code>、<code>MAX_CONVERSATION_TEMPLATE_BYTES = 256 KiB</code> 两处重复定义、导入上限 32/64/128/512 MiB 及 10+ 处分页/超时常量分散各处。</li>
+            </ul>
+          </div>
+          <div>
+            <h3>绕过皮肤 CSS Token 的硬编码色值（影响白标换肤）</h3>
+            <ul class="clean">
+              <li><code>src/shared/components/logo-loading/index.module.css:10</code>：<code>#49b7f9</code></li>
+              <li><code>src/shared/components/dot-loading/index.tsx:13-14</code>：<code>#999</code>, <code>#1677ff</code></li>
+              <li><code>src/features/viewers/components/BrowserImageEditor.tsx:198,263</code>：<code>#777</code>, <code>#1677ff</code></li>
+              <li><code>src/features/skills/components/SkillConsole.tsx:1395</code>：<code>#ff7d00</code></li>
+              <li><code>src/features/viewers/components/ContentViewerPanel.tsx:125</code>：<code>#cf1322</code></li>
+              <li><code>src/features/agents/components/AgentEditor.tsx:300</code>：<code>#426c4b</code></li>
+              <li><code>src/app/layout/TopNav.tsx:71,106,113</code>：<code>#3e1120</code>, <code>#2f7c49</code>, <code>#cf5f18</code></li>
+              <li><code>src/features/timeline/components/ToolPill.tsx:554-557</code>：<code>#194d35</code>, <code>#7a5600</code>, <code>#56121c</code></li>
+              <li><code>src/features/usage/components/UsageStackedMetrics.tsx:50-61</code>：<code>#22a06b</code>, <code>#3569f6</code>, <code>#9254de</code></li>
+              <li><code>src/features/source/components/source-score/index.tsx:17,22</code>：<code>#d4ebff</code>, <code>#1e66d9</code>, <code>#3087ff</code></li>
+              <li><code>src/features/timeline/components/ConversationWatermark.tsx:48</code>：<code>fill="#7a7a7a"</code></li>
+              <li><code>mermaidStyle.ts:40-41</code>、<code>debugPanelModel.ts:14-28</code>、<code>terminalTheme.ts:7-45</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>1.4 绕过 i18n 的硬编码文案与 <code>scripts/check-i18n.js</code> 盲区</h2>
+        <div class="callout warn">
+          <strong><code>scripts/check-i18n.js</code> 的 5 个扫描盲区</strong>（<code>npm run check:i18n</code> 通过但实际漏网）：
+          ① 只扫 <code>src/**/*.{ts,tsx}</code>，忽略 <code>public/*.html</code> 与 <code>manifest.template.json</code>；
+          ② L278 跳过属性里的单单词英文（如 <code>label: "Standard"</code>）；
+          ③ L209-239 不覆盖 <code>|| "Plain Text"</code>、三元表达式、普通 helper 返回值与 <code>this.fail("...")</code>；
+          ④ L262 对 <code>arguments.slice(1)</code> 叶节点不递归；
+          ⑤ L280 跳过所有 <code>http</code> 开头属性。<code>scripts/i18n-han-allowlist.json</code> 无汉字，但 10 条英文白名单里藏了 <code>http://127.0.0.1:3210</code>。
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>位置</th><th>绕过 i18n 的硬编码文案</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>public/conversation-export.html:2,24,43</code></td><td>写死 <code>lang="zh-CN"</code>、<code>&lt;title&gt;Conversation Snapshot&lt;/title&gt;</code>、<strong>中文加载提示 <code>&lt;p&gt;正在准备对话内容…&lt;/p&gt;</code></strong>（英文 locale 导出打开加载期显示中文）。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>src/features/voice/lib/voiceSession.ts:58,64,80,84,87,97,107,150,158,160,186</code><br><code>voiceAudioCapture.ts:25,34,91,95</code><br><code>voiceAudioPlayer.ts:29,51,54,77</code><br><code>voiceChatAudio.ts:19</code></td><td><strong>20 条直接写入 <code>VoiceChatState.error</code> 渲染给用户的硬编码英文错误</strong>（<code>"Voice handshake timed out"</code>、<code>"Voice connection failed"</code>、<code>"Voice disconnected. Reconnect to start a new session."</code>、<code>"Microphone recovery timed out"</code>、<code>"Audio playback requires a user gesture"</code> 等）。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>public/visualization/example.html</code></td><td>随生产包发布的静态页全篇硬编码中文，并内嵌 <code>participant AP as Agent Platform</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>SkillConsole.tsx:425,443,449,1468</code> &amp; <code>SkillDetailView.tsx:254-255</code><br><code>ConnectorConfigEditor.tsx:119</code><br><code>modelOptions.ts:80</code><br><code>ConversationExportDocument.tsx:95</code><br><code>WebClientRenderError.tsx:51</code><br><code>viewDocument.ts:120-134</code></td><td>硬编码英文 UI：<code>"Plain Text"</code> / <code>"Binary"</code>、<code>"VIEW · HTML / QLC"</code>、<code>"Standard"</code>、<code>alt || "image"</code>、<code>"Unknown rendering error"</code>、QLC 兜底文案（<code>JSON object required</code> / <code>Unsupported VIEW renderer</code> / <code>VIEW response has no content</code>）。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>desktopNewChat.ts</code>、<code>desktopNativeShare.ts</code>、<code>desktopLocalPathReveal.ts</code>、<code>desktopCurrentResourceAction.ts</code>、<code>desktopAgentConfiguration.ts</code>、<code>desktopConnectorConfiguration.ts</code>、<code>desktopCreationOptions.ts</code>、<code>useAgentAvailability.ts:40</code>、<code>copy.ts:63</code></td><td>20+ 条 Desktop Bridge 与可用性检查 reject 英文错误（如 <code>"Desktop sharing is unavailable"</code>、<code>"Agent check timed out"</code>、<code>"desktop clipboard copy failed"</code>）。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: BRAND ==================== -->
+    <section class="section" data-section="brand">
+      <div class="card">
+        <h2>2.1 旧品牌 <code>zenmind</code> 全仓残留清单</h2>
+        <p class="card-desc">核查确认：代码与脚本中<strong>无</strong> <code>OpenClaw</code>、<code>Antigravity</code>、<code>AGW</code>（<code>AGW</code> 仅残留在 <code>README.md</code> 和 <code>docs/images/agw-webclient-flow.svg</code>）；但旧总品牌 <strong><code>zenmind</code></strong> 仍在生产、脚本与测试中多处残留。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>作用域</th><th>精确位置</th><th>残留证据</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>生产代码（VIEW SDK）</td><td><code>src/shared/utils/viewDocument.ts:14,100-104,171</code></td><td>除 <code>window.viewHost</code> 外，仍向每个 Display VIEW iframe 注入 <code>window.zenmindView = Object.freeze({...})</code> 与 <code>&lt;script data-view-host-sdk="" data-zenmind-view=""&gt;</code>。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>生产代码（终端偏好）</td><td><code>src/features/terminal/lib/terminalPreferences.ts:2,7,25</code></td><td><code>LEGACY_MAC_OPTION_IS_META_STORAGE_KEY = "zenmind.terminal.macOptionIsMeta"</code>（读取并监听旧品牌键，刻意不删旧键）。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>构建校验脚本</td><td><code>scripts/check-agent-webclient-contract.js:19</code></td><td>默认硬编码 <code>../zenmind-desktop/contracts/agent-webclient/agent-webclient-bridge.ts</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>单元测试（5 文件）</td><td><code>TerminalPage.test.tsx:175</code>、<code>terminalPreferences.test.ts:39</code>、<code>viewDocument.test.ts:30,35,103</code>、<code>VisionRecognizeCard.test.ts:356</code>、<code>visionRecognizeDisplay.test.ts:246</code></td><td>前 3 个测旧兼容；后 2 个错误夹具硬编码 <code>/zenmind-env/chats/c1/1.jpg</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2.2 品牌与产品称呼分裂（Brand 不分核心表）</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>对象</th><th>并存称呼</th><th>精确位置与问题</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0">
+                <td><span class="badge badge-p0">P0</span></td>
+                <td><strong>本客户端自身</strong>（8 种称呼）</td>
+                <td><code>智能助理</code> / <code>AGENT Webclient</code> / <code>Agent WebClient</code> / <code>agent-webclient</code> / <code>AGENT Web 客户端</code> / <code>AGW Web Client</code> / <code>agent-app</code> / <code>ai-chat</code></td>
+                <td>
+                  • <code>scripts/release-assets/program/manifest.template.json:3-6</code>：<code>id: "agent-webclient"</code>，<code>name</code> 却硬编码中文产品名 <strong><code>"智能助理"</code></strong>，<code>description</code> 又叫 <code>AGENT Web 客户端</code>。<br>
+                  • <code>runtimeConfig.ts:10-18</code> 拼出 <code>AGENT Webclient</code>（全大写+小写 c）；<code>agentWebclientBridge.ts</code> 与 HTTP Header <code>X-Agent-WebClient-Device-Id</code> 用驼峰 <code>Agent WebClient</code>；<code>package.json:5</code> 叫 <code>AGENT protocol debugging web client</code>。<br>
+                  • <code>README.md:1,3,5,109,229</code> 与 <code>docs/images/agw-webclient-flow.svg</code> 仍叫 <code>AGW Web Client</code>。<br>
+                  • 主应用缺失基于 <code>BRAND_ID</code> 的 Logo 与 Favicon（<code>public/index.html</code> 无 icon，侧栏纯文字），仅导出/分享页独有一套 <code>/assets/conversation-export/brand/{id}/icon.png</code> 与 <code>openScheme://open</code>。
+                </td>
+              </tr>
+              <tr data-sev="P0">
+                <td><span class="badge badge-p0">P0</span></td>
+                <td><strong>内部技术名泄露至终端 i18n</strong></td>
+                <td><code>agent-platform</code> / <code>Desktop v1</code> / <code>desktop.display</code></td>
+                <td>
+                  • <code>zh-CN.ts:2839</code> &amp; <code>en-US.ts:2693</code> 直接把内部仓库名 <code>agent-platform</code> 暴露给用户；<br>
+                  • <code>zh-CN.ts:587,594</code> &amp; <code>en-US.ts:579,583</code> 暴露 <code>Desktop v1</code>（实际已是 <code>1.1</code>）；<br>
+                  • <code>zh-CN.ts:3038</code> &amp; <code>en-US.ts:2886</code> 暴露内部命令 <code>desktop.display</code>。
+                </td>
+              </tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><strong>Desktop 宿主</strong>（4 种混用）</td><td><code>Desktop</code> / <code>桌面端</code> / <code>桌面应用</code> / <code>桌面</code></td><td><code>zh-CN.ts</code> 同一文件内 4 种混用（L587/1437/2550/2758）；<code>en-US.ts</code> 混用 <code>Desktop</code> 与 <code>desktop app</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><strong>Platform 后端</strong>（4 种 + 中英错位）</td><td><code>Platform</code> / <code>平台</code> / <code>智能体平台</code> / <code>agent-platform</code></td><td><code>zh-CN.ts</code> 4 种混用；<code>toolSource.platform</code> 中文为 <code>"内置"</code>（<code>zh-CN.ts:1312</code>），英文却是 <code>"Platform"</code>（<code>en-US.ts:1246</code>）。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><strong>Gateway &amp; Copilot</strong></td><td><code>Agent Gateway</code> / <code>Gateway</code> / <code>Bot Gateway</code>；<code>Copilot</code> / <code>副驾</code></td><td><code>zh-CN.ts:947</code> 称 <code>Agent Gateway</code>、L2380 称 <code>Gateway</code>，<code>.env.example:18</code> 称 <code>Bot Gateway</code>；<code>zh-CN.ts:1068</code> 称 <code>Copilot</code>、L1577 称 <code>副驾</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2.3 基础设施前缀与命名空间分裂（存储 / 全局变量 / Bridge / Header / DOM）</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>基础设施层</th><th>风格数</th><th>分裂清单与突出问题</th></tr></thead>
+            <tbody>
+              <tr data-sev="P1">
+                <td><span class="badge badge-p1">P1</span></td>
+                <td><code>localStorage</code> / <code>sessionStorage</code> / IDB</td>
+                <td><strong>5 套前缀</strong></td>
+                <td>
+                  1. <code>agent-webclient.*</code> 点号（19 处：<code>accessToken</code>, <code>appAccessToken</code>, <code>appearance.v1</code>, <code>locale</code>, <code>composer-access.v3</code>, <code>composer-model.v1</code> 等）<br>
+                  2. <code>agent-webclient:*</code> 冒号（8 处：<code>left-sidebar-width</code>, <code>right-sidebar-width</code>, <code>general-agent-key</code>, <code>btw:v2</code>, <code>sidebar-order:v1</code> + 3 个 BroadcastChannel）<br>
+                  3. <code>agent:*</code>：<code>WorkerNavigator.tsx:213</code> <code>agent:show-bots</code> —— <strong>全仓只读不写，无任何 UI 写入入口</strong><br>
+                  4. <code>zenmind.*</code>：<code>terminalPreferences.ts:2</code> <code>zenmind.terminal.macOptionIsMeta</code><br>
+                  5. <strong>无命名空间前缀</strong>：<code>ViewEmbed.tsx:110</code> <code>sessionStorage</code> 键 <code>"view-write:..."</code>
+                </td>
+              </tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>window</code> / <code>globalThis</code> 变量</td><td><strong>5 套前缀</strong></td><td><code>__AGENT_WEBCLIENT_*__</code>（11 个）、<code>__DESKTOP_*__</code>（3 个）、旧称无尾下划线 <code>__AGENT_APP_ACCESS_TOKEN</code> / <code>__AGENT_APP_AUTH_CONTEXT</code>（2 个）、<code>__WEBCLIENT_BUILD__</code>（1 个，缺 <code>AGENT_</code>）、<code>window.viewHost</code> &amp; <code>window.zenmindView</code>（2 个）。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>Desktop Bridge <code>postMessage</code> 通道</td><td><strong>6 套风格</strong></td><td><code>desktop:agent-webclient:*</code>（13+）、<code>desktop:service-webview:*</code>（6）、旧称 <code>desktop:agent-app-clipboard:*</code> / <code>desktop:agent-auth:*</code>、<code>desktop:native-share/dialog/shell/screenshot:*</code>、点号 <code>desktop.fileSave</code> / <code>desktop.terminal.*</code>、无前缀 camelCase <code>connectorAuth.browser</code> / <code>desktopRouteChanged</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>HTTP Header / DOM / 构建元文件</td><td><strong>多套大小写</strong></td><td><code>X-Agent-WebClient-Device-Id</code> vs <code>X-Webclient-Local</code> / <code>X-Webclient-Token</code> &amp; <code>/__webclient_local__/files</code>；<code>data-zenmind-view</code> vs <code>data-webclient-render-error</code> vs <code>data-agent-*</code>；<code>.webclient-build-source.json</code> vs <code>.agent-webclient-dependencies.json</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: LEGACY ==================== -->
+    <section class="section" data-section="legacy">
+      <div class="card">
+        <h2>3.1 确认已废弃 / 死代码 / 空转状态机（可直接清理）</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>废弃项</th><th>精确位置</th><th>核验依据</th></tr></thead>
+            <tbody>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>空转 3 秒 Artifact 自动折叠定时器</td><td><code>artifactsState.ts:27-54</code>、<code>app/state/constants.ts:1</code>、<code>reducerUi.ts:27-28</code>、<code>useConversationEventHandler.ts:222-242,795</code></td><td>每次收到 <code>artifact.publish</code> 都启动 3 秒 <code>setTimeout</code> 修改 <code>artifactExpanded</code>/<code>artifactManualOverride</code>，<strong>全仓无任何 UI 读取</strong>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>废弃的 <code>/remember</code> 与 <code>/learn</code> 后台命令</td><td><code>appChromeState.ts:7</code>、<code>useComposerSend.ts:87-91</code>、<code>ComposerArea.tsx:776-777,828-831</code>、<code>UserBubble.tsx:9</code>、<code>TimelineRow.tsx:252-260</code>、<code>slashCommands.ts:350-351</code>、<code>timelineDisplay.ts:484-485</code>、<code>zh-CN/en-US.ts</code> 4 条文案、<code>endpoints.ts:12</code></td><td><code>BackgroundCommandType</code> 仅剩 <code>"compact"</code>；4 个 <code>remember/learn</code> props 传进 <code>useComposerSend</code> 从未消费。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>旧 <code>action.*</code> 与 <code>pendingTools</code> 协议状态</td><td><code>eventProcessor.ts:106</code>、<code>eventProcessorTool.ts:580-582</code>、<code>toolsState.ts:24-42,112-173</code>、<code>conversationSession.ts:42-45,194-197</code>、<code>reducerConversation.ts:257,349-352</code></td><td><code>if (type.startsWith("action.")) return commands;</code> 纯空转；<code>pendingTools</code>/<code>actionStates</code>/<code>executedActionIds</code> 及 3 个 action 生产零读写，每次切会话却反复克隆/重置。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>前 React / 前 Timeline 死字段</td><td><code>timelineState.ts:214-227,250-252</code>、<code>conversationState.ts:39-40,71-72,85-86</code>、<code>reducerConversation.ts:287-293</code>、<code>selectors.ts:37-38</code></td><td><code>timelineDomCache</code>、<code>renderQueue</code>、<code>timelineNodeByMessageId</code>、<code>messagesById</code>、<code>messageOrder</code> 生产零读写。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>旧 <code>EmbeddedViewport</code> 与 <code>viewports</code> 过滤</td><td><code>timelineState.ts:75-86,211</code>、<code>conversationSession.ts:114-116</code>、<code>agentRefresh.ts:15-18</code></td><td><code>EmbeddedViewport</code> 仅被死拷贝；<code>affectsAgentCatalog</code> 仍过滤已不存在的 <code>reason !== "viewports"</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>只写不读 UI 状态 &amp; 零 dispatch Action</td><td><code>planState.ts:27,35,58</code>、<code>workerState.ts:56,62,87,93,114,138</code>、<code>actions.ts:49</code>、<code>composerState.ts:40</code>、<code>toolsState.ts:122</code>、<code>conversationState.ts:69</code></td><td><code>planManualOverride</code>（只写不读）、<code>workerChatPanelCollapsed</code>（永远写 <code>true</code>）、<code>chatFilter</code>（硬编码 <code>""</code>）；零 dispatch：<code>CLEAR_CONVERSATION_OVERVIEW</code>、<code>REMOVE_PENDING_STEER</code>、<code>SET_ACTIVE_AWAITING</code>、<code>TOGGLE_RUN_DOWNVOTE</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>废弃静态资源 <code>public/default-skill.png</code></td><td><code>public/default-skill.png</code>、<code>webpack.config.js:256-259</code>、<code>webpack.config.test.ts:319-324</code></td><td><code>src/</code> 0 引用（<code>SkillIcon.tsx</code> 已改 MaterialIcon <code>"bolt"</code>），却每次拷贝至生产 <code>dist/</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>单边死链 CustomEvent</td><td><code>useConversationWsRuntime.ts:901-904</code><br><code>WorkerNavigator.tsx:432-439</code></td><td><code>agent:chat-runtime-updated</code> 只发不收（每次 WS 推送都派发，0 监听者）；<code>agent:open-worker-history</code> 只收不发（0 派发者）。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>未使用的 API 端点与封装</td><td><code>endpoints.ts:403,868,1144</code>、<code>requests/connectors.ts:49,151</code>、<code>requests/chats.ts:117</code>、<code>dto/chats.ts:2</code></td><td>0 调用端点：<code>connectorDisconnect</code>、<code>voiceWs</code>；0 生产调用：<code>setAdminAgentConnector</code>、<code>getConnectorConnections</code>、重复 <code>requests/chats.ts#getBuiltinView</code>；未用参数 <code>GetChatsOptions.primary</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3.2 历史兼容债务 &amp; 指定废弃协议核验表</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>兼容债务 / 排查项</th><th>当前状态</th><th>精确位置与说明</th></tr></thead>
+            <tbody>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>FrontendToolContainer</code> 旧 iframe 沙箱</td><td>历史兼容债</td><td><code>constants.ts:6</code> (<code>FRONTEND_VIEWPORT_TYPES</code>)、<code>FrontendToolContainer.tsx:218-225</code> 仍用宽松 <code>sandbox="allow-scripts allow-popups allow-same-origin"</code>（新 VIEW 仅 <code>allow-scripts</code>）。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>废弃路由别名 <code>/mcp-servers</code></td><td>历史兼容债</td><td><code>src/app/App.tsx:220-234</code>、<code>pages/connectors/index.tsx:10,13</code>（站内无入口，仅留作旧书签兼容）。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>tool.wait.update</code> / 旧 <code>skill.name</code> / <code>REACT|ONESHOT</code> / <code>type:"coder"</code></td><td>保留兼容层</td><td><code>platformFrameCodec.ts:89</code>、<code>conversationPayload.ts:99</code>、<code>skillDisplayName.ts:3,8</code>、<code>agentDefinition.ts:446-451</code>、<code>agentSelection.ts:126</code>、<code>eventProcessorRun.ts:48-53</code>、<code>chatSummaryLive.ts:72-75</code>（L99 <code>rememberedAgentKey</code> 死变量）、<code>connectorCredentials.ts:21-25</code>、<code>generalChatPreview.ts:16-39</code>、<code>platformRunTransport.ts:248-253</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>偏好迁移 / 旧 <code>openResource</code> / <code>chat.primary</code> 读路径</td><td>保留兼容层</td><td><code>composerAccessLevel.ts:160-175</code> (v3→v2)、<code>terminalPreferences.ts:2,25</code> (<code>zenmind.*</code>)、<code>openTarget.ts:667-687</code>、<code>useAgentInteraction.ts:33</code> / <code>useMessageActions.ts:488</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-neutral">刻意保留</span></td><td>QLC JSON 兜底 &amp; 防御性拒绝器</td><td>预期设计</td><td><code>viewDocument.ts:115-133</code>、<code>ConnectorConfigEditor.tsx:119</code>；防御性拒绝：<code>isLegacyResourceUrl</code>、<code>LEGACY_DESKTOP_PUSH_TYPES</code>、<code>parseDetailSlashInput</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-ok">已清净</span></td><td><code>viewport-servers</code> / <code>tts-voice</code> / Compact 旧字段 / KBase <code>editable</code> / Detail <code>none|full</code> / <code>TODO|FIXME</code></td><td>已彻底清理</td><td>全仓无残留实现，仅剩防回归测试与历史导出表 1 条 <code>kbase_refresh</code> 标签；全仓 0 个 <code>TODO/FIXME/@deprecated</code> 注释。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-ok">活跃</span></td><td><code>BACKEND_MODE=gateway</code> / <code>src/chat-element/</code> / <code>src/export/</code> / 直达路由</td><td>活跃维护中</td><td>Gateway 覆盖 14 个模块；<code>&lt;ai-chat&gt;</code> 给 Agent Lab 用；<code>src/export/</code> 为独立分享包（注意 <code>conversation-export.html</code> 混用 meta <code>v2</code> 与 marker <code>V1</code>）；<code>/mailbox</code>、<code>/explain/:chatId</code>、<code>/chat-preview/:chatId</code> 为有意保留的直达/宿主路由。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2 依赖</span></td><td><code>package.json</code> 极窄/潜在冗余包</td><td>可精简</td><td>0 个完全未导入包；但 <code>lodash</code> + <code>@types/lodash</code> 仅 3 处用 <code>debounce</code>；<code>marked</code> 仅 <code>timelineTextSearch.ts:7</code> 用 1 次；<code>autoprefixer</code> 在 Tailwind v4 下冗余；<code>@ant-design/cssinjs</code> 仅 <code>src/chat-element/</code> 使用。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: REDUNDANT ==================== -->
+    <section class="section" data-section="redundant">
+      <div class="card">
+        <h2>4.1 孤立文件、空目录、空壳文件与僵尸导出</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>分类</th><th>精确路径与符号</th><th>验证结果</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td>完全 0 引用死文件/空目录（5 项）</td><td>1. <code>src/features/source/components/source-score/index.module.css</code><br>2. <code>public/default-skill.png</code><br>3. <code>scripts/release.sh</code><br>4. <code>scripts/release-assets/program/README.txt</code><br>5. <code>src/shared/icons/agent-icons/</code>（空目录）</td><td>生产 0 引用、测试 0 引用（仅 <code>default-skill.png</code> 被 webpack 盲拷与单测断言）。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>仅测试 / 仅 QA 引用（生产不可达）</td><td>1. <code>src/shared/data/desktop/desktopLocalPathReveal.ts</code>（仅 2 个测试引用）<br>2. <code>src/features/kbases/components/KBaseSelectionTags.tsx</code>（仅 <code>qa/kbase-composer-preview.tsx</code> + 1 测试）<br>3. <code>src/features/agents/lib/agentCreate.ts</code>（90% 已死：<code>AgentProjectType</code> 0 引用，2 个 <code>build*CreateRequest</code> 仅测试引用，仅剩 3 行 <code>workspaceNameFromPath</code> 透传）<br>4. <code>public/visualization/example.html</code>（仅 QA 引用，却随生产包发布）</td><td>主应用 <code>src/app/index.tsx</code> 完全不可达。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>100% 0 引用死导出 &amp; 未使用图标</td><td><code>theme.ts:3,12,16</code>（<code>readThemeParam</code>/<code>writeStoredThemeMode</code>/<code>applyThemeModeToDocument</code>）、<code>platformTime.ts:216</code>（<code>formatPlatformReadableTime</code>）、<code>safeJsonParse.ts:21</code>（<code>isObjectJson</code>）、<code>fileAddress.ts:172</code>（<code>formatChatFileAddress</code>）、<code>resetTerminalActivityForTests</code>、<code>resetClientDeviceIdForTests</code>、<code>release-common.sh:16</code>（<code>require_dir</code>）；<strong>7 个未用 Material Icon</strong>：<code>book_ribbon</code>, <code>conditions</code>, <code>egg_face</code>, <code>person_search</code>, <code>redo</code>, <code>two_pager_store</code>, <code>power</code>。</td><td>全仓无生产消费（<code>power</code> 仅图标注册测试引用）。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td>仅测试引用的僵尸导出（30+ 处）</td><td><code>wsClientSingleton.ts:98,102,144</code>（整套僵尸 <code>getWsClientAccessToken</code>/<code>subscribeWsClient</code>/<code>scheduleDestroyWsClient</code> 延迟销毁状态机）、<code>fetchAdminSkillIcon</code>、<code>selectProjectFolder</code>、<code>parseDesktopUserInfoMessage</code>、<code>AGENT_CONSOLE_ADMIN_LIST_ROUTE</code>、<code>getAttachmentIconName</code>、<code>getFileIcon</code>、<code>automationSourcePath</code>、<code>buildPinnedChatMove</code>、<code>shouldLoadComposerAgentDetails</code>、<code>normalizeGreetings</code>/<code>pickRandomGreeting</code>、<code>cloneConversationSnapshot</code>、<code>getEventRowGroupClass</code>/<code>resolveDebugEventTarget</code>、<code>registryDetailToListItem</code>、<code>terminalBusyAgentKeysFromStatusEvent</code>/<code>terminalAgentKeysFromStatusEvent</code>、<code>readToolOutputTerminalText</code>、<code>canExpandToolPill</code>/<code>getToolPillDurationText</code>、<code>buildCancelAwaitingSubmitPayload</code>、<code>resolvePlanOptions</code>、<code>reduceActiveAwaiting</code>、<code>getAwaitingRenderMode</code>/<code>isAwaitingFrameCloseMessage</code>、<code>readViewerResourceText</code>、<code>extractChatsFromAgents</code>、<code>MATERIAL_ICON_NAMES</code>/<code>resolveMaterialIconName</code>。</td><td>另有 ~144 处仅内部使用却多余加 <code>export</code> 的值与 399 处 0 引用 <code>export type/interface</code>；全仓无大段注释死代码。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>纯透传空壳与双入口</td><td><code>features/artifacts/hooks/useDesktopArtifactDrag.ts</code>（1 行）、<code>features/composer/lib/queryRouting.ts</code>（3 行）、<code>shared/ui/MaterialIcon.tsx</code>（与 <code>shared/icons/material/index.ts</code> 双入口）、4 个无逻辑 Tab 包装（<code>OverviewTab</code>/<code>SourceDetailTab</code>/<code>DebugTab</code>/<code>PlanningPreviewTab</code>）。</td><td>同一能力在多处形成分裂导入路径。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>4.2 重复实现十大重灾区 &amp; 样式 / 类型 / 脚本冗余</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>重复类别</th><th>重复规模</th><th>详细位置与问题</th></tr></thead>
+            <tbody>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>Plain Object 类型守卫</td><td><strong>35+ 处</strong></td><td><code>isObjectRecord</code>(13)、<code>isRecord</code>(10)、<code>record</code>(9)、<code>asRecord</code>(2)、<code>objectRecord</code>(2)、<code>readObjectValue</code>(1)，而 <code>safeJsonParse.ts:21 isObjectJson</code> 却 0 引用。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>Desktop Bridge RPC 样板 &amp; <code>createRequestId</code></td><td><strong>12+ 处 RPC / 30+ 处 ID</strong></td><td><code>desktopAgentConfiguration.ts</code> 与 <code>desktopConnectorConfiguration.ts</code> 几乎 100% 孪生；12 个 <code>desktop*.ts</code> 反复手写 <code>requestId + listener + timeout + cleanup</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>CSS <code>@keyframes</code> 重复</td><td><strong>11 份 <code>spin</code> + 7 组动画</strong></td><td><code>globals/base.css:487 ui-spin</code> 已全局存在，另有 10 个 CSS Module 重复声明 360° 旋转（<code>AutomationExecutionDrawer</code>, <code>AutomationExecutionHistory</code>, <code>ComposerPresentation</code>, <code>EngineSessionControls</code>, <code>MemoryConsole</code>, <code>GlobalSearchPanel</code>, <code>PrimaryChatNavigation</code>, <code>WorkerChatPreviewItem</code>, <code>WorkerNavigator</code>, <code>logo-loading</code>）；另 <code>status-pulse</code>(3)、<code>fade-in</code>(3)、<code>fade-slide-in</code>(2)、<code>node-rise</code>(2)、<code>shimmer</code>(2) 等亦重复。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>字节大小 / 路径 / CSS Module / 错误提取 / JSON</td><td><strong>8 / 10+ / 7 / 8+ / 64 处</strong></td><td>3 处逐字复制 <code>formatSize</code>（超 1MB 仍显示 KB）+ 5 套 <code>formatBytes/FileSize</code>；已有 <code>pathNameFromPath</code> 与 <code>bindCssModuleClasses</code> 仍重写 10+ 处 basename 与 7 处 <code>withModuleClass(es)</code>；8+ 处 <code>errorMessage/asError</code>；<code>safeJsonParse</code> 仅用 1 处而 64 处手写 <code>JSON.parse</code>；<code>terminal/hostAdapter.ts:130</code> 未复用 <code>webClipboard.ts</code>；<code>btwPersistence.ts:22</code> 名叫 <code>getSessionStorage()</code> 却读 <code>local</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>图表拖拽平移克隆 &amp; 内联 SVG 重复</td><td><strong>55 行克隆 + 7 个 SVG</strong></td><td><code>MarkdownMermaid.tsx:57-64,267-327</code> 完整克隆同目录 <code>useDiagramPan.ts</code>；<code>ViewHeader.tsx:32-77</code>(5 个)、<code>WorkerChatPreviewItem.tsx:46</code>、<code>FailedSubmissions.tsx:13</code> 手写内联 SVG 重复已有 <code>MaterialIcon</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>shared/components/</code> 与 <code>shared/ui/</code> 分裂 + <code>file-icon</code> 废映射</td><td><strong>2 套目录 + 56 条废映射</strong></td><td><code>shared/components/</code>（5 目录）未在 <code>AGENTS.md</code> 约定，<code>dot-loading</code>/<code>logo-loading</code> 仅被 <code>ConnectedConversationStage.tsx</code> 单点消费；<code>file-icon/index.tsx</code> 有 56 条废映射到默认 <code>fileSvg</code> 且 <code>gitignore/gitattributes</code> 不可达；<code>dot-loading:23</code> 会拼出 <code>"undefined"</code> className。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td>重复 DTO / 接口与单文件目录 <code>shared/types/</code></td><td><strong>10+ 组类型重复</strong></td><td><code>agentEvents.ts:182-217</code> 与 <code>dto/chats.ts:45-82</code> 整套双写 4 个 Usage 接口；<code>OverviewFileChangeItem</code> ↔ <code>FileChangeSummary</code>、<code>PlanItem</code> ↔ <code>AIPlan</code>、3 套 <code>PushFrame</code>、<code>AdminRegistryDiagnostic</code> ↔ <code>AdminAgentDiagnostic</code>、12 处手写 <code>TranslateFn</code>；<code>shared/types/</code> 仅 1 个 12 行文件。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>scripts/</code> 发布漂移与导出脚本重复</td><td><strong>sh vs ps1 漂移 + 4 份 <code>walkFiles</code></strong></td><td><code>release-program.ps1</code> 会执行部署自测、<code>Test-Bundle</code> 结构校验并产 <code>.sha256</code>，<code>release-program.sh</code> 全部缺失；<code>conversation-export</code> 脚本群复制了 4 份 <code>walkFiles/filesUnder</code> 与 2 份 sha 摘要工具。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: DOCS ==================== -->
+    <section class="section" data-section="docs">
+      <div class="card">
+        <h2>5.1 <code>AGENTS.md</code>、<code>README.md</code> 与 <code>manifest.template.json</code> 脱节</h2>
+        <div class="grid-2">
+          <div>
+            <h3><code>AGENTS.md</code>（8 类实质不一致）</h3>
+            <ul class="clean">
+              <li><span class="badge badge-p0">P0</span> <strong>虚假依赖</strong>（L35）：声称使用 <code>@ant-design/x</code>，<code>package.json</code> 未安装（仅 <code>@ant-design/x-markdown</code>）。</li>
+              <li><span class="badge badge-p0">P0</span> <strong>已删接口</strong>（L104）：列出 <code>GET /api/data</code>，160 个端点中不存在。</li>
+              <li><span class="badge badge-p0">P0</span> <strong>不存在的目录</strong>（L54, L80）：声称 <code>src/app/</code> 含 <code>modals/</code> 与 <code>effects/</code>（<code>check-feature-boundaries.js:98</code> 亦留着历史规则）。</li>
+              <li><span class="badge badge-p1">P1</span> <strong>遗漏 23/44 个 feature 目录</strong>（L56-71）：漏 <code>artifacts, auth, btw, catalog-order, composer, display, execute, kbases, mailbox, plan, project, resource-assistant, search, selection, settings, skills, tasks, terminal, tools, usage, voice, web-preview, workers</code> 及 <code>src/export/</code>、<code>src/chat-element/</code>。</li>
+              <li><span class="badge badge-p1">P1</span> <strong>规范自相矛盾</strong>：L251 称“主要对话导航仅作用于 <code>mode=GENERAL</code>”，与 L8 及代码 <code>primaryChatIntent.ts:1-3</code>（仅 <code>mode === "BOT"</code>）冲突。</li>
+              <li><span class="badge badge-p1">P1</span> <strong>版本与入口 CSS 过时</strong>：L56 写 <code>appearance v1</code>（代码强校验 <code>"1.1"</code>）；L130 称 <code>index.tsx</code> 只引 <code>globals.css</code>（还引 <code>overlayScrollbars.css</code> 与 <code>katex.min.css</code>）。</li>
+              <li><span class="badge badge-p2">P2</span> <strong>严重碎片化与重复</strong>：顶部堆叠 5 段、底部平铺 20 段补丁；L245/L251、L106/L239、L213-229 多处直接重复。</li>
+            </ul>
+          </div>
+          <div>
+            <h3><code>README.md</code>、<code>docs/images/</code> 与 <code>manifest.template.json</code></h3>
+            <ul class="clean">
+              <li><span class="badge badge-p1">P1</span> <strong>旧名 <code>AGW Web Client</code></strong>：<code>README.md:1,3,5,109,229</code> 及 <code>agw-webclient-flow.svg</code>。</li>
+              <li><span class="badge badge-p1">P1</span> <strong><code>make release</code> 说明错误</strong>（L195-200）：声称默认产双平台包，实际 <code>release-common.sh:155</code> 默认仅产当前主机单包。</li>
+              <li><span class="badge badge-p1">P1</span> <strong>配置表漏 4 项 / 代理表漏 2 条</strong>：配置表漏 <code>DICTATION_ENABLED</code>、<code>PRODUCT_DOWNLOAD_PAGE_URL</code>、<code>FORBIDDEN_BRAND_TERMS</code>、<code>DESKTOP_APP</code>；代理表漏 <code>/api/dictation/ws</code> 与 <code>/api/terminal/ws</code>。</li>
+              <li><span class="badge badge-p1">P1</span> <strong>全部 9 张图停留在 2026-07-07</strong>：<code>agw-webclient-flow.svg</code> 缺现行架构；<code>business-viewport.png</code> 仍用已淘汰的 <code>viewport</code> 文件名。</li>
+              <li><span class="badge badge-p1">P1</span> <strong><code>manifest.template.json:79-100</code> 路由滞后</strong>：<code>spaRoutes</code> 遗漏 <code>App.tsx</code> 中的 8 条顶层路由（<code>/registries</code>, <code>/kbases</code>, <code>/connectors</code>, <code>/mcp-servers</code>, <code>/skills</code>, <code>/mailbox</code>, <code>/archives</code>, <code>/mobile</code>）。</li>
+              <li><span class="badge badge-p2">P2</span> <strong>皮肤版本与目录树过时</strong>：L11 写 <code>Desktop v1 ZIP</code>（现为 <code>1.1</code>）；目录树漏 <code>src/chat-element/</code> 与 <code>qa/</code>；结尾逐字复制 <code>AGENTS.md</code>。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>5.2 全部 35 篇 <code>docs/*.md</code> vs 代码直接冲突清单（15 处实证）</h2>
+        <p class="card-desc">索引 35/35 命中、锚点 0 断链、npm/make 命令 0 失效；但存在 <code>62-</code> 重号（Automation 与 知识库中心）、跳号 <code>02/31/40/43/44</code>、过时文件名 <code>70-语音输入ASR与TTS.md</code>、引用不存在的“执行测试专题”（<code>docs/24:67</code>）及 15 处事实偏差：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>级别</th><th>文档位置</th><th>文档声称</th><th>代码实际（已核实）</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0"><td>1</td><td><span class="badge badge-p0">P0</span></td><td><code>docs/01:48,115</code> &amp; <code>docs/92:164,334</code></td><td>保留 <code>/selection-explain/:chatId</code> 为同页别名</td><td><code>App.tsx:284</code> 仅注册 <code>/explain/:chatId</code>；<code>App.routing.test.ts:146</code> <strong>明文断言 <code>/selection-explain/:chatId</code> 不存在</strong>。</td></tr>
+              <tr data-sev="P1"><td>2</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/23:62</code></td><td><code>/api/agent.skills</code> 为 <code>{id,displayName}[]</code></td><td><code>dto/agents.ts:62-64</code> 实际为 <code>string[]</code>。</td></tr>
+              <tr data-sev="P1"><td>3</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/53:10</code></td><td><code>GET /api/admin/connectors/skills/detail?id=...&amp;name=...</code></td><td><code>endpoints.ts:392-398</code> &amp; <code>requests/connectors.ts:58-60</code> 实际传参为 <strong><code>skillId</code></strong>。</td></tr>
+              <tr data-sev="P1"><td>4</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/53:7</code></td><td>请求 <code>GET /api/admin/tools</code> 归属 MCP 工具</td><td><code>features/connectors/</code> 对 <code>/api/admin/tools</code> 0 调用（同文 L192 也已改口）。</td></tr>
+              <tr data-sev="P1"><td>5</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/21:13</code></td><td>Team 不展示 Skills；steer 不可带 Skills</td><td><code>useComposerSlash.ts:56</code> 按 <code>interactionConfig</code> 判定；<code>useComposerSend.ts:614</code> steer 携带完整 <code>sendReferences</code>。</td></tr>
+              <tr data-sev="P1"><td>6</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/22:65</code></td><td>划词删除不复用编号</td><td><code>useSelectedTextFragments.ts:81-83</code> 删除后立即重排连续编号。</td></tr>
+              <tr data-sev="P1"><td>7</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/24:7-8</code></td><td><code>+</code> 为 Add/Mode/Skills 分组，含“网盘文件”占位</td><td><code>ComposerAddMenu.tsx:104-116</code> 已重构且彻底移除“网盘文件”。</td></tr>
+              <tr data-sev="P1"><td>8</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/81:70,71,116,142</code></td><td>Memory 走 Frame Port WS；不传 <code>wsSource</code>；manifest 仅 <code>/api</code>+<code>/api/voice</code>；外观 v1；query 须有文字</td><td><code>endpoints.ts:1006-1013</code> Memory 全为 HTTP；<code>CopilotShell.tsx:271</code> 仍读 <code>wsSource</code>；manifest 有 4 条 proxyRoutes；外观 <code>"1.1"</code>；<code>sendEligibility.ts:34</code> 允许纯划词后续 query。</td></tr>
+              <tr data-sev="P1"><td>9</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/60:3</code> &amp; <code>docs/62-知识库:3</code></td><td>Quick Actions 有 4 项（含 Agent）</td><td><code>WorkerQuickActions.tsx:18-31</code> 仅 3 项（<code>automation</code>/<code>kbases</code>/<code>memory</code>），已无 Agent。</td></tr>
+              <tr data-sev="P1"><td>10</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/50:36</code></td><td>顶部依次展示新建对话、知识库、记忆、自动化</td><td><code>WorkerQuickActions.tsx:18-35</code> 上排 <code>automation → kbases → memory</code>，下排独立 <code>newConversation</code>。</td></tr>
+              <tr data-sev="P1"><td>11</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/51:25</code></td><td>仅 <code>/agents</code> 改抽屉，其余管理台保持 28% 上下分栏</td><td>全部 8 个管理台均已接入 <code>MobileSwipeDrawer</code>（<code>MobileLayout.module.css:127-129</code> 也残留过时样式）。</td></tr>
+              <tr data-sev="P1"><td>12</td><td><span class="badge badge-p1">P1</span></td><td><code>docs/62-Automation:14</code></td><td>表单支持编辑 <code>hidden</code> 字段</td><td><code>automationForm.ts:23-38</code> 已无 <code>hidden</code> 字段。</td></tr>
+              <tr data-sev="P2"><td>13</td><td><span class="badge badge-p2">P2</span></td><td><code>docs/11:13,35</code></td><td>flexible voice helper 读 voice 列表；Skill 图标回退 <code>/default-skill.png</code></td><td><code>requests/voice.ts</code> 仅标准 <code>getVoiceCapabilities</code>；<code>SkillIcon.tsx</code> 回退 MaterialIcon <code>bolt</code>。</td></tr>
+              <tr data-sev="P2"><td>14</td><td><span class="badge badge-p2">P2</span></td><td><code>docs/01:15</code></td><td>手机聊天沿用桌面字号行距</td><td><code>MobileLayout.module.css:52-57</code> 明确放大到 17px / 16px / 15px。</td></tr>
+              <tr data-sev="P2"><td>15</td><td><span class="badge badge-p2">P2</span></td><td><code>docs/80:19</code></td><td><code>index.tsx</code> 只引 <code>globals.css</code> 与 <code>overlayScrollbars.css</code></td><td><code>src/app/index.tsx:7-9</code> 还导入 <code>katex/dist/katex.min.css</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details open>
+          <summary>7 处文档间 / 同文档内部自相矛盾汇总</summary>
+          <ul class="clean">
+            <li><code>docs/23:62</code> vs <code>AGENTS.md:213</code> &amp; <code>docs/11:19</code>：<code>/api/agent.skills</code> 类型冲突（代码：<code>string[]</code>）。</li>
+            <li><code>docs/60:3</code> &amp; <code>docs/62-知识库:3</code> vs <code>docs/50:88</code>：Quick Actions 4 项 vs 3 项（代码：3 项）。</li>
+            <li><code>docs/22:65</code> vs <code>docs/81:144</code>、<code>docs/81:142</code> vs <code>docs/22:63</code>：划词重排与纯划词 query 规则互掐。</li>
+            <li><code>docs/53:7</code> vs <code>docs/53:192</code>；<code>docs/53:121</code> vs <code>docs/53:197</code>：同文前后自相矛盾（是否请求 <code>/api/admin/tools</code>、删除连接器是否由平台自动解绑）。</li>
+            <li><code>docs/21:108</code> vs <code>docs/21:134</code>：窗口聚焦是否清除缓存重查 <code>/api/agent</code>（代码以 L134 为准）。</li>
+            <li><code>docs/62-知识库:31</code> vs <code>docs/62-知识库:56</code>：steer 是否携带 <code>kbase</code> 引用（代码以 L31 为准）。</li>
+            <li><code>docs/51:25</code> vs <code>docs/01/52/53/61/62</code>：移动端管理台是否全改为抽屉（代码已全部改抽屉）。</li>
+          </ul>
+        </details>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: PROCESS / QA / TEST ==================== -->
+    <section class="section" data-section="process">
+      <div class="card">
+        <h2>6.1 根目录过程文档、本地磁盘黑洞、<code>public/</code> 与 <code>.gitignore</code></h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>路径</th><th>Git 状态 / 规模</th><th>判定与问题详情</th></tr></thead>
+            <tbody>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>HTML元素批注需求说明.md</code></td><td>已跟踪 · 22.7 KB / 449 行</td><td>2026-10-28 过程 PRD（含未决草稿 D-1~D-7），功能已落地在 <code>htmlElementReview.ts</code> 与 <code>docs/34</code>，全仓 0 引用 → 建议删除或归档仓外。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>design-qa.md</code></td><td>已跟踪 · 13.1 KB / 158 行</td><td>2026-08-25 一次性视觉对比 QA 报告，硬编码本机 <code>/var/folders/55/...</code> 与 <code>/private/tmp/*.png</code>，含过时 198/213 suites 基线，0 引用 → 立即删除。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>diagnostics/</code></td><td>已忽略 · <strong>119 个 UUID 目录 · 13 GB</strong></td><td><code>scripts/webpack-diagnostics.cjs</code> 每次生产构建永久追加 ~133 MB sourcemap（跨 <code>v0.5.10~v0.5.87</code>），无自动清理上限。</td></tr>
+              <tr data-sev="P0"><td><span class="badge badge-p0">P0</span></td><td><code>.gitignore</code>（3 处 Bug）</td><td>已跟踪 · L10-11, L41-47, L50-55</td><td>① 错误忽略已被跟踪的根目录 <code>package-lock.json</code>（历史 <code>!backend/package-lock.json</code>）；② 无效 HTML 注释 <code>&lt;!-- xgraph:start/end --&gt;</code>；③ 白名单 <code>/build/*</code> 漏掉 <code>/build/kbase-composer/</code>、<code>/build/markdown-media/</code>、<code>/build/mobile/</code>。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>docs/92-质量验证-手工测试用例.md</code></td><td>已跟踪 · 78.7 KB / 437 行</td><td>活跃手工回归用例库，但结构腐化：L9 泄露 <code>/Users/linlay/Project/cligrep/cli-mock</code>；<code>## 相关文件</code> 夹在中间并紧跟误贴的孤儿条目 L244-245；重复编号 <code>0.</code> 与多处无标题拼接。</td></tr>
+              <tr data-sev="P1"><td><span class="badge badge-p1">P1</span></td><td><code>public/default-skill.png</code> &amp; <code>public/visualization/example.html</code></td><td>已跟踪 · 4.1 KB / 3.3 KB</td><td>两者 <code>src/</code> 运行时均 0 引用（前者已由 MaterialIcon 替代，后者仅 QA 消费），却都通过 <code>webpack.config.js:257,267</code> 打入生产 <code>dist/</code>。</td></tr>
+              <tr data-sev="P2"><td><span class="badge badge-p2">P2</span></td><td><code>build/</code>、<code>dist/</code>、18 个 <code>.DS_Store</code></td><td>未跟踪 · 7 MB + 70 MB</td><td><code>build/appearance/</code>（4.5 MB）已过期 3 个月；工作区散布 18 个 <code>.DS_Store</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>6.2 <code>qa/</code> 目录全部 35 个文件逐一清单（全部 Git 跟踪，合计 592 KB）</h2>
+        <div class="callout danger">
+          <strong>系统性破损实证：</strong>
+          ① <code>webpack.config.js</code> 在 2026-12-18 把 <code>pdfjs-dist</code> 插入 <code>rules[0]</code>，而 <code>qa/webpack.appearance.cjs:8</code> 与 <code>qa/webpack.management.cjs:8</code> 仍覆写 <code>config.module.rules[0].use = ts-loader</code>，波及 <strong>8/9 个 QA Webpack 配置</strong>；
+          ② <code>tsconfig.json</code> 不检查 <code>qa/</code>，导致 <code>qa/management-routed.ts:4</code>（TS2305：导入已删 <code>getSkillOrder</code>）与 <code>qa/appearance-preview.tsx:104</code>（TS2322：传入已删 <code>onDragOver/onDrop</code>）编译断裂；
+          ③ <code>qa/management-preview.tsx:286</code> 发送旧 <code>schemaVersion: 1</code> 被现行 <code>"1.1"</code> 外观桥静默拒收。
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>分组</th><th>级别</th><th>文件路径</th><th>大小</th><th>最后修改</th><th>引用方与破损/孤立状态</th></tr></thead>
+            <tbody>
+              <tr data-sev="P2"><td>1</td><td>组A·script</td><td><span class="badge badge-ok">保留</span></td><td><code>qa/webpack.conversation-export.cjs</code></td><td>4.6 KB</td><td>2026-12-14</td><td><code>preview:conversation-export</code>；端口 11959 与 #16 冲突</td></tr>
+              <tr data-sev="P2"><td>2</td><td>组A·script</td><td><span class="badge badge-ok">强依赖</span></td><td><code>qa/conversation-export-fixtures.cjs</code></td><td>2.3 KB</td><td>2026-10-19</td><td>被 Jest 单测 <code>conversationPreviewFixtures.test.ts</code> 与模板检查脚本强消费</td></tr>
+              <tr data-sev="P0"><td>3</td><td>组A·script</td><td><span class="badge badge-p0">破损</span></td><td><code>qa/webpack.appearance.cjs</code></td><td>1.5 KB</td><td>2026-10-03</td><td><code>preview/build:appearance</code> 及 5 个子类基类；<strong>L8 <code>rules[0]</code> 错位 Bug</strong></td></tr>
+              <tr data-sev="P0"><td>4</td><td>组A·script</td><td><span class="badge badge-p0">破损</span></td><td><code>qa/appearance-preview.tsx</code></td><td>8.7 KB</td><td>2026-09-14</td><td><strong>TS2322</strong>：L104 传入已删 <code>onDragOver/onDrop</code></td></tr>
+              <tr data-sev="P2"><td>5</td><td>组A·script</td><td><span class="badge badge-neutral">配套</span></td><td><code>qa/appearance-preview.module.css</code></td><td>2.2 KB</td><td>2026-09-10</td><td><code>appearance-preview.tsx</code> 配套样式</td></tr>
+              <tr data-sev="P1"><td>6</td><td>组A·隐藏</td><td><span class="badge badge-p1">隐藏</span></td><td><code>qa/presentation-preview.tsx</code></td><td>5.6 KB</td><td>2026-11-13</td><td>仅 <code>webpack.appearance.cjs:5</code> 隐藏 <code>--env presentation</code> 分支，无 script 无文档</td></tr>
+              <tr data-sev="P0"><td>7</td><td>组A·script</td><td><span class="badge badge-p0">破损</span></td><td><code>qa/webpack.management.cjs</code></td><td>2.2 KB</td><td>2026-10-08</td><td><code>preview:management</code> 与 <code>mobile</code> 基类；<strong>L8 <code>rules[0]</code> 错位</strong> + 指向断裂的 #9</td></tr>
+              <tr data-sev="P0"><td>8</td><td>组A·script</td><td><span class="badge badge-p0">破损</span></td><td><code>qa/management-preview.tsx</code></td><td>3.5 KB</td><td>2026-11-16</td><td><strong>协议失效</strong>：L286/289 发旧 <code>schemaVersion: 1</code> 被 <code>"1.1"</code> 桥拒收</td></tr>
+              <tr data-sev="P0"><td>9</td><td>组A·script</td><td><span class="badge badge-p0">破损</span></td><td><code>qa/management-routed.ts</code></td><td>0.4 KB</td><td>2026-11-16</td><td><strong>TS2305 编译失败</strong>：L4 导出已删除的 <code>getSkillOrder</code></td></tr>
+              <tr data-sev="P2"><td>10</td><td>组A·script</td><td><span class="badge badge-neutral">配套</span></td><td><code>qa/management-push.ts</code></td><td>0.1 KB</td><td>2026-10-08</td><td>空 <code>usePushTransport</code> stub</td></tr>
+              <tr data-sev="P1"><td>11</td><td>组A·script</td><td><span class="badge badge-p1">滞后</span></td><td><code>qa/management-host.html</code></td><td>1.5 KB</td><td>2026-09-10</td><td>导航漏掉后续新增的 <code>kbases</code> 与 <code>memory</code></td></tr>
+              <tr data-sev="P1"><td>12</td><td>组A·script</td><td><span class="badge badge-p1">滞后</span></td><td><code>qa/management-fixtures.cjs</code></td><td>8.6 KB</td><td>2026-11-16</td><td>mock 仍含旧 <code>mode: 'REACT'</code></td></tr>
+              <tr data-sev="P2"><td>13</td><td>组A·script</td><td><span class="badge badge-neutral">配套</span></td><td><code>qa/kbases-fixture.cjs</code></td><td>3.4 KB</td><td>2026-10-08</td><td><code>/api/admin/kbases</code> 内存 fixture</td></tr>
+              <tr data-sev="P2"><td>14</td><td>组A·script</td><td><span class="badge badge-neutral">配套</span></td><td><code>qa/memory-fixture.cjs</code></td><td>3.2 KB</td><td>2026-10-08</td><td><code>/api/memory</code> 内存 fixture</td></tr>
+              <tr data-sev="P2"><td>15</td><td>组B·文档</td><td><span class="badge badge-ok">活跃</span></td><td><code>qa/ai-chat.html</code></td><td>6.4 KB</td><td>2026-12-11</td><td><code>README.md:169</code> 活跃示例（需先 <code>build:ai-chat</code>）</td></tr>
+              <tr data-sev="P1"><td>16</td><td>组B·文档</td><td><span class="badge badge-p1">受损</span></td><td><code>qa/webpack.image-generation.cjs</code></td><td>0.3 KB</td><td>2026-09-21</td><td><code>docs/30:43</code>；继承 <code>rules[0]</code> 错位；端口 11959 冲突</td></tr>
+              <tr data-sev="P1"><td>17</td><td>组B·文档</td><td><span class="badge badge-p1">旧夹具</span></td><td><code>qa/image-generation-preview.tsx</code></td><td>3.2 KB</td><td>2026-09-21</td><td>由 #16 引用</td></tr>
+              <tr data-sev="P1"><td>18</td><td>组B·文档</td><td><span class="badge badge-p1">受损</span></td><td><code>qa/webpack.markdown-html.cjs</code></td><td>0.4 KB</td><td>2026-10-11</td><td><code>docs/80:29</code>；继承 <code>rules[0]</code> 错位；端口 11962 冲突</td></tr>
+              <tr data-sev="P1"><td>19</td><td>组B·文档</td><td><span class="badge badge-p1">旧夹具</span></td><td><code>qa/markdown-html-preview.tsx</code></td><td>1.8 KB</td><td>2026-10-11</td><td>唯一读取 <code>public/visualization/example.html</code> 的文件</td></tr>
+              <tr data-sev="P0"><td>20</td><td>组B·文档</td><td><span class="badge badge-p0">受损+泄露</span></td><td><code>qa/webpack.markdown-media.cjs</code></td><td>1.5 KB</td><td>2026-10-20</td><td><code>docs/33:49</code>；继承 <code>rules[0]</code> 错位；输出 <code>/build/markdown-media/</code> 未忽略；含私人视频名</td></tr>
+              <tr data-sev="P0"><td>21</td><td>组B·文档</td><td><span class="badge badge-p0">泄露</span></td><td><code>qa/markdown-media-preview.tsx</code></td><td>1.3 KB</td><td>2026-10-20</td><td>硬编码私人视频名 <code>期权诞生 短片.mp4</code></td></tr>
+              <tr data-sev="P0"><td>22</td><td>组B·文档</td><td><span class="badge badge-p0">活跃但受损</span></td><td><code>qa/webpack.mobile.cjs</code></td><td>3.7 KB</td><td>2026-12-18</td><td><code>docs/01:17</code>；近期活跃但继承 <code>rules[0]</code> 错位，且输出 <code>/build/mobile/</code> 未写入 <code>.gitignore</code></td></tr>
+              <tr data-sev="P2"><td>23</td><td>组B·文档</td><td><span class="badge badge-ok">活跃</span></td><td><code>qa/mobile-routed.ts</code></td><td>0.9 KB</td><td>2026-12-18</td><td>由 #22 引用，0 TS 错误</td></tr>
+              <tr data-sev="P0"><td>24</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/activity-icon-lab.html</code></td><td>39.7 KB</td><td>2026-10-27</td><td>一次性静态 HTML 原型《括号小队·图标与动作实验室》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>25</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/agent-default-poses.html</code></td><td>44.2 KB</td><td>2026-10-27</td><td>一次性静态 HTML 原型《六类智能体·默认造型提案》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>26</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/agent-icon-inventory.html</code></td><td>50.2 KB</td><td>2026-10-27</td><td>一次性静态 HTML 原型《智能体图标盘点与改造方案》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>27</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/agent-pointer-playground.html</code></td><td>28.7 KB</td><td>2026-10-27</td><td>一次性静态 HTML 原型《小眼神·鼠标互动提案》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>28</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/agent-state-motion-plan.html</code></td><td>21.1 KB</td><td>2026-10-29</td><td>一次性静态 HTML 原型《General·状态与动作确认方案》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>29</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/all-icon-motion-preview.html</code></td><td>132.5 KB</td><td>2026-10-29</td><td>最大单文件静态 HTML 原型《智能体·完整动作目录》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>30</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/general-icon-motion-preview.html</code></td><td>31.7 KB</td><td>2026-10-29</td><td>一次性静态 HTML 原型《General·动作预览》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>31</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/primary-chat-design.html</code></td><td>84.9 KB</td><td>2026-10-27</td><td>一次性静态高保真布局原型《主要对话模式·WebClient 设计》，全仓 0 引用</td></tr>
+              <tr data-sev="P0"><td>32</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/webpack.composer-context.cjs</code></td><td>0.3 KB</td><td>2026-09-14</td><td>无 script 无文档；继承 <code>rules[0]</code> 错位；端口 11962 冲突</td></tr>
+              <tr data-sev="P0"><td>33</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/composer-context-preview.tsx</code></td><td>2.8 KB</td><td>2026-10-03</td><td>历史单次验证残留，全仓无外部引用</td></tr>
+              <tr data-sev="P0"><td>34</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/webpack.kbase-composer.cjs</code></td><td>0.3 KB</td><td>2026-10-11</td><td>无 script 无文档；继承 <code>rules[0]</code> 错位；输出 <code>/build/kbase-composer/</code> 未忽略</td></tr>
+              <tr data-sev="P0"><td>35</td><td>组C·孤立</td><td><span class="badge badge-p0">可删</span></td><td><code>qa/kbase-composer-preview.tsx</code></td><td>6.3 KB</td><td>2026-10-12</td><td>历史单次验证残留；也是死组件 <code>KBaseSelectionTags.tsx</code> 唯一非测引用方</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>6.3 单元测试与测试基础设施核查结论</h3>
+        <div class="callout ok">
+          <strong>测试体系整体健康度极佳</strong>：<code>src/</code> 下共 <strong>609 个</strong> <code>*.test.ts(x)</code>，<strong>0 处</strong> <code>skip/xit/xdescribe/only/todo</code>，<strong>0 处</strong>断链 import，<strong>0 处</strong>注释测试块，<strong>0 处</strong>空测试。位于 <code>src/</code> 根目录的 4 个契约测试（<code>releaseBuildWorkspace</code>、<code>releaseProgram</code>、<code>standaloneFileActions</code>、<code>webpack.config</code>）、4 个 <code>__mocks__</code>、<code>requestHarness.ts</code>（14 个测试复用）及 <code>scripts/test-program-deploy.{sh,ps1}</code> 均属现役有效设施。仅需清理顺带引用的僵尸模块（<code>desktopLocalPathReveal.test.ts</code> 与 <code>VisionRecognizeCard.test.ts</code> 中无效 mock）及少量测试夹具中的旧 <code>/zenmind-env/</code>、<code>MEMORY_ENABLED</code>、<code>mode: "REACT"</code> 字符串。
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">已复制路径</div>
+
+  <script>
+    const STORAGE_KEY = 'agent-webclient-audit-checklist-2026-12-20';
+    const root = document.getElementById('appRoot');
+    const tabs = document.querySelectorAll('.tab');
+    const sections = document.querySelectorAll('.section');
+    const searchInput = document.getElementById('searchInput');
+    const sevButtons = document.querySelectorAll('.sev-btn');
+    const themeBtn = document.getElementById('themeBtn');
+    const toast = document.getElementById('toast');
+
+    let currentTab = 'overview';
+    let currentSev = 'ALL';
+
+    function applyTab(tabName) {
+      currentTab = tabName;
+      tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === tabName));
+      if (tabName === 'all') {
+        root.classList.add('section-all');
+        sections.forEach(s => s.classList.add('active'));
+      } else {
+        root.classList.remove('section-all');
+        sections.forEach(s => s.classList.toggle('active', s.dataset.section === tabName));
+      }
+    }
+
+    function applyFilters() {
+      const q = searchInput.value.trim().toLowerCase();
+      document.querySelectorAll('tbody tr').forEach(tr => {
+        const sev = tr.dataset.sev || 'ALL';
+        const sevMatch = currentSev === 'ALL' || sev === currentSev;
+        const textMatch = !q || tr.textContent.toLowerCase().includes(q);
+        tr.classList.toggle('hidden-row', !(sevMatch && textMatch));
+      });
+      if (q && currentTab !== 'all') applyTab('all');
+    }
+
+    tabs.forEach(t => t.addEventListener('click', () => applyTab(t.dataset.tab)));
+    sevButtons.forEach(b => b.addEventListener('click', () => {
+      currentSev = b.dataset.sev;
+      sevButtons.forEach(x => x.classList.toggle('active', x === b));
+      applyFilters();
+    }));
+    searchInput.addEventListener('input', applyFilters);
+
+    themeBtn.addEventListener('click', () => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      themeBtn.textContent = dark ? '切换暗色' : '切换亮色';
+    });
+
+    // Checklist persistence
+    const taskRows = document.querySelectorAll('tr[data-task-id]');
+    function loadChecklist() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+    }
+    function saveChecklist(state) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+    function updateProgress() {
+      let done = 0;
+      taskRows.forEach(row => {
+        const checked = row.querySelector('input[type="checkbox"]').checked;
+        row.classList.toggle('task-done', checked);
+        if (checked) done++;
+      });
+      const pct = taskRows.length ? Math.round((done / taskRows.length) * 100) : 0;
+      document.getElementById('progressFill').style.width = pct + '%';
+      document.getElementById('progressLabel').textContent = `已完成 ${done} / ${taskRows.length} 项 (${pct}%)`;
+    }
+    const saved = loadChecklist();
+    taskRows.forEach(row => {
+      const id = row.dataset.taskId;
+      const cb = row.querySelector('input[type="checkbox"]');
+      cb.checked = Boolean(saved[id]);
+      cb.addEventListener('change', () => {
+        const next = loadChecklist();
+        next[id] = cb.checked;
+        saveChecklist(next);
+        updateProgress();
+      });
+    });
+    updateProgress();
+    document.getElementById('resetChecklistBtn').addEventListener('click', () => {
+      saveChecklist({});
+      taskRows.forEach(row => { row.querySelector('input[type="checkbox"]').checked = false; });
+      updateProgress();
+    });
+
+    // Click to copy code snippets
+    let toastTimer = null;
+    document.addEventListener('click', e => {
+      const code = e.target.closest('code');
+      if (!code) return;
+      const text = code.textContent.trim();
+      if (!text || !navigator.clipboard) return;
+      navigator.clipboard.writeText(text).then(() => {
+        toast.textContent = `已复制：${text}`;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 1400);
+      }).catch(() => {});
+    });
+  </script>
+</body>
+</html>
