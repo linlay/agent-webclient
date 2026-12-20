@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  * @jest-environment-options {"url":"http://127.0.0.1:11948/chats/secret?token=private"}
  */
-import { installRenderDiagnosticInteractions } from "@/shared/utils/renderDiagnostics";
+import { installRenderDiagnosticInteractions, recordRenderBreadcrumb } from "@/shared/utils/renderDiagnostics";
 import { DESKTOP_LIVE_SURFACE_ACTIVE_EVENT } from "./desktopSurfaceLifecycle";
 import { reportDesktopBoundaryError } from "./desktopErrors";
 
@@ -81,6 +81,31 @@ it("starts disabled and refuses to read errors before consent, after revocation 
   reportDesktopBoundaryError("render", error);
   expect(read).not.toHaveBeenCalled();
   expect(received).not.toHaveBeenCalled();
+});
+
+it("shares only fixed actions from the current consent period, never local routes or input", () => {
+  stop = installRenderDiagnosticInteractions();
+  recordRenderBreadcrumb("event", "content.start");
+  consent(true);
+  recordRenderBreadcrumb("interaction", "input");
+  recordRenderBreadcrumb("event", "request.query.secret");
+  recordRenderBreadcrumb("interaction", "a");
+  recordRenderBreadcrumb("event", "request.query");
+  recordRenderBreadcrumb("event", "run.start");
+  recordRenderBreadcrumb("event", "content.snapshot");
+  reportDesktopBoundaryError("render", new Error("private"));
+  expect(payload().breadcrumbs).toEqual(["navigate", "send-message", "request", "render"]);
+  received.mockClear();
+  consent(false);
+  recordRenderBreadcrumb("event", "request.steer");
+  consent(true);
+  reportDesktopBoundaryError("render", new Error("secret"));
+  expect(payload()).not.toHaveProperty("breadcrumbs");
+  received.mockClear();
+  for (let i = 0; i < 21; i++) recordRenderBreadcrumb("event", "run.start");
+  recordRenderBreadcrumb("interaction", "a");
+  reportDesktopBoundaryError("route", new Error());
+  expect(payload().breadcrumbs).toEqual([...Array(19).fill("request"), "navigate"]);
 });
 
 it("requires fresh consent on restore, visibility, resume and Desktop surface activation", () => {

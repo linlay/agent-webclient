@@ -1,5 +1,5 @@
 import { isDesktopAppMode } from "./routing";
-import { installDesktopErrors } from "../data/desktop/desktopErrors";
+import { installDesktopErrors, recordDesktopAction } from "../data/desktop/desktopErrors";
 
 declare const __WEBCLIENT_BUILD__: { version: string; commit: string; builtAt: string; id: string };
 
@@ -9,6 +9,7 @@ const MAX_BREADCRUMBS = 40;
 
 // Never collect input values, visible text, query parameters, or event payloads.
 export function recordRenderBreadcrumb(kind: Breadcrumb["kind"], name: string): void {
+  recordDesktopAction(kind, name);
   const route = typeof window === "undefined" ? "" : window.location.pathname;
   const safeName = name.replace(/[^a-zA-Z0-9_.:-]/g, "_").slice(0, 80);
   const previous = recent[recent.length - 1];

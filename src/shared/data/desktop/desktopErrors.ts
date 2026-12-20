@@ -1,8 +1,12 @@
+import {
+  AGENT_WEBCLIENT_ERROR_CONSENT_EVENT, AGENT_WEBCLIENT_ERROR_EVENT, AGENT_WEBCLIENT_ERROR_READY_EVENT,
+  AGENT_WEBCLIENT_ERROR_MAX_ITEMS, type AgentWebclientErrorAction, type AgentWebclientErrorReport,
+} from "@/shared/contracts/generated/agentWebclientBridge";
 import { hasDesktopHostBridge } from "./desktopHostBridge";
 import { DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, type DesktopLiveSurfaceActiveEventDetail } from "./desktopSurfaceLifecycle";
 
-type Kind = "render" | "route" | "error" | "unhandledrejection";
-type Frame = { file: string; line: number; column: number };
+type Kind = AgentWebclientErrorReport["kind"];
+type Frame = AgentWebclientErrorReport["frames"][number];
 const errorTypes = new Set([
   "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError",
   "EvalError", "AggregateError", "DOMException", "TimeoutError",
@@ -37,7 +41,7 @@ function scriptFrames(files: Set<string>, stack?: string, event?: ErrorEvent): F
     const lines = stack.slice(0, 32768).split("\n", 65);
     if (stack.length > 32768) lines.pop();
     for (const line of lines) {
-      if (frames.length === 20) break;
+      if (frames.length === AGENT_WEBCLIENT_ERROR_MAX_ITEMS) break;
       if (line.length > 4096) continue;
       const at = /^at (?:async )?(?:.* \()?([^\s()]+):([1-9]\d{0,9}):([1-9]\d{0,9})\)?$/u.exec(line.trim());
       if (!at) continue;
@@ -54,6 +58,21 @@ function scriptFrames(files: Set<string>, stack?: string, event?: ErrorEvent): F
 }
 
 let capture: ((kind: Kind, value: unknown, event?: ErrorEvent) => void) | undefined;
+const breadcrumbs: AgentWebclientErrorAction[] = [];
+
+// Never read back the richer local history: it can include routes and pre-consent events.
+export function recordDesktopAction(kind: "interaction" | "event", name: string): void {
+  if (!capture) return;
+  let action: AgentWebclientErrorAction;
+  if (kind === "interaction" && name === "a") action = "navigate";
+  else if (kind !== "event") return;
+  else if (name === "request.query" || name === "request.steer") action = "send-message";
+  else if (name === "run.start") action = "request";
+  else if (name === "content.start" || name === "content.snapshot") action = "render";
+  else return;
+  breadcrumbs.push(action);
+  if (breadcrumbs.length > AGENT_WEBCLIENT_ERROR_MAX_ITEMS) breadcrumbs.shift();
+}
 
 export function reportDesktopBoundaryError(kind: "render" | "route", value: unknown): void {
   capture?.(kind, value);
@@ -82,10 +101,11 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
       if (!frames.length && (kind === "error" || kind === "unhandledrejection")) return;
       if (capture !== report) return;
       if (object) seen.add(object);
-      const payload = {
+      const payload: AgentWebclientErrorReport = {
         schemaVersion: 1, webclientBuildId, kind, errorType: name && errorTypes.has(name) ? name : "Error", frames,
+        ...(breadcrumbs.length ? { breadcrumbs } : {}),
       };
-      window.dispatchEvent(new CustomEvent("zenmind:desktop-error", { detail: JSON.stringify(payload) }));
+      window.dispatchEvent(new CustomEvent(AGENT_WEBCLIENT_ERROR_EVENT, { detail: JSON.stringify(payload) }));
     } catch {
       // Throwing accessors or an unavailable host must not interfere with local diagnostics.
     } finally {
@@ -97,6 +117,7 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
   function disable() {
     if (capture !== report) return;
     capture = undefined;
+    breadcrumbs.length = 0;
     window.removeEventListener("error", onError);
     window.removeEventListener("unhandledrejection", onRejection);
   }
@@ -109,14 +130,14 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
   }
   function ready() {
     disable();
-    if (embedded()) window.dispatchEvent(new Event("zenmind:desktop-error-ready"));
+    if (embedded()) window.dispatchEvent(new Event(AGENT_WEBCLIENT_ERROR_READY_EVENT));
   }
   const onShow = (event: PageTransitionEvent) => { if (event.persisted) ready(); };
   const onVisible = () => { if (!document.hidden) ready(); };
   const onActive = (event: Event) => {
     if ((event as CustomEvent<DesktopLiveSurfaceActiveEventDetail>).detail?.active === true) ready();
   };
-  window.addEventListener("zenmind:desktop-error-consent", consent);
+  window.addEventListener(AGENT_WEBCLIENT_ERROR_CONSENT_EVENT, consent);
   window.addEventListener("pageshow", onShow);
   window.addEventListener("pagehide", disable);
   window.addEventListener(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, onActive);
@@ -125,7 +146,7 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
   ready();
   return () => {
     disable();
-    window.removeEventListener("zenmind:desktop-error-consent", consent);
+    window.removeEventListener(AGENT_WEBCLIENT_ERROR_CONSENT_EVENT, consent);
     window.removeEventListener("pageshow", onShow);
     window.removeEventListener("pagehide", disable);
     window.removeEventListener(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, onActive);
