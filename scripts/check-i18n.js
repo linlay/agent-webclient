@@ -29,12 +29,15 @@ const displayPropertyNames = new Set([
   "tooltip",
 ]);
 const displayCallNames = new Set([
+  "fail",
+  "failed",
   "error",
   "info",
   "setAsrDebugStatus",
   "setError",
   "setStatusText",
   "success",
+  "tOrFallback",
   "warning",
 ]);
 
@@ -52,6 +55,7 @@ function walk(dir, files = []) {
 }
 
 function sourceFile(file) {
+  if (file.endsWith(".json")) return ts.parseJsonText(file, fs.readFileSync(file, "utf8"));
   return ts.createSourceFile(
     file,
     fs.readFileSync(file, "utf8"),
@@ -208,6 +212,21 @@ function isIgnoredText(node) {
 
 function isDisplayContext(node) {
   const parent = node.parent;
+  // Follow the value shown to the user, skipping conditions and comparisons.
+  if (ts.isParenthesizedExpression(parent) ||
+      (ts.isConditionalExpression(parent) && parent.condition !== node) ||
+      (ts.isBinaryExpression(parent) && parent.right === node &&
+        [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(parent.operatorToken.kind))) {
+    return isDisplayContext(parent);
+  }
+  if (ts.isReturnStatement(parent) || ts.isArrowFunction(parent)) {
+    const fn = ts.findAncestor(node, ts.isFunctionLike);
+    const name = fn && (fn.name ?? fn.parent.name);
+    return Boolean(name && /(?:Label|Title|Tooltip|Placeholder|ErrorMessage)$/i.test(name.text));
+  }
+  if (ts.isNewExpression(parent) && parent.expression.getText() === "Error") {
+    return /^src\/(?:features\/voice\/lib\/|shared\/utils\/viewDocument\.ts$)/.test(relative(node.getSourceFile().fileName));
+  }
   if (ts.isJsxText(node)) return true;
   if (ts.isJsxAttribute(parent) && displayAttributeNames.has(parent.name.text)) return true;
   if (ts.isJsxExpression(parent) && parent.expression === node) {
@@ -238,8 +257,36 @@ function isDisplayContext(node) {
   return false;
 }
 
+function isTechnicalText(text, node, enKeys) {
+  if (enKeys.has(text) || /^(?:https?:\/\/|\/)\S*$/i.test(text)) return true;
+  if (/^(?:[a-z]+(?:_[a-z]+)+|material-symbol-[a-z-]+|[\w.-]+\.md)$/.test(text)) return true;
+  // Formatted units, version prefixes, line positions and generated frame IDs.
+  if (ts.isTemplateExpression(node) && /^(?:ms|s|(?:· )?v|L:C|\.md|[a-z]+-+)$/.test(text)) return true;
+  return /^(?:CLI|MCP|VIEW|PDF|Word|Excel|PowerPoint|Markdown|Python|TypeScript|JavaScript|JSON|YAML|Shell)$/.test(text);
+}
+
+function checkTemplates(allowlist, issues) {
+  const manifest = "scripts/release-assets/program/manifest.template.json";
+  const metadata = JSON.parse(fs.readFileSync(path.join(root, manifest), "utf8"));
+  for (const key of ["name", "description"]) {
+    if (!allowlist.get(manifest)?.has(metadata[key])) issues.push(`${manifest} unreviewed Desktop ${key}`);
+  }
+
+  // Only application shells. The visualization demo is a standalone sample.
+  for (const name of fs.readdirSync(path.join(root, "public")).filter(name => name.endsWith(".html"))) {
+    const file = `public/${name}`;
+    const html = fs.readFileSync(path.join(root, file), "utf8")
+      .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>|<%[\s\S]*?%>|__[A-Z0-9_]+__/gi, "");
+    for (const match of html.matchAll(/>([^<]+)<|\s(?:title|alt|placeholder|aria-label|aria-description)\s*=\s*(["'])(.*?)\2/gi)) {
+      const text = (match[1] ?? match[3]).trim();
+      if (han.test(text) || latin.test(text)) issues.push(`${file} hardcoded display text ${JSON.stringify(text.slice(0, 80))}`);
+    }
+  }
+}
+
 function checkSource(enKeys) {
   const { entries: allowlist, issues } = readAllowlist();
+  checkTemplates(allowlist, issues);
   for (const filePath of walk(srcRoot)) {
     const rel = relative(filePath);
     if (/\.test\.(ts|tsx)$/.test(rel) || rel.startsWith("src/shared/i18n/")) continue;
@@ -259,7 +306,7 @@ function checkSource(enKeys) {
         if (isStaticKey && key && !enKeys.has(key)) {
           report(node.arguments[0], `unknown translation key ${JSON.stringify(key)}`);
         }
-        for (const argument of node.arguments.slice(1)) ts.forEachChild(argument, visit);
+        for (const argument of node.arguments.slice(1)) visit(argument);
         return;
       }
       const text = literalText(node, file);
@@ -275,10 +322,8 @@ function checkSource(enKeys) {
         if (
           latin.test(text) &&
           isDisplayContext(node) &&
-          (text.includes(" ") || ts.isJsxText(node) || ts.isJsxAttribute(node.parent)) &&
           !allowed.has(text) &&
-          !text.startsWith("http") &&
-          !text.startsWith("/")
+          !isTechnicalText(text, node, enKeys)
         ) {
           report(node, `hardcoded display text ${JSON.stringify(text.slice(0, 80))}`);
         }
