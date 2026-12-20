@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" role="img" aria-labelledby="title desc">
-  <title id="title">AGW Web Client 工作方式</title>
-  <desc id="desc">用户通过 AGW Web Client 使用智能体后端，前端消费 API、实时通道、业务视图和产物资源。</desc>
+  <title id="title">AGENT Webclient 工作方式</title>
+  <desc id="desc">用户通过 AGENT Webclient 使用智能体后端，前端消费 API、实时通道、业务视图和产物资源。</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8fafc"/>
@@ -34,7 +34,7 @@
   <text x="130" y="166" text-anchor="middle" class="sub">对话、确认、接管</text>
 
   <rect x="300" y="64" width="250" height="174" rx="22" fill="url(#primary)" filter="url(#shadow)"/>
-  <text x="425" y="114" text-anchor="middle" style="font: 800 24px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; fill: #fff;">AGW Web Client</text>
+  <text x="425" y="114" text-anchor="middle" style="font: 800 24px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; fill: #fff;">AGENT Webclient</text>
   <text x="425" y="146" text-anchor="middle" style="font: 600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; fill: #dbeafe;">主界面 · 时间轴 · 计划面板</text>
   <text x="425" y="174" text-anchor="middle" style="font: 600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; fill: #dbeafe;">HITL · Usage · Debug</text>
   <text x="425" y="202" text-anchor="middle" style="font: 600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; fill: #dbeafe;">业务视图 · 文件预览</text>

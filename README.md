@@ -1,8 +1,8 @@
-# AGW Web Client
+# AGENT Webclient
 
-AGW Web Client 是面向智能体平台的前端展示框架。它把智能体后端输出的对话、事件流、计划、工具调用、人工确认、产物和用量数据，整理成一个可直接使用的 Web 工作台。
+AGENT Webclient 是面向智能体平台的前端展示框架，在桌面端的中文服务名为“智能体客户端”。它把智能体后端输出的对话、事件流、计划、工具调用、人工确认、产物和用量数据，整理成一个可直接使用的 Web 工作台。
 
-后端负责智能体如何运行；AGW Web Client 负责把运行过程展示清楚，并提供操作、调试和交付界面。
+后端负责智能体如何运行，AGENT Webclient 负责把运行过程展示清楚，并提供操作、调试和交付界面。
 
 过程展示配置支持 Simple、Detailed、Summary；Summary 本阶段完成配置和协议识别，自动状态概要及提示词差异尚待接入，详见[过程展示配置](docs/80-界面基础-样式主题基础UI与国际化.md#过程展示与-agent-配置)。
 
@@ -106,7 +106,7 @@ Composer 连接器目录、挂载状态和开关写入统一经请求路由：Pl
 
 ## 工作方式
 
-<img src="docs/images/agw-webclient-flow.svg" alt="AGW Web Client 工作方式" width="100%" />
+<img src="docs/images/agw-webclient-flow.svg" alt="AGENT Webclient 工作方式" width="100%" />
 
 前端只消费后端协议和资源，不替后端决定智能体如何规划、如何调用工具、如何鉴权或如何存储数据。后端仍是事实源，Web Client 负责把事实源展示成可用的产品界面。
 
@@ -226,7 +226,7 @@ Program Bundle 包含 `manifest.json`、`.env.example`、`frontend/dist/` 和 De
 
 ## 上游服务要求
 
-AGW Web Client 需要一个可访问的上游智能体服务。常用入口包括：
+AGENT Webclient 需要一个可访问的上游智能体服务。常用入口包括：
 
 - `GET /api/agents`：返回普通 Agent 列表，包含 mode: TEAM、对话统计与最近 chats。HTTP 与 WebSocket `/api/agents` 使用相同字段。
 - `GET /api/chats`：可带 `agentKey`、`mode`；`mode` 只影响 Agent-owned chat，必须保留 Team-owned chat。

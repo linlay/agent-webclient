@@ -1,9 +1,9 @@
 {
   "kind": "builtin",
   "id": "agent-webclient",
-  "name": "智能助理",
+  "name": "智能体客户端",
   "version": "__VERSION__",
-  "description": "由 Desktop 托管静态资源和代理路由的 AGENT Web 客户端。",
+  "description": "AGENT Webclient 的静态资源和代理路由由桌面端托管。",
   "platform": {
     "os": "__TARGET_OS__",
     "arch": "__TARGET_ARCH__"
