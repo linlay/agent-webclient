@@ -17,7 +17,6 @@ import { UiButton } from "@/shared/ui/UiButton";
 import { notifyLocalLayoutToggle } from "@/shared/utils/localLayoutToggle";
 import { formatToolDuration } from "../lib/timelineDuration";
 import { useTimelineCopy, useTimelineInteraction } from "./TimelineInteractionContext";
-import { useVisionThumbnails } from "./VisionThumbnailContext";
 import { formatToolArgumentsInline, JsonToTable } from "./ToolPill";
 import "@/features/tools/components/ToolTimeline.module.css";
 import styles from "./VisionRecognizeCard.module.css";
@@ -26,12 +25,11 @@ type LightboxState = {
   src: string;
   name: string;
   path: string;
-  isFallback: boolean;
   isObjectUrl: boolean;
 };
 
 function imageKey(image: VisionRecognizedImage): string {
-  return `${image.index}:${image.thumbnailDataUrl ?? ""}:${image.url ?? ""}:${image.hostPath ?? ""}`;
+  return `${image.index}:${image.url ?? ""}:${image.hostPath ?? ""}`;
 }
 
 function statusMessage(
@@ -98,7 +96,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   const message = useAppMessage();
   const copyText = useTimelineCopy();
   const interaction = useTimelineInteraction();
-  const thumbnails = useVisionThumbnails();
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [resultExpanded, setResultExpanded] = useState(false);
@@ -132,24 +129,11 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
     setLightbox(null);
   };
 
-  const openFallbackLightbox = (image: VisionRecognizedImage, displayPath: string) => {
-    revokeActiveObjectUrl();
-    if (!image.thumbnailDataUrl) return;
-    setLightbox({
-      src: image.thumbnailDataUrl,
-      name: image.name,
-      path: displayPath,
-      isFallback: true,
-      isObjectUrl: false,
-    });
-  };
-
   const display = buildVisionRecognizeDisplay(
     node,
     interaction?.getRunStatus?.(node) ?? {
       active: interaction?.conversationActive ?? false,
     },
-    thumbnails ?? undefined,
   );
   const label = statusMessage(display, t);
   const hasSummary = display.status === "success" && display.content.length > 0;
@@ -166,9 +150,9 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   const toolLabel = t("timeline.vision.title");
   const firstImage = display.images[0];
   const primaryPath = firstImage ? firstImage.hostPath || firstImage.url || firstImage.name : "";
-  // 只隐藏没有缩略图也没有 url 的“无法预览”图片；加载失败后的异常占位仍保留。
+  // 只隐藏既没有可访问 url 也没有宿主路径的图片；加载失败后的异常占位仍保留。
   const visibleImages = display.images.filter((image) => (
-    failedImages.has(imageKey(image)) || Boolean(image.thumbnailDataUrl || image.url)
+    failedImages.has(imageKey(image)) || Boolean(image.url || image.hostPath)
   ));
   const chatId = interaction?.surfaceContext?.chatId ?? "";
   const agentKey = interaction?.surfaceContext?.agentKey;
@@ -237,25 +221,11 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   };
 
   const handleOpenImage = async (image: VisionRecognizedImage) => {
-    const displayPath = image.hostPath || image.url || image.name;
-    if (interaction?.readOnly) {
-      if (image.thumbnailDataUrl) {
-        revokeActiveObjectUrl();
-        setLightbox({
-          src: image.thumbnailDataUrl,
-          name: image.name,
-          path: displayPath,
-          isFallback: false,
-          isObjectUrl: false,
-        });
-      }
-      return;
-    }
-
+    const displayPath = image.url || image.hostPath || image.name;
     if (image.url && chatId) {
       try {
         const blob = await getResourceBlob(image.url, { chatId, teamChat });
-        if (interaction?.openTarget) {
+        if (!interaction?.readOnly && interaction?.openTarget) {
           const resourceTarget = buildResourceViewerTarget({
             name: image.name,
             url: image.url,
@@ -283,16 +253,13 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
             src: objectUrl,
             name: image.name,
             path: displayPath,
-            isFallback: false,
             isObjectUrl: true,
           });
         }
         return;
       } catch {
         void message.warning(t("timeline.vision.originalMissing"));
-        // 有缩略图时继续展示缩略图，只有没有缩略图才降级为异常占位。
-        if (!image.thumbnailDataUrl) markImageFailed(imageKey(image));
-        openFallbackLightbox(image, displayPath);
+        markImageFailed(imageKey(image));
         return;
       }
     }
@@ -308,29 +275,15 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
             src: objectUrl,
             name: image.name,
             path: displayPath,
-            isFallback: false,
             isObjectUrl: true,
           });
         }
         return;
       } catch {
         void message.warning(t("timeline.vision.originalMissing"));
-        // 有缩略图时继续展示缩略图，只有没有缩略图才降级为异常占位。
-        if (!image.thumbnailDataUrl) markImageFailed(imageKey(image));
-        openFallbackLightbox(image, displayPath);
+        markImageFailed(imageKey(image));
         return;
       }
-    }
-
-    if (image.thumbnailDataUrl) {
-      revokeActiveObjectUrl();
-      setLightbox({
-        src: image.thumbnailDataUrl,
-        name: image.name,
-        path: displayPath,
-        isFallback: false,
-        isObjectUrl: false,
-      });
     }
   };
 
@@ -514,27 +467,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
                       <span>{t("timeline.vision.originalMissing")}</span>
                     </div>
                   </div>
-                ) : image.thumbnailDataUrl ? (
-                  <div
-                    className={`${styles.tile} ${display.busy ? styles.tileBusy : ""}`}
-                    data-vision-image-state="ready"
-                  >
-                    <button
-                      type="button"
-                      className={styles.thumbButton}
-                      aria-label={`${t("timeline.vision.openImage")} ${image.name}`}
-                      onClick={() => void handleOpenImage(image)}
-                    >
-                      <img
-                        src={image.thumbnailDataUrl}
-                        alt={image.name}
-                        onError={() => markImageFailed(key)}
-                      />
-                    </button>
-                    {scanState !== "hidden" && (
-                      <ScanOverlay index={image.index} leaving={scanState === "leaving"} />
-                    )}
-                  </div>
                 ) : image.url ? (
                   <div
                     className={`${styles.tile} ${display.busy ? styles.tileBusy : ""}`}
@@ -554,6 +486,26 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
                         <span className={styles.fileChipName}>{image.name}</span>
                       </div>
                     )}
+                    {scanState !== "hidden" && (
+                      <ScanOverlay index={image.index} leaving={scanState === "leaving"} />
+                    )}
+                  </div>
+                ) : image.hostPath ? (
+                  <div
+                    className={`${styles.tile} ${display.busy ? styles.tileBusy : ""}`}
+                    data-vision-image-state="ready"
+                  >
+                    <button
+                      type="button"
+                      className={styles.thumbButton}
+                      aria-label={`${t("timeline.vision.openImage")} ${image.name}`}
+                      onClick={() => void handleOpenImage(image)}
+                    >
+                      <div className={styles.placeholderTile}>
+                        <MaterialIcon name="image" />
+                        <span className={styles.fileChipName}>{image.name}</span>
+                      </div>
+                    </button>
                     {scanState !== "hidden" && (
                       <ScanOverlay index={image.index} leaving={scanState === "leaving"} />
                     )}
@@ -617,11 +569,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
               src={lightbox.src}
               alt={lightbox.name}
             />
-            {lightbox.isFallback && (
-              <p className={styles.lightboxNotice} role="status">
-                {t("timeline.vision.fallbackPreviewNotice")}
-              </p>
-            )}
             {lightbox.path && <p className={styles.lightboxPath}>{lightbox.path}</p>}
           </div>
         )}

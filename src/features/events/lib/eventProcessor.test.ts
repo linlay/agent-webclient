@@ -1124,26 +1124,6 @@ describe('processStreamEvent', () => {
     expect(state.timelineNodes.get('tool_1')?.status).toBe('failed');
   });
 
-  it('merges vision_recognize progress images from transient tool.output without process output', () => {
-    const state = createState();
-    processAndApply(state, { type: 'tool.start', toolId: 'vision-p', toolName: 'vision_recognize', arguments: '{"images":[{"referenceName":"a.png"}],"prompt":"inspect"}', runId: 'r1' }, 'live', true);
-    const delta = JSON.stringify({
-      images: [{
-        name: 'a.png',
-        url: '@chat/a.png',
-        sha256: 'abc',
-        thumbnail: { dataUrl: 'data:image/jpeg;base64,AAAA', width: 128, height: 96 },
-      }],
-    });
-    processAndApply(state, { type: 'tool.output', toolId: 'vision-p', toolName: 'vision_recognize', stream: 'stdout', delta, chunkIndex: 0 }, 'live', true);
-    expect(state.timelineNodes.get('tool_0')?.toolOutput).toBeUndefined();
-    expect(state.timelineNodes.get('tool_0')?.progressImages).toEqual([
-      expect.objectContaining({ name: 'a.png', url: '@chat/a.png' }),
-    ]);
-    processAndApply(state, { type: 'tool.result', toolId: 'vision-p', toolName: 'vision_recognize', result: { ok: true, content: 'saw a', images: [{ name: 'a.png', url: '@chat/a.png' }] } }, 'live', true);
-    expect(state.timelineNodes.get('tool_0')).toMatchObject({ status: 'success', result: { text: expect.stringContaining('saw a') } });
-  });
-
   it('keeps tool.end and tool.snapshot non-terminal until tool.result', () => {
     const state = createState();
 
