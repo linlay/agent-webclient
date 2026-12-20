@@ -6,10 +6,6 @@ import {
   SidebarSettingsMenu,
 } from "@/app/layout/sidebar/SidebarSettingsMenu";
 
-const globalWithFeatureFlags = globalThis as typeof globalThis & {
-  __AGENT_WEBCLIENT_RUNTIME_CONFIG__?: Record<string, unknown>;
-};
-
 describe("resolveSettingsSummaryBadges", () => {
   it("returns compact badge for theme", () => {
     expect(
@@ -26,16 +22,6 @@ describe("resolveSettingsSummaryBadges", () => {
 });
 
 describe("buildSidebarSettingsMenuSections", () => {
-  beforeEach(() => {
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      MEMORY_ENABLED: 'true',
-    };
-  });
-
-  afterEach(() => {
-    delete globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
-  });
-
   it("orders centers, registry config, archive, then settings", () => {
     const sections = buildSidebarSettingsMenuSections();
 
@@ -51,7 +37,6 @@ describe("buildSidebarSettingsMenuSections", () => {
   });
 
   it("keeps memory out of Settings now that Quick Actions owns the entry", () => {
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {};
     const sections = buildSidebarSettingsMenuSections();
     const labels = sections[0]?.items.map((item) => item.label) || [];
     expect(labels).not.toContain("记忆管理");
@@ -65,16 +50,6 @@ describe("buildSidebarSettingsMenuSections", () => {
 });
 
 describe("SidebarSettingsMenu", () => {
-  beforeEach(() => {
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      MEMORY_ENABLED: 'true',
-    };
-  });
-
-  afterEach(() => {
-    delete globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
-  });
-
   it("renders menu groups and reserved items", () => {
     const html = renderToStaticMarkup(
       React.createElement(SidebarSettingsMenu, {

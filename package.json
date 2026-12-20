@@ -5,7 +5,7 @@
   "description": "AGENT protocol debugging web client",
   "scripts": {
     "start": "npm run start:web",
-    "start:web": "dotenv -e .env -- webpack serve --mode development",
+    "start:web": "webpack serve --mode development",
     "build": "npm run check:boundaries && npm run check:desktop-contract && npm run typecheck && npm run build:web",
     "build:web": "dotenv -e .env -- webpack --mode production",
     "typecheck": "tsc --noEmit --pretty false",

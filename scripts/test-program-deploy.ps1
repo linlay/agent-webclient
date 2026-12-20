@@ -35,7 +35,8 @@ try {
   New-Item -ItemType Directory -Force -Path $bundleScriptsDir, $oldNestedDir | Out-Null
   Copy-Item -LiteralPath (Join-Path $AssetsDir 'deploy.ps1') -Destination $bundleRoot
   Copy-Item -LiteralPath (Join-Path $AssetsDir 'program-common.ps1') -Destination $bundleScriptsDir
-  [System.IO.File]::WriteAllText((Join-Path $bundleRoot '.env.example'), "WEBCLIENT_API_BASE_URL=http://127.0.0.1:17078`n")
+  $templateEnv = "BASE_URL=http://127.0.0.1:17078`n"
+  [System.IO.File]::WriteAllText((Join-Path $bundleRoot '.env.example'), $templateEnv)
   [System.IO.File]::WriteAllText($oldEnvFile, "OLD_CONFIG=true`n")
   [System.IO.File]::WriteAllText($oldNestedFile, "old: true`n")
 
@@ -50,7 +51,7 @@ try {
   $backupNestedFile = Join-Path $backupDir 'nested\old-config.yml'
   if ([System.IO.File]::ReadAllText($backupEnvFile) -notmatch 'OLD_CONFIG=true') { throw 'backup did not preserve the previous .env' }
   [System.IO.File]::ReadAllText($backupNestedFile) | Out-Null
-  if ([System.IO.File]::ReadAllText($newEnvFile) -notmatch 'WEBCLIENT_API_BASE_URL=') { throw 'deploy did not initialize the new .env' }
+  if ([System.IO.File]::ReadAllText($newEnvFile) -cne $templateEnv) { throw 'deploy did not initialize the new .env' }
 
   foreach ($root in @($backupDir, $outputDir)) {
     foreach ($item in @((Get-Item -LiteralPath $root)) + @(Get-ChildItem -LiteralPath $root -Recurse -Force)) {

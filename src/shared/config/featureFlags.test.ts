@@ -3,7 +3,6 @@ import {
   isDebugPanelEnabled,
   isDictationEnabled,
   isDebugRunObservationEnabled,
-  isMemoryEnabled,
   isQuickActionsEnabled,
   isSettingsMenuEnabled,
   isVoiceEnabled,
@@ -123,20 +122,6 @@ describe("featureFlags", () => {
 
     expect(isSettingsMenuEnabled()).toBe(true);
     expect(isQuickActionsEnabled()).toBe(true);
-  });
-
-  it("keeps Markdown management available independently of the retired database flag", () => {
-    expect(isMemoryEnabled()).toBe(true);
-
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      MEMORY_ENABLED: "true",
-    };
-    expect(isMemoryEnabled()).toBe(true);
-
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      MEMORY_ENABLED: "false",
-    };
-    expect(isMemoryEnabled()).toBe(true);
   });
 
   it("gates dictation independently of voice calls", () => {

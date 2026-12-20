@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 
 describe('webpack devServer proxy', () => {
@@ -24,6 +26,7 @@ describe('webpack devServer proxy', () => {
 
   afterEach(() => {
     process.env = originalEnv;
+    jest.restoreAllMocks();
     jest.resetModules();
   });
 
@@ -142,15 +145,8 @@ describe('webpack devServer proxy', () => {
     )).toBe(false);
   });
 
-  it('emits the supported runtime config', () => {
-    process.env = {
-      ...originalEnv,
-      BASE_URL: 'http://backend.example.com',
-    };
-
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const configFactory = require('../webpack.config.js');
-    const config = configFactory({}, { mode: 'development' });
+  function loadRuntimeConfig() {
+    const config = require('../webpack.config.js')({}, { mode: 'development' });
     let runtimeConfigHandler: ((_req: unknown, res: {
       setHeader(name: string, value: string): void;
       end(body: string): void;
@@ -164,17 +160,67 @@ describe('webpack devServer proxy', () => {
       },
     });
     expect(middlewares[0]).toEqual({ name: 'standalone-file-actions', middleware: expect.any(Function) });
-    let body = '';
-    runtimeConfigHandler?.({}, {
-      setHeader() {},
-      end(value) { body = value; },
-    });
+    function readConfig() {
+      let body = '';
+      runtimeConfigHandler?.({}, {
+        setHeader() {},
+        end(value) { body = value; },
+      });
+      const sandbox: Record<string, unknown> = {};
+      vm.runInNewContext(body, sandbox);
+      return sandbox.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ as Record<string, string>;
+    }
+    return { readConfig, devServer: config.devServer };
+  }
 
-    expect(body).toContain('"BACKEND_MODE":');
-    expect(body).toContain('"PRODUCT_NAME":');
-    expect(body).not.toContain('"PRODUCT_DOWNLOAD_PAGE_URL":');
+  it('keeps host session identity and retired flags out of both environment allowlists', () => {
+    process.env = {
+      ...originalEnv,
+      BASE_URL: 'http://backend.example.com',
+      DESKTOP_BROWSER_SESSION: 'true',
+      MEMORY_ENABLED: 'true',
+    };
+    const { readConfig } = loadRuntimeConfig();
+    const keys = Object.keys(readConfig()).sort();
     const manifest = require('../scripts/release-assets/program/manifest.template.json');
-    expect(manifest.desktop.hosting.runtimeConfig.envKeys).toContain('PRODUCT_NAME');
+    expect(keys).toEqual([...manifest.desktop.hosting.runtimeConfig.envKeys].sort());
+    expect(keys).toEqual(expect.arrayContaining(['BACKEND_MODE', 'PRODUCT_NAME', 'DICTATION_ENABLED']));
+    for (const key of ['DESKTOP_BROWSER_SESSION', 'MEMORY_ENABLED', 'PRODUCT_DOWNLOAD_PAGE_URL', 'BASE_URL']) {
+      expect(keys).not.toContain(key);
+    }
+  });
+
+  it('prefers explicit values, including blanks, while reloading file defaults on each request', () => {
+    expect(require('../package.json').scripts['start:web']).not.toMatch(/\bdotenv\b/);
+    process.env = {
+      ...originalEnv,
+      PORT: '12000',
+      DEBUG_PANEL_ENABLED: 'false',
+      BRAND_ID: '',
+    };
+    delete process.env.BASE_URL;
+    delete process.env.PRODUCT_NAME;
+    delete process.env.DEV_SERVER_ALLOWED_HOSTS;
+    const envFile = path.resolve(__dirname, '../.env');
+    let contents = [
+      'PORT=12001', 'BASE_URL=http://from-file.example', 'DEV_SERVER_ALLOWED_HOSTS=local.test, other.test',
+      'PRODUCT_NAME="First title"', 'DEBUG_PANEL_ENABLED=true', 'BRAND_ID=file',
+    ].join('\n');
+    const read = fs.readFileSync;
+    jest.spyOn(fs, 'readFileSync').mockImplementation((file, options) =>
+      file === envFile ? contents : read(file, options));
+
+    const { readConfig, devServer } = loadRuntimeConfig();
+    expect(devServer.port).toBe(12000);
+    expect(devServer.allowedHosts).toEqual(['local.test', 'other.test']);
+    expect(devServer.proxy.every((rule: { target: string }) => rule.target === 'http://from-file.example')).toBe(true);
+    expect(readConfig()).toMatchObject({ PRODUCT_NAME: 'First title', DEBUG_PANEL_ENABLED: 'false', BRAND_ID: '' });
+    contents = 'PRODUCT_NAME=Second title\nBRAND_ID=changed';
+    expect(readConfig()).toMatchObject({ PRODUCT_NAME: 'Second title', DEBUG_PANEL_ENABLED: 'false', BRAND_ID: '' });
+    contents = '';
+    expect(readConfig().PRODUCT_NAME).toBe('');
+    expect(process.env.PRODUCT_NAME).toBeUndefined();
+    expect(process.env.BASE_URL).toBeUndefined();
   });
 
   it('sets the browser title before React and leaves Desktop titles to each surface', () => {

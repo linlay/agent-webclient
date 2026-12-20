@@ -35,7 +35,3 @@ export function isVoiceEnabled(): boolean {
 export function isDictationEnabled(): boolean {
   return isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("DICTATION_ENABLED"));
 }
-
-export function isMemoryEnabled(): boolean {
-  return true;
-}
