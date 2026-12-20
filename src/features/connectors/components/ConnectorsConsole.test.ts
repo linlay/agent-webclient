@@ -292,7 +292,7 @@ it("refreshes list authorization and MCP data without overwriting the manifest d
 it("does not report installed connectors as missing when platform authentication fails", async () => {
   jest.mocked(getAdminConnectors).mockRejectedValueOnce(new ApiError("unauthorized", { status: 401 }));
   await mount();
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Platform 身份认证未通过");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("智能体平台身份认证失败");
   expect(container.textContent).not.toContain("找不到连接器");
   expect(container.textContent).not.toContain("已安装 0 个");
 });

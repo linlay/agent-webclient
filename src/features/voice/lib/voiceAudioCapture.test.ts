@@ -112,7 +112,7 @@ it("coalesces preparation and rejects a context that could not resume", async ()
   expect(capture.prepare()).toBe(first);
   await first;
   Context.current.state = "suspended";
-  await expect(capture.prepare()).rejects.toThrow("could not resume");
-  expect(() => capture.start()).toThrow("not ready");
+  await expect(capture.prepare()).rejects.toThrow("麦克风无法恢复");
+  expect(() => capture.start()).toThrow("麦克风尚未就绪");
   capture.close();
 });

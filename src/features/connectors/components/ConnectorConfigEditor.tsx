@@ -116,7 +116,7 @@ export function ConnectorConfigEditor({
       {!(manifest && readOnly) && (
         <p className={`${styles.hint}${manifest ? "" : " tw:px-[10px]"}`}>
           {file === "view.json"
-            ? "VIEW · HTML / QLC"
+            ? t("connectors.hint.view")
             : t(
                 file === "cli.json"
                   ? "connectors.hint.cli"

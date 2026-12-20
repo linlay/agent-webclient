@@ -29,6 +29,8 @@ function readSnapshot(): string {
 
 function showFailure(root: HTMLElement): void {
   const locale = resolveConversationExportLocale();
+  document.documentElement.lang = locale;
+  document.title = conversationExportMessages[locale].snapshotBadge;
   root.replaceChildren();
   const message = document.createElement("p");
   message.className = "export-error";

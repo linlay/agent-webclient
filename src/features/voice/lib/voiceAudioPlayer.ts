@@ -1,3 +1,5 @@
+import { t } from "@/shared/i18n/runtime";
+
 // Covers Platform's largest downlink lead (1000ms) plus the local start buffer.
 const MAX_SCHEDULED_SECONDS = 1.5;
 const MAX_BUFFERED_SECONDS = 10;
@@ -26,7 +28,7 @@ export class VoiceAudioPlayer {
     const context = new AudioContext();
     this.context = context;
     await context.resume();
-    if (context.state !== "running") throw new Error("Audio playback requires a user gesture");
+    if (context.state !== "running") throw new Error(t("voice.error.playbackGesture"));
   }
 
   start(sampleRate: number): void {
@@ -48,10 +50,10 @@ export class VoiceAudioPlayer {
   append(bytes: ArrayBuffer): void {
     const context = this.context;
     if (!context) return;
-    if (!bytes.byteLength || bytes.byteLength % 2 || bytes.byteLength > this.sampleRate * .04) throw new Error("Invalid PCM frame");
+    if (!bytes.byteLength || bytes.byteLength % 2 || bytes.byteLength > this.sampleRate * .04) throw new Error(t("voice.error.invalidAudio"));
     if (this.muted) return;
     const buffered = (this.pendingBytes + bytes.byteLength) / (this.sampleRate * 2) + Math.max(0, this.cursor - context.currentTime);
-    if (buffered > MAX_BUFFERED_SECONDS) { this.fail("Audio playback recovery buffer exceeded"); return; }
+    if (buffered > MAX_BUFFERED_SECONDS) { this.fail(t("voice.error.playbackBuffer")); return; }
     this.pending.push(bytes);
     this.pendingBytes += bytes.byteLength;
     if (!this.timer) {
@@ -74,7 +76,7 @@ export class VoiceAudioPlayer {
         this.lastProgress = now;
       }
       if (context.state === "closed" || now - this.lastProgress >= RECOVERY_TIMEOUT_MS) {
-        this.fail("Audio playback could not resume");
+        this.fail(t("voice.error.playbackResume"));
         return;
       }
       if (context.state !== "running") {

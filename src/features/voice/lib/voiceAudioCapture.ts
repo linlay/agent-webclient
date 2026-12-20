@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n/runtime";
 import { Pcm16Encoder, VOICE_CHAT_FRAME_BYTES } from "./voiceChatAudio";
 
 export class VoiceAudioCapture {
@@ -22,7 +23,7 @@ export class VoiceAudioCapture {
   }
 
   prepare(): Promise<void> {
-    if (this.disposed) return Promise.reject(new Error("Microphone closed"));
+    if (this.disposed) return Promise.reject(new Error(t("voice.error.microphoneClosed")));
     if (!this.preparing) this.preparing = this.prepareMedia().finally(() => { this.preparing = null; });
     return this.preparing;
   }
@@ -31,7 +32,7 @@ export class VoiceAudioCapture {
     if (this.ready) return;
     if (this.context && this.context.state !== "closed" && this.liveTrack) {
       await this.context.resume();
-      if (!this.disposed && !this.ready) throw new Error("Microphone could not resume");
+      if (!this.disposed && !this.ready) throw new Error(t("voice.error.microphoneResume"));
       return;
     }
     this.releaseMedia();
@@ -84,15 +85,15 @@ export class VoiceAudioCapture {
     this.source.connect(this.processor);
     this.processor.connect(context.destination);
     const unavailable = () => {
-      if (this.listening && !this.ready) this.failed("Microphone unavailable. Reconnect to speak again.");
+      if (this.listening && !this.ready) this.failed(t("voice.error.microphoneUnavailable"));
     };
     context.onstatechange = unavailable;
     stream.getAudioTracks().forEach(track => { track.onended = unavailable; });
-    if (!this.ready) throw new Error("Microphone could not start");
+    if (!this.ready) throw new Error(t("voice.error.microphoneStart"));
   }
 
   start(): void {
-    if (!this.ready || !this.context) throw new Error("Microphone is not ready");
+    if (!this.ready || !this.context) throw new Error(t("voice.error.microphoneNotReady"));
     this.encoder = new Pcm16Encoder(this.context.sampleRate);
     this.remain = new Uint8Array(0);
     this.listening = true;
