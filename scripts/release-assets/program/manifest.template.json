@@ -72,7 +72,8 @@
           "BRAND_ID",
           "PRODUCT_NAME",
           "VOICE_ENABLED",
-          "DICTATION_ENABLED"
+          "DICTATION_ENABLED",
+          "CHAT_WATERMARK_ENABLED"
         ]
       },
       "spaRoutes": [

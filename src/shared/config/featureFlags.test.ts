@@ -3,6 +3,7 @@ import {
   isDebugPanelEnabled,
   isDictationEnabled,
   isDebugRunObservationEnabled,
+  isChatWatermarkEnabled,
   isQuickActionsEnabled,
   isSettingsMenuEnabled,
   isVoiceEnabled,
@@ -39,6 +40,20 @@ describe("featureFlags", () => {
       DEBUG_PANEL_ENABLED: " false ",
     };
     expect(isDebugPanelEnabled()).toBe(false);
+  });
+
+  it("reads the chat watermark master switch from runtime config", () => {
+    expect(isChatWatermarkEnabled()).toBe(false);
+
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
+      CHAT_WATERMARK_ENABLED: "true",
+    };
+    expect(isChatWatermarkEnabled()).toBe(true);
+
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
+      CHAT_WATERMARK_ENABLED: "false",
+    };
+    expect(isChatWatermarkEnabled()).toBe(false);
   });
 
   it("reads the debug run observation flag from runtime config", () => {

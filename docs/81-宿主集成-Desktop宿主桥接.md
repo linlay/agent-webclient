@@ -15,7 +15,7 @@ WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFOR
 
 主聊天舞台在 Desktop 模式下通过 `desktop:agent-webclient:user-info` 请求当前用户的展示身份，Host 只返回当前 Desktop SSO 状态的 `sub` 与可选 `name`，不返回 token、邮箱或其他声明；SSO 状态变化时 Host 通过 `desktop:agent-webclient:user-info:changed` 推送。WebClient 校验消息来源与匹配 requestId，解析并缓存展示身份；Gateway 模式直接读取 Gateway 会话用户，不调用 Desktop 桥。
 
-水印只挂载在可交互且已有会话（`chatId` 非空）的主聊天舞台（`surfaceMode` 为 `main` 或 `agent`，且不是 `readOnly` 预览）的背景层，不进入 Virtuoso 列表项，不随内容滚动；内容容器位于其上，因此不遮挡正文与卡片。水印为单行 `name + sub` 旋转平铺的固定颜色 SVG 背景，颜色不取可被皮肤配置的语义 token，并在强制颜色模式与打印媒体下保留。没有可用身份时不渲染水印，也不使用占位文案；新对话页不显示；水印仅作界面威慑与归属展示，不承担防泄漏或鉴权作用；预览、导出与分享等其它渲染入口不挂载该水印。
+水印由启动级主开关 `CHAT_WATERMARK_ENABLED` 控制（仅 `true` 启用，默认关闭）；Desktop 通过 agent-webclient 启动参数 `--chat-watermark-enabled true|false` 映射到 `/runtime-config.js`，修改后需重启 agent-webclient 服务或 Desktop 生效。水印只挂载在可交互且已有会话（`chatId` 非空）的主聊天舞台（`surfaceMode` 为 `main` 或 `agent`，且不是 `readOnly` 预览）的背景层，不进入 Virtuoso 列表项，不随内容滚动；内容容器位于其上，因此不遮挡正文与卡片。水印为单行 `name + sub` 旋转平铺的固定颜色 SVG 背景，颜色不取可被皮肤配置的语义 token，并在强制颜色模式与打印媒体下保留。没有可用身份时不渲染水印，也不使用占位文案；新对话页不显示；水印仅作界面威慑与归属展示，不承担防泄漏或鉴权作用；预览、导出与分享等其它渲染入口不挂载该水印。
 
 ## 核心职责
 - 严格判断 `DESKTOP_APP`：只接受布尔 `true` 或精确字符串 `"true"`。

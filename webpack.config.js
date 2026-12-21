@@ -19,6 +19,7 @@ const runtimeConfigEnvKeys = [
   'PRODUCT_NAME',
   'VOICE_ENABLED',
   'DICTATION_ENABLED',
+  'CHAT_WATERMARK_ENABLED',
 ];
 
 function readDevelopmentEnv() {
