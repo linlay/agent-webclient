@@ -36,7 +36,7 @@ jest.mock("antd", () => {
     !menu.selectedKeys && React.createElement("button", { "data-test": "reasoning", onClick: () => menu.onClick({key:"reasoning:HIGH"}) }, "select reasoning")); } };
 });
 
-function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval", mode = "GENERAL", compact = false }: { mode?: "GENERAL" | "CHANNEL"; access?: import("@/shared/data").QueryAccessLevel; defaultLevel?: import("@/shared/data").QueryAccessLevel; compact?: boolean } = {}) {
+function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval", mode = "GENERAL", compact = false, disabled = false }: { mode?: "GENERAL" | "CHANNEL"; access?: import("@/shared/data").QueryAccessLevel; defaultLevel?: import("@/shared/data").QueryAccessLevel; compact?: boolean; disabled?: boolean } = {}) {
   const [state, dispatch] = useReducer(appReducer, undefined, () => ({ ...createInitialState(),
     agents: [{ key: "agent", name: "Agent", mode, modelKey: "old-model", reasoningEffort: "LOW" as const }],
     currentAgent: { key: "agent", name: "Agent", mode, modelKey: "old-model", reasoningEffort: "LOW" as const },
@@ -44,7 +44,7 @@ function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval
   mockContext = { state, dispatch };
   const target = useMemo(() => ({ scope: resolveComposerAccessScope(state.accessToken), chatId: state.chatId, agentKey: "agent" }), [state.chatId, state.accessToken]);
   const onChange = useCallback((value: QueryModelOverride) => dispatch({ type: "SET_COMPOSER_MODEL", target, value }), [target]);
-  return <QuerySettingsControls accessLevel={access} defaultAccessLevel={defaultLevel} compact={compact} modelOverride={readComposerModel(state, target)}
+  return <QuerySettingsControls accessLevel={access} defaultAccessLevel={defaultLevel} compact={compact} disabled={disabled} modelOverride={readComposerModel(state, target)}
     onAccessLevelChange={() => {}} onModelOverrideChange={onChange} interactionConfig={{...interactionDefaults("GENERAL"), model: mockModelAllowed}} />;
 }
 let container: HTMLDivElement;
@@ -67,6 +67,19 @@ async function loadOld() {
     ...createInitialState(), chatId: "old-chat", events: [{ type: "request.query", chatId: "old-chat", runId: "old-run", model: { key: "old-model", reasoningEffort: "LOW" } }],
   } }));
 }
+it("keeps the disabled model and effort readable in the WorkPanel input tooltip without opening a menu", async () => {
+  await act(async () => root.render(<Harness compact disabled />));
+  expect(modelButton().disabled).toBe(true);
+  const trigger = modelButton().closest<HTMLElement>('[tabindex="0"]')!;
+  await act(async () => trigger.focus());
+  const hint = document.querySelector('.composer-action-tooltip [role="tooltip"]');
+  expect(hint?.textContent).toContain("Old Model");
+  expect(hint?.textContent).toContain("composer.query.reasoning.LOW");
+  expect(container.querySelector('[data-dropdown-open="true"]')).toBeNull();
+  await act(async () => trigger.blur());
+  expect(document.querySelector(".ant-tooltip:not(.ant-tooltip-hidden)")).toBeNull();
+});
+
 it("keeps old Chat model/effort after New Chat changes, and edits old Chat without changing Agent defaults", async () => {
   await act(async () => root.render(<Harness />));
   await click("model");

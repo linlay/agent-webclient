@@ -19,6 +19,13 @@ export const ComposerTooltip: React.FC<ComposerTooltipProps> = ({
   useEffect(() => {
     if (suppressed) setTriggerOpen(false);
   }, [suppressed]);
+  useEffect(() => {
+    if (!triggerOpen) return;
+    // The floating title belongs to Desktop, so clicking it can skip mouseleave.
+    const close = () => setTriggerOpen(false);
+    window.addEventListener("agent:compact-floating-chat", close);
+    return () => window.removeEventListener("agent:compact-floating-chat", close);
+  }, [triggerOpen]);
   const mergedOpen = suppressed
     ? false
     : open !== undefined
@@ -26,6 +33,7 @@ export const ComposerTooltip: React.FC<ComposerTooltipProps> = ({
       : triggerOpen;
   return (
     <Tooltip
+      rootClassName="composer-action-tooltip"
       {...props}
       open={mergedOpen}
       onOpenChange={(next) => {

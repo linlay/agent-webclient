@@ -195,12 +195,94 @@
     max-height: 100vh;
 }
 
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock:has(:global(.steer-bar)) {
+    /* Keep the input at the bottom while the host fits a new queue. */
+    display: flex;
+    flex-direction: column-reverse;
+}
+
 .top-nav[data-floating-chat="compact"] ~ .bottom-dock .bottom-dock-inner {
     max-width: none;
+    flex: none;
 }
 
 .top-nav[data-floating-chat="compact"] ~ .bottom-dock .bottom-dock-stack {
     height: auto;
+}
+
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock :global(.steer-bar) {
+    max-height: calc(3 * 36px + 1px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* HITL replaces the composer. Keep the same card width in both modes. */
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock:has(:global(.composer-awaiting-shell)) {
+    padding: 0 8px;
+}
+
+/* Leave a visible, scrollable portion of the timeline even for a long approval. */
+.top-nav[data-floating-chat="expanded"] ~ .bottom-dock:has(:global(.composer-awaiting-shell)) {
+    max-height: calc(100vh - 48px);
+}
+
+.top-nav[data-floating-chat] ~ .bottom-dock :global(.composer-awaiting-shell) {
+    padding-block: 8px;
+}
+
+/* Keep the scope of an approval readable even when the card is narrow. */
+.top-nav[data-floating-chat] ~ .bottom-dock :global(.hitl-radio-option .ant-typography) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock :global(.awaiting-panel) {
+    /* The guest starts at one row. Sizing the form from that vh would pin it there. */
+    max-height: 500px;
+}
+
+.top-nav[data-floating-chat="compact"] ~ .bottom-dock :global(.composer-input-wrapper) {
+    anchor-name: --floating-chat-input;
+}
+
+/* Ant portals live outside the dock. Keep their hints inside the input row,
+   clear of the buttons, without expanding the chat on hover or focus. */
+:global(body):has(.top-nav[data-floating-chat="compact"]) :global(.composer-action-tooltip) {
+    position: fixed;
+    position-anchor: --floating-chat-input;
+    inset: auto anchor(right) 25px auto !important;
+    translate: 0 50%;
+    width: max-content;
+    max-width: anchor-size(width);
+    pointer-events: none;
+}
+
+:global(body):has(.top-nav[data-floating-chat="compact"]) :global(.composer-action-tooltip .ant-tooltip-inner) {
+    min-height: 0;
+    max-height: 42px;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 16px;
+}
+
+:global(body):has(.top-nav[data-floating-chat="compact"]) :global(.query-model-tooltip) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+}
+
+:global(body):has(.top-nav[data-floating-chat="compact"]) :global(.query-model-tooltip) > :first-child {
+    display: none;
+}
+
+:global(body):has(.top-nav[data-floating-chat="compact"]) :global(.query-model-tooltip-error) {
+    grid-column: 1 / -1;
+}
+
+:global(body):has(.top-nav[data-floating-chat="compact"]) :global(.query-model-tooltip) > div {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .app-shell:global(.timeline-empty-layout) :global(.conversation-stage) {

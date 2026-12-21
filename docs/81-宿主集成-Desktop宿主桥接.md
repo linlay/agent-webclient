@@ -8,6 +8,8 @@ Desktop 主侧栏收起时，宿主在主聊天顶栏左侧展示搜索、后退
 
 工作面板覆盖主聊天时，Desktop 可通过同一文档级布局快照要求紧凑或展开显示。标题与收起按钮由宿主管理，WebClient 保留原消息区、输入框和发送逻辑，恢复紧凑模式时关闭输入菜单。宿主的隔离 preload 仅在紧凑模式下为用户交互请求展开，发送的布局请求不含输入内容。悬浮状态不写入路由。
 
+紧凑模式保留输入区内层的自然高度，供 Desktop 隔离 preload 测量。待发送队列按需增高，多条消息在队列内滚动。审批、问题、计划和表单替换输入框时可以使用悬浮框的可用高度，内容过长时在框内滚动。宿主仅接收当前文档和布局版本的有界高度，不接收输入或审批内容。操作提示在输入行内显示，悬停和键盘聚焦不触发展开。
+
 ## 当前状态
 WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFORM_FRAME_PORT__` 与 `__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__` 接入 Main Broker 和 WorkPanel。Frame Port 传输版本固定为 2。截图、文件系统和右键菜单使用各自的桥接通道。WebClient 不订阅 `desktopContextChanged`，也不向 `/api/query` 的 `params` 自动注入宿主页面快照。
 

@@ -532,9 +532,9 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const modelTooltip = showSavedTooltip ? (
     <div>{modelFeedbackText}</div>
   ) : !modelMenuOpen && !mobile ? (
-    <div>
+    <div className={compact ? "query-model-tooltip" : undefined}>
       <div>{t("composer.query.model.tooltip")}</div>
-      {modelErrorText ? <div>{modelErrorText}</div> : null}
+      {modelErrorText ? <div className="query-model-tooltip-error">{modelErrorText}</div> : null}
       {compact ? (
         <>
           <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
