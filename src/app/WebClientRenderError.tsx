@@ -39,7 +39,7 @@ function readErrorMessage(error: unknown): string {
     return error;
   }
   try {
-    return JSON.stringify(error);
+    return JSON.stringify(error) ?? "";
   } catch {
     return String(error);
   }
@@ -49,7 +49,7 @@ export function resolveWebClientRenderErrorDetails(
   error: unknown,
   componentStack = "",
 ): WebClientRenderErrorDetails {
-  const message = readErrorMessage(error).trim() || "Unknown rendering error";
+  const message = readErrorMessage(error).trim();
   const errorStack = error instanceof Error ? String(error.stack || "").trim() : "";
   return {
     message,
@@ -65,9 +65,10 @@ export const WebClientRenderErrorFallback: React.FC<{
 }> = ({ componentStack = "", error, onReload, onRetry }) => {
   const { t } = useI18n();
   const details = resolveWebClientRenderErrorDetails(error, componentStack);
+  const message = details.message || t("renderError.unknown");
   const report = useMemo(
-    () => JSON.stringify(createRenderDiagnosticReport(details.message, details.stack), null, 2),
-    [details.message, details.stack],
+    () => JSON.stringify(createRenderDiagnosticReport(message, details.stack), null, 2),
+    [message, details.stack],
   );
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "copyFailed">("idle");
   useEffect(() => {
@@ -128,7 +129,7 @@ export const WebClientRenderErrorFallback: React.FC<{
             wordBreak: "break-word",
           }}
         >
-          {details.message}
+          {message}
         </pre>
         <details style={{ marginTop: 12 }}>
             <summary style={{ cursor: "pointer" }}>{t("renderError.details")}</summary>

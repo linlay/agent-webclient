@@ -11,11 +11,11 @@ module.exports = (env, argv) => {
     const image = path.resolve(__dirname, "../docs/images/screenshots/debug-sidebar.png");
     const workspace = new Map([
       ["docs/images/screenshots/debug-sidebar.png", image],
-      ["videos/期权诞生 短片.mp4", process.env.MEDIA_QA_VIDEO],
+      ["videos/示例 短片.mp4", process.env.MEDIA_QA_VIDEO],
+      ["/workspace/videos/示例 短片.mp4", process.env.MEDIA_QA_VIDEO],
       ["audio/preview.wav", process.env.MEDIA_QA_AUDIO],
     ]);
     const resources = new Map([
-      ["/media-qa/期权诞生 短片.mp4", process.env.MEDIA_QA_VIDEO],
       ["/tmp/media-qa.png", image],
     ]);
     server.app.get("/api/file", (req, res) => {

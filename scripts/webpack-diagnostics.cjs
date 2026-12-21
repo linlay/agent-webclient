@@ -9,6 +9,57 @@ const script = /^js\/(?:(main)\.[0-9a-f]{8}|(\d{1,10})\.[0-9a-f]{8}\.chunk)\.js$
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const name = 'WebclientDiagnostics';
 
+const localBuildLimit = 5;
+const buildIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const localMarker = '.local-build';
+
+// A .keep file, an unexpected file or a link anywhere protects the entire build.
+function hasOnlySourceMaps(directory, topLevel = true) {
+  const entries = fs.readdirSync(directory, { withFileTypes: true })
+    .filter(entry => !(topLevel && entry.isFile() && [localMarker, 'build.json', 'manifest.json'].includes(entry.name)));
+  return entries.length > 0 && entries.every(entry => {
+    if (entry.isDirectory()) return hasOnlySourceMaps(path.join(directory, entry.name), false);
+    return entry.isFile() && entry.name.endsWith('.map');
+  });
+}
+
+function readLocalBuild(directory) {
+  const id = path.basename(directory);
+  const marker = path.join(directory, localMarker);
+  const metadata = path.join(directory, 'build.json');
+  if (!buildIdPattern.test(id) || !fs.lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()
+    || !fs.lstatSync(marker, { throwIfNoEntry: false })?.isFile()
+    || !fs.lstatSync(metadata, { throwIfNoEntry: false })?.isFile()) return;
+  try {
+    const build = JSON.parse(fs.readFileSync(metadata, 'utf8'));
+    if (build.id !== id || new Date(build.builtAt).toISOString() !== build.builtAt
+      || fs.readFileSync(marker, 'utf8') !== JSON.stringify(build)
+      || !hasOnlySourceMaps(directory)) return;
+    return { directory, builtAt: build.builtAt };
+  } catch {
+    // Invalid or unreadable records are never eligible for removal.
+  }
+}
+
+function rotateLocalBuilds(diagnostics, build) {
+  const current = path.join(diagnostics, build.id);
+  if (!fs.lstatSync(diagnostics).isDirectory() || !fs.lstatSync(current).isDirectory()) return;
+
+  // Only successful new local builds opt in. Never adopt older maps by age or UUID alone.
+  fs.writeFileSync(path.join(current, localMarker), JSON.stringify(build), { flag: 'wx' });
+  if (!readLocalBuild(current)) return;
+  const previous = fs.readdirSync(diagnostics)
+    .filter(name => name !== build.id)
+    .map(name => readLocalBuild(path.join(diagnostics, name)))
+    .filter(record => record && record.builtAt <= build.builtAt)
+    .sort((a, b) => b.builtAt.localeCompare(a.builtAt));
+  for (const record of previous.slice(localBuildLimit - 1)) {
+    if (readLocalBuild(record.directory)?.builtAt === record.builtAt) {
+      fs.rmSync(record.directory, { recursive: true });
+    }
+  }
+}
+
 function revision(root) {
   // An isolated release workspace may itself be under another Git checkout.
   const source = path.join(root, '.webclient-build-source.json');
@@ -125,6 +176,7 @@ function archive(build, { files, maps, inventory }, dist, root) {
     throw error;
   }
   console.log('[diagnostics] ' + out);
+  return parent;
 }
 
 module.exports = function diagnosticPlugins(root, production) {
@@ -151,8 +203,21 @@ module.exports = function diagnosticPlugins(root, production) {
     }),
     {
       apply(compiler) {
-        let pending;
+        let pending, diagnostics;
+        compiler.hooks.afterDone.tap('RotateLocalDiagnostics', stats => {
+          if (!diagnostics || stats.hasErrors()) return;
+          if (process.env.CI || process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT
+            || fs.existsSync(path.join(root, '.webclient-build-source.json'))
+            || !fs.existsSync(path.join(root, '.git'))
+            || compiler.outputPath !== path.join(root, 'dist')) return;
+          try {
+            rotateLocalBuilds(diagnostics, build);
+          } catch (error) {
+            compiler.getInfrastructureLogger('DiagnosticBuildInfo').warn('Skipped diagnostics rotation', error);
+          }
+        });
         compiler.hooks.thisCompilation.tap(name, compilation => {
+          diagnostics = undefined;
           const originals = new Map();
           // RealContentHashPlugin renames assets after source map generation. Bind each original pair first.
           compilation.hooks.processAssets.tap({ name, stage: webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_HASH - 1 }, () => {
@@ -164,13 +229,14 @@ module.exports = function diagnosticPlugins(root, production) {
             }
           });
           compilation.hooks.processAssets.tap({ name, stage: webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT }, () => {
+            if (compilation.errors.length) return;
             pending = collectMaps(compilation, directory, originals, build.id);
             checkPublicAssets(compilation, root);
           });
         });
         compiler.hooks.afterEmit.tap(name, compilation => {
           if (!compilation.errors.length) {
-            archive(build, pending, compiler.outputPath, process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT || root);
+            diagnostics = archive(build, pending, compiler.outputPath, process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT || root);
           }
           pending = undefined;
         });

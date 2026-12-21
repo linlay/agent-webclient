@@ -15,9 +15,18 @@ class Context {
   destination = {};
   processor = { onaudioprocess: null as ((event: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null, connect: jest.fn(), disconnect: jest.fn() };
   source = { connect: jest.fn(), disconnect: jest.fn() };
+  analyser = {
+    fftSize: 512,
+    frequencyBinCount: 256,
+    smoothingTimeConstant: 0,
+    connect: jest.fn(),
+    disconnect: jest.fn(),
+    getByteFrequencyData: jest.fn((spectrum: Uint8Array) => { spectrum.fill(128); }),
+  };
   constructor() { Context.current = this; }
   createMediaStreamSource() { return this.source; }
   createScriptProcessor() { return this.processor; }
+  createAnalyser() { return this.analyser; }
 }
 beforeEach(() => {
   jest.clearAllMocks();
@@ -38,6 +47,21 @@ it("uses actual sampling rate, emits 20ms frames, then flushes the even tail onc
   expect(trackStop).toHaveBeenCalledTimes(1);
   expect(Context.current.close).toHaveBeenCalledTimes(1);
   expect(Context.current.processor.onaudioprocess).toBeNull();
+});
+
+it("reports band levels from the analyser only while capturing", async () => {
+  getUserMedia.mockResolvedValue(media);
+  const capture = new VoiceAudioCapture(jest.fn(), jest.fn());
+  expect(capture.readBands()).toEqual([0, 0, 0, 0]);
+  await capture.prepare();
+  expect(capture.readBands()).toEqual([0, 0, 0, 0]);
+  capture.start();
+  expect(Context.current.source.connect).toHaveBeenCalledWith(Context.current.analyser);
+  const bands = capture.readBands();
+  expect(bands).toHaveLength(4);
+  expect(bands.every(level => level > 0 && level <= 1)).toBe(true);
+  capture.close();
+  expect(capture.readBands()).toEqual([0, 0, 0, 0]);
 });
 
 it("releases a late microphone grant after the session was closed", async () => {
@@ -112,7 +136,7 @@ it("coalesces preparation and rejects a context that could not resume", async ()
   expect(capture.prepare()).toBe(first);
   await first;
   Context.current.state = "suspended";
-  await expect(capture.prepare()).rejects.toThrow("could not resume");
-  expect(() => capture.start()).toThrow("not ready");
+  await expect(capture.prepare()).rejects.toThrow("麦克风无法恢复");
+  expect(() => capture.start()).toThrow("麦克风尚未就绪");
   capture.close();
 });

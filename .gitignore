@@ -7,8 +7,6 @@ dist/
 .trae/
 .workbuddy/
 pnpm-lock.yaml
-package-lock.json
-!backend/package-lock.json
 
 # Test & coverage
 coverage/
@@ -38,21 +36,11 @@ Thumbs.db
 
 .local
 
-<!-- xgraph:start -->
-.doc
 # xgraph local state
-# .doc/.cache/
-# .doc/local/
-# .doc/tmp/
-<!-- xgraph:end -->
+.doc
 
 # Isolated QA preview build and verification output
-/build/appearance/
-/build/composer-context/
-/build/image-generation/
-/build/markdown-html/
-/build/management/
-/build/ai-chat/
+/build/
 
 # Private production source maps, grouped by diagnostic build ID
 /diagnostics/

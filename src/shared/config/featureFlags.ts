@@ -36,6 +36,6 @@ export function isDictationEnabled(): boolean {
   return isPlatformBackendMode() && parseFeatureFlag(readRuntimeConfigValue("DICTATION_ENABLED"));
 }
 
-export function isMemoryEnabled(): boolean {
-  return true;
+export function isChatWatermarkEnabled(): boolean {
+  return parseFeatureFlag(readRuntimeConfigValue("CHAT_WATERMARK_ENABLED"));
 }

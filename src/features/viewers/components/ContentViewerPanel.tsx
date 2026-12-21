@@ -509,11 +509,21 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   const viewerUrl = fileRequest
     ? workspaceFileResponse?.contentUrl || ""
     : target.type === "resource" ? target.url : "";
+  const workspaceRelativePath = workspaceFileResponse?.path
+    ? workspaceFileResponse.path.replace(/^\/+/, "")
+    : "";
+  const workspaceMediaSource = fileRequest && workspaceRelativePath
+    ? `@workspace/${workspaceRelativePath}`
+    : "";
   const mediaSource = ["image", "pdf", "html", "audio", "video"].includes(contentKind)
-    ? viewerUrl
+    ? (fileRequest ? workspaceMediaSource : viewerUrl)
     : "";
   const authenticatedResource = useAuthenticatedResourceUrl(mediaSource, chatId, {
     teamChat,
+    agentKey: fileRequest?.agentKey,
+    blobMimeTypeFallback: fileRequest
+      ? workspaceFileResponse?.mimeType
+      : target.type === "resource" ? target.mimeType : undefined,
     refreshKey: documentReloadRequest ? `${contextTargetId}:${documentReloadRequest}` : undefined,
   });
   const mediaUrl = authenticatedResource.url;

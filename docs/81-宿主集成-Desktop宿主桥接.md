@@ -18,6 +18,8 @@ Desktop 主侧栏收起时，宿主在主聊天顶栏左侧展示搜索、后退
 
 工作面板覆盖主聊天时，Desktop 可通过同一文档级布局快照要求紧凑或展开显示。标题与收起按钮由宿主管理，WebClient 保留原消息区、输入框和发送逻辑，恢复紧凑模式时关闭输入菜单。宿主的隔离 preload 仅在紧凑模式下为用户交互请求展开，发送的布局请求不含输入内容。悬浮状态不写入路由。
 
+紧凑模式保留输入区内层的自然高度，供 Desktop 隔离 preload 测量。待发送队列按需增高，多条消息在队列内滚动。审批、问题、计划和表单替换输入框时可以使用悬浮框的可用高度，内容过长时在框内滚动。宿主仅接收当前文档和布局版本的有界高度，不接收输入或审批内容。操作提示在输入行内显示，悬停和键盘聚焦不触发展开。
+
 ## 当前状态
 WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFORM_FRAME_PORT__` 与 `__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__` 接入 Main Broker 和 WorkPanel。Frame Port 传输版本固定为 2。截图、文件系统和右键菜单使用各自的桥接通道。WebClient 不订阅 `desktopContextChanged`，也不向 `/api/query` 的 `params` 自动注入宿主页面快照。
 
@@ -25,7 +27,7 @@ WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFOR
 
 主聊天舞台在 Desktop 模式下通过 `desktop:agent-webclient:user-info` 请求当前用户的展示身份，Host 只返回当前 Desktop SSO 状态的 `sub` 与可选 `name`，不返回 token、邮箱或其他声明；SSO 状态变化时 Host 通过 `desktop:agent-webclient:user-info:changed` 推送。WebClient 校验消息来源与匹配 requestId，解析并缓存展示身份；Gateway 模式直接读取 Gateway 会话用户，不调用 Desktop 桥。
 
-水印只挂载在可交互且已有会话（`chatId` 非空）的主聊天舞台（`surfaceMode` 为 `main` 或 `agent`，且不是 `readOnly` 预览）的背景层，不进入 Virtuoso 列表项，不随内容滚动；内容容器位于其上，因此不遮挡正文与卡片。水印为单行 `name + sub` 旋转平铺的固定颜色 SVG 背景，颜色不取可被皮肤配置的语义 token，并在强制颜色模式与打印媒体下保留。没有可用身份时不渲染水印，也不使用占位文案；新对话页不显示；水印仅作界面威慑与归属展示，不承担防泄漏或鉴权作用；预览、导出与分享等其它渲染入口不挂载该水印。
+水印由启动级主开关 `CHAT_WATERMARK_ENABLED` 控制（仅 `true` 启用，默认关闭）；Desktop 通过 agent-webclient 启动参数 `--chat-watermark-enabled true|false` 映射到 `/runtime-config.js`，修改后需重启 agent-webclient 服务或 Desktop 生效。水印只挂载在可交互且已有会话（`chatId` 非空）的主聊天舞台（`surfaceMode` 为 `main` 或 `agent`，且不是 `readOnly` 预览）的背景层，不进入 Virtuoso 列表项，不随内容滚动；内容容器位于其上，因此不遮挡正文与卡片。水印为单行 `name + sub` 旋转平铺的固定颜色 SVG 背景，颜色不取可被皮肤配置的语义 token，并在强制颜色模式与打印媒体下保留。没有可用身份时不渲染水印，也不使用占位文案；新对话页不显示；水印仅作界面威慑与归属展示，不承担防泄漏或鉴权作用；预览、导出与分享等其它渲染入口不挂载该水印。
 
 ## 核心职责
 - 严格判断 `DESKTOP_APP`：只接受布尔 `true` 或精确字符串 `"true"`。

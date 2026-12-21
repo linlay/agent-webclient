@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { VoiceSession } from "./voiceSession";
+import { configureI18nRuntime, getI18nRuntimeConfig } from "@/shared/i18n/runtime";
 import type { VoiceCapabilities } from "@/shared/data/api/dto/voice";
 
 const capture = { ready: true, prepare: jest.fn(async () => undefined), start: jest.fn(), stop: jest.fn(), close: jest.fn() };
@@ -46,6 +47,24 @@ beforeEach(() => {
   Object.defineProperty(globalThis, "WebSocket", { value: Socket, configurable: true });
 });
 afterEach(() => jest.useRealTimers());
+
+it.each([
+  ["zh-CN", "语音连接超时，请重新连接。"],
+  ["en-US", "Voice connection timed out. Please reconnect."],
+] as const)("shows a localized handshake timeout in %s", async (locale, expected) => {
+  const previous = getI18nRuntimeConfig();
+  const session = new VoiceSession({ capabilities, agentKey: "agent", chatId: "chat", voice: "voice", mode: "auto", patch, onRun });
+  try {
+    configureI18nRuntime({ locale });
+    await session.prepare();
+    session.connect("test-token");
+    jest.advanceTimersByTime(10000);
+    expect(patch).toHaveBeenLastCalledWith({ status: "error", error: expected, sessionActive: false });
+  } finally {
+    session.close();
+    configureI18nRuntime(previous);
+  }
+});
 
 it("sends v1 media controls and uses the bearer subprotocol without URL credentials", async () => {
   const session = await open("manual");

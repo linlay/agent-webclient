@@ -43,7 +43,6 @@ export {
 export {
   CHAT_FILE_ALIAS,
   WORKSPACE_FILE_ALIAS,
-  formatChatFileAddress,
   formatWorkspaceFileAddress,
   hasFileAlias,
   isLiteralFileTarget,

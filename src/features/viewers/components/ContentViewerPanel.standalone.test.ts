@@ -441,4 +441,42 @@ describe("standalone document panel", () => {
     expect(getAgentFile).toHaveBeenCalledTimes(2);
     expect(editor().value).toBe("original");
   });
+
+  it("loads workspace image media via @workspace alias and agentKey instead of raw contentUrl", async () => {
+    const file: ViewerTarget = {
+      type: "file",
+      agentKey: "cutej",
+      path: "Users/like/Documents/231224004004.jpg",
+      name: "231224004004.jpg",
+      contentKind: "image",
+    };
+    jest.mocked(getAgentFile).mockResolvedValue({
+      data: {
+        agentKey: "cutej",
+        requestedPath: "Users/like/Documents/231224004004.jpg",
+        path: "Users/like/Documents/231224004004.jpg",
+        name: "231224004004.jpg",
+        contentKind: "binary",
+        documentKind: "document-image",
+        mimeType: "image/jpeg",
+        contentUrl: "/api/file?agentKey=cutej&path=Users%2Flike%2FDocuments%2F231224004004.jpg&response=content",
+      },
+    } as never);
+    jest.mocked(useAuthenticatedResourceUrl).mockClear();
+    jest.mocked(useAuthenticatedResourceUrl).mockReturnValue({ url: "blob:ws-image", loading: false, error: null });
+
+    await render(0, file);
+
+    const calls = jest.mocked(useAuthenticatedResourceUrl).mock.calls;
+    expect(calls.every(([url]) => !String(url || "").startsWith("/api/file"))).toBe(true);
+    expect(calls.at(-1)).toEqual([
+      "@workspace/Users/like/Documents/231224004004.jpg",
+      "chat-1",
+      expect.objectContaining({
+        agentKey: "cutej",
+        blobMimeTypeFallback: "image/jpeg",
+      }),
+    ]);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:ws-image");
+  });
 });

@@ -1,4 +1,5 @@
 import type { ViewDocument } from "@/shared/contracts/view";
+import { t } from "@/shared/i18n/runtime";
 
 const VIEW_CSP = "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
 
@@ -11,7 +12,6 @@ const VIEW_CSP = "default-src 'none'; script-src 'unsafe-inline' data:; style-sr
  *   viewHost.query(name, params) → Promise<{data, executedAt}>  — declared queries only;
  *     a newer call with the same name rejects the older one with view_query_superseded
  *   viewHost.resize()                               — re-reports the height
- * Frozen legacy templates retain zenmindView with query() returning raw data.
  * Native, CLI and MCP queries share this interface for every connector.
  * Height is reported as {type:"view_resize",height}; the host applies it with
  * a 48px floor and no ceiling, so content must not size itself by vh units.
@@ -96,12 +96,6 @@ export const VIEW_DISPLAY_SDK = `(() => {
     },
     resize() { lastHeight = 0; schedule(); },
   });
-  // Historical snapshots keep their original scripts and return-value contract.
-  window.zenmindView = Object.freeze({
-    onData: window.viewHost.onData,
-    query(name, params) { return window.viewHost.query(name, params).then(result => result.data); },
-    resize: window.viewHost.resize,
-  });
 })();`;
 
 function escapeHTML(value: string): string {
@@ -117,21 +111,29 @@ function decodeText(data: string): string {
 function structuredHTML(document: ViewDocument, usage: "display" | "form"): string {
   const definition = escapeHTML(JSON.stringify(document.qlc || {}, null, 2));
   if (usage === "display") return `<pre id="result"></pre><details><summary>QLC</summary><pre>${definition}</pre></details><script>addEventListener('message',e=>{if(e.source!==parent)return;const m=e.data;if(m?.type==='view_init'||m?.type==='view_update')document.getElementById('result').textContent=JSON.stringify(m.data?.payload,null,2)});</script>`;
-  return `<label>JSON<textarea id="form" style="width:100%;min-height:220px" spellcheck="false"></textarea></label><p id="error" role="alert"></p><details><summary>QLC</summary><pre>${definition}</pre></details><script>
+  const invalidForm = escapeHTML(t("view.jsonObjectRequired"));
+  return `<label>JSON<textarea id="form" style="width:100%;min-height:220px" spellcheck="false"></textarea></label><p id="error" role="alert" hidden>${invalidForm}</p><details><summary>QLC</summary><pre>${definition}</pre></details><script>
 let state=null;
 addEventListener('message',e=>{
  if(e.source!==parent)return;const m=e.data;
- if(m?.type==='awaiting_init'||m?.type==='awaiting_update'){state=m.data;document.getElementById('form').value=JSON.stringify((state.form&&state.form.data)||{},null,2);document.getElementById('error').textContent='';}
- if(m?.type==='awaiting_collect'&&state){try{const form=JSON.parse(document.getElementById('form').value);if(!form||typeof form!=='object'||Array.isArray(form))throw new Error('JSON object required');parent.postMessage({type:'frontend_awaiting_submit',param:{decision:m.data&&m.data.decision==='reject'?'reject':'approve',data:form}},'*');}catch(error){document.getElementById('error').textContent=String(error.message);}}
+ const error=document.getElementById('error');
+ if(m?.type==='awaiting_init'||m?.type==='awaiting_update'){state=m.data;document.getElementById('form').value=JSON.stringify((state.form&&state.form.data)||{},null,2);error.hidden=true;}
+ if(m?.type==='awaiting_collect'&&state){
+  let form;
+  try{form=JSON.parse(document.getElementById('form').value);}catch{error.hidden=false;return;}
+  if(!form||typeof form!=='object'||Array.isArray(form)){error.hidden=false;return;}
+  error.hidden=true;
+  parent.postMessage({type:'frontend_awaiting_submit',param:{decision:m.data&&m.data.decision==='reject'?'reject':'approve',data:form}},'*');
+ }
 });</script>`;
 }
 
 /** Only declared snapshot resources are embedded. No connector/config URL is
  * exposed to the frame. The caller must also use sandbox="allow-scripts". */
 export function viewDocumentHTML(document: ViewDocument, usage: "display" | "form"): string {
-  if (!document?.view || !["html", "qlc"].includes(document.view.renderer || "")) throw new Error("Unsupported VIEW renderer");
+  if (!document?.view || !["html", "qlc"].includes(document.view.renderer || "")) throw new Error(t("view.unsupportedRenderer"));
   const html = document.view.renderer === "qlc" ? structuredHTML(document, usage) : document.html;
-  if (!html?.trim()) throw new Error("VIEW response has no content");
+  if (!html?.trim()) throw new Error(t("view.emptyContent"));
   const parsed = new DOMParser().parseFromString(html, "text/html");
   parsed.querySelectorAll("base, meta[http-equiv]").forEach(node => node.remove());
   const assets = new Map((document.assets || []).map(asset => [asset.path, asset]));
@@ -167,8 +169,6 @@ export function viewDocumentHTML(document: ViewDocument, usage: "display" | "for
   if (usage === "display") {
     const sdk = parsed.createElement("script");
     sdk.setAttribute("data-view-host-sdk", "");
-    // Retain the previous selector for already published templates.
-    sdk.setAttribute("data-zenmind-view", "");
     sdk.textContent = VIEW_DISPLAY_SDK;
     parsed.head.prepend(sdk);
   }

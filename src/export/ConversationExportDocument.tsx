@@ -92,9 +92,9 @@ export const ConversationExportDocument: React.FC<ConversationExportDocumentProp
         const resource = findResource(src);
         return resource && shareMediaKind(resource.mimeType) === "image"
           ? renderInlineImage(resource)
-          : <span role="status">{alt || "image"} — {unavailable(src)}</span>;
+          : <span role="status">{alt || copy.image} — {unavailable(src)}</span>;
       },
-  }), [attachmentLink, findResource, renderInlineImage, unavailable]);
+  }), [attachmentLink, copy.image, findResource, renderInlineImage, unavailable]);
   const ExportMarkdownCode = useMemo(() => {
     const Code: React.FC<ConversationMarkdownCodeProps> = props => sharePath && props.block && getMarkdownCodeLanguage(props.lang) === "html"
       ? <ShareHtmlCodeBlock {...props} sharePath={sharePath} locale={snapshot.locale} />

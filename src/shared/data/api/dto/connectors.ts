@@ -1,6 +1,6 @@
 import type { AdminToolSummary } from "./admin";
 export type ConnectorType = "cli" | "mcp" | "view" | "native";
-export type ConnectorDefinitionFile = "connector.json" | "mcp.json" | "cli.json" | "view.json" | "native.json";
+export type ConnectorDefinitionFile = "connector.json" | "mcp.json" | "cli.json" | "view.json";
 
 export interface ConnectorMcpStatus {
   serverKey: string;

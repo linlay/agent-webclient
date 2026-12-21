@@ -151,7 +151,8 @@ function ConnectorAuthPanelContent({ item, disabled, onConfigure, onCredentialsC
       </div>
       {preparationRequestError && preparation !== "ready" && preparation !== "preparing" && <p role="alert" className={styles.error}>{t("connectors.preparation.requestError")}</p>}
     </div>}
-    {item.hasNative && <p className={styles.hint}>{t("connectors.native.hint")}</p>}
+    {item.hasNative && <p className={styles.hint}>{t(item.id === "builtin.computer-control"
+      ? "connectors.native.computerHint" : "connectors.native.hint")}</p>}
     {(auth.session?.pendingVerification || status === "pending_verification") && <p className={styles.notice} role="status">{t("connectors.credentials.pending")}</p>}
     {checkable && <>
       {interactive && <p className={styles.hint}>{t("connectors.auth.shared")}</p>}

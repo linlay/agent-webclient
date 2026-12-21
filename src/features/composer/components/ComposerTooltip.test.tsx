@@ -75,6 +75,16 @@ describe("ComposerTooltip", () => {
     expect(tooltipOpen()).toBe("false");
   });
 
+  it("clears a hover when the Desktop title outside the guest restores compact chat", () => {
+    renderTooltip(false);
+    clickButton("[data-tooltip-enter]");
+    expect(tooltipOpen()).toBe("true");
+    act(() => { window.dispatchEvent(new Event("agent:compact-floating-chat")); });
+    expect(tooltipOpen()).toBe("false");
+    clickButton("[data-tooltip-enter]");
+    expect(tooltipOpen()).toBe("true");
+  });
+
   it("keeps a controlled open prop unless suppression is active", () => {
     act(() =>
       root.render(

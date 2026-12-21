@@ -92,18 +92,3 @@ test('source archive nulls, malformed source, own Git and parent Git', () => {
   const child = path.join(root, 'child'); fs.mkdirSync(child);
   expect(readBuildSource(child)).toEqual({ commit: null, dirty: null });
 });
-test('explicit sync reuses identical sets, rejects conflicts and keeps historical bytes', () => {
-  const { assetSet } = writePackage();
-  const scriptDir = path.join(root, 'scripts'); fs.mkdirSync(scriptDir);
-  for (const name of ['sync-conversation-export-artifacts.js', 'conversation-export-package.js']) fs.copyFileSync(path.resolve(__dirname, '../../scripts', name), path.join(scriptDir, name));
-  // The maintenance command intentionally targets a sibling; isolate both repos under the fixture.
-  const web = path.join(root, 'web'); fs.mkdirSync(web);
-  fs.renameSync(scriptDir, path.join(web, 'scripts')); fs.renameSync(path.join(root, 'dist'), path.join(web, 'dist'));
-  const old = path.join(root, 'tunnel-hub-server/internal/shareassets/files', 'c'.repeat(64)); fs.mkdirSync(old, { recursive: true }); fs.writeFileSync(path.join(old, 'runtime.js'), 'history');
-  const run = (...args: string[]) => execFileSync(process.execPath, [path.join(web, 'scripts/sync-conversation-export-artifacts.js'), ...args], { stdio: 'pipe' });
-  run(); run(); run('--check');
-  const destination = path.join(root, 'tunnel-hub-server/internal/shareassets/files', assetSet, 'runtime.js');
-  fs.writeFileSync(destination, 'conflict'); expect(() => run()).toThrow();
-  expect(fs.readFileSync(destination, 'utf8')).toBe('conflict');
-  expect(fs.readFileSync(path.join(old, 'runtime.js'), 'utf8')).toBe('history');
-});

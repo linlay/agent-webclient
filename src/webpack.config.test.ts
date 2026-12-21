@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 
 describe('webpack devServer proxy', () => {
@@ -24,6 +26,7 @@ describe('webpack devServer proxy', () => {
 
   afterEach(() => {
     process.env = originalEnv;
+    jest.restoreAllMocks();
     jest.resetModules();
   });
 
@@ -88,6 +91,31 @@ describe('webpack devServer proxy', () => {
     expect(queryWsRule.ws).toBe(true);
   });
 
+  it('redacts proxy queries and groups connection refusals until recovery or the next interval', () => {
+    const { apiRule, config } = loadApiProxyRule();
+    const ws = config.devServer.proxy.find((rule: { context: string[] }) => rule.context.includes('/ws'));
+    const error = jest.fn();
+    const logger = apiRule.logProvider({ error });
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const failure = '[HPM] Error occurred while proxying request localhost/ws?token=secret&deviceId=test to undefined';
+    expect(config.devServer.proxy.every((rule: typeof apiRule) =>
+      rule.logProvider === apiRule.logProvider && rule.logLevel === 'warn')).toBe(true);
+
+    logger.error(`${failure} [ECONNREFUSED]`);
+    logger.error(`${failure} [ECONNREFUSED]`);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('http://backend.example.com [ECONNREFUSED]'));
+    logger.error(`${failure} [ETIMEDOUT]`);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('localhost/ws to http://backend.example.com [ETIMEDOUT]'));
+    now.mockReturnValue(11_000);
+    logger.error(`${failure} [ECONNREFUSED]`);
+    expect(error).toHaveBeenCalledTimes(3);
+    ws.onOpen();
+    logger.error(`${failure} [ECONNREFUSED]`);
+    expect(error).toHaveBeenCalledTimes(4);
+    expect(JSON.stringify(error.mock.calls)).not.toMatch(/secret|deviceId|undefined/);
+  });
+
   it('rewrites only same-origin media upgrades for the shared Platform', () => {
     const { config } = loadApiProxyRule();
     const voiceRule = config.devServer.proxy.find((rule: { context: string[] }) => rule.context.includes('/api/voice/ws'));
@@ -142,15 +170,8 @@ describe('webpack devServer proxy', () => {
     )).toBe(false);
   });
 
-  it('emits the supported runtime config', () => {
-    process.env = {
-      ...originalEnv,
-      BASE_URL: 'http://backend.example.com',
-    };
-
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const configFactory = require('../webpack.config.js');
-    const config = configFactory({}, { mode: 'development' });
+  function loadRuntimeConfig() {
+    const config = require('../webpack.config.js')({}, { mode: 'development' });
     let runtimeConfigHandler: ((_req: unknown, res: {
       setHeader(name: string, value: string): void;
       end(body: string): void;
@@ -164,17 +185,67 @@ describe('webpack devServer proxy', () => {
       },
     });
     expect(middlewares[0]).toEqual({ name: 'standalone-file-actions', middleware: expect.any(Function) });
-    let body = '';
-    runtimeConfigHandler?.({}, {
-      setHeader() {},
-      end(value) { body = value; },
-    });
+    function readConfig() {
+      let body = '';
+      runtimeConfigHandler?.({}, {
+        setHeader() {},
+        end(value) { body = value; },
+      });
+      const sandbox: Record<string, unknown> = {};
+      vm.runInNewContext(body, sandbox);
+      return sandbox.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ as Record<string, string>;
+    }
+    return { readConfig, devServer: config.devServer };
+  }
 
-    expect(body).toContain('"BACKEND_MODE":');
-    expect(body).toContain('"PRODUCT_NAME":');
-    expect(body).not.toContain('"PRODUCT_DOWNLOAD_PAGE_URL":');
+  it('keeps host session identity and retired flags out of both environment allowlists', () => {
+    process.env = {
+      ...originalEnv,
+      BASE_URL: 'http://backend.example.com',
+      DESKTOP_BROWSER_SESSION: 'true',
+      MEMORY_ENABLED: 'true',
+    };
+    const { readConfig } = loadRuntimeConfig();
+    const keys = Object.keys(readConfig()).sort();
     const manifest = require('../scripts/release-assets/program/manifest.template.json');
-    expect(manifest.desktop.hosting.runtimeConfig.envKeys).toContain('PRODUCT_NAME');
+    expect(keys).toEqual([...manifest.desktop.hosting.runtimeConfig.envKeys].sort());
+    expect(keys).toEqual(expect.arrayContaining(['BACKEND_MODE', 'PRODUCT_NAME', 'DICTATION_ENABLED']));
+    for (const key of ['DESKTOP_BROWSER_SESSION', 'MEMORY_ENABLED', 'PRODUCT_DOWNLOAD_PAGE_URL', 'BASE_URL']) {
+      expect(keys).not.toContain(key);
+    }
+  });
+
+  it('prefers explicit values, including blanks, while reloading file defaults on each request', () => {
+    expect(require('../package.json').scripts['start:web']).not.toMatch(/\bdotenv\b/);
+    process.env = {
+      ...originalEnv,
+      PORT: '12000',
+      DEBUG_PANEL_ENABLED: 'false',
+      BRAND_ID: '',
+    };
+    delete process.env.BASE_URL;
+    delete process.env.PRODUCT_NAME;
+    delete process.env.DEV_SERVER_ALLOWED_HOSTS;
+    const envFile = path.resolve(__dirname, '../.env');
+    let contents = [
+      'PORT=12001', 'BASE_URL=http://from-file.example', 'DEV_SERVER_ALLOWED_HOSTS=local.test, other.test',
+      'PRODUCT_NAME="First title"', 'DEBUG_PANEL_ENABLED=true', 'BRAND_ID=file',
+    ].join('\n');
+    const read = fs.readFileSync;
+    jest.spyOn(fs, 'readFileSync').mockImplementation((file, options) =>
+      file === envFile ? contents : read(file, options));
+
+    const { readConfig, devServer } = loadRuntimeConfig();
+    expect(devServer.port).toBe(12000);
+    expect(devServer.allowedHosts).toEqual(['local.test', 'other.test']);
+    expect(devServer.proxy.every((rule: { target: string }) => rule.target === 'http://from-file.example')).toBe(true);
+    expect(readConfig()).toMatchObject({ PRODUCT_NAME: 'First title', DEBUG_PANEL_ENABLED: 'false', BRAND_ID: '' });
+    contents = 'PRODUCT_NAME=Second title\nBRAND_ID=changed';
+    expect(readConfig()).toMatchObject({ PRODUCT_NAME: 'Second title', DEBUG_PANEL_ENABLED: 'false', BRAND_ID: '' });
+    contents = '';
+    expect(readConfig().PRODUCT_NAME).toBe('');
+    expect(process.env.PRODUCT_NAME).toBeUndefined();
+    expect(process.env.BASE_URL).toBeUndefined();
   });
 
   it('sets the browser title before React and leaves Desktop titles to each surface', () => {
@@ -204,6 +275,22 @@ describe('webpack devServer proxy', () => {
 
     expect(configFactory({}, { mode: 'development' }).mode).toBe('development');
     expect(configFactory({}, { mode: 'production' }).mode).toBe('production');
+  });
+
+  it('serves the chart demo only in development and ships the chart runtime in production', () => {
+    process.env = { ...originalEnv, BASE_URL: 'http://backend.example.com' };
+    const configFactory = require('../webpack.config.js');
+    const assets = (mode: string) => configFactory({}, { mode }).plugins
+      .map((plugin: { to?: string }) => plugin.to);
+
+    expect(assets('development')).toContain('assets/visualization/example.html');
+    const production = assets('production');
+    expect(production).not.toContain('assets/visualization/example.html');
+    expect(production).toEqual(expect.arrayContaining([
+      'assets/visualization/echarts.min.js',
+      'assets/visualization/mermaid.min.js',
+      'assets/visualization/preview.css',
+    ]));
   });
 
   it('does not rewrite query errors into SSE success responses', () => {
@@ -308,21 +395,6 @@ describe('html template asset paths', () => {
     expect(globalsCss).not.toContain('assets/fonts');
     expect(template).not.toContain('assets/fonts/fonts.css');
     expect(template).not.toContain('fonts.googleapis.com');
-  });
-
-  it('emits the default skill icon as a root static asset', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const configFactory = require('../webpack.config.js');
-    const config = configFactory({}, { mode: 'production' });
-    const publicAssetPlugin = config.plugins?.find(
-      (plugin: { constructor?: { name?: string }; from?: string }) =>
-        plugin.constructor?.name === 'PublicAssetPlugin' && plugin.from === 'public/default-skill.png',
-    ) as { from?: string; to?: string } | undefined;
-
-    expect(publicAssetPlugin).toMatchObject({
-      from: 'public/default-skill.png',
-      to: 'default-skill.png',
-    });
   });
 
   it('emits only the main application entry', () => {

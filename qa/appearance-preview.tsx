@@ -97,7 +97,7 @@ function Preview() {
       <div className={styles.attachment} data-testid="attachment">reference.png · 演示附件</div>
       <ComposerInput isVoiceMode={false} isFrontendActive={false} isTimelineEmpty={false} inputValue={draft} onInputChange={setDraft}
         currentWorkerName="演示 Agent" voiceStatus="idle" voiceError="" partialUserText="" partialAssistantText=""
-        onKeyDown={() => {}} onPaste={() => {}} onDragOver={() => {}} onDrop={() => {}} onCompositionStart={() => {}} onCompositionEnd={() => {}} textareaRef={inputRef} />
+        onKeyDown={() => {}} onPaste={() => {}} onCompositionStart={() => {}} onCompositionEnd={() => {}} textareaRef={inputRef} />
       <div className={styles.actions}><span data-testid="status">{appearance.resolvedTheme} · {appearance.skin.id} · {appearance.backgroundMode}</span><Button type="primary">发送</Button></div>
     </footer>
   </>;

@@ -169,10 +169,6 @@ export function resolveDocumentRelativeLink(
 	return `${base.scope === "chat" ? CHAT_FILE_ALIAS : WORKSPACE_FILE_ALIAS}${resolved}`;
 }
 
-export function formatChatFileAddress(relativePath: string): string {
-	return `${CHAT_FILE_ALIAS}${relativePath}`;
-}
-
 export function formatWorkspaceFileAddress(relativePath: string, line?: number): string {
 	const location = Number.isSafeInteger(line) && Number(line) > 0 ? `:${line}` : "";
 	return `${WORKSPACE_FILE_ALIAS}${relativePath}${location}`;

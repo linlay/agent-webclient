@@ -212,10 +212,3 @@ export function formatEpochMillisLocal(
   if (Number.isNaN(date.getTime())) return "--";
   return date.toLocaleString(locale);
 }
-
-export function formatPlatformReadableTime(
-  value?: string | null,
-): string {
-  const text = String(value || "").trim();
-  return text || "--";
-}

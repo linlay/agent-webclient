@@ -2,7 +2,7 @@ import { connectorErrorDetails } from "../lib/connectorError";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { usePushTransport } from "@/features/transport/hooks/useRealtimeTransport";
-import { fetchConnectorCatalog, isConnectorCatalogUpdate } from "@/features/connectors/lib/connectorCatalog";
+import { connectorFiles, fetchConnectorCatalog, isConnectorCatalogUpdate } from "@/features/connectors/lib/connectorCatalog";
 import { parseConnectorDefinition } from "@/features/connectors/lib/connectorDefinition";
 import { ApiError, invalidateAgentDetail, deleteConnector, getConnectorDefinition, importConnectorArchive, importConnectorMCP, updateConnectorDefinition } from "@/shared/data";
 import type { AdminToolSummary, ConnectorDefinition, ConnectorDefinitionFile, ConnectorSummary, ImportConnectorMCPRequest } from "@/shared/data";
@@ -42,7 +42,9 @@ export function useConnectorsRuntime(routeId: string, onRouteIdChange: (id: stri
   const validationError = invalid ? selected?.error || "" : "";
   const readOnly = selected?.readOnly === true || selected?.builtin === true;
   const canDelete = !!selected && selected.canDelete !== false && !readOnly;
-  const activeFile = dirty && detail?.id === selectedId ? detail.file : (file === "mcp.json" && !selected?.hasMcp) || (file === "cli.json" && !selected?.hasCli) || (file === "view.json" && !selected?.hasView) || (file === "native.json" && !selected?.hasNative) ? "connector.json" : file;
+  const activeFile = dirty && detail?.id === selectedId
+    ? detail.file
+    : selected && connectorFiles(selected).includes(file) ? file : "connector.json";
   const catalogRequest = useRef(0);
   const detailRequest = useRef(0);
   const detailLoadScope = useRef("");

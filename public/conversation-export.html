@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -21,7 +21,7 @@
       http-equiv="Content-Security-Policy"
       content="__CONVERSATION_EXPORT_CSP__"
     />
-    <title>Conversation Snapshot</title>
+    <title>…</title>
     <link
       rel="stylesheet"
       href="__CONVERSATION_EXPORT_CSS_URL__"
@@ -39,8 +39,7 @@
         aria-busy="true"
         aria-live="polite"
       >
-        <span class="export-loading-spinner" aria-hidden="true"></span>
-        <p>正在准备对话内容…</p>
+        <progress></progress>
       </div>
     </div>
     <script id="conversation-snapshot" type="application/json">

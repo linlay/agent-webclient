@@ -60,10 +60,11 @@ test("VIEW is a composable component and has its own definition tab", () => {
   expect(connectorFiles(view)).toContain("view.json");
 });
 
-it("lists native tools and native.json without granting CLI or MCP", () => {
+it("lists native tools from the catalog without fabricating a component file", () => {
  const desktop: ConnectorSummary = { id: "builtin.platform-control", name: "Platform Control", version: "1.0.0", type: "native", authMode: "self", builtin: true, readOnly: true, hasNative: true, nativeTools: ["catalog_query", "desktop_shell"], hasMcp: false, hasCli: false, hasBin: false, skills: ["platform-control"] };
  expect(filterConnectors([desktop, mixed], "", "native")).toEqual([desktop]);
  expect(filterConnectors([desktop], "", "cli")).toEqual([]);
- expect(connectorFiles(desktop)).toEqual(["connector.json", "native.json"]);
+ expect(connectorFiles(desktop)).toEqual(["connector.json"]);
+ expect(connectorFiles({ ...desktop, hasView: true })).toEqual(["connector.json", "view.json"]);
  expect(toolsForConnector({...desktop, tools: [tool("desktop_shell", undefined, "platform"), tool("bash", undefined, "platform")]}).map(value => value.key)).toEqual(["desktop_shell"]);
 });

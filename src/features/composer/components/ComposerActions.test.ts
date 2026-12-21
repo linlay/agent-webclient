@@ -52,6 +52,7 @@ describe("ComposerActions", () => {
     isCapturingDesktopScreenshot: false,
     speechListening: false,
     speechSupported: true,
+    speechState: "ready" as const,
     sendDisabled: false,
     onAccessLevelChange: jest.fn(),
     onControlParamsChange: jest.fn(),
@@ -148,17 +149,43 @@ describe("ComposerActions", () => {
     expect(html).not.toContain("voice-btn");
   });
 
-  it("styles the listening voice button with a solid mic icon", () => {
+  it("shows an animated waveform only while the microphone is capturing", () => {
     const html = renderToStaticMarkup(
       React.createElement(ComposerActions, {
         ...baseProps,
         speechListening: true,
+        speechState: "listening",
       }),
     );
 
-    expect(html).toContain("composer-voice-btn-listening");
-    expect(html).toContain('data-material-icon="mic_fill"');
+    expect(html).toContain("composer-voice-wave");
+    expect(html).toContain("data-voice-wave");
     expect(html).not.toContain('data-material-icon="mic"');
+    expect(html).not.toContain('data-material-icon="progress_activity"');
+  });
+
+  it.each(["starting", "finishing"] as const)("shows a spinner while dictation is %s", (speechState) => {
+    const html = renderToStaticMarkup(
+      React.createElement(ComposerActions, {
+        ...baseProps,
+        speechListening: true,
+        speechState,
+      }),
+    );
+
+    expect(html).toContain('data-material-icon="progress_activity"');
+    expect(html).toContain("tw:animate-ui-spin");
+    expect(html).not.toContain("data-voice-wave");
+    expect(html).not.toContain('data-material-icon="mic"');
+  });
+
+  it("keeps the idle mic icon when nothing is listening", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ComposerActions, { ...baseProps }),
+    );
+
+    expect(html).toContain('data-material-icon="mic"');
+    expect(html).not.toContain("data-voice-wave");
   });
 
   it("keeps the screenshot action out of the control row so the add menu owns it", () => {

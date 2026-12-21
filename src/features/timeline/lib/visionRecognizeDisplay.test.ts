@@ -232,7 +232,7 @@ describe('vision recognize display', () => {
             text: JSON.stringify({
               ok: false,
               error: 'vision_image_load_failed',
-              message: 'stat /zenmind-env/chats/c1/1.jpg: no such file or directory',
+              message: 'stat /app-data/chats/c1/1.jpg: no such file or directory',
             }),
             isCode: true,
           },

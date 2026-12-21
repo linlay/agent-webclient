@@ -23,13 +23,17 @@ export function ConnectorTools({ tools }: { tools: AdminToolSummary[] }) {
   </div>;
 }
 
-export function ConnectorComponents({ item, tools }: { item: ConnectorSummary; tools: AdminToolSummary[] }) {
+export function ConnectorComponents({ item, tools, showNativeHint = true }: {
+  item: ConnectorSummary;
+  tools: AdminToolSummary[];
+  showNativeHint?: boolean;
+}) {
   const { t, locale } = useI18n();
   const time = (value?: number) => value ? new Date(value).toLocaleString(locale) : "—";
   return <div className={styles.stack}>
     {item.hasNative && <section className={styles.group}>
       <h3>{t("connectors.type.native")}</h3>
-      <p>{t("connectors.native.hint")}</p>
+      {showNativeHint && <p>{t("connectors.native.hint")}</p>}
       <ConnectorTools tools={tools.filter(tool => item.nativeTools?.includes(tool.key))} />
     </section>}
     {item.hasView && <section className={styles.group}>

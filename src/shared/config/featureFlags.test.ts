@@ -3,7 +3,7 @@ import {
   isDebugPanelEnabled,
   isDictationEnabled,
   isDebugRunObservationEnabled,
-  isMemoryEnabled,
+  isChatWatermarkEnabled,
   isQuickActionsEnabled,
   isSettingsMenuEnabled,
   isVoiceEnabled,
@@ -40,6 +40,20 @@ describe("featureFlags", () => {
       DEBUG_PANEL_ENABLED: " false ",
     };
     expect(isDebugPanelEnabled()).toBe(false);
+  });
+
+  it("reads the chat watermark master switch from runtime config", () => {
+    expect(isChatWatermarkEnabled()).toBe(false);
+
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
+      CHAT_WATERMARK_ENABLED: "true",
+    };
+    expect(isChatWatermarkEnabled()).toBe(true);
+
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
+      CHAT_WATERMARK_ENABLED: "false",
+    };
+    expect(isChatWatermarkEnabled()).toBe(false);
   });
 
   it("reads the debug run observation flag from runtime config", () => {
@@ -123,20 +137,6 @@ describe("featureFlags", () => {
 
     expect(isSettingsMenuEnabled()).toBe(true);
     expect(isQuickActionsEnabled()).toBe(true);
-  });
-
-  it("keeps Markdown management available independently of the retired database flag", () => {
-    expect(isMemoryEnabled()).toBe(true);
-
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      MEMORY_ENABLED: "true",
-    };
-    expect(isMemoryEnabled()).toBe(true);
-
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      MEMORY_ENABLED: "false",
-    };
-    expect(isMemoryEnabled()).toBe(true);
   });
 
   it("gates dictation independently of voice calls", () => {

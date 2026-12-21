@@ -142,7 +142,7 @@ it("bounds an unresponsive context resume and ignores its late completion", asyn
   input.resume.mockImplementationOnce(() => new Promise(resolve => { resume = resolve; }));
   session.listen();
   jest.advanceTimersByTime(10000);
-  expect(patch).toHaveBeenLastCalledWith({ status: "error", error: "Microphone recovery timed out", sessionActive: false });
+  expect(patch).toHaveBeenLastCalledWith({ status: "error", error: "麦克风恢复超时，请重新连接。", sessionActive: false });
   resume(); await flush();
   expect(controls()).toHaveLength(2);
   expect(Socket.instance.close).toHaveBeenCalledTimes(1);

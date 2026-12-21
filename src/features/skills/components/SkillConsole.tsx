@@ -421,8 +421,9 @@ function formatSize(value: number | undefined): string {
   return `${(value / 1024).toFixed(1)} KB`;
 }
 
-function languageLabel(entry: AdminSkillFileEntry | undefined): string {
-  if (!entry) return "Plain Text";
+export function skillFileTypeLabel(entry: AdminSkillFileEntry, t: SkillConsoleTranslate): string {
+  if (entry.contentKind === "directory") return t("skillConsole.fileTree.directory");
+  if (entry.contentKind === "binary") return entry.mimeType || t("skillConsole.fileTree.binary");
   if (entry.language) {
     switch (entry.language) {
       case "markdown":
@@ -440,13 +441,13 @@ function languageLabel(entry: AdminSkillFileEntry | undefined): string {
       case "shell":
         return "Shell";
       case "plain":
-        return "Plain Text";
+        return t("skillConsole.fileTree.plainText");
       default:
         return entry.language.toUpperCase();
     }
   }
-  const ext = entry.path.split(".").pop()?.toLowerCase() || "";
-  return ext ? ext.toUpperCase() : "Plain Text";
+  const ext = /\.([^.\/]+)$/.exec(entry.path)?.[1];
+  return ext ? ext.toUpperCase() : t("skillConsole.fileTree.plainText");
 }
 
 function monacoLanguage(
@@ -1144,7 +1145,6 @@ export const SkillFileWorkspace: React.FC<SkillFileWorkspaceProps> = ({
     isSkillEntryVisible(entry, expandedDirs),
   );
   const isTextSelected = selectedEntry?.contentKind === "text";
-  const isBinarySelected = selectedEntry?.contentKind === "binary";
   const isDirSelected = selectedEntry?.contentKind === "directory";
   const interactionLocked = deletingSkill;
 
@@ -1461,11 +1461,7 @@ export const SkillFileWorkspace: React.FC<SkillFileWorkspaceProps> = ({
                   {selectedEntry.path}
                 </span>
                 <span>
-                  {isDirSelected
-                    ? t("skillConsole.fileTree.directory")
-                    : isTextSelected
-                      ? languageLabel(selectedEntry)
-                      : selectedEntry.mimeType || "Binary"}
+                  {skillFileTypeLabel(selectedEntry, t)}
                 </span>
                 {fileSize !== undefined && <span>{formatSize(fileSize)}</span>}
               </div>

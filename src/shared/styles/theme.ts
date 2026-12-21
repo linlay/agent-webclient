@@ -1,6 +1,5 @@
-import { getClientStorage } from "@/shared/utils/clientStorage";
-import { readBootAppearance, readThemeModeFromUrl as readUrl, readThemeParam, THEME_STORAGE_KEY, type ThemeMode } from "./appearance/bootstrap";
-export { THEME_STORAGE_KEY, readThemeParam };
+import { readBootAppearance, readThemeModeFromUrl as readUrl, type ThemeMode } from "./appearance/bootstrap";
+export { THEME_STORAGE_KEY } from "./appearance/bootstrap";
 export type { ThemeMode };
 
 export function normalizeThemeMode(value: unknown): ThemeMode {
@@ -8,13 +7,6 @@ export function normalizeThemeMode(value: unknown): ThemeMode {
 }
 export function readThemeModeFromUrl(search?: string): ThemeMode | null {
   return readUrl(search ?? (typeof window !== "undefined" ? window.location?.search : "") ?? "");
-}
-export function writeStoredThemeMode(themeMode: ThemeMode): void {
-  if (readBootAppearance().desktop) return;
-  try { getClientStorage("local")?.setItem(THEME_STORAGE_KEY, themeMode); } catch { /* in-memory only */ }
-}
-export function applyThemeModeToDocument(themeMode: ThemeMode): void {
-  if (typeof document !== "undefined") document.documentElement.setAttribute("data-theme", themeMode);
 }
 export function resolveInitialThemeMode(search?: string): ThemeMode {
   return readBootAppearance(search).resolvedTheme;

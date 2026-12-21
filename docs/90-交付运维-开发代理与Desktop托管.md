@@ -22,7 +22,8 @@ WebClient 构建从已安装依赖输出浏览器单文件版本及许可证，�
 | ECharts | 6.0.0 | `/assets/visualization/echarts.min.js` |
 | Mermaid | 11.16.0 | `/assets/visualization/mermaid.min.js` |
 | 可选页面样式 | WebClient 自有 | `/assets/visualization/preview.css` |
-| 图表示例 | WebClient 自有 | `/assets/visualization/example.html` |
+
+仅开发模式提供图表示例 `/assets/visualization/example.html`，供 `qa/markdown-html-preview.tsx` 加载。生产包保留上表中的图表库和样式。
 
 HTML 使用普通 `script src` 标签，分别调用全局对象 `echarts` 和 `mermaid`。两库没有必须另行加载的 CSS，也不依赖外部 CDN；可选页面样式与主应用样式隔离，不在主入口提前加载这些资源。依赖版本由 `package.json` 锁定。
 

@@ -53,7 +53,7 @@ it("bounds total buffering and clears all pending audio on failure", async () =>
   for (let i = 0; i < 58; i++) player.append(new ArrayBuffer(640));
   expect(failed).not.toHaveBeenCalled();
   for (let i = 0; i < 442 && !failed.mock.calls.length; i++) player.append(new ArrayBuffer(640));
-  expect(failed).toHaveBeenCalledWith("Audio playback recovery buffer exceeded");
+  expect(failed).toHaveBeenCalledWith("语音播放缓冲区已满，请重新连接。");
   expect(player.playing).toBe(false);
   player.close();
 });

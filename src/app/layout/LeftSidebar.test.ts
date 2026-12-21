@@ -3,12 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createInitialState } from "@/app/state/AppContext";
-import {
-  buildCoderAgentCreateRequest,
-  buildKbaseAgentCreateRequest,
-  LeftSidebar,
-  handleCreateAgentSuccess,
-} from "@/app/layout/LeftSidebar";
+import { LeftSidebar, handleCreateAgentSuccess } from "@/app/layout/LeftSidebar";
 import {
   createWorkerChatOrderByKey,
   sortWorkerRowsForMode,
@@ -827,7 +822,6 @@ describe("LeftSidebar", () => {
   it("renders quick actions when enabled by env", () => {
     globalWithStorage.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
       QUICK_ACTIONS_ENABLED: "true",
-    MEMORY_ENABLED: "true"
     };
 
     const html = renderSidebar();
@@ -1114,50 +1108,6 @@ describe("LeftSidebar", () => {
     workerSortMode: "byTime"
       }).map((row) => row.key),
     ).toEqual(["agent:beta", "agent:gamma", "agent:alpha"]);
-  });
-
-  it("builds a coder project create request from workspace metadata", () => {
-    expect(
-      buildCoderAgentCreateRequest("/Users/demo/Project/agent-coder", {
-    name: "agent-coder"
-      }),
-    ).toEqual({
-      isProject: true,
-      definition: {
-        name: "agent-coder",
-        mode: "CODER",
-        icon: { name: "coder" },
-        runtimeConfig: {
-            workspaceRoot: "/Users/demo/Project/agent-coder"
-        }
-    }
-    });
-
-  });
-
-  it("builds a minimal kbase project create request", () => {
-    const result = buildKbaseAgentCreateRequest(
-      "/Users/demo/Knowledge/my-project",
-      { name: "My KB" },
-    );
-    expect(result).toEqual({
-      isProject: true,
-      createLibrary: { name: "My KB", sourcePath: "/Users/demo/Knowledge/my-project" },
-      definition: {
-        name: "My KB",
-        mode: "KBASE",
-        icon: { name: "kbase" },
-        runtimeConfig: {
-            workspaceRoot: "/Users/demo/Knowledge/my-project"
-        }
-    }
-    });
-    expect(result).not.toHaveProperty("key");
-    expect(result.definition).not.toHaveProperty("key");
-    expect(result.definition.icon).toEqual({ name: "kbase" });
-    expect(result.definition).not.toHaveProperty("workspace");
-    expect(result.definition).not.toHaveProperty("kbaseConfig");
-    expect(JSON.stringify(result)).not.toContain("openai");
   });
 
   it("renders the top action as new project and opens the create modal without calling selectProjectFolder", () => {

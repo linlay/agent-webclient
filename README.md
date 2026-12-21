@@ -1,8 +1,8 @@
-# AGW Web Client
+# AGENT Webclient
 
-AGW Web Client 是面向智能体平台的前端展示框架。它把智能体后端输出的对话、事件流、计划、工具调用、人工确认、产物和用量数据，整理成一个可直接使用的 Web 工作台。
+AGENT Webclient 是面向智能体平台的前端展示框架，在桌面端的中文服务名为“智能体客户端”。它把智能体后端输出的对话、事件流、计划、工具调用、人工确认、产物和用量数据，整理成一个可直接使用的 Web 工作台。
 
-后端负责智能体如何运行；AGW Web Client 负责把运行过程展示清楚，并提供操作、调试和交付界面。
+后端负责智能体如何运行，AGENT Webclient 负责把运行过程展示清楚，并提供操作、调试和交付界面。
 
 过程展示配置支持 Simple、Detailed、Summary；Summary 本阶段完成配置和协议识别，自动状态概要及提示词差异尚待接入，详见[过程展示配置](docs/80-界面基础-样式主题基础UI与国际化.md#过程展示与-agent-配置)。
 
@@ -28,7 +28,7 @@ Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 
 
 分享和 HTML 将同一轮的执行过程、引导语句和交互记录按时间顺序收进一个默认折叠的区域。展开后可查看只读的 `awaiting-answer` 卡片。最终答复、生成图片和终态错误直接显示。Snapshot V1 的可选 `turn.error` 转成一条终态错误，旧失败快照使用通用提示。Markdown 由 Platform 生成问答摘要，包含未完成状态和错误兜底，不包含交互明细。发布时先交付兼容新字段的 Tunnel 渲染资源，再交付 Platform／Desktop；旧快照缺失的交互和具体原因需从原对话重新分享，不做历史回填。
 
-本地调试分享页时运行 `npm run preview:conversation-export`，打开 `http://127.0.0.1:11959/preview`。默认无品牌。通过进程环境或本地 `.env` 同时设置 `BRAND_ID` 和 `PRODUCT_NAME` 可预览入口，按需设置 `PRODUCT_DOWNLOAD_PAGE_URL`。本地预览站没有部署图标时会显示通用图标。预览直接构建 `src/export/`，修改组件、样式或模板后浏览器自动刷新，无需同步或发布 Tunnel。默认读取忽略目录 `.local/share-preview/current.snapshot.json` 中的 Snapshot V1；文件不存在时使用内置样例，`?case=example` 可强制查看内置样例。也可设置 `CONVERSATION_PREVIEW_SNAPSHOT=/absolute/path/snapshot.json` 显式加载本地 JSON，此时忽略 `case` 参数。修改当前快照文件会触发浏览器刷新；端口可通过 `PORT` 调整。预览仅监听 `127.0.0.1`，使用开发态资源路径和自动刷新连接；发布前仍需执行正式导出构建与资源一致性检查。
+本地调试分享页时运行 `npm run preview:conversation-export`，打开 `http://127.0.0.1:11959/preview`。默认无品牌。通过进程环境或本地 `.env` 同时设置 `BRAND_ID` 和 `PRODUCT_NAME` 可预览入口，按需设置 `PRODUCT_DOWNLOAD_PAGE_URL`。本地预览站没有部署图标时会显示通用图标。预览直接构建 `src/export/`，修改组件、样式或模板后浏览器自动刷新，无需启动或部署 Tunnel。默认读取忽略目录 `.local/share-preview/current.snapshot.json` 中的 Snapshot V1；文件不存在时使用内置样例，`?case=example` 可强制查看内置样例。也可设置 `CONVERSATION_PREVIEW_SNAPSHOT=/absolute/path/snapshot.json` 显式加载本地 JSON，此时忽略 `case` 参数。修改当前快照文件会触发浏览器刷新；端口可通过 `PORT` 调整。预览仅监听 `127.0.0.1`，使用开发态资源路径和自动刷新连接；发布前仍需执行正式导出构建与资源一致性检查。
 
 接入以后，一个智能体后端可以快速拥有：
 
@@ -106,7 +106,7 @@ Composer 连接器目录、挂载状态和开关写入统一经请求路由：Pl
 
 ## 工作方式
 
-<img src="docs/images/agw-webclient-flow.svg" alt="AGW Web Client 工作方式" width="100%" />
+<img src="docs/images/agw-webclient-flow.svg" alt="AGENT Webclient 工作方式" width="100%" />
 
 前端只消费后端协议和资源，不替后端决定智能体如何规划、如何调用工具、如何鉴权或如何存储数据。后端仍是事实源，Web Client 负责把事实源展示成可用的产品界面。
 
@@ -172,7 +172,7 @@ make build
 
 普通构建产物输出到 `dist/`，不构建分享渲染包。在 CI 或已忽略的 `.env` 设置逗号分隔的 `FORBIDDEN_BRAND_TERMS`。名单只供 Node 构建检查使用，缺失、为空，或者在分享源码、测试、预览、脚本、文件名及待打包文本中命中时，发布会失败。需要更新 Tunnel 渲染资源时单独执行 `npm run release:conversation-export`；该命令构建并校验 `dist/export/`，输出 `dist/conversation-export.zip`；不读取或修改 Hub 仓库。管理员上传后手动启用，历史资源集保留。
 
-assetSet 是 HTML 与静态资源完整内容的 SHA-256；manifest 的 `build.commit` / `build.dirty` 仅记录构建开始时的来源，null 表示未知，来源变化不改变内容版本。`npm run sync:conversation-export` 和 `npm run check:conversation-export-sync` 只用于维护 Hub 内置初始包，普通校验与发布不执行源码同步。
+`assetSet` 是 HTML 与静态资源完整内容的 SHA-256。manifest 的 `build.commit` / `build.dirty` 仅记录构建开始时的来源，null 表示未知，来源变化不改变内容版本。
 
 分享与应用预览复用纯展示组件。图片打开/下载/重试、技能头像、选中文本定位、复制和运行状态由宿主通过现有交互上下文注入；导出构建检查实际发出的全部模块（含异步依赖），禁止主应用状态、资源鉴权客户端和连接控制混入。固定 HTML bootstrap 必须是单文件，且只含文档准备逻辑；全部资源由同一次 manifest/hash/SRI 发布。
 
@@ -226,7 +226,7 @@ Program Bundle 包含 `manifest.json`、`.env.example`、`frontend/dist/` 和 De
 
 ## 上游服务要求
 
-AGW Web Client 需要一个可访问的上游智能体服务。常用入口包括：
+AGENT Webclient 需要一个可访问的上游智能体服务。常用入口包括：
 
 - `GET /api/agents`：返回普通 Agent 列表，包含 mode: TEAM、对话统计与最近 chats。HTTP 与 WebSocket `/api/agents` 使用相同字段。
 - `GET /api/chats`：可带 `agentKey`、`mode`；`mode` 只影响 Agent-owned chat，必须保留 Team-owned chat。

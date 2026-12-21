@@ -89,6 +89,34 @@ describe("useAgentProjectCreate host directory browser", () => {
     expect(runtime.selection?.typeKey).toBe("general");
   });
 
+  it.each(["coder", "kbase"] as const)("submits a %s project with its workspace and library settings", async key => {
+    const mode = key.toUpperCase();
+    const workspaceRoot = "/projects/demo";
+    const name = key === "kbase" ? "My KB" : "demo";
+    jest.mocked(loadAgentCreationOptions).mockResolvedValueOnce({
+      types: [{
+        key, label: key, mode, engine: "native", available: true, workspaceRequired: true,
+        modelRequired: true, defaultModelKey: "default", defaultModelAvailable: true,
+        supportsGroups: false, baseTools: [], defaultGroups: [],
+      }],
+      groups: [], models: [{ key: "default" }],
+    });
+    jest.mocked(createAgent).mockResolvedValueOnce({
+      status: 200, code: 0, msg: "",
+      data: { key: "created", name, mode, skills: [], connectors: [], controls: [], meta: {} },
+    });
+    await act(async () => runtime.reloadOptions());
+    act(() => runtime.setWorkspaceDir(workspaceRoot));
+    if (key === "kbase") act(() => runtime.setProjectName(" My KB "));
+    await act(async () => runtime.submit());
+
+    expect(createAgent).toHaveBeenCalledWith({
+      isProject: true,
+      definition: { name, mode, icon: { name: key }, runtimeConfig: { workspaceRoot } },
+      ...(key === "kbase" ? { createLibrary: { name, sourcePath: workspaceRoot } } : {}),
+    });
+  });
+
   it("cannot confirm the previous directory while another one is loading", async () => {
     await act(async () => runtime.openBrowser());
     expect(runtime.browserCanChoose).toBe(false);

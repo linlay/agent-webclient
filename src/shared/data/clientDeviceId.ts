@@ -49,7 +49,3 @@ export function getClientDeviceId(): string {
   }
   return cachedClientDeviceId;
 }
-
-export function resetClientDeviceIdForTests(): void {
-  cachedClientDeviceId = "";
-}

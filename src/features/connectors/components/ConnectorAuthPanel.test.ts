@@ -134,7 +134,7 @@ it("requires explicit deployment-wide logout confirmation and then displays sign
 it("shows request failures and recovers after reopening the panel", async () => {
   jest.mocked(getConnectorAuthStatus).mockRejectedValueOnce(new ApiError("HTTP 404", { status: 404 }));
   await mount();
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Platform 已更新到支持连接器授权的版本");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("智能体平台已更新到支持连接器授权的版本");
   expect(button("登录")).toBeUndefined();
   expect(button("重新检查状态")).toBeUndefined();
   await act(async () => root.render(null));
@@ -282,7 +282,7 @@ it.each(["unauthorized", "authorized"] as const)("shows Desktop identity %s with
   jest.mocked(getConnectorAuthStatus).mockResolvedValue(response(status));
   await mount({ ...item, authMode: "oneid" });
   expect(container.textContent).toContain(status === "authorized" ? "已授权" : "未登录");
-  expect(container.textContent).toContain("请在 Desktop 中登录或退出");
+  expect(container.textContent).toContain("在桌面端登录或退出");
   expect(button("登录")).toBeUndefined();
   expect(button("退出登录")).toBeUndefined();
   expect(container.textContent).toContain("此处会自动更新状态");
@@ -310,7 +310,7 @@ it.each(["self", "oneid"] as const)("restores confirmation from real configured 
 it.each(["self", "oneid"] as const)("shows canonical authMode=%s check errors and recovers after reopening", async mode => {
   jest.mocked(getConnectorAuthStatus).mockRejectedValueOnce(new ApiError("unauthorized", { status: 401 }));
   await mount({ ...item, authMode: mode });
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Platform 身份认证未通过");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("智能体平台身份认证失败");
   expect(container.textContent).not.toContain("正在获取授权状态");
   expect(button("重新检查状态")).toBeUndefined();
   await act(async () => root.render(null));

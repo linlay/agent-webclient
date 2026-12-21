@@ -1,17 +1,24 @@
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { dataEndpoints } from "@/shared/data/api/endpoints";
+import type { PlatformStreamOptions } from "./platformFrameClient";
 import { StandaloneTerminalStatusSubscriber } from "./terminalStatusSubscriber";
 
 const mockEnsureStandaloneWsClient = jest.fn();
+const mockSubscribeWsStatus = jest.fn();
 
 jest.mock("@/features/transport/lib/standaloneWsClient", () => ({
   ensureStandaloneWsClient: () => mockEnsureStandaloneWsClient(),
+}));
+
+jest.mock("@/features/transport/lib/wsClientSingleton", () => ({
+  subscribeWsStatus: (listener: unknown) => mockSubscribeWsStatus(listener),
 }));
 
 describe("StandaloneTerminalStatusSubscriber", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    mockSubscribeWsStatus.mockReturnValue(jest.fn());
   });
 
   afterEach(() => {
@@ -32,7 +39,7 @@ describe("StandaloneTerminalStatusSubscriber", () => {
       streamOptions = options;
       return { requestId: "status-req-1", abort };
     });
-    mockEnsureStandaloneWsClient.mockResolvedValue({ stream, request });
+    mockEnsureStandaloneWsClient.mockResolvedValue({ stream, request, getStatus: () => "connected" });
 
     const subscriber = new StandaloneTerminalStatusSubscriber();
     const listenerA = jest.fn();
@@ -67,6 +74,38 @@ describe("StandaloneTerminalStatusSubscriber", () => {
     expect(abort).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the shared socket to recover without opening connections during backoff", async () => {
+    const unsubscribe = jest.fn();
+    mockSubscribeWsStatus.mockReturnValue(unsubscribe);
+    let status = "error";
+    const stream = jest.fn((_options: PlatformStreamOptions) => ({ requestId: "status", abort: jest.fn() }));
+    mockEnsureStandaloneWsClient.mockResolvedValue({ stream, getStatus: () => status });
+    const subscriber = new StandaloneTerminalStatusSubscriber();
+    subscriber.subscribe(jest.fn());
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(stream).not.toHaveBeenCalled();
+
+    const setStatus = (next: string) => {
+      status = next;
+      mockSubscribeWsStatus.mock.calls[0][0](next);
+    };
+    setStatus("connected");
+    await Promise.resolve();
+    expect(stream).toHaveBeenCalledTimes(1);
+    setStatus("error");
+    stream.mock.calls[0][0].onError?.(new Error("socket dropped"));
+    subscriber.subscribe(jest.fn());
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(mockSubscribeWsStatus).toHaveBeenCalledTimes(1);
+
+    setStatus("connected");
+    await Promise.resolve();
+    expect(stream).toHaveBeenCalledTimes(2);
+    subscriber.dispose();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it("reconnects after 2s when status stream ends abnormally and cleans up timers on dispose", async () => {
     let streamOptions: {
       onEvent: (event: AgentEvent) => void;
@@ -79,7 +118,7 @@ describe("StandaloneTerminalStatusSubscriber", () => {
       streamOptions = options;
       return { requestId: "status-req-2", abort };
     });
-    mockEnsureStandaloneWsClient.mockResolvedValue({ stream, request });
+    mockEnsureStandaloneWsClient.mockResolvedValue({ stream, request, getStatus: () => "connected" });
 
     const subscriber = new StandaloneTerminalStatusSubscriber();
     subscriber.subscribe(jest.fn());

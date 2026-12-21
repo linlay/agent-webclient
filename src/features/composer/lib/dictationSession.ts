@@ -70,6 +70,11 @@ export class DictationSession {
     if (this.ready) this.sendControl({ type: "stop" });
   }
 
+  /** 麦克风分频段电平，供输入框声纹使用；空闲时恒为 0。 */
+  readBands(): readonly number[] {
+    return this.capture.readBands();
+  }
+
   cancel(): void {
     if (!this.closed && this.socket?.readyState === WebSocket.OPEN) {
       this.sendControl({ type: "cancel" });

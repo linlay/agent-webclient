@@ -30,7 +30,6 @@ describe('slashCommands', () => {
     jest.mocked(isVoiceEnabled).mockReturnValue(true);
     globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
       VOICE_ENABLED: 'true',
-      MEMORY_ENABLED: 'true',
     };
   });
 
@@ -213,18 +212,8 @@ describe('slashCommands', () => {
   });
 
   it('never exposes retired remember and learn commands', () => {
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      VOICE_ENABLED: 'true',
-    };
     expect(getFilteredSlashCommands('rem')).toEqual([]);
     expect(getFilteredSlashCommands('learn')).toEqual([]);
-
-    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {
-      VOICE_ENABLED: 'true',
-      MEMORY_ENABLED: 'true',
-    };
-    expect(getFilteredSlashCommands('rem').map((item) => item.id)).toEqual([]);
-    expect(getFilteredSlashCommands('learn').map((item) => item.id)).toEqual([]);
   });
 
   it('uses 对话 wording for the new command', () => {

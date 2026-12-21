@@ -7,9 +7,9 @@ import "../src/shared/styles/globals.css";
 
 const samples = [
   ["workspace-image", "Workspace 图片", "![debug-sidebar](@workspace/docs/images/screenshots/debug-sidebar.png)"],
-  ["workspace-video", "Workspace 视频（空格路径）", "![期权诞生 短片](@workspace/videos/期权诞生 短片.mp4)"],
+  ["workspace-video", "Workspace 视频（空格路径）", "![示例 短片](@workspace/videos/示例 短片.mp4)"],
   ["workspace-audio", "Workspace 音频", "![音频](@workspace/audio/preview.wav)"],
-  ["absolute-video", "绝对路径视频（原始写法）", "![期权诞生 短片.mp4](/media-qa/期权诞生 短片.mp4)"],
+  ["absolute-video", "绝对路径视频（原始写法）", "![示例 短片.mp4](/workspace/videos/示例 短片.mp4)"],
   ["tmp-image", "临时目录图片", "![临时图片](/tmp/media-qa.png)"],
 ];
 

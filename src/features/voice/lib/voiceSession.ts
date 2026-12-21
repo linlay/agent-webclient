@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n/runtime";
 import type { VoiceCapabilities } from "@/shared/data/api/dto/voice";
 import type { VoiceChatState } from "./voiceState";
 import { VoiceAudioCapture } from "./voiceAudioCapture";
@@ -55,13 +56,13 @@ export class VoiceSession {
     const { capabilities, agentKey, chatId, newChat, voice } = this.options;
     const url = new URL(capabilities.websocketPath, window.location.href);
     if (url.origin !== window.location.origin || url.pathname !== "/api/voice/ws" || url.search || url.hash) {
-      throw new Error("Invalid voice WebSocket path");
+      throw new Error(t("voice.error.invalidPath"));
     }
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(url.href, token ? [`bearer.${token}`] : []);
     this.socket = socket;
     socket.binaryType = "arraybuffer";
-    this.controlTimer = setTimeout(() => this.fail("Voice handshake timed out"), 10000);
+    this.controlTimer = setTimeout(() => this.fail(t("voice.error.handshakeTimeout")), 10000);
     socket.onopen = () => this.send({ type: "hello", version: 1, agentKey,
       ...(chatId ? { chatId } : {}), voice,
       ...(newChat ? { newChat: true } : {}),
@@ -77,14 +78,14 @@ export class VoiceSession {
           if (!this.aborting && this.receivingAudio && !this.playbackFailed) this.player.append(event.data);
           return;
         }
-        if (typeof event.data !== "string") throw new Error("Invalid voice message");
+        if (typeof event.data !== "string") throw new Error(t("voice.error.invalidMessage"));
         this.receive(JSON.parse(event.data) as Record<string, unknown>);
       } catch (error) { this.fail(error instanceof Error ? error.message : String(error)); }
     };
-    socket.onerror = () => this.fail("Voice connection failed");
+    socket.onerror = () => this.fail(t("voice.error.connectionFailed"));
     socket.onclose = () => {
       // A server error just before close explains the disconnect better.
-      if (!this.closed) this.fail(this.lastError || "Voice disconnected. Reconnect to start a new session.");
+      if (!this.closed) this.fail(this.lastError || t("voice.error.disconnected"));
     };
   }
 
@@ -94,7 +95,7 @@ export class VoiceSession {
 
   private sendPCM(pcm: Uint8Array): void {
     if (!this.listening || this.aborting || this.closed || this.socket?.readyState !== WebSocket.OPEN) return;
-    if (this.socket.bufferedAmount > 64000) { this.fail("Microphone send buffer exceeded"); return; }
+    if (this.socket.bufferedAmount > 64000) { this.fail(t("voice.error.sendBuffer")); return; }
     this.socket.send(pcm);
   }
 
@@ -104,7 +105,7 @@ export class VoiceSession {
     if (!this.capture.ready) {
       const preparation = {};
       this.preparingCapture = preparation;
-      this.controlTimer = setTimeout(() => this.fail("Microphone recovery timed out"), 10000);
+      this.controlTimer = setTimeout(() => this.fail(t("voice.error.recoveryTimeout")), 10000);
       this.options.patch({ status: "connecting" });
       void this.capture.prepare().then(() => {
         if (this.preparingCapture !== preparation) return;
@@ -147,7 +148,7 @@ export class VoiceSession {
     this.player.stop();
     this.options.patch({ status: "thinking", awaiting: false });
     this.send({ type: "abort", reason: "user_stop" });
-    this.controlTimer = setTimeout(() => this.fail("Voice abort timed out"), 5000);
+    this.controlTimer = setTimeout(() => this.fail(t("voice.error.abortTimeout")), 5000);
   }
 
   setMuted(muted: boolean): void { this.player.setMuted(muted); }
@@ -155,9 +156,9 @@ export class VoiceSession {
   private receive(message: Record<string, unknown>): void {
     const type = message.type;
     if (type === "hello") {
-      if (this.ready || message.version !== 1 || message.agentKey !== this.options.agentKey || typeof message.chatId !== "string") throw new Error("Invalid voice hello");
+      if (this.ready || message.version !== 1 || message.agentKey !== this.options.agentKey || typeof message.chatId !== "string") throw new Error(t("voice.error.invalidHello"));
       const audio = message.audio as { output?: { codec?: string; sampleRate?: number; channels?: number } } | undefined;
-      if (audio?.output?.codec !== "pcm_s16le" || audio.output.channels !== 1 || ![16000, 24000].includes(audio.output.sampleRate || 0)) throw new Error("Unsupported voice output");
+      if (audio?.output?.codec !== "pcm_s16le" || audio.output.channels !== 1 || ![16000, 24000].includes(audio.output.sampleRate || 0)) throw new Error(t("voice.error.unsupportedOutput"));
       this.sampleRate = audio.output.sampleRate!;
       this.ready = true;
       this.clearTimer();
@@ -166,7 +167,7 @@ export class VoiceSession {
       return;
     }
     if (type === "error") {
-      const error = String(message.msg || message.code || "Voice failed");
+      const error = String(message.msg || message.code || t("voice.error.failed"));
       if (!this.ready) { this.fail(error); return; }
       if (this.aborting) return;
       // A rejected listen reports the server's previous turn, not our new one.
@@ -183,7 +184,7 @@ export class VoiceSession {
     }
     if (type === "abort") {
       if (!this.aborting) return;
-      if (!Number.isSafeInteger(message.turn) || (message.turn as number) < 0) throw new Error("Invalid abort turn");
+      if (!Number.isSafeInteger(message.turn) || (message.turn as number) < 0) throw new Error(t("voice.error.invalidTurn"));
       this.turn = message.turn as number;
       this.clearTimer();
       this.aborting = false;

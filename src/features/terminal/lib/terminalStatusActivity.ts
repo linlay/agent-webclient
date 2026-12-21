@@ -128,8 +128,3 @@ export function subscribeTerminalActivity(
   subscriber(terminalAgentStatuses);
   return () => subscribers.delete(subscriber);
 }
-
-export function resetTerminalActivityForTests(): void {
-  terminalAgentStatuses = new Map();
-  subscribers.clear();
-}

@@ -15,6 +15,7 @@ import {
   findPreferredSkillFileEntry,
   isSkillEntryVisible,
   isSkillImageEntry,
+  skillFileTypeLabel,
   SkillBinaryImagePreview,
   SkillFileEntryIcon,
 } from "@/features/skills/components/SkillConsole";
@@ -248,11 +249,7 @@ export const SkillDetailView: React.FC<{ skillId: string }> = ({
                 {selectedEntry.path}
               </span>
               <span>
-                {selectedEntry.contentKind === "directory"
-                  ? t("skillConsole.fileTree.directory")
-                  : selectedEntry.contentKind === "text"
-                    ? selectedEntry.language || "Plain Text"
-                    : selectedEntry.mimeType || "Binary"}
+                {skillFileTypeLabel(selectedEntry, t)}
               </span>
               {fileSize !== undefined && <span>{formatSize(fileSize)}</span>}
               {!fileTreeOpen && (

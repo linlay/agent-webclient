@@ -19,8 +19,8 @@ display 文档在 head 最前注入宿主适配脚本 `window.viewHost`（不属
 
 - `onData((payload, view, context) => …)` 接收 init/update（晚注册也会收到最近一次数据）；`context` 含 `queryable`、`locale`、`colorScheme`（应用主题，而非系统主题；脚本写入 `<html data-color-scheme>`），查询块另含 `query:{name,params}` 与首次查询完成时间 `executedAt`（Unix 毫秒），首次查询失败时含 `error`。
 - `query(name, params)` 返回 Promise，成功时为 `{data, executedAt}`。它发送 `view_query`，`ViewEmbed` 只对自身 iframe、快照 `queries` 声明的查询调用 `queryView`（`POST /api/view/query`，带内容节点的 `runId`，响应 `{data,executedAt}`），回复 `view_query_result`（`{id,ok,data,executedAt}` 或 `{id,ok:false,error}`）。同一 iframe 内同名查询以最后一次为准：较早请求的结果被丢弃并以 `view_query_superseded` 拒绝（不中断平台执行，模板可忽略该错误）；不同查询名互不影响。连接器失败保留 `connector_auth_required` 等错误码交给模板提示。没有 runId 的工具结果 VIEW 不可查询。
-- display 模式只注入一份 SDK，脚本通过 `data-view-host-sdk` 标识，同一节点保留旧标记 `data-zenmind-view` 以兼容已发布模板。form 模式不注入该脚本。
-- 历史快照兼容：宿主同时保留 `window.zenmindView`，复用同一套 `onData/resize` 和查询桥；旧 `query()` 仍直接返回业务数据，新 `viewHost.query()` 返回 `{data, executedAt}`。不改写历史模板或快照 hash，新模板使用 `viewHost`。
+- display 模式只注入一份带 `data-view-host-sdk` 标记的脚本，唯一入口为 `window.viewHost`。form 模式不注入该脚本。
+- 宿主不改写历史模板或快照 hash。依赖旧入口的模板可能无法显示或查询数据。维护者需改用 `viewHost` 并重新发布模板，例如通过 `const { data } = await viewHost.query("sales")` 读取业务数据。
 - `resize()` 手动上报；默认 ResizeObserver 发送 `{type:"view_resize",height}`。`ViewEmbed` 只接受来自自身 iframe 的尺寸消息，高度由 HTML 内容决定，仅设 48px 下限、不设上限（内容不应按 vh 定高，否则会随 iframe 循环增高），首次上报前 320px；HITL 表单宿主仍按原规则限高。表单文档不注入。
 
 ### Markdown VIEW 块

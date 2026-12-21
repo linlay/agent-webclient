@@ -10,6 +10,7 @@ const mockCapture = {
   start: jest.fn(),
   stop: jest.fn((flush: boolean) => { if (flush) mockSendAudio(mockTail); }),
   close: jest.fn(),
+  readBands: jest.fn(() => [0.1, 0.2, 0.3, 0.4]),
 };
 
 jest.mock("@/features/voice/lib/voiceAudioCapture", () => ({
@@ -74,6 +75,12 @@ describe("DictationSession", () => {
     expect(transcript.mock.calls).toEqual([["partial"], [""]]);
     expect(status).toHaveBeenLastCalledWith("complete");
     expect(socket.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes microphone band levels through to the capture", () => {
+    const session = new DictationSession(jest.fn(), jest.fn());
+    expect(session.readBands()).toEqual([0.1, 0.2, 0.3, 0.4]);
+    expect(mockCapture.readBands).toHaveBeenCalledTimes(1);
   });
 
   it("preserves nine seconds of PCM while waiting for a slow upgrade", async () => {

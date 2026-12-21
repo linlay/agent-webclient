@@ -6,16 +6,6 @@ const MonacoWebpackPlugin = require('monaco-editor-webpack-plugin');
 const { EsbuildPlugin } = require('esbuild-loader');
 const ts = require('typescript');
 
-const port = Number(process.env.PORT || 11948);
-const apiTarget = String(process.env.BASE_URL || '').trim();
-const allowedHostsEnv = String(process.env.DEV_SERVER_ALLOWED_HOSTS || 'all').trim();
-const allowedHosts = allowedHostsEnv === 'all'
-  ? 'all'
-  : allowedHostsEnv
-    .split(',')
-    .map((host) => host.trim())
-    .filter(Boolean);
-
 const runtimeConfigEnvKeys = [
   'BACKEND_MODE',
   'DESKTOP_APP',
@@ -24,51 +14,27 @@ const runtimeConfigEnvKeys = [
   'DELTA_LOGS_ENABLED',
   'SETTINGS_MENU_ENABLED',
   'QUICK_ACTIONS_ENABLED',
-  'MEMORY_ENABLED',
   'CONVERSATION_EXPORT_ASSET_ORIGIN',
   'BRAND_ID',
   'PRODUCT_NAME',
   'VOICE_ENABLED',
   'DICTATION_ENABLED',
+  'CHAT_WATERMARK_ENABLED',
 ];
 
-function parseEnvFileContent(content) {
-  const values = {};
-  String(content || '')
-    .split(/\r?\n/)
-    .forEach((line) => {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) return;
-      const separatorIndex = trimmed.indexOf('=');
-      if (separatorIndex <= 0) return;
-      const key = trimmed.slice(0, separatorIndex).trim();
-      let value = trimmed.slice(separatorIndex + 1).trim();
-      if (
-        value.length >= 2 &&
-        ((value.startsWith('"') && value.endsWith('"')) ||
-          (value.startsWith("'") && value.endsWith("'")))
-      ) {
-        value = value.slice(1, -1);
-      }
-      values[key] = value;
-    });
-  return values;
-}
-
-function readRuntimeEnvFile() {
-  try {
-    return parseEnvFileContent(fs.readFileSync(path.resolve(__dirname, '.env'), 'utf8'));
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return {};
-    throw error;
-  }
+function readDevelopmentEnv() {
+  // Keep file defaults out of process.env so runtime requests can see later edits.
+  const env = { ...process.env };
+  const { error } = require('dotenv').configDotenv({
+    path: path.resolve(__dirname, '.env'),
+    processEnv: env,
+  });
+  if (error && error.code !== 'ENOENT') throw error;
+  return env;
 }
 
 function resolveRuntimeConfig() {
-  const env = {
-    ...process.env,
-    ...readRuntimeEnvFile(),
-  };
+  const env = readDevelopmentEnv();
   const config = runtimeConfigEnvKeys.reduce((config, key) => {
     config[key] = String(env[key] == null ? '' : env[key]).trim();
     return config;
@@ -127,7 +93,7 @@ function rewriteSameOrigin(proxyReq, req, target) {
   }
 }
 
-function createSameOriginWsProxyRule(contextPath) {
+function createSameOriginWsProxyRule(contextPath, apiTarget) {
   return {
     context: [contextPath],
     target: apiTarget,
@@ -140,13 +106,51 @@ function createSameOriginWsProxyRule(contextPath) {
   };
 }
 
+function createProxyLogging(apiTarget) {
+  // HPM 2 shares one logger across rules and omits the target on WS errors.
+  let nextRefusalLog = 0;
+  return {
+    logLevel: 'warn',
+    logProvider(logger) {
+      const origin = new URL(apiTarget).origin;
+      return {
+        ...logger,
+        error(message) {
+          // Only sanitize the log. The upstream still needs the original query.
+          const safe = message.replace(/\?\S*/g, '')
+            .replace(/ to (?:undefined|https?:\/\/\S+) \[/, ` to ${origin} [`);
+          if (safe.includes(' [ECONNREFUSED]')) {
+            const now = Date.now();
+            if (now < nextRefusalLog) return;
+            nextRefusalLog = now + 10_000;
+            logger.error(`[HPM] ${origin} [ECONNREFUSED] Check that the backend is listening at BASE_URL. Repeats suppressed for 10s.`);
+            return;
+          }
+          logger.error(safe);
+        },
+      };
+    },
+    onOpen() {
+      nextRefusalLog = 0;
+    },
+  };
+}
+
 module.exports = (env, argv) => {
   const isProd = argv.mode === 'production';
   const webpackCacheDirectory = String(process.env.AGENT_WEBCLIENT_WEBPACK_CACHE_DIR || '').trim();
+  const startup = isProd ? process.env : readDevelopmentEnv();
+  const port = Number(startup.PORT || 11948);
+  const apiTarget = String(startup.BASE_URL || '').trim();
+  const allowedHostsEnv = String(startup.DEV_SERVER_ALLOWED_HOSTS || 'all').trim();
+  const allowedHosts = allowedHostsEnv === 'all'
+    ? 'all'
+    : allowedHostsEnv.split(',').map((host) => host.trim()).filter(Boolean);
 
   if (!isProd && !apiTarget) {
     throw new Error('BASE_URL is required for development. Copy .env.example to .env and set BASE_URL.');
   }
+  const proxyLogging = createProxyLogging(apiTarget);
   return {
     entry: './src/app/index.tsx',
     mode: isProd ? 'production' : 'development',
@@ -253,10 +257,6 @@ module.exports = (env, argv) => {
         ],
       }),
       new PublicAssetPlugin({ from: "public/agent-creation.json", to: "agent-creation.json" }),
-      new PublicAssetPlugin({
-        from: 'public/default-skill.png',
-        to: 'default-skill.png',
-      }),
       ...[
         { from: 'node_modules/echarts/dist/echarts.min.js', name: 'echarts.min.js', minimized: true },
         { from: 'node_modules/mermaid/dist/mermaid.min.js', name: 'mermaid.min.js', minimized: true },
@@ -264,7 +264,7 @@ module.exports = (env, argv) => {
         { from: 'node_modules/echarts/NOTICE', name: 'echarts.NOTICE.txt' },
         { from: 'node_modules/mermaid/LICENSE', name: 'mermaid.LICENSE.txt' },
         { from: 'public/visualization/preview.css', name: 'preview.css' },
-        { from: 'public/visualization/example.html', name: 'example.html' },
+        ...(isProd ? [] : [{ from: 'public/visualization/example.html', name: 'example.html' }]),
       ].map(({ from, name, minimized }) => new PublicAssetPlugin({
         from,
         to: `assets/visualization/${name}`,
@@ -331,9 +331,9 @@ module.exports = (env, argv) => {
           changeOrigin: true,
           ws: true,
         },
-        createSameOriginWsProxyRule('/api/dictation/ws'),
-        createSameOriginWsProxyRule('/api/voice/ws'),
-        createSameOriginWsProxyRule('/api/terminal/ws'),
+        createSameOriginWsProxyRule('/api/dictation/ws', apiTarget),
+        createSameOriginWsProxyRule('/api/voice/ws', apiTarget),
+        createSameOriginWsProxyRule('/api/terminal/ws', apiTarget),
         {
           context: ['/api'],
           target: apiTarget,
@@ -361,7 +361,7 @@ module.exports = (env, argv) => {
             }
           }
         },
-      ],
+      ].map(rule => ({ ...rule, ...proxyLogging })),
       setupMiddlewares: (middlewares, devServer) => {
         const { createStandaloneFileActions } = require('./scripts/standalone-file-actions.cjs');
         middlewares.unshift({

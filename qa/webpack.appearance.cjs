@@ -5,7 +5,6 @@ module.exports = (_env, argv) => {
   config.entry = _env?.presentation ? './qa/presentation-preview.tsx' : './qa/appearance-preview.tsx';
   config.output.path = path.resolve(__dirname, '../build/appearance');
   config.output.clean = true;
-  config.module.rules[0].use = { loader: 'ts-loader', options: { transpileOnly: true, compilerOptions: { rootDir: '..' } } };
   config.devServer.port = Number(process.env.PORT || 11958);
   config.devServer.host = '127.0.0.1';
   config.devServer.proxy = [];

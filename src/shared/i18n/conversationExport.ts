@@ -55,6 +55,7 @@ export const conversationExportMessages = {
     diagramUnavailable: "图表不可用，已显示源码",
     exportedAt: "快照时间",
     failure: "无法读取此对话快照。文件可能不完整或已损坏。",
+    image: "图片",
     imageOmitted: "图片已从安全快照中省略",
     outcome: {
       running: "生成中（快照不会继续更新）",
@@ -124,6 +125,7 @@ export const conversationExportMessages = {
     diagramUnavailable: "Diagram unavailable; showing source",
     exportedAt: "Snapshot time",
     failure: "This conversation snapshot is incomplete or damaged.",
+    image: "Image",
     imageOmitted: "Image omitted from the safe snapshot",
     outcome: {
       running: "Running (this snapshot will not update)",

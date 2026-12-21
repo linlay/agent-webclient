@@ -1,3 +1,5 @@
+import { t } from "@/shared/i18n/runtime";
+
 export const VOICE_CHAT_FRAME_BYTES = 640;
 
 export function floatTo16BitPCM(float32Array: Float32Array): Int16Array {
@@ -16,7 +18,7 @@ export class Pcm16Encoder {
   private readonly ratio: number;
 
   constructor(sampleRate: number) {
-    if (!Number.isFinite(sampleRate) || sampleRate < 16000) throw new Error("Unsupported microphone sample rate");
+    if (!Number.isFinite(sampleRate) || sampleRate < 16000) throw new Error(t("voice.error.sampleRate"));
     this.ratio = sampleRate / 16000;
   }
 

@@ -1,4 +1,32 @@
 {
+  "scripts/release-assets/program/manifest.template.json": [
+    { "text": "智能体客户端", "reason": "桌面端中文服务名，与宿主的服务目录一致。" },
+    { "text": "AGENT Webclient 的静态资源和代理路由由桌面端托管。", "reason": "安装清单中的服务说明，保留英文产品名。" }
+  ],
+  "src/features/agents/components/AgentConsole.tsx": [
+    { "text": "nav", "reason": "可见性枚举，由 visibilityPresentation 翻译。" },
+    { "text": "copilot", "reason": "可见性枚举，由 visibilityPresentation 翻译。" },
+    { "text": "invoke", "reason": "可见性枚举，由 visibilityPresentation 翻译。" },
+    { "text": "internal", "reason": "可见性枚举，由 visibilityPresentation 翻译。" }
+  ],
+  "src/features/composer/components/ComposerCamera.tsx": [
+    { "text": "denied", "reason": "相机状态，渲染时查 composer.camera.denied。" },
+    { "text": "missing", "reason": "相机状态，渲染时查 composer.camera.missing。" },
+    { "text": "unavailable", "reason": "相机状态，渲染时查 composer.camera.unavailable。" },
+    { "text": "failed", "reason": "相机状态，渲染时查 composer.camera.failed。" }
+  ],
+  "src/features/model-config/lib/modelOptions.ts": [
+    { "text": "Standard", "reason": "服务等级的原始标签，菜单按 composer.query.serviceTier.STANDARD 翻译。" }
+  ],
+  "src/features/events/lib/processors/eventProcessorPlanning.ts": [
+    { "text": "Planning", "reason": "事件投影中的默认元数据，规划卡片使用 planningTimeline 词条。" }
+  ],
+  "src/features/registries/lib/registryConsole.ts": [
+    { "text": "image", "reason": "模型摘要中与 provider、protocol 并列的类型标识。" }
+  ],
+  "src/features/surfaces/lib/openTarget.ts": [
+    { "text": "file", "reason": "工作面板描述符无法取到路径末段时使用的默认文件名。" }
+  ],
   "src/features/composer/components/ComposerActions.tsx": [
     { "text": "Shift + Tab", "reason": "键盘快捷键组合。" },
     { "text": "Enter", "reason": "键盘快捷键组合。" }
