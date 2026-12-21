@@ -17,6 +17,7 @@ import {
 import { QuerySettingsControls } from "@/features/composer/components/QuerySettingsControls";
 import { useComposerContext } from "@/features/composer/components/ComposerContext";
 import { ComposerTooltip } from "@/features/composer/components/ComposerTooltip";
+import { ComposerVoiceWaveform } from "@/features/composer/components/ComposerVoiceWaveform";
 import type { ComposerContextReferenceInput } from "@/features/composer/lib/composerAttachments";
 import type { QueryAccessLevel, QueryModelOverride } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
@@ -31,13 +32,14 @@ import { orderConnectorsBuiltinLast } from "@/features/connectors/lib/connectorS
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { useOptionalAppContext } from "@/app/state/AppContext";
+import type { SpeechInputState } from "@/features/composer/hooks/useSpeechInput";
 const presentationClasses = bindCssModuleClasses({
   ...timelinePresentation,
   ...composerPresentation,
 });
 
-// 横向仍要裁掉溢出内容，但纵向不能裁：语音按钮的 3px 监听光环和发送按钮的投影都在行外，
-// overflow-hidden 会把它们切掉。clip 允许另一轴保持 visible。
+// 横向仍要裁掉溢出内容，但纵向不能裁：发送按钮的投影在行外，overflow-hidden 会把它切掉。
+// clip 允许另一轴保持 visible。
 const COMPOSER_CONTROL_ROW_CLASS =
   "composer-control-row tw:flex tw:w-full tw:items-center tw:gap-2.5 tw:overflow-x-clip";
 const COMPOSER_PLUS_WRAP_CLASS =
@@ -54,11 +56,9 @@ const PLAN_TOGGLE_SHORTCUT_CLASS =
   "plan-toggle-shortcut tw:rounded-md tw:bg-[var(--colorFillSecondary)] tw:px-[7px] tw:py-[5px] tw:text-[10px] tw:text-text-sub";
 const VOICE_BUTTON_BASE_CLASS =
   "voice-btn tw:!grid tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:!place-items-center tw:!rounded-full tw:!border tw:!border-[color-mix(in_srgb,var(--line-soft)_90%,transparent)] tw:!bg-[color-mix(in_srgb,var(--bg-elev-2)_92%,var(--bg-input))] tw:!p-0 tw:hover:!border-[color-mix(in_srgb,var(--accent-electric)_22%,var(--line-strong))] tw:disabled:opacity-55 tw:[&_.material-icon]:text-[17px]";
-const VOICE_BUTTON_STATE_CLASS = {
-  idle: "",
-  listening:
-    `${presentationClasses("composer-voice-btn-listening")} is-listening tw:!border-[color-mix(in_srgb,var(--accent-lime)_72%,var(--line-soft))] tw:hover:!border-[color-mix(in_srgb,var(--accent-lime)_72%,var(--line-soft))] tw:!bg-[var(--accent-lime)] tw:!text-[var(--accent-on)]`,
-} as const;
+// 激活态（录音中与起停过渡）统一实心黑白、无边框，hover 也不再描边。
+const VOICE_BUTTON_ACTIVE_CLASS =
+  "tw:!border-0 tw:!border-transparent tw:hover:!border-0 tw:hover:!border-transparent tw:!bg-[var(--ink)] tw:!text-[var(--bg-base)]";
 const SEND_BUTTON_CLASS = presentationClasses(
   "send-btn tw:!grid tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:!flex-none tw:!place-items-center tw:self-center tw:!rounded-lg tw:!border-0 tw:!bg-accent-electric tw:!p-0 tw:!text-base tw:!font-bold tw:!text-[var(--accent-on)] tw:!shadow-[0_6px_16px_color-mix(in_srgb,var(--accent)_22%,transparent)] tw:!transition-[transform,box-shadow] tw:duration-[180ms] tw:ease-in-out tw:hover:!scale-[1.03] tw:hover:!bg-[var(--control-primary-hover)] tw:hover:!shadow-[0_6px_12px_color-mix(in_srgb,var(--accent)_28%,transparent)] tw:active:!scale-[0.97] tw:[&_.material-icon]:text-[17px]",
 );
@@ -108,6 +108,10 @@ interface ComposerActionsProps extends Omit<
   hasUploadingAttachments: boolean;
   speechListening: boolean;
   speechSupported: boolean;
+  /** 听写会话的细分状态；缺省时按“正在录音”处理。 */
+  speechState?: SpeechInputState | "unsupported";
+  /** 麦克风分频段电平读取器；引用必须稳定，声纹按帧读取。 */
+  readSpeechBands?: () => readonly number[];
   sendDisabled: boolean;
   onAccessLevelChange: (value: QueryAccessLevel) => void;
   onControlParamsChange: (params: Record<string, unknown>) => void;
@@ -159,6 +163,8 @@ const ComposerActionsPure: React.FC<
   hasUploadingAttachments,
   speechListening,
   speechSupported,
+  speechState,
+  readSpeechBands,
   sendDisabled,
   onAccessLevelChange,
   onControlParamsChange,
@@ -246,9 +252,11 @@ const ComposerActionsPure: React.FC<
     0,
     CONNECTOR_STACK_MAX_ICONS,
   );
-  const voiceButtonStateClass = speechListening
-    ? VOICE_BUTTON_STATE_CLASS.listening
-    : VOICE_BUTTON_STATE_CLASS.idle;
+  // 只有真正在采集时才是声纹；起停过渡态给 loading，避免“还没开始录就显示录音中”。
+  const voiceRecording = speechListening
+    && (speechState === undefined || speechState === "listening" || speechState === "fallback");
+  const voiceBusy = speechListening && !voiceRecording;
+  const voiceButtonStateClass = speechListening ? VOICE_BUTTON_ACTIVE_CLASS : "";
   // 截屏入口位于 “+” 菜单的添加文件分组，这里只负责说明当前的禁用原因
   const screenshotDisabledReason = isFrontendActive
     ? t("composer.actions.screenshotDisabled.frontendActive")
@@ -302,14 +310,17 @@ const ComposerActionsPure: React.FC<
             iconOnly
             disabled={interactionDisabled || isFrontendActive}
             onClick={toggleSpeechInput}
+            aria-pressed={speechListening}
             aria-label={
               speechListening
                 ? t("composer.actions.stopVoiceInput")
                 : t("composer.actions.voiceInput")
             }
           >
-            {speechListening ? (
-              <MaterialIcon name="mic_fill" />
+            {voiceRecording ? (
+              <ComposerVoiceWaveform readBands={readSpeechBands} />
+            ) : voiceBusy ? (
+              <MaterialIcon name="progress_activity" className="tw:animate-ui-spin" />
             ) : (
               <SkinVisual slot="chat.voice">
                 <MaterialIcon name="mic" />

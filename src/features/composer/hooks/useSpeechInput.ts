@@ -3,6 +3,16 @@ import { useI18n } from "@/shared/i18n";
 import { watchDictationAvailability } from "../lib/dictationAvailability";
 import { DictationSession } from "../lib/dictationSession";
 
+const SILENT_BANDS: readonly number[] = [0, 0, 0, 0];
+
+export type SpeechInputState =
+  | "ready"
+  | "starting"
+  | "listening"
+  | "finishing"
+  | "fallback"
+  | "error";
+
 export function useSpeechInput(input: {
   enabled: boolean;
   blocked: boolean;
@@ -17,7 +27,7 @@ export function useSpeechInput(input: {
   const microphoneSupported = typeof AudioContext === "function" &&
     typeof navigator.mediaDevices?.getUserMedia === "function";
   const [available, setAvailable] = useState(false);
-  const [status, setStatus] = useState<"ready" | "starting" | "listening" | "finishing" | "fallback" | "error">("ready");
+  const [status, setStatus] = useState<SpeechInputState>("ready");
   const [errorCode, setErrorCode] = useState("");
   const active = useRef<DictationSession | null>(null);
   const latest = useRef(input);
@@ -96,10 +106,20 @@ export function useSpeechInput(input: {
   else if (status === "error") speechStatus = errorCode
     ? t("composer.speech.error", { detail: errorCode }) : t("composer.speech.retry");
 
+  // 显式标注：对象字面量里的 "unsupported" 会被推断成 string，下游拿不到细分状态。
+  const speechState: SpeechInputState | "unsupported" = speechSupported ? status : "unsupported";
+
+  // 引用稳定：声纹在 rAF 里按帧读取，电平变化不能触发整条链路重渲染。
+  const readSpeechBands = useCallback(
+    () => active.current?.readBands() ?? SILENT_BANDS,
+    [],
+  );
+
   return {
     speechSupported,
     speechListening: status !== "ready" && status !== "error",
-    speechState: speechSupported ? status : "unsupported",
+    speechState,
+    readSpeechBands,
     speechStatus,
     startSpeechInput,
     toggleSpeechInput,

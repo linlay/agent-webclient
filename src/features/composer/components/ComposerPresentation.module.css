@@ -118,27 +118,21 @@
     }
 }
 
-.composer-voice-btn-listening:global(.ui-btn) {
-    animation: composer-voice-btn-breathe 2.2s ease-in-out infinite;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-lime) 24%, transparent);
+/* 录音中的声纹：高度由 ComposerVoiceWaveform 按电平写 transform，这里只定形状。 */
+.composer-voice-wave {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 14px;
 }
 
-@keyframes composer-voice-btn-breathe {
-    0%, 100% {
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-lime) 24%, transparent);
-    }
-    50% {
-        box-shadow:
-            0 0 0 5px color-mix(in srgb, var(--accent-lime) 12%, transparent),
-            0 0 14px 2px color-mix(in srgb, var(--accent-lime) 38%, transparent);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .composer-voice-btn-listening:global(.ui-btn) {
-        animation: none;
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-lime) 25%, transparent);
-    }
+.composer-voice-wave-bar {
+    width: 2px;
+    height: 100%;
+    border-radius: 1px;
+    background: currentColor;
+    transform-origin: center;
 }
 
 @keyframes composer-add-menu-pane-back {

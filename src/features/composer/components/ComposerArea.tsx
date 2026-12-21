@@ -683,6 +683,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     speechListening,
     speechState,
     speechStatus,
+    readSpeechBands,
     startSpeechInput,
     toggleSpeechInput,
     stopSpeechInput,
@@ -1372,6 +1373,8 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                   hasUploadingAttachments={hasUploadingAttachments}
                   speechListening={speechListening}
                   speechSupported={speechSupported}
+                  speechState={speechState}
+                  readSpeechBands={readSpeechBands}
                   sendDisabled={sendDisabled}
                   onAccessLevelChange={handleAccessLevelChange}
                   onControlParamsChange={setControlParams}
