@@ -2,14 +2,20 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TimelineAttachmentView } from './TimelineAttachmentView';
-import { VisionRecognizeCard } from './VisionRecognizeCard';
+import {
+  VisionRecognizeCard,
+  clearVisionHostImagePreviewCacheForTest,
+} from './VisionRecognizeCard';
 import { TimelineInteractionProvider } from './TimelineInteractionContext';
 import type { TimelineNode } from '../lib/timelineState';
+import { ApiError } from '@/shared/data/api/http';
+import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from '@/shared/contracts/generated/agentWebclientBridge';
 
 jest.mock('@/app/state/AppContext', () => ({ useAppState: () => ({ chatId: 'owner', chats: [] }) }));
 const mockOpen = jest.fn();
 const mockGetResourceBlob = jest.fn();
 const mockGetAbsoluteResourceBlob = jest.fn();
+const mockGetAgentFile = jest.fn();
 const mockWarning = jest.fn();
 const mockSuccess = jest.fn();
 const mockResource = jest.fn((url: string, _chatId: string, _options: unknown) => ({ url, loading: false, error: null }));
@@ -29,6 +35,7 @@ jest.mock('@/shared/data', () => ({
   ...jest.requireActual('@/shared/data'),
   getResourceBlob: (...args: unknown[]) => mockGetResourceBlob(...args),
   getAbsoluteResourceBlob: (...args: unknown[]) => mockGetAbsoluteResourceBlob(...args),
+  getAgentFile: (...args: unknown[]) => mockGetAgentFile(...args),
 }));
 
 let container: HTMLDivElement;
@@ -70,18 +77,36 @@ function expandPanel() {
   act(() => panelHeader().click());
 }
 
-function resultToggle(): HTMLButtonElement {
-  const button = container.querySelector<HTMLButtonElement>('[data-vision-result] button');
-  if (!button) throw new Error('result toggle button is missing');
-  return button;
-}
+let originalCreateObjectURL: typeof URL.createObjectURL | undefined;
+let originalRevokeObjectURL: typeof URL.revokeObjectURL | undefined;
+let originalHostFileLinkBridge: HostFileLinkBridge | undefined;
+let objectUrlCounter = 0;
 
-function expandResult() {
-  act(() => resultToggle().click());
+async function flushPromises() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
 }
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  clearVisionHostImagePreviewCacheForTest();
+  objectUrlCounter = 0;
+  originalHostFileLinkBridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+  delete (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+  originalCreateObjectURL = URL.createObjectURL;
+  originalRevokeObjectURL = URL.revokeObjectURL;
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(() => `blob:mock-${++objectUrlCounter}`),
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(),
+  });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -89,13 +114,40 @@ beforeEach(() => {
   mockResource.mockClear();
   mockGetResourceBlob.mockReset();
   mockGetAbsoluteResourceBlob.mockReset();
+  mockGetAbsoluteResourceBlob.mockRejectedValue(new ApiError('forbidden', { status: 403 }));
+  mockGetAgentFile.mockReset();
+  mockGetAgentFile.mockRejectedValue(new ApiError('forbidden', { status: 403 }));
   mockWarning.mockClear();
   mockSuccess.mockClear();
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  clearVisionHostImagePreviewCacheForTest();
   container.remove();
+  if (originalHostFileLinkBridge === undefined) {
+    delete (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+  } else {
+    (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL] = originalHostFileLinkBridge;
+  }
+  if (originalCreateObjectURL === undefined) {
+    delete (URL as { createObjectURL?: unknown }).createObjectURL;
+  } else {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: originalCreateObjectURL,
+    });
+  }
+  if (originalRevokeObjectURL === undefined) {
+    delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+  } else {
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: originalRevokeObjectURL,
+    });
+  }
 });
 
 const runningCall: TimelineNode = {
@@ -135,6 +187,8 @@ it('shows tool name, status, dot and clickable path in the header and keeps deta
 
   // 图片行在折叠面板外常驻展示，不依赖展开；路径行已移除。
   expect(container.querySelector('[data-vision-image-index="0"]')).not.toBeNull();
+  await flushPromises();
+  expect(container.querySelector('[data-vision-image-index="1"]')).toBeNull();
   expect(mockResource).toHaveBeenCalledWith('@chat/demo.png', 'owner', expect.anything());
   expect(container.querySelector('[data-vision-copy-path]')).toBeNull();
   expect(container.querySelector('[data-vision-reveal-path]')).toBeNull();
@@ -171,7 +225,7 @@ it('offers the path tooltip only when the header path overflows', () => {
   expect(pathButton.getAttribute('data-vision-path-overflow')).toBe('true');
 });
 
-it('flattens the recognition result inside the panel on success', () => {
+it('keeps the recognition result hidden on success', async () => {
   const done: TimelineNode = {
     ...runningCall,
     status: 'success',
@@ -205,6 +259,7 @@ it('flattens the recognition result inside the panel on success', () => {
   };
 
   render([done], false);
+  await flushPromises();
   expect(container.querySelector('[data-vision-status="success"]')).not.toBeNull();
   expect(container.querySelector('[role="status"][aria-busy="true"]')).toBeNull();
   expect(container.querySelector('.tool-status-dot')?.getAttribute('data-tool-status')).toBe('success');
@@ -212,24 +267,19 @@ it('flattens the recognition result inside the panel on success', () => {
   expect(panelHeader().textContent).toContain('/Users/alice/chats/owner/demo.png');
   expect(panelHeader().textContent).not.toContain('Analyzed');
   expect(container.querySelector('[role="status"]')).toBeNull();
-  // 图片行在折叠面板外常驻展示：chat 资源走原图预览，宿主路径显示占位 chip。
+  // 图片行在折叠面板外常驻展示：chat 资源走原图预览，返回 403 的宿主路径隐藏且不渲染占位。
   expect(mockResource).toHaveBeenCalledWith('@chat/demo.png', 'owner', expect.anything());
   expect(container.querySelector('[data-vision-image-index="0"]')?.textContent).not.toContain('data:image');
-  expect(container.querySelector('[data-vision-image-index="1"]')?.textContent).toContain('outside.png');
+  expect(container.querySelector('[data-vision-image-index="1"]')).toBeNull();
   expect(container.textContent).toContain('/Users/alice/chats/owner/demo.png');
   // 路径行已移除：只保留头部第一条图片路径。
   expect(container.querySelectorAll('[data-vision-open-path]')).toHaveLength(1);
-  // 结果行头部是一个“View”按钮，默认收起。
-  expect(resultToggle().textContent).toBe('View');
-  expect(resultToggle().getAttribute('aria-expanded')).toBe('false');
+  // 识别结果不再展示：没有“查看”按钮，也没有结果文本与截断提示。
+  expect(container.querySelector('[data-vision-result]')).toBeNull();
   expect(container.querySelector('pre')).toBeNull();
+  expect(container.textContent).not.toContain('{"label":"cat"}');
+  expect(container.textContent).not.toContain('Analysis output was truncated');
   expect(container.querySelector('[data-vision-tool-details]')).toBeNull();
-
-  expandResult();
-  expect(resultToggle().getAttribute('aria-expanded')).toBe('true');
-  const pre = container.querySelector('pre')!;
-  expect(pre.textContent).toBe('{"label":"cat"}');
-  expect(container.textContent).toContain('Analysis output was truncated');
 
   expandPanel();
   // 折叠面板保留工具原始参数与结果代码块。
@@ -241,18 +291,97 @@ it('flattens the recognition result inside the panel on success', () => {
   expect(rawDetails.textContent).toContain('"content"');
   expect(rawDetails.textContent).toContain('"ok":true');
   expect(rawDetails.textContent).toContain('/private/outside.png');
-  // 面板外的顺序是图片行 → 识别结果；原始代码块在折叠面板内、位于两者之前。
+  // 面板外只保留图片行；原始代码块在折叠面板内、位于图片行之前。
   const firstImageRow = container.querySelector('[data-vision-image-index="0"]')!;
   expect(rawDetails.compareDocumentPosition(firstImageRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(firstImageRow.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it('marks the image missing when opening a host path fails', async () => {
-  mockGetAbsoluteResourceBlob.mockRejectedValue(new Error('404'));
+it('previews host-path images via object URL with scan overlay and reuses cache on completion and lightbox open', async () => {
+  mockGetAbsoluteResourceBlob.mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
+  const hostCall: TimelineNode = {
+    id: 'h1',
+    toolId: 'h1',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    argsText: JSON.stringify({
+      images: [{ filePath: '/workspace/shot.png' }],
+      prompt: 'inspect',
+    }),
+  };
 
+  render([hostCall], true);
+  await flushPromises();
+
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(1);
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledWith('/workspace/shot.png', { chatId: 'owner' });
+  const img = container.querySelector<HTMLImageElement>('[data-vision-image-index="0"] img');
+  expect(img).not.toBeNull();
+  expect(img?.getAttribute('src')).toBe('blob:mock-1');
+  expect(container.querySelector('[data-vision-image-index="0"] [data-vision-scan]')).not.toBeNull();
+
+  const done: TimelineNode = {
+    ...hostCall,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: 'done',
+        images: [{ name: 'shot.png', filePath: '/workspace/shot.png', mimeType: 'image/png' }],
+      }),
+      isCode: true,
+    },
+  };
+  render([done], false);
+  await flushPromises();
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[data-vision-image-index="0"] img')?.getAttribute('src')).toBe('blob:mock-1');
+
+  await act(async () => {
+    container.querySelector<HTMLAnchorElement>('[data-vision-image-index="0"] a')!.click();
+  });
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(1);
+  expect(document.body.querySelector('.ant-modal img')?.getAttribute('src')).toBe('blob:mock-1');
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+});
+
+it('renders nothing while a host-path image preview is still loading', async () => {
+  let resolveBlob!: (blob: Blob) => void;
+  mockGetAbsoluteResourceBlob.mockImplementation(
+    () => new Promise<Blob>((resolve) => { resolveBlob = resolve; }),
+  );
+  const hostCall: TimelineNode = {
+    id: 'h-loading',
+    toolId: 'h-loading',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    argsText: JSON.stringify({
+      images: [{ filePath: '/workspace/pending.png' }],
+      prompt: 'inspect',
+    }),
+  };
+
+  render([hostCall], true);
+  await flushPromises();
+
+  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
+  expect(container.querySelector('[data-vision-image-state]')).toBeNull();
+
+  await act(async () => {
+    resolveBlob(new Blob(['ok'], { type: 'image/png' }));
+  });
+  await flushPromises();
+  expect(container.querySelector('[data-vision-image-index="0"] img')?.getAttribute('src')).toBe('blob:mock-1');
+});
+
+it.each([403, 404])('hides host-path tiles on %s and only warns when clicking the header path', async (status) => {
+  mockGetAbsoluteResourceBlob.mockRejectedValue(new ApiError(`status-${status}`, { status }));
   const node: TimelineNode = {
-    id: 'v3',
-    toolId: 'v3',
+    id: `v-${status}`,
+    toolId: `v-${status}`,
     kind: 'tool',
     toolName: 'vision_recognize',
     runId: 'run-1',
@@ -271,12 +400,120 @@ it('marks the image missing when opening a host path fails', async () => {
   };
 
   render([node], false, 'owner');
-  const pathBtn = container.querySelector<HTMLButtonElement>('[data-vision-open-path]')!;
+  await flushPromises();
+
+  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
+  expect(container.querySelector('[data-vision-image-state="missing"]')).toBeNull();
+
+  const pathBtn = container.querySelector<HTMLElement>('[data-vision-open-path]')!;
   expect(pathBtn.textContent).toBe('/private/tmp/crop_lower.png');
   await act(async () => { pathBtn.click(); });
   expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledWith('/private/tmp/crop_lower.png', { chatId: 'owner' });
   expect(mockWarning).toHaveBeenCalled();
-  expect(container.querySelector('[data-vision-image-state="missing"]')).not.toBeNull();
+  expect(container.querySelector('[data-vision-image-state="missing"]')).toBeNull();
+  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
+});
+
+it('switches seamlessly from hidden running chat-dir hostPath (403) to @chat preview on result', async () => {
+  mockGetAbsoluteResourceBlob.mockRejectedValue(new ApiError('forbidden', { status: 403 }));
+  const runningHostChatDir: TimelineNode = {
+    id: 'h-chat',
+    toolId: 'h-chat',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    argsText: JSON.stringify({
+      images: [{ filePath: '/host/zenmind-env/chats/owner/crop_left.png' }],
+      prompt: 'inspect',
+    }),
+  };
+
+  render([runningHostChatDir], true);
+  await flushPromises();
+  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
+
+  const doneWithAlias: TimelineNode = {
+    ...runningHostChatDir,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: 'text',
+        images: [{ name: 'crop_left.png', filePath: '@chat/crop_left.png', url: '@chat/crop_left.png' }],
+      }),
+      isCode: true,
+    },
+  };
+  render([doneWithAlias], false);
+  await flushPromises();
+  expect(container.querySelector('[data-vision-image-index="0"] [data-vision-image-state="ready"]')).not.toBeNull();
+  expect(mockResource).toHaveBeenCalledWith('@chat/crop_left.png', 'owner', expect.anything());
+});
+
+it('retries a host-path preview once on success if it failed while running', async () => {
+  mockGetAbsoluteResourceBlob
+    .mockRejectedValueOnce(new ApiError('forbidden', { status: 403 }))
+    .mockResolvedValueOnce(new Blob(['approved'], { type: 'image/png' }));
+
+  const hostCall: TimelineNode = {
+    id: 'h-retry',
+    toolId: 'h-retry',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    argsText: JSON.stringify({
+      images: [{ filePath: '/workspace/approved.png' }],
+      prompt: 'inspect',
+    }),
+  };
+
+  render([hostCall], true);
+  await flushPromises();
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
+
+  const done: TimelineNode = {
+    ...hostCall,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: 'done',
+        images: [{ name: 'approved.png', filePath: '/workspace/approved.png' }],
+      }),
+      isCode: true,
+    },
+  };
+  render([done], false);
+  await flushPromises();
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(2);
+  expect(container.querySelector('[data-vision-image-index="0"] img')?.getAttribute('src')).toBe('blob:mock-1');
+});
+
+it('skips host-path preview requests in read-only mode', async () => {
+  const node: TimelineNode = {
+    id: 'h-ro',
+    toolId: 'h-ro',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        images: [{ name: 'shot.png', filePath: '/workspace/shot.png' }],
+      }),
+      isCode: true,
+    },
+  };
+
+  render([node], false, 'owner', { readOnly: true });
+  await flushPromises();
+  expect(mockGetAbsoluteResourceBlob).not.toHaveBeenCalled();
+  expect(container.querySelector('[data-vision-image-index="0"]')).toBeNull();
 });
 
 it('renders error details inside the panel when vision recognition fails', () => {
@@ -381,11 +618,15 @@ it('shows duration, wrap toggle and copy action at the top right of the header',
   expect(rawCode.style.whiteSpace).toBe('nowrap');
 });
 
-it('shows host-path placeholders and converts failed loads into missing placeholders', async () => {
-  mockGetAbsoluteResourceBlob.mockRejectedValue(new Error('404'));
+it('opens workspace host-path images in the right side panel on both preview and header path click', async () => {
+  mockGetAgentFile.mockResolvedValue({
+    data: { path: 'Users/like/Documents/231224004004.jpg' },
+  });
+  mockGetAbsoluteResourceBlob.mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' }));
+
   const node: TimelineNode = {
-    id: 'v4',
-    toolId: 'v4',
+    id: 'ws-host',
+    toolId: 'ws-host',
     kind: 'tool',
     toolName: 'vision_recognize',
     runId: 'run-1',
@@ -394,35 +635,269 @@ it('shows host-path placeholders and converts failed loads into missing placehol
     result: {
       text: JSON.stringify({
         ok: true,
-        images: [
-          { name: 'ghost.png', filePath: '/private/tmp/ghost.png' },
-          { name: 'broken.png', filePath: '/private/tmp/broken.png' },
-        ],
+        content: 'desc',
+        images: [{
+          name: '231224004004.jpg',
+          filePath: '/Users/like/Documents/231224004004.jpg',
+          mimeType: 'image/jpeg',
+        }],
       }),
       isCode: true,
     },
   };
 
-  render([node], false);
-  expect(container.querySelector('[data-vision-image-index="0"]')?.textContent).toContain('ghost.png');
-  expect(container.querySelector('[data-vision-image-index="1"]')?.textContent).toContain('broken.png');
-  expect(container.querySelectorAll('img')).toHaveLength(0);
+  render([node], false, 'owner', {
+    surfaceContext: { chatId: 'owner', agentKey: 'cutej' },
+  });
+  await flushPromises();
 
-  // 从头部路径点击尝试加载原图失败后出现文件不存在异常占位。
+  expect(container.querySelector('[data-vision-image-index="0"] img')).not.toBeNull();
+
+  await act(async () => {
+    container.querySelector<HTMLAnchorElement>('[data-vision-image-index="0"] a')!.click();
+  });
+  await flushPromises();
+
+  expect(mockGetAgentFile).toHaveBeenCalledWith({
+    agentKey: 'cutej',
+    path: '/Users/like/Documents/231224004004.jpg',
+  });
+  expect(mockOpen).toHaveBeenCalledWith({
+    version: 1,
+    kind: 'file',
+    agentKey: 'cutej',
+    path: 'Users/like/Documents/231224004004.jpg',
+    title: '231224004004.jpg',
+  });
+  expect(document.body.querySelector('.ant-modal img')).toBeNull();
+
+  mockOpen.mockClear();
+  mockGetAgentFile.mockClear();
+
   await act(async () => {
     container.querySelector<HTMLButtonElement>('[data-vision-open-path]')!.click();
   });
-  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledWith('/private/tmp/ghost.png', { chatId: 'owner' });
-  expect(mockWarning).toHaveBeenCalled();
-  expect(
-    container.querySelector('[data-vision-image-index="0"] [data-vision-image-state="missing"]')?.textContent,
-  ).toContain('File does not exist');
+  await flushPromises();
 
-  // 点击第二张占位 tile 加载失败同样转为异常占位。
-  await act(async () => {
-    container.querySelector<HTMLButtonElement>('[data-vision-image-index="1"] button')!.click();
+  expect(mockGetAgentFile).toHaveBeenCalledWith({
+    agentKey: 'cutej',
+    path: '/Users/like/Documents/231224004004.jpg',
   });
-  expect(
-    container.querySelector('[data-vision-image-index="1"] [data-vision-image-state="missing"]'),
-  ).not.toBeNull();
+  expect(mockOpen).toHaveBeenCalledWith({
+    version: 1,
+    kind: 'file',
+    agentKey: 'cutej',
+    path: 'Users/like/Documents/231224004004.jpg',
+    title: '231224004004.jpg',
+  });
+  expect(document.body.querySelector('.ant-modal img')).toBeNull();
 });
+
+it('falls back to modal lightbox when host-path is outside workspace (e.g. @temp)', async () => {
+  mockGetAgentFile.mockRejectedValue(new ApiError('outside workspace', { status: 403 }));
+  mockGetAbsoluteResourceBlob.mockResolvedValue(new Blob(['tmp'], { type: 'image/png' }));
+
+  const node: TimelineNode = {
+    id: 'tmp-host',
+    toolId: 'tmp-host',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: 'desc',
+        images: [{
+          name: 'tmp.png',
+          filePath: '/tmp/tmp.png',
+          mimeType: 'image/png',
+        }],
+      }),
+      isCode: true,
+    },
+  };
+
+  render([node], false, 'owner', {
+    surfaceContext: { chatId: 'owner', agentKey: 'cutej' },
+  });
+  await flushPromises();
+
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[data-vision-image-index="0"] img')?.getAttribute('src')).toBe('blob:mock-1');
+
+  await act(async () => {
+    container.querySelector<HTMLAnchorElement>('[data-vision-image-index="0"] a')!.click();
+  });
+  await flushPromises();
+
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(mockGetAbsoluteResourceBlob).toHaveBeenCalledTimes(1);
+  expect(document.body.querySelector('.ant-modal img')?.getAttribute('src')).toBe('blob:mock-1');
+});
+
+it('warns without opening side panel or lightbox when both getAgentFile and getAbsoluteResourceBlob fail', async () => {
+  mockGetAgentFile.mockRejectedValue(new ApiError('forbidden', { status: 403 }));
+  mockGetAbsoluteResourceBlob.mockRejectedValue(new ApiError('forbidden', { status: 403 }));
+
+  const node: TimelineNode = {
+    id: 'both-fail',
+    toolId: 'both-fail',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        images: [{
+          name: 'denied.png',
+          filePath: '/private/denied.png',
+        }],
+      }),
+      isCode: true,
+    },
+  };
+
+  render([node], false, 'owner', {
+    surfaceContext: { chatId: 'owner', agentKey: 'cutej' },
+  });
+  await flushPromises();
+
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[data-vision-open-path]')!.click();
+  });
+  await flushPromises();
+
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(mockWarning).toHaveBeenCalled();
+  expect(document.body.querySelector('.ant-modal img')).toBeNull();
+  expect(container.querySelector('[data-vision-image-state="missing"]')).toBeNull();
+});
+
+it('uses desktop HOST_FILE_LINK_GLOBAL bridge first for absolute hostPath clicks', async () => {
+  const bridgeOpen = jest.fn().mockResolvedValue(true);
+  (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL] = {
+    open: bridgeOpen,
+  };
+  mockGetAbsoluteResourceBlob.mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' }));
+
+  const node: TimelineNode = {
+    id: 'desktop-root',
+    toolId: 'desktop-root',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: 'desc',
+        images: [{
+          name: '231224004004.jpg',
+          filePath: '/Users/like/Documents/231224004004.jpg',
+          mimeType: 'image/jpeg',
+        }],
+      }),
+      isCode: true,
+    },
+  };
+
+  render([node], false, 'owner', {
+    surfaceContext: { chatId: 'owner', agentKey: 'cutej' },
+  });
+  await flushPromises();
+
+  const thumbLink = container.querySelector<HTMLAnchorElement>('[data-vision-image-index="0"] a')!;
+  expect(thumbLink.tagName).toBe('A');
+  expect(thumbLink.getAttribute('href')).toBe('/Users/like/Documents/231224004004.jpg');
+  const thumbClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+  await act(async () => {
+    thumbLink.dispatchEvent(thumbClick);
+  });
+  await flushPromises();
+
+  expect(thumbClick.defaultPrevented).toBe(true);
+  expect(bridgeOpen).toHaveBeenCalledWith('/Users/like/Documents/231224004004.jpg', 'owner', 'cutej');
+  expect(mockGetAgentFile).not.toHaveBeenCalled();
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(document.body.querySelector('.ant-modal img')).toBeNull();
+
+  bridgeOpen.mockClear();
+
+  const pathLink = container.querySelector<HTMLAnchorElement>('[data-vision-open-path]')!;
+  expect(pathLink.tagName).toBe('A');
+  expect(pathLink.getAttribute('href')).toBe('/Users/like/Documents/231224004004.jpg');
+  const pathClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+  await act(async () => {
+    pathLink.dispatchEvent(pathClick);
+  });
+  await flushPromises();
+
+  expect(pathClick.defaultPrevented).toBe(true);
+  expect(bridgeOpen).toHaveBeenCalledWith('/Users/like/Documents/231224004004.jpg', 'owner', 'cutej');
+  expect(mockGetAgentFile).not.toHaveBeenCalled();
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(document.body.querySelector('.ant-modal img')).toBeNull();
+});
+
+it('falls through to workspace file intent when desktop HOST_FILE_LINK_GLOBAL bridge returns false', async () => {
+  const bridgeOpen = jest.fn().mockResolvedValue(false);
+  (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL] = {
+    open: bridgeOpen,
+  };
+  mockGetAgentFile.mockResolvedValue({
+    data: { path: 'docs/shot.png' },
+  });
+  mockGetAbsoluteResourceBlob.mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
+
+  const node: TimelineNode = {
+    id: 'desktop-project',
+    toolId: 'desktop-project',
+    kind: 'tool',
+    toolName: 'vision_recognize',
+    runId: 'run-1',
+    ts: 1,
+    status: 'success',
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: 'desc',
+        images: [{
+          name: 'shot.png',
+          filePath: '/repo/docs/shot.png',
+          mimeType: 'image/png',
+        }],
+      }),
+      isCode: true,
+    },
+  };
+
+  render([node], false, 'owner', {
+    surfaceContext: { chatId: 'owner', agentKey: 'coder' },
+  });
+  await flushPromises();
+
+  await act(async () => {
+    container.querySelector<HTMLAnchorElement>('[data-vision-image-index="0"] a')!.click();
+  });
+  await flushPromises();
+
+  expect(bridgeOpen).toHaveBeenCalledWith('/repo/docs/shot.png', 'owner', 'coder');
+  expect(mockGetAgentFile).toHaveBeenCalledWith({
+    agentKey: 'coder',
+    path: '/repo/docs/shot.png',
+  });
+  expect(mockOpen).toHaveBeenCalledWith({
+    version: 1,
+    kind: 'file',
+    agentKey: 'coder',
+    path: 'docs/shot.png',
+    title: 'shot.png',
+  });
+  expect(document.body.querySelector('.ant-modal img')).toBeNull();
+});
+

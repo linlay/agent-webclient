@@ -93,6 +93,7 @@
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   line-height: 1.4;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -147,6 +148,10 @@
   gap: 14px;
 }
 
+.imageList:empty {
+  display: none;
+}
+
 .imageRow {
   display: flex;
   flex-direction: column;
@@ -158,12 +163,15 @@
 .tile {
   position: relative;
   width: 180px;
+  height: 180px;
   box-sizing: border-box;
   flex: 0 0 auto;
   min-width: 0;
-  max-width: 420px;
   overflow: hidden;
   border-radius: 20px;
+  /* 定框留白底色：图片在 180×180 内等比缩放居中，四周由背景填充。
+     8% 墨色混入底色，浅色约 #ededee、深色约 #292a2a，比 --bg-elev-2 明显深一档。 */
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg-base));
 }
 
 .thumbButton {
@@ -173,6 +181,7 @@
   padding: 0;
   border: 0;
   background: transparent;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -202,6 +211,12 @@
   box-shadow: none;
 }
 
+/* AttachmentCard 的 .is-image 自带不透明底色（深色主题还有一条更高特异性的覆盖），
+   它铺满 .tile 会挡住底色；这里用更高特异性把它也透掉，留白统一露出 .tile。 */
+.call .tile :global(.attachment-card.is-image) {
+  background: transparent;
+}
+
 .tile :global(.attachment-card-file-shell) {
   width: 100%;
   height: 100%;
@@ -214,11 +229,14 @@
   text-align: center;
 }
 
+/* 两条渲染分支（AttachmentCard 与 thumbButton）的 img 都不自带底色，
+   留白统一露出 .tile 的底色，避免 url 分支的 #f7f8fa 与 hostPath 分支不一致。 */
 .tile img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  background: transparent;
 }
 
 .tileBusy {
@@ -529,61 +547,6 @@
   font-size: 12px;
   line-height: 1.4;
   color: var(--accent-danger, #d93b58);
-}
-
-.summaryBody {
-  width: 100%;
-  max-width: min(100%, 720px);
-  box-sizing: border-box;
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.5;
-  max-height: 50vh;
-  overflow: auto;
-}
-
-.resultPanel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* 结果折叠头复用 UiButton，只改成胶囊形状：图标 + “查看”。 */
-.call .resultPanel .resultToggle {
-  border-radius: 999px;
-  font-size: 12px;
-}
-
-.call .resultPanel .resultToggle :global(.ui-btn-label) {
-  gap: 3px;
-}
-
-.call .resultPanel .resultToggle :global(.material-icon) {
-  font-size: 12px;
-  width: 12px;
-  height: 12px;
-}
-
-.summaryText {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: inherit;
-}
-
-.summaryCode {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-
-.truncatedNotice {
-  margin: 6px 0 0;
-  font-size: 11px;
-  color: var(--ink-muted);
 }
 
 /* 工具原始参数与结果代码块，沿用 ToolPill 的 tool-call-card / tool-call-result 样式。 */

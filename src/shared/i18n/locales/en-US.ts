@@ -452,11 +452,9 @@ export const enUSMessages = {
   "timeline.vision.missing": "No analysis result received",
   "timeline.vision.failed": "Failed to read image. See tool details.",
   "timeline.vision.canceled": "Run canceled",
-  "timeline.vision.truncated": "Analysis output was truncated",
   "timeline.vision.originalMissing": "File does not exist; it may have been moved or deleted",
   "timeline.vision.fallbackPreviewNotice": "Original image was moved or deleted; showing thumbnail preview",
   "timeline.vision.openImage": "View image",
-  "timeline.vision.resultView": "View",
 
   "agents.interaction.title": "Conversation input",
   "agents.interaction.controlsTitle": "Interaction controls",

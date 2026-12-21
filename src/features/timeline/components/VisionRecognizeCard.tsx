@@ -7,8 +7,15 @@ import {
   type VisionRecognizeStatus,
   type VisionRecognizedImage,
 } from "../lib/visionRecognizeDisplay";
+import {
+  AuthenticatedResourceBlobCache,
+  withBlobMimeTypeFallback,
+  type AuthenticatedResourceCacheState,
+} from "@/shared/ui/authenticatedResourceUrl";
 import { getAbsoluteResourceBlob, getResourceBlob } from "@/shared/data";
 import { buildResourceViewerTarget } from "@/features/viewers/lib/viewerTarget";
+import { resolveWorkspaceFileIntent } from "@/features/surfaces/lib/openTarget";
+import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from "@/shared/contracts/generated/agentWebclientBridge";
 import { TimelineCollapse } from "@/shared/ui/TimelineCollapse";
 import { useI18n } from "@/shared/i18n";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
@@ -30,6 +37,186 @@ type LightboxState = {
 
 function imageKey(image: VisionRecognizedImage): string {
   return `${image.index}:${image.url ?? ""}:${image.hostPath ?? ""}`;
+}
+
+const hostPathPreviewCache = new AuthenticatedResourceBlobCache();
+
+export function clearVisionHostImagePreviewCacheForTest(): void {
+  hostPathPreviewCache.clear();
+}
+
+function buildHostPathPreviewCacheKey(
+  chatId: string,
+  hostPath: string,
+  settledRetry = false,
+): string {
+  const base = `host-abs\u0000${chatId}\u0000${hostPath}`;
+  return settledRetry ? `${base}\u0000settled` : base;
+}
+
+interface InternalHostPathPreviewState extends AuthenticatedResourceCacheState {
+  requestKey: string;
+}
+
+function getImmediateHostPathState(
+  requestKey: string,
+  canLoad: boolean,
+): InternalHostPathPreviewState {
+  if (!canLoad) {
+    return { requestKey, url: "", loading: false, error: null };
+  }
+  const cached = hostPathPreviewCache.peek(requestKey);
+  if (cached) {
+    return { requestKey, ...cached };
+  }
+  return { requestKey, url: "", loading: true, error: null };
+}
+
+function useHostPathPreviewUrl(
+  hostPath: string | undefined,
+  chatId: string,
+  options: {
+    enabled: boolean;
+    busy: boolean;
+    status: VisionRecognizeStatus;
+    mimeType?: string;
+  },
+): AuthenticatedResourceCacheState {
+  const normalizedPath = String(hostPath || "").trim();
+  const normalizedChatId = String(chatId || "").trim();
+  const mimeType = String(options.mimeType || "").trim().toLowerCase();
+  const canLoad =
+    options.enabled &&
+    Boolean(normalizedChatId) &&
+    Boolean(normalizedPath) &&
+    typeof URL.createObjectURL === "function";
+
+  const baseKey = buildHostPathPreviewCacheKey(normalizedChatId, normalizedPath, false);
+  const failedWhileBusyKeyRef = useRef<string | null>(null);
+  const busyRef = useRef(options.busy);
+  busyRef.current = options.busy;
+
+  if (failedWhileBusyKeyRef.current !== null && failedWhileBusyKeyRef.current !== baseKey) {
+    failedWhileBusyKeyRef.current = null;
+  }
+  const baseCached = canLoad ? hostPathPreviewCache.peek(baseKey) : null;
+  if (options.busy && baseCached?.error) {
+    failedWhileBusyKeyRef.current = baseKey;
+  }
+
+  const settledRetry =
+    !options.busy &&
+    options.status === "success" &&
+    failedWhileBusyKeyRef.current === baseKey;
+  const requestKey = buildHostPathPreviewCacheKey(
+    normalizedChatId,
+    normalizedPath,
+    settledRetry,
+  );
+
+  const [state, setState] = useState<InternalHostPathPreviewState>(() =>
+    getImmediateHostPathState(requestKey, canLoad),
+  );
+
+  useEffect(() => {
+    if (!canLoad) {
+      setState({ requestKey, url: "", loading: false, error: null });
+      return;
+    }
+
+    const subscription = hostPathPreviewCache.acquire(requestKey, () =>
+      getAbsoluteResourceBlob(normalizedPath, { chatId: normalizedChatId }).then((blob) =>
+        withBlobMimeTypeFallback(blob, mimeType),
+      ),
+    );
+    if (subscription.state.error && busyRef.current && !settledRetry) {
+      failedWhileBusyKeyRef.current = baseKey;
+    }
+    const listener = (next: AuthenticatedResourceCacheState) => {
+      if (next.error && busyRef.current && !settledRetry) {
+        failedWhileBusyKeyRef.current = baseKey;
+      }
+      setState({ requestKey, ...next });
+    };
+    setState({ requestKey, ...subscription.state });
+    subscription.subscribe(listener);
+
+    return () => {
+      subscription.unsubscribe(listener);
+      subscription.release();
+    };
+  }, [baseKey, canLoad, mimeType, normalizedChatId, normalizedPath, requestKey, settledRetry]);
+
+  return state.requestKey === requestKey
+    ? state
+    : getImmediateHostPathState(requestKey, canLoad);
+}
+
+function VisionHostImageRow({
+  image,
+  chatId,
+  readOnly,
+  busy,
+  status,
+  scanState,
+  onOpen,
+  openImageLabel,
+}: {
+  image: VisionRecognizedImage;
+  chatId: string;
+  readOnly: boolean;
+  busy: boolean;
+  status: VisionRecognizeStatus;
+  scanState: "hidden" | "scanning" | "leaving";
+  onOpen: (previewUrl: string) => void;
+  openImageLabel: string;
+}) {
+  const preview = useHostPathPreviewUrl(image.hostPath, chatId, {
+    enabled: !readOnly,
+    busy,
+    status,
+    mimeType: image.mimeType,
+  });
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [preview.url]);
+
+  if (!preview.url || broken) {
+    return null;
+  }
+
+  return (
+    <div
+      className={styles.imageRow}
+      data-vision-image-index={image.index}
+    >
+      <div
+        className={`${styles.tile} ${busy ? styles.tileBusy : ""}`}
+        data-vision-image-state="ready"
+      >
+        <a
+          href={image.hostPath}
+          className={styles.thumbButton}
+          aria-label={`${openImageLabel} ${image.name}`}
+          onClick={(event) => {
+            event.preventDefault();
+            onOpen(preview.url);
+          }}
+        >
+          <img
+            src={preview.url}
+            alt={image.name}
+            onError={() => setBroken(true)}
+          />
+        </a>
+        {scanState !== "hidden" && (
+          <ScanOverlay index={image.index} leaving={scanState === "leaving"} />
+        )}
+      </div>
+    </div>
+  );
 }
 
 function statusMessage(
@@ -98,11 +285,10 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   const interaction = useTimelineInteraction();
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [resultExpanded, setResultExpanded] = useState(false);
   const [isWrap, setIsWrap] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const activeObjectUrlRef = useRef<string | null>(null);
-  const pathRef = useRef<HTMLButtonElement | null>(null);
+  const pathRef = useRef<HTMLElement | null>(null);
   const copyGenerationRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
   const [pathOverflowing, setPathOverflowing] = useState(false);
@@ -136,7 +322,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
     },
   );
   const label = statusMessage(display, t);
-  const hasSummary = display.status === "success" && display.content.length > 0;
   const argsText = (node.argsText ?? "").trim();
   const resultText = (node.result?.text ?? "").trim();
   const hasRawDetails = argsText !== "" || resultText !== "";
@@ -150,13 +335,16 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   const toolLabel = t("timeline.vision.title");
   const firstImage = display.images[0];
   const primaryPath = firstImage ? firstImage.hostPath || firstImage.url || firstImage.name : "";
-  // 只隐藏既没有可访问 url 也没有宿主路径的图片；加载失败后的异常占位仍保留。
-  const visibleImages = display.images.filter((image) => (
-    failedImages.has(imageKey(image)) || Boolean(image.url || image.hostPath)
-  ));
   const chatId = interaction?.surfaceContext?.chatId ?? "";
   const agentKey = interaction?.surfaceContext?.agentKey;
   const teamChat = interaction?.surfaceContext?.teamChat;
+  const readOnly = Boolean(interaction?.readOnly);
+  // 只保留可访问 url、已标记失败的 @chat 图片，以及非只读且有 chatId 的宿主路径（由子组件按需加载，loading/403/404 均隐藏）。
+  const visibleImages = display.images.filter((image) => (
+    failedImages.has(imageKey(image)) ||
+    Boolean(image.url) ||
+    (Boolean(image.hostPath) && !readOnly && Boolean(chatId))
+  ));
 
   // 识别结束后扫描层多挂载 240ms 做退场淡出，避免覆盖层瞬间消失。
   const [scanState, setScanState] = useState<"hidden" | "scanning" | "leaving">(
@@ -220,7 +408,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
     });
   };
 
-  const handleOpenImage = async (image: VisionRecognizedImage) => {
+  const handleOpenImage = async (image: VisionRecognizedImage, cachedPreviewUrl?: string) => {
     const displayPath = image.url || image.hostPath || image.name;
     if (image.url && chatId) {
       try {
@@ -265,6 +453,66 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
     }
 
     if (image.hostPath && chatId) {
+      const trimmedAgentKey = String(agentKey || "").trim();
+      if (!readOnly && trimmedAgentKey) {
+        if (
+          !teamChat &&
+          !chatId.startsWith("~") &&
+          !trimmedAgentKey.startsWith("~") &&
+          typeof window !== "undefined" &&
+          /^(?:\/(?!\/)|[a-z]:[\\/])/iu.test(image.hostPath)
+        ) {
+          const bridge = (window as Window & { [HOST_FILE_LINK_GLOBAL]?: HostFileLinkBridge })[HOST_FILE_LINK_GLOBAL];
+          if (typeof bridge?.open === "function") {
+            try {
+              if (await bridge.open(image.hostPath, chatId, trimmedAgentKey)) {
+                return;
+              }
+            } catch {
+              // Fall through to workspace-file intent or lightbox fallback.
+            }
+          }
+        }
+        if (interaction?.openTarget) {
+          try {
+            const resolvedIntent = await resolveWorkspaceFileIntent({
+              version: 1,
+              kind: "file",
+              agentKey: trimmedAgentKey,
+              path: image.hostPath,
+              title: image.name,
+            });
+            if (
+              resolvedIntent.kind === "file" &&
+              resolvedIntent.path &&
+              !resolvedIntent.path.startsWith("/") &&
+              !/^[a-zA-Z]:[\\/]/.test(resolvedIntent.path)
+            ) {
+              interaction.openTarget(resolvedIntent);
+              return;
+            }
+          } catch {
+            // Fall through to lightbox fallback (e.g. @temp or outside-workspace hostPath).
+          }
+        }
+      }
+      const settledKey = buildHostPathPreviewCacheKey(chatId, image.hostPath, true);
+      const baseKey = buildHostPathPreviewCacheKey(chatId, image.hostPath, false);
+      const cachedUrl =
+        cachedPreviewUrl ||
+        hostPathPreviewCache.peek(settledKey)?.url ||
+        hostPathPreviewCache.peek(baseKey)?.url ||
+        "";
+      if (cachedUrl) {
+        revokeActiveObjectUrl();
+        setLightbox({
+          src: cachedUrl,
+          name: image.name,
+          path: displayPath,
+          isObjectUrl: false,
+        });
+        return;
+      }
       try {
         const blob = await getAbsoluteResourceBlob(image.hostPath, { chatId });
         if (typeof URL.createObjectURL === "function") {
@@ -281,7 +529,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         return;
       } catch {
         void message.warning(t("timeline.vision.originalMissing"));
-        markImageFailed(imageKey(image));
         return;
       }
     }
@@ -406,21 +653,40 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
                 title={pathOverflowing ? primaryPath : ""}
                 overlayClassName={styles.pathTooltip}
               >
-                <button
-                  ref={pathRef}
-                  type="button"
-                  className={styles.filePath}
-                  data-vision-open-path=""
-                  data-vision-path-overflow={pathOverflowing ? "true" : "false"}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleOpenImage(firstImage);
-                  }}
-                >
-                  <span className={styles.filePathText} dir="ltr">
-                    {primaryPath}
-                  </span>
-                </button>
+                {!firstImage.url && firstImage.hostPath ? (
+                  <a
+                    ref={pathRef as React.RefObject<HTMLAnchorElement>}
+                    href={firstImage.hostPath}
+                    className={styles.filePath}
+                    data-vision-open-path=""
+                    data-vision-path-overflow={pathOverflowing ? "true" : "false"}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void handleOpenImage(firstImage);
+                    }}
+                  >
+                    <span className={styles.filePathText} dir="ltr">
+                      {primaryPath}
+                    </span>
+                  </a>
+                ) : (
+                  <button
+                    ref={pathRef as React.RefObject<HTMLButtonElement>}
+                    type="button"
+                    className={styles.filePath}
+                    data-vision-open-path=""
+                    data-vision-path-overflow={pathOverflowing ? "true" : "false"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleOpenImage(firstImage);
+                    }}
+                  >
+                    <span className={styles.filePathText} dir="ltr">
+                      {primaryPath}
+                    </span>
+                  </button>
+                )}
               </Tooltip>
             )}
           </span>
@@ -454,6 +720,21 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
           {visibleImages.map((image) => {
             const key = imageKey(image);
             const failed = failedImages.has(key);
+            if (!failed && !image.url && image.hostPath) {
+              return (
+                <VisionHostImageRow
+                  key={`${node.toolId || node.id}:item:${image.index}`}
+                  image={image}
+                  chatId={chatId}
+                  readOnly={readOnly}
+                  busy={display.busy}
+                  status={display.status}
+                  scanState={scanState}
+                  openImageLabel={t("timeline.vision.openImage")}
+                  onOpen={(previewUrl) => void handleOpenImage(image, previewUrl)}
+                />
+              );
+            }
             return (
               <div
                 key={`${node.toolId || node.id}:item:${image.index}`}
@@ -490,26 +771,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
                       <ScanOverlay index={image.index} leaving={scanState === "leaving"} />
                     )}
                   </div>
-                ) : image.hostPath ? (
-                  <div
-                    className={`${styles.tile} ${display.busy ? styles.tileBusy : ""}`}
-                    data-vision-image-state="ready"
-                  >
-                    <button
-                      type="button"
-                      className={styles.thumbButton}
-                      aria-label={`${t("timeline.vision.openImage")} ${image.name}`}
-                      onClick={() => void handleOpenImage(image)}
-                    >
-                      <div className={styles.placeholderTile}>
-                        <MaterialIcon name="image" />
-                        <span className={styles.fileChipName}>{image.name}</span>
-                      </div>
-                    </button>
-                    {scanState !== "hidden" && (
-                      <ScanOverlay index={image.index} leaving={scanState === "leaving"} />
-                    )}
-                  </div>
                 ) : null}
 
               </div>
@@ -517,42 +778,6 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
           })}
         </div>
       ) : null}
-
-      {hasSummary && (
-        <div className={styles.resultPanel} data-vision-result="">
-          <UiButton
-            variant="secondary"
-            size="mini"
-            className={styles.resultToggle}
-            aria-expanded={resultExpanded}
-            onClick={() => {
-              notifyLocalLayoutToggle();
-              setResultExpanded((current) => !current);
-            }}
-          >
-            <MaterialIcon name="code" />
-            <span>{t("timeline.vision.resultView")}</span>
-          </UiButton>
-          {resultExpanded && (
-            <div className={styles.summaryBody} data-vision-result-body="">
-              <pre
-                className={
-                  display.outputFormat === "json"
-                    ? styles.summaryCode
-                    : styles.summaryText
-                }
-              >
-                {display.content}
-              </pre>
-              {display.truncated && (
-                <p className={styles.truncatedNotice}>
-                  {t("timeline.vision.truncated")}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
 
       <Modal
         open={Boolean(lightbox)}

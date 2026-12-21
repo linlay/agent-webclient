@@ -153,6 +153,13 @@ export class AuthenticatedResourceBlobCache {
     return this.entries.size;
   }
 
+  /** Clears all cached entries, clearing idle timers and revoking object URLs. */
+  clear(): void {
+    for (const entry of Array.from(this.entries.values())) {
+      this.remove(entry);
+    }
+  }
+
   /**
    * Side-effect-free read of the current entry state.
    *

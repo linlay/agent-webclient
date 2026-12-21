@@ -452,11 +452,9 @@ export const zhCNMessages = {
   "timeline.vision.missing": "未收到识别结果",
   "timeline.vision.failed": "读取图片失败，请查看工具详情",
   "timeline.vision.canceled": "运行已取消",
-  "timeline.vision.truncated": "识别结果过长，已截断显示",
   "timeline.vision.originalMissing": "文件不存在，可能已被移动或删除",
   "timeline.vision.fallbackPreviewNotice": "原图已移动或删除，当前显示为缩略图预览",
   "timeline.vision.openImage": "查看图片",
-  "timeline.vision.resultView": "查看",
 
   "agents.interaction.title": "对话输入",
   "agents.interaction.controlsTitle": "交互入口",
