@@ -850,6 +850,7 @@ export const zhCNMessages = {
   "connectors.auth.description.configured": "已配置",
   "connectors.type.native": "原生",
   "connectors.native.hint": "原生连接器无需授权配置。平台控制提供目录、会话、诊断和桌面端工具，网页控制提供页面工具。调用时会检查受信任挂载、运行环境和客户端状态。",
+  "connectors.native.computerHint": "在桌面客户端的主对话中选择「电脑控制」。先打开目标应用，首次读取时按提示授权。如果列出窗口时提示当前视图不支持，请确认安装的客户端包含电脑控制功能。",
   "connectors.type.cli": "CLI",
   "connectors.type.mcp": "MCP",
   "connectors.field.id": "ID",
