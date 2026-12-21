@@ -10,7 +10,7 @@
 - 为上传、下载、资源文本读取和 VIEW 读取提供专门 helper。
 
 ## 核心流程
-普通数据业务从 `src/shared/data` 导入语义化函数，不直接拼接 URL。Run 生命周期由 `RunTransport` 使用 `endpoints.ts` 的 payload builder 和端点定义统一发送；管理源文件通过 Admin Source 读写，语音能力与 voice 列表通过 flexible voice helper 读取。
+普通数据业务从 `src/shared/data` 导入语义化函数，不直接拼接 URL。Run 生命周期由 `RunTransport` 使用 `endpoints.ts` 的 payload builder 和端点定义统一发送；管理源文件通过 Admin Source 读写，实时语音能力通过 `getVoiceCapabilities`（`GET /api/voice/capabilities`）读取，不再请求独立 voice 列表端点。
 
 `ChatDetailResponse` 继承完整 `ChatSummaryResponse`：`/api/chat` 除 replay 数据外必须提供 `agentKey`、`lastRunId`、`lastRunContent` 与 `read { isRead, readAt?, readRunId? }`。`markChatRead` 是 WebClient Main Chat 的单 Chat read 请求函数；Desktop 模式仍通过通用 Frame Port `/api/read` 转发，Desktop 宿主不暴露或调用单 Chat read 业务 IPC。Agent 级批量已读属于宿主的显式用户命令，不由 WebClient 的自动 read hook 代发。
 

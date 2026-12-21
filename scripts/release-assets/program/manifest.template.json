@@ -79,7 +79,9 @@
       "spaRoutes": [
         "/agent/",
         "/agents/",
+        "/archives/",
         "/automations",
+        "/connectors/",
         "/copilot/",
         "/chat-preview/",
         "/overview/",
@@ -93,10 +95,16 @@
         "/file-viewer/",
         "/web-viewer",
         "/skill-viewer/",
+        "/skills/",
         "/history",
+        "/kbases",
+        "/mailbox",
+        "/mcp-servers/",
+        "/memory",
+        "/mobile/",
+        "/registries",
         "/terminal/",
-        "/project/",
-        "/memory"
+        "/project/"
       ],
       "proxyRoutes": [
         {

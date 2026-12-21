@@ -32,7 +32,8 @@ Native `wait` 使用 `tool.wait` 的完整状态投影同 Run 等待，旧上游
 - 语言：TypeScript
 - 构建：Webpack 5、webpack-dev-server
 - 样式：CSS、PostCSS、CSS Modules
-- UI：Ant Design、`@ant-design/x`、`@ant-design/x-markdown`
+- UI：Ant Design、`@ant-design/x-markdown`、`@ant-design/cssinjs`（`<ai-chat>` 组件）
+- 编辑器与终端：Monaco Editor、`@xterm/xterm`、`@pierre/diffs`、Mermaid、ECharts、PDF.js、React Virtuoso、React Router 7、Tailwind CSS 4
 - 数学公式：KaTeX
 - 测试：Jest、ts-jest
 - 发布：Desktop Program Bundle，交付 `frontend/dist` 与 manifest；HTTP 托管在 Desktop main process 中实现
@@ -51,33 +52,54 @@ Native `wait` 使用 `tool.wait` 的完整状态投影同 Run 等待，旧上游
 ## 4. 目录结构
 - `public/`：HTML 模板等静态入口资源
 - `docs/`：中文专题文档，按两位编号和模块分段组织，覆盖前端协议消费、运行态 UI、管理台、页面能力与部署专题
-- `src/app/`：应用壳层，包含入口装配、布局、模态框、effects 与 `state/`；`app/pages` 只保留路由参数适配、页面 `<main>` 和 feature 装配，不实现 CRUD、表单、数据加载或领域校验
+- `src/app/`：应用壳层，包含入口装配、启动引导（`bootstrap/`）、布局（`layout/`）、页面（`pages/`）与 `state/`；`app/pages` 只保留路由参数适配、页面 `<main>` 和 feature 装配，不实现 CRUD、表单、数据加载或领域校验
+- `src/export/`：静态对话 HTML 导出与公开分享的独立只读渲染运行时
+- `src/chat-element/`：独立可嵌入的 `<ai-chat>` Web Component 源码（经 `npm run build:ai-chat` 构建）
 - `src/features/`：按业务域拆分的功能模块；每个域按 `components/`、`hooks/`、`lib/` 分层
-- `src/features/appearance/`：主题偏好、皮肤资源、文档语义 token、Ant Design 配色与独立 Desktop appearance v1 消费；`AppState.themeMode` 只投影最终明暗，宿主临时外观不持久化
+- `src/features/appearance/`：主题偏好、皮肤资源、文档语义 token、Ant Design 配色与独立 Desktop appearance `"1.1"` 消费；`AppState.themeMode` 只投影最终明暗，宿主临时外观不持久化
 - `src/features/agents/`：Agent 管理台、创建、CRUD、排序、ZIP 导入、专属 Skill、模型/工具配置、源码编辑和项目创建能力
-- `src/features/model-config/`：Composer 与 Agent 管理台共用的模型菜单 presenter，以及模型、reasoning、service tier 的 React-free 归一化逻辑
+- `src/features/artifacts/`：产物发布列表、产物面板与附件预览
+- `src/features/auth/`：Gateway 鉴权边界与会话登录恢复
 - `src/features/automations/`：Automation 列表、Execution 历史、编辑 Drawer、领域运行时和表单/DTO 纯逻辑
-- `src/features/registries/`：providers/models 与非 MCP tools 管理台的界面、加载/刷新运行时、编辑状态和配置映射逻辑；VIEW 统一在连接器管理，旧 viewport-servers 不进入此管理台
-- `src/features/connectors/`：MCP/CLI/VIEW 连接器安装包目录、ZIP 与 MCP 地址导入、外部包删除确认与占用诊断、组件概览、JSON 配置编辑与同步状态
-- `src/features/archive/` / `src/features/memory/`：归档与记忆管理页面、内嵌面板及各自运行时；不再归入 Settings
-- `src/features/command-center/` / `src/features/shortcuts/`：跨领域命令容器与全局快捷键装配
-- `src/features/debug/` / `src/features/overview/` / `src/features/source/`：右栏内容与独立 Viewer Surface
-- `src/features/surfaces/` / `src/features/viewers/`：独立窗口外壳、路由目标与带鉴权/跳转行为的内容渲染
+- `src/features/btw/`：旁聊（Side Question）与独立选区解读（`/explain/:chatId`）运行时和界面
+- `src/features/catalog-order/`：Agent / Connector / Skill 等目录置顶与排序状态
 - `src/features/chats/`：历史聊天目录、摘要、未读状态和聊天 CRUD UI
+- `src/features/command-center/` / `src/features/shortcuts/`：跨领域命令容器与全局快捷键装配
+- `src/features/composer/`：输入框、附件/引用草稿、斜杠命令、模型与权限控制、语音输入与消息发送路由
+- `src/features/connectors/`：MCP/CLI/VIEW 连接器安装包目录、ZIP 与 MCP 地址导入、外部包删除确认与占用诊断、组件概览、JSON 配置编辑与同步状态
 - `src/features/conversation/`：当前对话加载、切换、live/replay 事件编排与 session 快照
+- `src/features/debug/` / `src/features/overview/` / `src/features/source/`：右栏内容与独立 Viewer Surface
+- `src/features/display/`：过程展示档位与展示偏好
 - `src/features/events/`：AGENT 协议事件到 `EventCommand` 的纯投影，不依赖 React 或 transport
+- `src/features/execute/`：单次执行测试页（`/api/execute`）与结果展示
+- `src/features/kbases/`：知识库中心 `/kbases`、多集合管理、索引状态与召回调试
+- `src/features/mailbox/`：收件箱直达页 `/mailbox`、来信状态与人工重投/丢弃
+- `src/features/archive/` / `src/features/memory/`：归档与记忆管理页面、内嵌面板及各自运行时；不再归入 Settings
+- `src/features/model-config/`：Composer 与 Agent 管理台共用的模型菜单 presenter，以及模型、reasoning、service tier 的 React-free 归一化逻辑
+- `src/features/plan/` / `src/features/tasks/`：结构化计划面板、任务运行态与子任务视图
+- `src/features/project/`：项目工作区文件树、变更列表与 Diff 浏览器
+- `src/features/registries/`：providers/models 与非 MCP tools 管理台的界面、加载/刷新运行时、编辑状态和配置映射逻辑；VIEW 统一在连接器管理，旧 viewport-servers 不进入此管理台
+- `src/features/resource-assistant/`：资源页/查看器关联的智能体协作辅助能力
 - `src/features/runs/`：run 身份、运行态查询和 attach/detach 事件契约
+- `src/features/search/`：Cmd+K 全局对话搜索面板与行投影
+- `src/features/selection/`：正文划词工具条、批注编辑与选区片段状态管理
+- `src/features/settings/`：外观、语言与客户端通用设置面板
+- `src/features/skills/`：技能中心 `/skills`、技能包管理、文件预览与置顶状态
+- `src/features/surfaces/` / `src/features/viewers/`：独立窗口外壳、路由目标与带鉴权/跳转行为的内容渲染
+- `src/features/terminal/`：嵌入式终端工作区、xterm 过程终端与宿主桥接适配
 - `src/features/timeline/`：时间线 view model、展示组件和仅与展示有关的交互
+- `src/features/tools/`：前端工具容器、HITL awaiting（question/approval/form/plan）与工具运行态
 - `src/features/transport/`：SSE/WebSocket 客户端、帧处理、重试和 executor，不解释业务事件
-- `src/shared/data/`：统一数据管理模块，包含接口注册、API 客户端、鉴权封装、请求路由与轻量 server-state 查询缓存
-- `src/shared/styles/`：全局 token、reset、基础排版、可访问性入口与主题工具；领域样式由 app/feature 自有 CSS Modules 承担
-- `src/shared/ui/`：通用基础 UI 组件
-- `src/shared/utils/`：通用工具函数
+- `src/features/usage/`：用量统计快照、上下文窗口与费用汇总展示
+- `src/features/voice/`：实时语音通话会话、音频采集/播放与听写音频捕获
+- `src/features/web-preview/`：网页预览标签页与刷新控制
+- `src/features/workers/`：侧栏机器人/对话/项目导航、统一 Pinned 列表与 Worker 选择装配
+- `src/shared/`：跨领域基础设施，包含 `config/`（运行时配置与开关）、`contracts/`（协议/桥接类型）、`creation/`、`data/`（端点、API 客户端、鉴权、请求路由与轻量 server-state 缓存）、`hooks/`、`i18n/`、`icons/`、`styles/`（全局 token、reset、基础排版与主题工具）、`components/`、`ui/`（通用基础 UI 组件）、`types/` 与 `utils/`（通用工具函数）；领域样式由 app/feature 自有 CSS Modules 承担
 - `scripts/`：Program Bundle、协议同步和构建辅助脚本
 - `Makefile`：本地开发、测试、构建与 Program Bundle 发布入口
 - `webpack.config.js` / `tsconfig.json`：当前 TypeScript + Webpack 构建链必需配置
 
-`features/**`（含测试）不得反向导入 `@/app/pages/**`、`@/app/modals/**` 或 `@/app/layout/**`；可依赖 `app/state` 的组合上下文，但领域类型必须直接从所属 feature 或 `shared/contracts` 导入。`shared/**` 不得导入 `app/**` 或 `features/**`，`app/pages/**` 不得直接导入 `shared/data`。`features/**/lib/*.ts` 保持 React-free，React presenter 放在 `components/*.tsx`。领域数据加载时机、刷新策略和响应解释归 feature，`shared/data` 只保留端点、DTO 与请求执行契约。`npm run check:boundaries` 会检查运行时 feature DAG、状态类型所有权、workers 管理职责和 shared 全局样式选择器，任意循环依赖或反向依赖都会失败。
+`features/**`（含测试）不得反向导入 `@/app/pages/**` 或 `@/app/layout/**`；可依赖 `app/state` 的组合上下文，但领域类型必须直接从所属 feature 或 `shared/contracts` 导入。`shared/**` 不得导入 `app/**` 或 `features/**`，`app/pages/**` 不得直接导入 `shared/data`。`features/**/lib/*.ts` 保持 React-free，React presenter 放在 `components/*.tsx`。领域数据加载时机、刷新策略和响应解释归 feature，`shared/data` 只保留端点、DTO 与请求执行契约。`npm run check:boundaries` 会检查运行时 feature DAG、状态类型所有权、workers 管理职责和 shared 全局样式选择器，任意循环依赖或反向依赖都会失败。
 
 ## 5. 数据结构
 领域类型由所属模块维护，`src/app/state/types.ts` 只组合扁平 `AppState`：
@@ -101,9 +123,7 @@ Native `wait` 使用 `tool.wait` 的完整状态投影同 Run 等待，旧上游
 - `GET /api/chats`
 - `GET /api/chat`
 - `GET /api/view`：builtin/connector 统一视图；HTTP/WS 共享契约，source 必填
-- `GET /api/data`
 - `GET /api/file`
-- 入口显示只读 Platform 解析后的字段：规划、Workspace 编辑、终端分别按 `/api/agent` 的 `interactionConfig.showPlanningMode/showEditingMode/showTerminal === true` 展示，编辑开关初始始终为关闭，显示时显式发送其值（含 false）、隐藏时省略参数由 Platform 取 Agent 自身默认，刷新后按 `activeRun.planningMode/editingMode` 还原运行中 Run 的选择；编辑只从当前会话的后端 activeRun 快照采纳一次，request.query、Session 与事件缓存不解析或同步编辑状态，详情加载中不得清除选择，项目入口按有效 `workspaceDir`，模型入口按 `interactionConfig.model`；字段缺失或未加载时隐藏，不得按 mode 或 engine 推断。Query 只在规划开启时发送 `planningMode:true`
 - `GET /api/project/git`：按实际 Workspace 独立读取 Git 快照，不按 mode 筛选，不进入 Agent 列表/详情；只在主界面 New Chat 上框按有效 workspaceDir 异步消费，Platform 走 WS、Gateway 保留 HTTP；实际 HEAD 缓存 30 秒、非仓库 5 分钟、临时失败退避 10 秒
 - `GET/POST /api/project/git/branches`：按需加载本地分支、校验 revision 后切换或新建并切换；Platform 同路径支持 WS 读写，保持 Git 本地改动保护，不修改 `expectedBranch` 配置；列表和写入响应直接更新快照缓存
 - `GET /api/project/tree`
@@ -127,7 +147,7 @@ Native `wait` 使用 `tool.wait` 的完整状态投影同 Run 等待，旧上游
 - Desktop Program Bundle 只交付 `frontend/dist` 和 manifest；静态资源、SPA fallback、`/api/*`、`/api/voice/*` 与 `/ws` 代理由 Desktop main process 托管。
 - Desktop main process 负责 Program Bundle 的静态托管和代理；WebClient 仓库不维护第二套生产发布链。
 - 语音通话和输入法语音均使用浏览器 AudioContext、getUserMedia。输入法语音由 DICTATION_ENABLED 和同源 Platform 代理的 dictation capabilities 驱动，只写 Composer 草稿。语音通话由 VOICE_ENABLED 和 Platform capabilities 驱动。
-- `src/app/index.tsx` 只引入 `src/shared/styles/globals.css` 作为真正的全局样式入口；领域组件自行引入 `*.module.css`，Ant Design portal 通过局部 `:global(...)` 兼容，不得把领域选择器放回 shared globals。
+- `src/app/index.tsx` 引入 `src/shared/styles/globals.css`、`src/shared/styles/overlayScrollbars.css` 与 `katex/dist/katex.min.css` 作为全局样式入口；领域组件自行引入 `*.module.css`，Ant Design portal 通过局部 `:global(...)` 兼容，不得把领域选择器放回 shared globals。
 
 ## 8. 开发流程
 本地开发流程：
@@ -192,8 +212,8 @@ Git 提交与推送规范：
 - [60-页面能力-Memory页面](docs/60-页面能力-Memory页面.md)
 - [61-页面能力-Archive归档页面](docs/61-页面能力-Archive归档页面.md)
 - [62-页面能力-Automation页面](docs/62-页面能力-Automation页面.md)
-- [62-页面能力-知识库中心](docs/62-页面能力-知识库中心.md)
 - [63-页面能力-Project文件浏览器](docs/63-页面能力-Project文件浏览器.md)
+- [64-页面能力-知识库中心](docs/64-页面能力-知识库中心.md)
 
 ### 70+ 周边能力与交付
 - [70-语音能力-语音输入ASR与TTS](docs/70-语音能力-语音输入ASR与TTS.md)
@@ -218,9 +238,9 @@ Composer 的连接器目录、Agent 关联读取与开关写入统一经 routedC
 
 平台控制审阅使用 Platform 内置 HTML 的 `mode: form` view，业务数据位于 wire `form.data`；通用 Approval 不含 review 扩展。HTML Form 宿主限制整体高度、仅响应主动 collect、超时不自动提交。见 [Form 表单](docs/45-交互容器-HITL-Form表单HTML交互.md)。
 
-工具展示使用 Platform 解析的 label/toolLabel，源码名称仅由 i18n.label 定义。Desktop 在连接建立时同步全局语言，设置切换时通过 /api/locale 更新已连接通道；普通请求与 query/attach 不携带 locale，不维护请求或 Run 级语言。见 [界面国际化](docs/80-界面基础-样式主题基础UI与国际化.md)。
+工具展示使用 Platform 解析的 label/toolLabel，源码名称仅由 i18n.label 定义。Desktop 宿主在连接建立时同步全局语言，设置切换时由宿主侧通过 `/api/locale` 更新已连接通道；WebClient 普通请求与 query/attach 不携带 locale，不维护请求或 Run 级语言。见 [界面国际化](docs/80-界面基础-样式主题基础UI与国际化.md)。
 
-知识库中心 `/kbases` 由 `features/kbases` 管理，创建使用 `collections:[{name,sourcePath}]`，召回使用 `method`（缺省 `query`）与可选集合范围，每条 chunk 展示 collection、相对文件路径与行号。单通道可用性以 KBX status 为准；图谱构建尚未接通，见 [知识库中心](docs/62-页面能力-知识库中心.md)。
+知识库中心 `/kbases` 由 `features/kbases` 管理，创建使用 `collections:[{name,sourcePath}]`，召回使用 `method`（缺省 `query`）与可选集合范围，每条 chunk 展示 collection、相对文件路径与行号。单通道可用性以 KBX status 为准；图谱构建尚未接通，见 [知识库中心](docs/64-页面能力-知识库中心.md)。
 
 管理工具归属：`/api/admin/tools` 与 Agent 管理详情的 `toolBindings` 仅展示独立工具；原生连接器工具及 MCP 工具由 `/api/admin/connectors` 每项的 `tools` 提供名称、说明与路由标识。`catalogVisible:false` 仍限制独立目录，不阻止在所属连接器中查看详情；不改变原始 definition、运行时工具集合及挂载权限。通用 bash/file_read 依赖不视作连接器所属工具。
 
@@ -236,7 +256,7 @@ Composer 模型、思考强度与 service tier 按 Chat 隔离，旧 Chat 从最
 
 TEAM 与普通 Agent 共用 agentKey 身份、目录、管理和运行控制。成员配置来自 teamConfig；不维护独立 Team 列表。
 
-Agent 管理表单支持 `interactionConfig.showPlanningMode/showEditingMode/showTerminal` 三个入口开关，只保存显式覆盖（包括 false）；未配置字段与恢复默认值仍交由 Platform 解析。
+入口显示只读 Platform 解析后的字段：规划、Workspace 编辑、终端分别按 `/api/agent` 的 `interactionConfig.showPlanningMode/showEditingMode/showTerminal === true` 展示，编辑开关初始始终为关闭，显示时显式发送其值（含 false）、隐藏时省略参数由 Platform 取 Agent 自身默认，刷新后按 `activeRun.planningMode/editingMode` 还原运行中 Run 的选择；编辑只从当前会话的后端 activeRun 快照采纳一次，request.query、Session 与事件缓存不解析或同步编辑状态，详情加载中不得清除选择，项目入口按有效 `workspaceDir`，模型入口按 `interactionConfig.model`；字段缺失或未加载时隐藏，不得按 mode 或 engine 推断。Query 只在规划开启时发送 `planningMode:true`。Agent 管理表单支持这三个入口开关，只保存显式覆盖（包括 false）；未配置字段与恢复默认值仍交由 Platform 解析。
 
 实时语音已切换 Platform v1，浏览器不发 Query/TTS 编排。默认部署开关关闭；隔离测试和 Chrome 合成音频验证通过，真人/供应商/设备验收未完成，不宣称整阶段交付。旧协议、调试面板及 tts-voice 专属消费已同批删除，历史块按普通代码显示。
 
@@ -248,6 +268,6 @@ Mailbox 位于 `features/mailbox`，`/mailbox` 直达页面按收件 Agent、类
 Agent 默认权限由 `accessConfig.default` 持久化，使用目录返回 `defaultAccessLevel`。New Chat 及无历史/本地权限的 Chat 未显式选择时发送 default（后台默认选择器），界面只显示三个具体权限，不显示跟随默认；明确请求审批发送 ask_for_approval；运行中经服务端确认的切档（`/api/access-level` 回执/对账或 `run.access_level.changed`）同时更新 `runtimeAccessLevelByRun`、`lastRunAccessLevelByChatId` 与该原 Chat 的 `accessLevelByChatId`，Run 结束后不弹回旧档位；历史已完成 Chat 在无本地偏好时沿用最近根 Run 的有效权限，有本地偏好时保留本地偏好。v3 偏好读取 v2 时将旧显式 default 映射为 ask_for_approval，不恢复旧 v1，切档不保存 Agent 配置。编辑器清除默认与重置 interactionConfig 独立。
 
 
-主要对话导航仅作用于显式 mode=GENERAL，不显示“主要对话”标题；其他模式保持普通导航、置顶、预览和新建会话，文字／语音创建也不得为非 GENERAL 发送 primary:true。侧栏 Settings 菜单与 Quick Actions 均不再提供收件箱入口，收件箱只保留 `/mailbox` 直达路由。
+主要对话（primaryChat）导航仅作用于显式 `mode=BOT`（见 `features/chats/lib/primaryChatIntent.ts`），不显示“主要对话”标题；其余模式保持普通导航、置顶、预览和新建会话，文字／语音创建均不发送 `primary:true`。
 
 `release:conversation-export` 仅在本仓构建、校验并输出分享模板 `dist/conversation-export.zip`，不读写 Hub 源码仓库。完整内容 hash 为唯一版本，build.commit/dirty 仅记来源。Hub 管理员上传后手动启用。
