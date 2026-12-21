@@ -763,7 +763,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     ],
   );
 
-  // 提取当前会话 timeline 中的主查询用户消息（排除 steer/remember/learn 等变体），
+  // 提取当前会话 timeline 中的主查询用户消息（排除 steer 等变体），
   // 作为输入历史的“后备来源”：输入历史翻完后继续翻阅这些历史用户消息。
   const timelineUserMessages = useMemo(() => {
     const list: string[] = [];
@@ -772,11 +772,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
       if (!node || node.kind !== "message" || node.role !== "user" || node.taskId) {
         continue;
       }
-      if (
-        node.messageVariant === "steer" ||
-        node.messageVariant === "remember" ||
-        node.messageVariant === "learn"
-      ) {
+      if (node.messageVariant === "steer") {
         continue;
       }
       const text = node.text?.trim();
@@ -826,10 +822,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
     attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
     accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
     backgroundCommandText: {
-      rememberPending: t("composer.background.remember.pending"),
-      rememberError: t("composer.background.remember.error"),
-      learnPending: t("composer.background.learn.pending"),
-      learnError: t("composer.background.learn.error"),
       compactPending: t("composer.background.compact.pending"),
       compactError: t("composer.background.compact.error"),
       compactWaiting: t("composer.background.compact.waiting"),

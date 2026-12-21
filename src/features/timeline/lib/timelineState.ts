@@ -72,19 +72,6 @@ export interface TimelineAttachment {
 	meta?: Record<string, unknown>;
 }
 
-export interface EmbeddedViewport {
-	signature: string;
-	key: string;
-	payload: unknown;
-	payloadRaw: string;
-	html: string;
-	loading: boolean;
-	error: string;
-	loadStarted: boolean;
-	lastLoadRunId: string;
-	ts?: number;
-}
-
 export interface TimelineSourceChunk {
 	chunkId: string;
 	index: number;
@@ -159,7 +146,7 @@ export interface TimelineNode {
 	kind: TimelineNodeKind;
 	runId?: string;
 	role?: TimelineRole;
-	messageVariant?: "default" | "steer" | "remember" | "learn" | "compact";
+	messageVariant?: "default" | "steer" | "compact";
 	steerSource?: "user" | "agent" | "automation";
 	systemMessageLevel?: "info" | "error" | "activity";
 	steerId?: string;
@@ -206,23 +193,12 @@ export interface TimelineNode {
 	sources?: TimelineSource[];
 	errorDetail?: TimelineErrorDetail;
   references?: unknown[];
-	embeddedViewports?: Record<string, EmbeddedViewport>;
-}
-
-export interface RenderQueue {
-  dirtyNodeIds: Set<string>;
-  scheduled: boolean;
-  stickToBottomRequested: boolean;
-  fullSyncNeeded: boolean;
 }
 
 export interface TimelineState {
   timelineNodes: Map<string, TimelineNode>;
   timelineOrder: string[];
-  timelineNodeByMessageId: Map<string, string>;
-  timelineDomCache: Map<string, HTMLElement>;
   timelineCounter: number;
-  renderQueue: RenderQueue;
   toolNodeById: Map<string, string>;
   contentNodeById: Map<string, string>;
   reasoningNodeById: Map<string, string>;
@@ -245,9 +221,7 @@ export type TimelineAction =
 
 export function createInitialTimelineState(): TimelineState {
   return {
-    timelineNodes: new Map(), timelineOrder: [], timelineNodeByMessageId: new Map(),
-    timelineDomCache: new Map(), timelineCounter: 0,
-    renderQueue: { dirtyNodeIds: new Set(), scheduled: false, stickToBottomRequested: false, fullSyncNeeded: false },
+    timelineNodes: new Map(), timelineOrder: [], timelineCounter: 0,
     toolNodeById: new Map(), contentNodeById: new Map(), reasoningNodeById: new Map(),
     reasoningCollapseTimers: new Map(), activeReasoningKey: "",
   };

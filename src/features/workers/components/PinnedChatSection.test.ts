@@ -11,14 +11,12 @@ import { PinnedChatSection } from "./PinnedChatSection";
 const mockState: {
   chats: Chat[];
   chatPinnedOrder: string[];
-  chatFilter: string;
   chatId: string;
   agents: Agent[];
   teams: Agent[];
 } = {
   chats: [],
   chatPinnedOrder: [],
-  chatFilter: "",
   chatId: "",
     agents: []
 };
@@ -95,7 +93,6 @@ function seedPinned(chats: Chat[]): void {
 }
 
 beforeEach(() => {
-  mockState.chatFilter = "";
   mockState.chatId = "";
   mockState.agents = [];
   mockState.teams = [];

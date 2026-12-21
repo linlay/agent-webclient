@@ -35,5 +35,4 @@ export async function handleCreateAgentSuccess(
   dispatch({ type: "SET_TEMPORARY_PINNED_AGENT_KEY", agentKey: createdKey });
   dispatch({ type: "SET_WORKER_SELECTION_KEY", workerKey: `agent:${createdKey}` });
   dispatch({ type: "SET_WORKER_RELATED_CHATS", chats: [] });
-  dispatch({ type: "SET_WORKER_CHAT_PANEL_COLLAPSED", collapsed: true });
 }

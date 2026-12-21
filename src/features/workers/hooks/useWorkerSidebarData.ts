@@ -103,7 +103,6 @@ export function sortWorkerRowsForMode(
 
 export function useWorkerSidebarData({
   agents,
-  chatFilter,
   chats,
 
   temporaryPinnedAgentKey,
@@ -112,7 +111,6 @@ export function useWorkerSidebarData({
 }: Pick<
   AppState,
   | "agents"
-  | "chatFilter"
   | "chats"
   | "temporaryPinnedAgentKey"
   | "workerRows"
@@ -140,12 +138,7 @@ export function useWorkerSidebarData({
   );
 
   const filteredWorkerRows = useMemo(() => {
-    const filter = chatFilter.toLowerCase().trim();
-    const rows = !filter
-      ? workerRows
-      : workerRows.filter((row) => String(row.searchText || "").includes(filter));
-
-    return sortWorkerRowsForMode(rows, {
+    return sortWorkerRowsForMode(workerRows, {
       agentOrderByKey,
       temporaryPinnedAgentKey,
       workerBaseOrderByKey,
@@ -155,7 +148,6 @@ export function useWorkerSidebarData({
   }, [
     agentOrderByKey,
     workerRows,
-    chatFilter,
     workerBaseOrderByKey,
     workerChatOrderByKey,
     workerSortMode,

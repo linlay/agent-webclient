@@ -21,26 +21,6 @@ export interface ToolState {
   runId: string;
 }
 
-export interface ActionState {
-  actionId: string;
-  actionName: string;
-  argsBuffer: string;
-}
-
-export interface PendingTool {
-  key: string;
-  runId: string;
-  toolId: string;
-  toolLabel?: string;
-  toolName: string;
-  viewKey: string;
-  toolType: string;
-  description: string;
-  payloadText: string;
-  status: string;
-  statusText?: string;
-}
-
 export interface ActiveFrontendTool {
   key: string;
   runId: string;
@@ -109,9 +89,6 @@ export type ActiveAwaiting =
 
 export interface ToolsState {
   toolStates: Map<string, ToolState>;
-  pendingTools: Map<string, PendingTool>;
-  actionStates: Map<string, ActionState>;
-  executedActionIds: Set<string>;
   activeFrontendTool: ActiveFrontendTool | null;
   activeAwaiting: ActiveAwaiting | null;
   pendingAwaitings: ActiveAwaiting[];
@@ -119,18 +96,14 @@ export interface ToolsState {
 
 export type ToolsAction =
   | { type: "SET_ACTIVE_FRONTEND_TOOL"; tool: ActiveFrontendTool | null }
-  | { type: "SET_ACTIVE_AWAITING"; awaiting: ActiveAwaiting | null }
   | { type: "SET_AWAITING_RUNTIME"; activeAwaiting: ActiveAwaiting | null; pendingAwaitings: ActiveAwaiting[] }
   | { type: "PATCH_ACTIVE_AWAITING"; patch: { forms?: AIAwaitForm[]; resolutionReason?: ActiveAwaiting["resolutionReason"]; pendingSubmitId?: string; loading?: boolean; loadError?: string; viewHtml?: string } }
   | { type: "CLEAR_ACTIVE_AWAITING" }
-  | { type: "SET_TOOL_STATE"; key: string; state: ToolState }
-  | { type: "SET_PENDING_TOOL"; key: string; tool: PendingTool }
-  | { type: "SET_ACTION_STATE"; key: string; state: ActionState }
-  | { type: "ADD_EXECUTED_ACTION_ID"; actionId: string };
+  | { type: "SET_TOOL_STATE"; key: string; state: ToolState };
 
 export function createInitialToolsState(): ToolsState {
   return {
-    toolStates: new Map(), pendingTools: new Map(), actionStates: new Map(), executedActionIds: new Set(),
+    toolStates: new Map(),
     activeFrontendTool: null, activeAwaiting: null, pendingAwaitings: [],
   };
 }
@@ -142,8 +115,6 @@ export function reduceToolsState<S extends ToolsState>(state: S, input: { type: 
   switch (action.type) {
     case "SET_ACTIVE_FRONTEND_TOOL":
       return { ...state, activeFrontendTool: action.tool };
-    case "SET_ACTIVE_AWAITING":
-      return { ...state, activeAwaiting: action.awaiting };
     case "SET_AWAITING_RUNTIME":
       return {
         ...state,
@@ -166,11 +137,6 @@ export function reduceToolsState<S extends ToolsState>(state: S, input: { type: 
       };
     case "SET_TOOL_STATE":
       return { ...state, toolStates: new Map(state.toolStates).set(action.key, action.state) };
-    case "SET_PENDING_TOOL":
-      return { ...state, pendingTools: new Map(state.pendingTools).set(action.key, action.tool) };
-    case "SET_ACTION_STATE":
-      return { ...state, actionStates: new Map(state.actionStates).set(action.key, action.state) };
-    case "ADD_EXECUTED_ACTION_ID": return { ...state, executedActionIds: new Set(state.executedActionIds).add(action.actionId) };
     default: return null;
   }
 }

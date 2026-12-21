@@ -235,7 +235,6 @@ describe('appReducer conversation reset behavior', () => {
       streaming: true,
       abortController: new AbortController(),
       workerRelatedChats: workerChats,
-      workerChatPanelCollapsed: false,
       timelineOrder: ['user_1'],
     };
 
@@ -248,7 +247,6 @@ describe('appReducer conversation reset behavior', () => {
     expect(next.streaming).toBe(false);
     expect(next.abortController).toBeNull();
     expect(next.workerRelatedChats).toEqual(workerChats);
-    expect(next.workerChatPanelCollapsed).toBe(false);
     expect(next.timelineOrder).toEqual([]);
   });
 
@@ -482,10 +480,11 @@ describe('appReducer conversation reset behavior', () => {
         requestId: 'req_1',
         runId: 'run_1',
         createdAt: 100,
+        status: 'queued',
       },
     });
     const removed = appReducer(queued, {
-      type: 'REMOVE_PENDING_STEER',
+      type: 'CONFIRM_PENDING_STEER',
       steerId: 'steer_1',
     });
 
@@ -746,69 +745,6 @@ describe('appReducer conversation reset behavior', () => {
 
     expect(cleared.events).toEqual([]);
     expect(cleared.debugEvents).toEqual([]);
-  });
-
-  it('clears right sidebar overview data on conversation overview reset', () => {
-    const populated: ReturnType<typeof createInitialState> = {
-      ...createInitialState(),
-      artifacts: [
-        {
-          artifactId: 'artifact_1',
-          artifact: {
-            mimeType: 'application/pdf',
-            name: 'report.pdf',
-            sha256: 'abc',
-            sizeBytes: 10,
-            type: 'file',
-            url: 'https://example.com/report.pdf',
-          },
-          timestamp: 100,
-        },
-      ],
-      fileChanges: [
-        {
-          runId: 'run_1',
-          filePath: 'src/index.ts',
-          addedLines: 2,
-          deletedLines: 1,
-          editedLines: 0,
-          operationCount: 1,
-          lastUpdatedAt: 100,
-        },
-      ],
-      plan: { planId: 'plan_1', plan: [] },
-      planRuntimeByTaskId: new Map([
-        ['task_1', { status: 'running', updatedAt: 100, error: '' }],
-      ]),
-      taskItemsById: new Map([
-        [
-          'task_1',
-          {
-            taskId: 'task_1',
-            taskName: 'Build docs',
-            taskGroupId: 'group_1',
-            runId: 'run_1',
-            status: 'running',
-            updatedAt: 100,
-            error: '',
-          },
-        ],
-      ]),
-      activeTaskIds: new Set(['task_1']),
-      planCurrentRunningTaskId: 'task_1',
-      planLastTouchedTaskId: 'task_1',
-    };
-
-    const cleared = appReducer(populated, { type: 'CLEAR_CONVERSATION_OVERVIEW' });
-
-    expect(cleared.artifacts).toEqual([]);
-    expect(cleared.fileChanges).toEqual([]);
-    expect(cleared.plan).toBeNull();
-    expect(cleared.planRuntimeByTaskId.size).toBe(0);
-    expect(cleared.taskItemsById.size).toBe(0);
-    expect(cleared.activeTaskIds.size).toBe(0);
-    expect(cleared.planCurrentRunningTaskId).toBe('');
-    expect(cleared.planLastTouchedTaskId).toBe('');
   });
 
   it('stores usage snapshots and popover state through the reducer', () => {
@@ -1075,9 +1011,9 @@ describe('appReducer conversation reset behavior', () => {
 
     const shown = appReducer(baseState, {
       type: 'SHOW_COMMAND_STATUS_OVERLAY',
-      commandType: 'remember',
+      commandType: 'compact',
       phase: 'pending',
-      text: '正在记忆中...',
+      text: '正在压缩上下文...',
     });
     const timed = appReducer(shown, {
       type: 'SET_COMMAND_STATUS_OVERLAY_TIMER',
@@ -1089,9 +1025,9 @@ describe('appReducer conversation reset behavior', () => {
 
     expect(shown.commandStatusOverlay).toMatchObject({
       visible: true,
-      commandType: 'remember',
+      commandType: 'compact',
       phase: 'pending',
-      text: '正在记忆中...',
+      text: '正在压缩上下文...',
       timer: null,
     });
     expect(timed.commandStatusOverlay.timer).toBe(321);
@@ -1109,9 +1045,9 @@ describe('appReducer conversation reset behavior', () => {
       ...baseState,
       commandStatusOverlay: {
         visible: true,
-        commandType: 'learn' as const,
+        commandType: 'compact' as const,
         phase: 'error' as const,
-        text: '学习失败',
+        text: '上下文压缩失败',
         timer: 456,
       },
     };

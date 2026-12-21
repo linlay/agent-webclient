@@ -53,25 +53,21 @@ export interface WorkersState {
   pendingNewChatAgentKey: string;
   workerPriorityKey: string;
   temporaryPinnedAgentKey: string;
-  chatFilter: string;
   workerSelectionKey: string;
   workerRows: WorkerRow[];
   workerOrderKeys: string[];
   workerIndexByKey: Map<string, WorkerRow>;
   workerRelatedChats: WorkerConversationRow[];
-  workerChatPanelCollapsed: boolean;
 }
 
 export type WorkersAction =
   | { type: "SET_PRIMARY_NAVIGATION"; enabled: boolean }
   | { type: "START_SIDEBAR_REQUEST" }
   | { type: "FINISH_SIDEBAR_REQUEST" }
-  | { type: "SET_CHAT_FILTER"; filter: string }
   | { type: "SET_WORKER_SELECTION_KEY"; workerKey: string }
   | { type: "SET_WORKER_ROWS"; rows: WorkerRow[] }
   | { type: "SET_WORKER_ORDER_KEYS"; workerOrderKeys: string[] }
   | { type: "SET_WORKER_RELATED_CHATS"; chats: WorkerConversationRow[] }
-  | { type: "SET_WORKER_CHAT_PANEL_COLLAPSED"; collapsed: boolean }
   | { type: "SET_PENDING_NEW_CHAT_AGENT_KEY"; agentKey: string }
   | { type: "SET_WORKER_PRIORITY_KEY"; workerKey: string }
   | { type: "SET_TEMPORARY_PINNED_AGENT_KEY"; agentKey: string };
@@ -84,13 +80,11 @@ export function createInitialWorkersState(): WorkersState {
     pendingNewChatAgentKey: "",
     workerPriorityKey: "",
     temporaryPinnedAgentKey: "",
-    chatFilter: "",
     workerSelectionKey: "",
     workerRows: [],
     workerOrderKeys: [],
     workerIndexByKey: new Map(),
     workerRelatedChats: [],
-    workerChatPanelCollapsed: true,
   };
 }
 
@@ -111,8 +105,6 @@ export function reduceWorkersState<S extends WorkersState>(state: S, input: { ty
           state.sidebarPendingRequestCount - 1,
         ),
       };
-    case "SET_CHAT_FILTER":
-      return { ...state, chatFilter: action.filter };
     case "SET_WORKER_SELECTION_KEY":
       return { ...state, workerSelectionKey: action.workerKey };
     case "SET_WORKER_ROWS": {
@@ -135,8 +127,6 @@ export function reduceWorkersState<S extends WorkersState>(state: S, input: { ty
       return { ...state, workerOrderKeys: action.workerOrderKeys };
     case "SET_WORKER_RELATED_CHATS":
       return { ...state, workerRelatedChats: action.chats };
-    case "SET_WORKER_CHAT_PANEL_COLLAPSED":
-      return { ...state, workerChatPanelCollapsed: action.collapsed };
     case "SET_PENDING_NEW_CHAT_AGENT_KEY":
       return { ...state, pendingNewChatAgentKey: action.agentKey };
     case "SET_WORKER_PRIORITY_KEY":

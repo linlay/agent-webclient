@@ -9,7 +9,6 @@ import type { ArchivesRequest } from "@/shared/data/api/dto/archives";
 import type {
   AttachStreamParams,
   AccessLevelUpdateParams,
-  BackgroundCommandParams,
   CompactChatParams,
   QueryLikeParams,
   SteerParams,
@@ -242,12 +241,6 @@ export const dataEndpoints = createEndpointRegistry({
     key: "agents.connectors.update", path: "/api/agents/connectors", method: "PUT", transport: "auto",
     wsBackends: PLATFORM_WS_BACKENDS,
   }),
-  adminAgentConnectorUpdate: defineEndpoint({
-    key: "admin.agents.connectors.update",
-    path: "/api/admin/agents/connectors",
-    method: "PUT",
-    transport: "http",
-  }),
   adminSource: defineEndpoint({
     key: "admin.source",
     path: "/api/admin/source",
@@ -400,7 +393,6 @@ export const dataEndpoints = createEndpointRegistry({
   adminConnectorPrepare: defineEndpoint({ key: "admin.connectors.prepare", path: "/api/admin/connectors/prepare", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
   adminConnectorCredentials: defineEndpoint({ key: "admin.connectors.credentials", path: "/api/admin/connectors/auth", method: "PUT", transport: "http", payload: (id: string) => ({ id }) }),
   connectorConnect: defineEndpoint({ key: "connectorConnect", path: "/api/connectors/connect", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
-  connectorDisconnect: defineEndpoint({ key: "connectorDisconnect", path: "/api/connectors/disconnect", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
   connectorCheck: defineEndpoint({ key: "connectorCheck", path: "/api/connectors/check", method: "POST", transport: "http", payload: (target: { id: string; component?: string }) => target }),
   adminConnectorAuthStatus: defineEndpoint({
     key: "admin.connectors.auth.status",
@@ -865,7 +857,6 @@ export const dataEndpoints = createEndpointRegistry({
         agentKey: options.agentKey,
         agentKeys: options.agentKeys,
         openedBy: options.openedBy,
- primary: options.primary,
  lastRunId: options.lastRunId,
         mode: options.mode,
         hasWorkspace: options.hasWorkspace,
@@ -1140,12 +1131,6 @@ export const dataEndpoints = createEndpointRegistry({
     path: "/api/voice/capabilities",
     method: "GET",
     transport: "http",
-  }),
-  voiceWs: defineEndpoint({
-    key: "voice.ws",
-    path: "/api/voice/ws",
-    method: "GET",
-    transport: "voice-ws",
   }),
 });
 

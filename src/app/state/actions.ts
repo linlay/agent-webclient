@@ -46,7 +46,6 @@ export type ConversationReplaySnapshot = Pick<AppState,
 >;
 
 export type AppCoordinationAction =
-  | { type: "CLEAR_CONVERSATION_OVERVIEW" }
   | { type: "RESET_CONVERSATION"; preserveVoiceSession?: boolean }
   | { type: "RESET_ACTIVE_CONVERSATION"; preserveVoiceSession?: boolean }
   | { type: "APPLY_CONVERSATION_REPLAY"; snapshot: ConversationReplaySnapshot };

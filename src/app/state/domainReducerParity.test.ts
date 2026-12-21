@@ -35,7 +35,7 @@ describe('domain migration behavior contracts', () => {
     const timer = setTimeout(() => undefined, 1000);
     clearTimeout(timer);
     const timed = { ...state, commandStatusOverlay: { ...state.commandStatusOverlay, timer } };
-    const shown = appReducer(timed, { type: 'SHOW_COMMAND_STATUS_OVERLAY', commandType: 'learn', phase: 'error', text: 'failed' });
+    const shown = appReducer(timed, { type: 'SHOW_COMMAND_STATUS_OVERLAY', commandType: 'compact', phase: 'error', text: 'failed' });
     expect(shown.commandStatusOverlay.timer).toBeNull();
     expect(appReducer(shown, { type: 'HIDE_COMMAND_STATUS_OVERLAY' }).commandStatusOverlay).toEqual(state.commandStatusOverlay);
     expect(appReducer(timed, { type: 'HIDE_COMMAND_STATUS_OVERLAY' }).commandStatusOverlay).toEqual(state.commandStatusOverlay);
@@ -155,10 +155,9 @@ describe('domain migration behavior contracts', () => {
     expect(appReducer(collision, { type: 'UPSERT_FILE_CHANGE', fileChange: change({ runId: 'a', filePath: 'b:c' }) }).fileChanges).toHaveLength(2);
   });
 
-  it('preserves Plan actions and executed action identity through their existing priority', () => {
+  it('preserves Plan actions through their existing priority', () => {
     const runtime = { status: 'running', updatedAt: 1, error: '' };
-    const state = { ...createInitialState(), executedActionIds: new Set(['done']) };
-    expect(appReducer(state, { type: 'ADD_EXECUTED_ACTION_ID', actionId: 'done' }).executedActionIds).toBe(state.executedActionIds);
+    const state = createInitialState();
     expect(appReducer(state, { type: 'SET_PLAN_RUNTIME', taskId: 't', runtime }).planRuntimeByTaskId.get('t')).toBe(runtime);
     expect(appReducer(state, { type: 'SET_PLAN_CURRENT_RUNNING_TASK_ID', taskId: 't' }).planCurrentRunningTaskId).toBe('t');
     expect(appReducer(state, { type: 'SET_PLAN_LAST_TOUCHED_TASK_ID', taskId: 't' }).planLastTouchedTaskId).toBe('t');
@@ -166,7 +165,6 @@ describe('domain migration behavior contracts', () => {
 
   it('keeps viewer absent/null semantics, planning recency and close coordination', () => {
     const state = { ...createInitialState(), rightSidebarOpenTab: 'web' as const,
-      artifactExpanded: true, artifactManualOverride: true,
       planningPreviews: [{ nodeId: 'a', label: 'A' }, { nodeId: 'b', label: 'B' }],
       webPreviews: [{ url: 'one', title: 'One' }], activeWebPreviewUrl: 'one',
       webPreviewRefreshRevisionByUrl: new Map([['one', 4]]),
@@ -184,7 +182,5 @@ describe('domain migration behavior contracts', () => {
     expect(closed.rightSidebarOpenTab).toBe('overview');
     const sidebar = appReducer(state, { type: 'CLOSE_RIGHT_SIDEBAR' });
     expect(sidebar.rightSidebarOpenTab).toBeNull();
-    expect(sidebar.artifactExpanded).toBe(false);
-    expect(sidebar.artifactManualOverride).toBe(false);
   });
 });

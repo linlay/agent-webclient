@@ -6,7 +6,7 @@ import { notifyLocalLayoutToggle } from "@/shared/utils/localLayoutToggle";
 
 interface UserBubbleProps {
 	text: string;
-	variant?: "default" | "steer" | "remember" | "learn";
+	variant?: "default" | "steer";
 	targetId?: string;
 }
 

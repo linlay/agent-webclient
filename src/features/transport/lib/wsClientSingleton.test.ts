@@ -23,54 +23,19 @@ jest.mock("@/features/transport/lib/wsClient", () => ({
 describe("wsClientSingleton", () => {
 	beforeEach(() => {
 		jest.resetModules();
-		jest.useFakeTimers();
 		mockWsClientCtor.mockClear();
 		mockWsClientInstances.length = 0;
 	});
 
-	afterEach(() => {
-		jest.runOnlyPendingTimers();
-		jest.useRealTimers();
-	});
-
-	it("destroys the singleton on the next tick when not reused", async () => {
-		const singleton = await import("./wsClientSingleton");
-
-		const client = singleton.initWsClient({ accessToken: "token_1" });
-		expect(client).toBeTruthy();
-
-		singleton.scheduleDestroyWsClient();
-		jest.runOnlyPendingTimers();
-
-		expect(mockWsClientInstances[0]?.dispose).toHaveBeenCalledTimes(1);
-		expect(singleton.getWsClient()).toBeNull();
-	});
-
-	it("cancels a scheduled destroy when the client is re-initialized immediately", async () => {
+	it("reuses the singleton when re-initialized with the same access token", async () => {
 		const singleton = await import("./wsClientSingleton");
 
 		const firstClient = singleton.initWsClient({ accessToken: "token_1" });
-		singleton.scheduleDestroyWsClient();
-
 		const secondClient = singleton.initWsClient({ accessToken: "token_1" });
-		jest.runOnlyPendingTimers();
 
 		expect(secondClient).toBe(firstClient);
 		expect(mockWsClientInstances[0]?.dispose).not.toHaveBeenCalled();
 		expect(singleton.getWsClient()).toBe(firstClient);
-	});
-
-	it("cancels a scheduled destroy when another caller reads the shared client", async () => {
-		const singleton = await import("./wsClientSingleton");
-
-		const client = singleton.initWsClient({ accessToken: "token_1" });
-		singleton.scheduleDestroyWsClient();
-
-		expect(singleton.getWsClient()).toBe(client);
-		jest.runOnlyPendingTimers();
-
-		expect(mockWsClientInstances[0]?.dispose).not.toHaveBeenCalled();
-		expect(singleton.getWsClient()).toBe(client);
 	});
 
 	it("disposes the old singleton when the access token changes", async () => {
@@ -83,14 +48,13 @@ describe("wsClientSingleton", () => {
 		expect(mockWsClientInstances[0]?.dispose).toHaveBeenCalledTimes(1);
 		expect(mockWsClientInstances[1]?.dispose).not.toHaveBeenCalled();
 		expect(singleton.getWsClient()).toBe(secondClient);
-		expect(singleton.getWsClientAccessToken()).toBe("token_2");
 	});
 
 	it("keeps the tracked singleton token in sync when the client refreshes it", async () => {
 		const singleton = await import("./wsClientSingleton");
 		const onAccessTokenChange = jest.fn();
 
-		singleton.initWsClient({
+		const client = singleton.initWsClient({
 			accessToken: "token_1",
 			onAccessTokenChange,
 		});
@@ -100,8 +64,9 @@ describe("wsClientSingleton", () => {
 		};
 		options.onAccessTokenChange?.("token_2");
 
-		expect(singleton.getWsClientAccessToken()).toBe("token_2");
 		expect(onAccessTokenChange).toHaveBeenCalledWith("token_2");
+		expect(singleton.initWsClient({ accessToken: "token_2" })).toBe(client);
+		expect(mockWsClientInstances[0]?.dispose).not.toHaveBeenCalled();
 	});
 
 	it("returns null when updating without a current singleton", async () => {
@@ -109,7 +74,6 @@ describe("wsClientSingleton", () => {
 
 		expect(singleton.updateCurrentWsClientOptions({ accessToken: "token_2" })).toBeNull();
 		expect(mockWsClientCtor).not.toHaveBeenCalled();
-		expect(singleton.getWsClientAccessToken()).toBe("");
 	});
 
 	it("updates the current singleton options and token without replacing the client", async () => {
@@ -127,29 +91,17 @@ describe("wsClientSingleton", () => {
 			expect.objectContaining({ accessToken: "token_2" }),
 		);
 		expect(singleton.getWsClient()).toBe(client);
-		expect(singleton.getWsClientAccessToken()).toBe("token_2");
+		expect(singleton.initWsClient({ accessToken: "token_2" })).toBe(client);
 	});
 
-	it("notifies inbound action subscribers when the singleton is replaced or destroyed", async () => {
+	it("disposes and clears the singleton on destroy", async () => {
 		const singleton = await import("./wsClientSingleton");
-		const listener = jest.fn();
-		const unsubscribe = singleton.subscribeWsClient(listener);
 
-		expect(listener).toHaveBeenCalledWith(null);
-		const firstClient = singleton.initWsClient({ accessToken: "token_1" });
-		const secondClient = singleton.initWsClient({ accessToken: "token_2" });
+		singleton.initWsClient({ accessToken: "token_1" });
 		singleton.destroyWsClient();
 
-		expect(listener.mock.calls).toEqual([
-			[null],
-			[firstClient],
-			[secondClient],
-			[null],
-		]);
-
-		unsubscribe();
-		singleton.initWsClient({ accessToken: "token_3" });
-		expect(listener).toHaveBeenCalledTimes(4);
+		expect(mockWsClientInstances[0]?.dispose).toHaveBeenCalledTimes(1);
+		expect(singleton.getWsClient()).toBeNull();
 	});
 
 	it("fans out push frames without replacing the primary runtime handler", async () => {

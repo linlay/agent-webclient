@@ -59,7 +59,6 @@ export function useWorkerConversationSelection(
 				worker: row,
 			});
 			dispatch({ type: "SET_WORKER_RELATED_CHATS", chats: workerChats });
-			dispatch({ type: "SET_WORKER_CHAT_PANEL_COLLAPSED", collapsed: true });
 
 			const appendNoHistoryDebug = () => {
 				dispatch({

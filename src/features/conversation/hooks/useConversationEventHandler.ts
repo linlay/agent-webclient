@@ -18,7 +18,6 @@ import {
 } from "@/features/events/lib/eventFields";
 import { isTerminalStatus, toText } from "@/shared/utils/eventUtils";
 import {
-  ARTIFACT_AUTO_COLLAPSE_MS,
   FRONTEND_VIEWPORT_TYPES,
   PLAN_AUTO_COLLAPSE_MS,
   REASONING_AUTO_COLLAPSE_MS,
@@ -193,14 +192,6 @@ export function useConversationEventHandler(): {
     }
   }, [dispatch, stateRef]);
 
-  const clearArtifactAutoCollapse = useCallback(() => {
-    const timer = stateRef.current.artifactAutoCollapseTimer;
-    if (timer) {
-      window.clearTimeout(timer);
-      dispatch({ type: "SET_ARTIFACT_AUTO_COLLAPSE_TIMER", timer: null });
-    }
-  }, [dispatch, stateRef]);
-
   useEffect(() => {
     const handler = () => {
       resetCache();
@@ -214,32 +205,14 @@ export function useConversationEventHandler(): {
     const timer: UiTimerHandle = window.setTimeout(() => {
       dispatch({ type: "SET_PLAN_EXPANDED", expanded: false });
       dispatch({ type: "SET_PLAN_AUTO_COLLAPSE_TIMER", timer: null });
-      dispatch({ type: "SET_PLAN_MANUAL_OVERRIDE", override: null });
     }, PLAN_AUTO_COLLAPSE_MS);
     dispatch({ type: "SET_PLAN_AUTO_COLLAPSE_TIMER", timer });
   }, [clearPlanAutoCollapse, dispatch]);
 
-  const scheduleArtifactAutoCollapse = useCallback(() => {
-    clearArtifactAutoCollapse();
-    const timer: UiTimerHandle = window.setTimeout(() => {
-      dispatch({ type: "SET_ARTIFACT_EXPANDED", expanded: false });
-      dispatch({ type: "SET_ARTIFACT_AUTO_COLLAPSE_TIMER", timer: null });
-      dispatch({ type: "SET_ARTIFACT_MANUAL_OVERRIDE", override: null });
-    }, ARTIFACT_AUTO_COLLAPSE_MS);
-    dispatch({ type: "SET_ARTIFACT_AUTO_COLLAPSE_TIMER", timer });
-  }, [clearArtifactAutoCollapse, dispatch]);
-
   const expandPlanForUpdate = useCallback(() => {
     dispatch({ type: "SET_PLAN_EXPANDED", expanded: true });
-    dispatch({ type: "SET_PLAN_MANUAL_OVERRIDE", override: null });
     schedulePlanAutoCollapse();
   }, [dispatch, schedulePlanAutoCollapse]);
-
-  const expandArtifactForUpdate = useCallback(() => {
-    dispatch({ type: "SET_ARTIFACT_EXPANDED", expanded: true });
-    dispatch({ type: "SET_ARTIFACT_MANUAL_OVERRIDE", override: null });
-    scheduleArtifactAutoCollapse();
-  }, [dispatch, scheduleArtifactAutoCollapse]);
 
   const clearReasoningAutoCollapse = useCallback(
     (reasoningKey: string) => {
@@ -790,13 +763,6 @@ export function useConversationEventHandler(): {
         return;
       }
 
-      if (type === "artifact.publish") {
-        if (commands.length > 0) {
-          expandArtifactForUpdate();
-        }
-        return;
-      }
-
       if (isPlanViewEventType(type)) {
         if (commands.length > 0) {
           expandPlanForUpdate();
@@ -808,7 +774,6 @@ export function useConversationEventHandler(): {
       activeQuerySessionRequestIdRef,
       clearReasoningAutoCollapse,
       dispatch,
-      expandArtifactForUpdate,
       expandPlanForUpdate,
       querySessionsRef,
       scheduleReasoningAutoCollapse,

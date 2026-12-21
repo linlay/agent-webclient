@@ -347,9 +347,7 @@ export function getLatestQueryText(nodes: TimelineNode[]): string {
       node.kind === 'message'
       && node.role === 'user'
       && node.messageVariant !== 'steer'
-              && node.messageVariant !== 'remember'
-              && node.messageVariant !== 'learn'
-              && node.messageVariant !== 'compact'
+      && node.messageVariant !== 'compact'
     ) {
       return String(node.text || '').trim();
     }

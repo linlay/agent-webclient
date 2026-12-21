@@ -334,7 +334,7 @@ describe('slashCommands', () => {
   it('finds the most recent user query from timeline nodes', () => {
     const nodes: TimelineNode[] = [
       createNode({ id: 'user_1', kind: 'message', role: 'user', text: 'first', ts: 100 }),
-      createNode({ id: 'remember_1', kind: 'message', role: 'user', messageVariant: 'remember', text: '记住这个偏好', ts: 110 }),
+      createNode({ id: 'steer_1', kind: 'message', role: 'user', messageVariant: 'steer', text: '补充一下条件', ts: 110 }),
       createNode({ id: 'content_1', kind: 'content', text: 'answer', ts: 110 }),
       createNode({ id: 'user_2', kind: 'message', role: 'user', text: 'latest', ts: 120 }),
     ];

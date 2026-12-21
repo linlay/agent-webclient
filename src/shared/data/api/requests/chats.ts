@@ -1,4 +1,3 @@
-import { getView } from "./views";
 import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import {
   isObjectRecord,
@@ -24,7 +23,6 @@ import type {
 } from "@/shared/data/api/dto/chats";
 import type { ApiResponse } from "@/shared/data/api/dto/common";
 import type {
-  BackgroundCommandParams,
   CompactChatParams,
   CompactChatResponse,
 } from "@/shared/data/api/dto/commands";
@@ -112,10 +110,6 @@ export function deriveChat(
     chatId: params.chatId,
     chatName: params.chatName,
   });
-}
-
-export function getBuiltinView(viewKey: string, runId?: string): Promise<ApiResponse> {
-  return getView({source:"builtin", key:viewKey, runId});
 }
 
 export function markChatRead(params: MarkChatReadParams): Promise<ApiResponse> {

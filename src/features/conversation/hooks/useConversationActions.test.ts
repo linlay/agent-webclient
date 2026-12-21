@@ -391,7 +391,6 @@ describe('replayEvent tool migration', () => {
     })
     }));
     expect(dispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_EVENTS' });
-    expect(dispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_CONVERSATION_OVERVIEW' });
   });
 
   it('starts a cross-chat transition as blocking until /api/chat classifies the target', async () => {

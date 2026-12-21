@@ -1,8 +1,7 @@
-import type { ActionState, ActiveAwaiting, ActiveFrontendTool, PendingTool, ToolState } from "@/features/tools/lib/toolsState";
+import type { ActiveAwaiting, ActiveFrontendTool, ToolState } from "@/features/tools/lib/toolsState";
 import type { AgentEvent, AIUsageSnapshotEvent } from "@/shared/contracts/agentEvents";
 import type { AppState } from "@/app/state/AppContext";
 import type { FileChangeSummary } from "@/features/overview/lib/overviewState";
-import type { Message } from "@/features/conversation/lib/messageState";
 import type { PendingSteer } from "@/features/composer/lib/composerState";
 import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
 import type { Plan, PlanRuntime } from "@/features/plan/lib/planState";
@@ -23,8 +22,6 @@ export interface ConversationSnapshot {
   requestId: string;
   streaming: boolean;
   abortController: AbortController | null;
-  messagesById: Map<string, Message>;
-  messageOrder: string[];
   events: AgentEvent[];
   debugEvents: AgentEvent[];
   debugLines: string[];
@@ -39,13 +36,9 @@ export interface ConversationSnapshot {
   toolStates: Map<string, ToolState>;
   toolNodeById: Map<string, string>;
   contentNodeById: Map<string, string>;
-  pendingTools: Map<string, PendingTool>;
   reasoningNodeById: Map<string, string>;
-  actionStates: Map<string, ActionState>;
-  executedActionIds: Set<string>;
   timelineNodes: Map<string, TimelineNode>;
   timelineOrder: string[];
-  timelineNodeByMessageId: Map<string, string>;
   timelineCounter: number;
   activeReasoningKey: string;
   activeFrontendTool: ActiveFrontendTool | null;
@@ -111,11 +104,6 @@ function cloneTimelineNode(node: TimelineNode): TimelineNode {
     ...node,
     attachments: node.attachments ? node.attachments.map((item) => ({ ...item })) : undefined,
     segments: node.segments ? node.segments.map((segment) => ({ ...segment })) : undefined,
-    embeddedViewports: node.embeddedViewports
-      ? Object.fromEntries(
-          Object.entries(node.embeddedViewports).map(([key, value]) => [key, { ...value }]),
-        )
-      : undefined,
     result: node.result ? { ...node.result } : node.result,
     toolWait: node.toolWait ? {...node.toolWait,conditions:node.toolWait.conditions.map(c=>({...c,condition:{...c.condition}}))} : undefined,
     toolOutput: node.toolOutput
@@ -178,9 +166,7 @@ export function createLiveQuerySession(input: {
 
 function cloneConversationCollections(snapshot: ConversationSnapshot) {
   return {
-    messagesById: cloneMap(snapshot.messagesById),
     runAgentById: cloneMap(snapshot.runAgentById),
-    messageOrder: snapshot.messageOrder.slice(),
     events: snapshot.events.slice(),
     debugEvents: snapshot.debugEvents.slice(),
     debugLines: snapshot.debugLines.slice(),
@@ -191,13 +177,9 @@ function cloneConversationCollections(snapshot: ConversationSnapshot) {
     toolStates: cloneMap(snapshot.toolStates),
     toolNodeById: cloneMap(snapshot.toolNodeById),
     contentNodeById: cloneMap(snapshot.contentNodeById),
-    pendingTools: cloneMap(snapshot.pendingTools),
     reasoningNodeById: cloneMap(snapshot.reasoningNodeById),
-    actionStates: cloneMap(snapshot.actionStates),
-    executedActionIds: cloneSet(snapshot.executedActionIds),
     timelineNodes: cloneTimelineNodeMap(snapshot.timelineNodes),
     timelineOrder: snapshot.timelineOrder.slice(),
-    timelineNodeByMessageId: cloneMap(snapshot.timelineNodeByMessageId),
     activeFrontendTool: cloneActiveFrontendTool(snapshot.activeFrontendTool),
     activeAwaiting: cloneActiveAwaiting(snapshot.activeAwaiting),
     pendingAwaitings: cloneActiveAwaitingQueue(snapshot.pendingAwaitings),

@@ -28,7 +28,7 @@ jest.mock("@/shared/ui/CodeEditor", () => ({
 jest.mock("@/shared/data", () => ({
   ApiError: jest.requireActual("@/shared/data/api/http").ApiError,
   checkConnectorConnection: jest.fn(), getConnectorConnection: jest.fn(), prepareConnector: jest.fn(),
-  getAgents: jest.fn(), getAdminAgentConnectors: jest.fn(), setAdminAgentConnector: jest.fn(),
+  getAgents: jest.fn(), getAdminAgentConnectors: jest.fn(),
   invalidateAgentDetail: jest.fn(), deleteConnector: jest.fn(), getAdminConnectors: jest.fn(), getAdminTools: jest.fn(), getConnectorDefinition: jest.fn(), updateConnectorDefinition: jest.fn(), importConnectorArchive: jest.fn(),
   getConnectorSkills: jest.fn(), getConnectorSkillDetail: jest.fn(),
   getConnectorAuthStatus: jest.fn(), startConnectorAuth: jest.fn(), cancelConnectorAuth: jest.fn(), logoutConnectorAuth: jest.fn(),
@@ -145,7 +145,6 @@ it.each([false, true])("checks Liteploy in place from the detail actions (mobile
   expect(api.prepareConnector).not.toHaveBeenCalled();
   expect(api.getAgents).not.toHaveBeenCalled();
   expect(api.getAdminAgentConnectors).not.toHaveBeenCalled();
-  expect(api.setAdminAgentConnector).not.toHaveBeenCalled();
   expect(mockOpenAssistant).not.toHaveBeenCalled();
   expect(window.location.pathname).toBe("/");
 });

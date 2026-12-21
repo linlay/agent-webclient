@@ -106,10 +106,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 			action.type === "RESET_ACTIVE_CONVERSATION"
 		) {
 			debouncedSetStreamingRef.current.cancel();
-			const artifactTimer = stateRef.current.artifactAutoCollapseTimer;
-			if (artifactTimer) {
-				clearTimeout(artifactTimer);
-			}
 			const planTimer = stateRef.current.planAutoCollapseTimer;
 			if (planTimer) {
 				clearTimeout(planTimer);

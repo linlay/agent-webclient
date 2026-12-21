@@ -5,26 +5,10 @@ type WsStatusListener = NonNullable<WsClientOptions["onStatusChange"]>;
 
 let wsClient: WsClient | null = null;
 let wsClientAccessToken = "";
-let pendingDestroyTimer: ReturnType<typeof setTimeout> | null = null;
-const wsClientListeners = new Set<(client: WsClient | null) => void>();
 const wsPushListeners = new Set<WsPushListener>();
 let primaryWsPushListener: WsPushListener | undefined;
 const wsStatusListeners = new Set<WsStatusListener>();
 let primaryWsStatusListener: WsStatusListener | undefined;
-
-function notifyWsClientListeners(): void {
-	for (const listener of wsClientListeners) {
-		listener(wsClient);
-	}
-}
-
-function clearPendingDestroy(): void {
-	if (!pendingDestroyTimer) {
-		return;
-	}
-	clearTimeout(pendingDestroyTimer);
-	pendingDestroyTimer = null;
-}
 
 function withAccessTokenSync(options: WsClientOptions): WsClientOptions {
 	const onAccessTokenChange = options.onAccessTokenChange;
@@ -56,7 +40,6 @@ function withAccessTokenSync(options: WsClientOptions): WsClientOptions {
 }
 
 export function initWsClient(options: WsClientOptions = {}): WsClient {
-	clearPendingDestroy();
 	const accessToken = String(options.accessToken || "").trim();
 	const syncedOptions = withAccessTokenSync(options);
 
@@ -71,14 +54,12 @@ export function initWsClient(options: WsClientOptions = {}): WsClient {
 
 	wsClient = new WsClient(syncedOptions);
 	wsClientAccessToken = accessToken;
-	notifyWsClientListeners();
 	return wsClient;
 }
 
 export function updateCurrentWsClientOptions(
 	options: WsClientOptions = {},
 ): WsClient | null {
-	clearPendingDestroy();
 	if (!wsClient) {
 		return null;
 	}
@@ -91,27 +72,10 @@ export function updateCurrentWsClientOptions(
 }
 
 export function getWsClient(): WsClient | null {
-	clearPendingDestroy();
 	return wsClient;
 }
 
-export function getWsClientAccessToken(): string {
-	return wsClientAccessToken;
-}
-
-export function subscribeWsClient(
-	listener: (client: WsClient | null) => void,
-): () => void {
-	clearPendingDestroy();
-	wsClientListeners.add(listener);
-	listener(wsClient);
-	return () => {
-		wsClientListeners.delete(listener);
-	};
-}
-
 export function subscribeWsPush(listener: WsPushListener): () => void {
-	clearPendingDestroy();
 	wsPushListeners.add(listener);
 	return () => {
 		wsPushListeners.delete(listener);
@@ -119,7 +83,6 @@ export function subscribeWsPush(listener: WsPushListener): () => void {
 }
 
 export function subscribeWsStatus(listener: WsStatusListener): () => void {
-	clearPendingDestroy();
 	wsStatusListeners.add(listener);
 	if (wsClient) {
 		listener(wsClient.getStatus());
@@ -130,7 +93,6 @@ export function subscribeWsStatus(listener: WsStatusListener): () => void {
 }
 
 export function destroyWsClient(): void {
-	clearPendingDestroy();
 	if (wsClient) {
 		wsClient.dispose();
 	}
@@ -138,26 +100,4 @@ export function destroyWsClient(): void {
 	wsClientAccessToken = "";
 	primaryWsPushListener = undefined;
 	primaryWsStatusListener = undefined;
-	notifyWsClientListeners();
-}
-
-export function scheduleDestroyWsClient(): void {
-	clearPendingDestroy();
-	const clientToDestroy = wsClient;
-	const accessTokenToDestroy = wsClientAccessToken;
-
-	if (!clientToDestroy) {
-		return;
-	}
-
-	pendingDestroyTimer = setTimeout(() => {
-		pendingDestroyTimer = null;
-		if (
-			wsClient !== clientToDestroy
-			|| wsClientAccessToken !== accessTokenToDestroy
-		) {
-			return;
-		}
-		destroyWsClient();
-	}, 0);
 }

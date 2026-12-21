@@ -303,7 +303,6 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
     workerTotalCountByKey,
   } = useWorkerSidebarData({
     agents: state.agents,
-    chatFilter: "",
     chats: state.chats,
 
     temporaryPinnedAgentKey: state.temporaryPinnedAgentKey,
@@ -377,10 +376,6 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
         workerKey: normalizedWorkerKey,
       });
       dispatch({ type: "SET_WORKER_RELATED_CHATS", chats: workerChats });
-      dispatch({
-        type: "SET_WORKER_CHAT_PANEL_COLLAPSED",
-        collapsed: true,
-      });
     });
 
     window.dispatchEvent(
@@ -428,15 +423,6 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
     setHistoryAgentKey(agentKey);
     setHistoryOpen(true);
   }, []);
-
-  useEffect(() => {
-    const handler = () => {
-      openHistory();
-    };
-    window.addEventListener("agent:open-worker-history", handler);
-    return () =>
-      window.removeEventListener("agent:open-worker-history", handler);
-  }, [openHistory]);
 
   const handleMarkWorkerAllRead = async (
     event: React.MouseEvent<HTMLElement>,
