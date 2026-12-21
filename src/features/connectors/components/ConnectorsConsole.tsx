@@ -808,8 +808,8 @@ export function ConnectorsConsole({
                       </Spin>
                     </div>
                   </section>
-                  {view === "config" && (
-                    <ConnectorComponents item={selected} tools={tools} />
+                  {(view === "config" || (view === "overview" && selected.hasNative && componentFiles.length === 0)) && (
+                    <ConnectorComponents key={selected.id} item={selected} tools={tools} showNativeHint={view === "config"} />
                   )}
                 </>
               )}

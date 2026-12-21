@@ -2,7 +2,12 @@ import { getAdminConnectors } from "@/shared/data";
 import type { AdminToolSummary, ConnectorDefinitionFile, ConnectorSummary, ConnectorType } from "@/shared/data";
 
 export function connectorFiles(item: ConnectorSummary): ConnectorDefinitionFile[] {
-  return ["connector.json", ...(item.hasMcp ? ["mcp.json"] : []), ...(item.hasCli ? ["cli.json"] : []), ...(item.hasView ? ["view.json"] : []), ...(item.hasNative ? ["native.json"] : [])] as ConnectorDefinitionFile[];
+  // Native tools are registered by Platform. Only file-backed components have definitions.
+  const files: ConnectorDefinitionFile[] = ["connector.json"];
+  if (item.hasMcp) files.push("mcp.json");
+  if (item.hasCli) files.push("cli.json");
+  if (item.hasView) files.push("view.json");
+  return files;
 }
 
 export function filterConnectors(items: ConnectorSummary[], search: string, type: ConnectorType | "all"): ConnectorSummary[] {

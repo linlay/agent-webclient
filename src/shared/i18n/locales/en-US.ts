@@ -813,6 +813,7 @@ export const enUSMessages = {
   "connectors.auth.description.configured": "Configured",
   "connectors.type.native": "Native",
   "connectors.native.hint": "Mount native connectors to receive their tools without authentication setup. Platform Control provides catalog, conversation, diagnostic and Desktop tools; Web Control provides page tools. Invocation checks trusted mounts, runtime and client availability.",
+  "connectors.native.computerHint": "Use the main chat in a desktop client that supports computer control. Open the app first and review the permission prompt when the agent reads it. If listing windows returns an unsupported view error, check that the installed desktop build includes computer control.",
   "connectors.type.cli": "CLI",
   "connectors.type.mcp": "MCP",
   "connectors.field.id": "ID",

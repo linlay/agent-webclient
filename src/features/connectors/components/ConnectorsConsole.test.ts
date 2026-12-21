@@ -616,6 +616,46 @@ it("keeps the writable configuration and save action beside conversation editing
   expect(updateConnectorDefinition).not.toHaveBeenCalled();
 });
 
+it.each([false, true])("shows native computer tools without requesting a removed definition (mobile=%s)", async mobile => {
+  const nativeTools = ["computer_list_apps", "computer_get_app_state", "computer_act"];
+  const computer: ConnectorSummary = {
+    ...item, id: "builtin.computer-control", name: "Computer Control", type: "native", authMode: "none",
+    builtin: true, readOnly: true, hasNative: true, hasCli: false, hasMcp: false, hasBin: false, mcp: [],
+    skills: ["computer-control"], nativeTools,
+    tools: nativeTools.map(key => ({ key, name: key, kind: "backend", sourceType: "native", sourceCategory: "platform" })),
+  };
+  jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [computer] } });
+  await mount("zh-CN", mobile, computer.id);
+  expect(button("配置")).toBeUndefined();
+  expect(detail().textContent?.match(/桌面客户端的主对话/g)).toHaveLength(1);
+  for (const key of nativeTools) expect(detail().textContent).toContain(key);
+  expect(getConnectorDefinition).toHaveBeenCalledTimes(1);
+  expect(getConnectorDefinition).toHaveBeenCalledWith({ id: computer.id, file: "connector.json" });
+  expect(detail().textContent).not.toContain("native.json");
+});
+
+it("resets native tool search when changing from Web Control to Computer Control", async () => {
+  const native = (id: string, nativeTools: string[]): ConnectorSummary => ({
+    ...item, id, name: id, type: "native", authMode: "none", builtin: true, readOnly: true,
+    hasNative: true, hasCli: false, hasMcp: false, hasBin: false, mcp: [], nativeTools,
+    tools: nativeTools.map(key => ({ key, name: key, kind: "backend", sourceType: "native", sourceCategory: "platform" })),
+  });
+  const web = native("builtin.web-control", ["surface_read", ...Array.from({ length: 8 }, (_, i) => "other_" + i)]);
+  const computer = native("builtin.computer-control", ["computer_list_apps", "computer_get_app_state", "computer_act"]);
+  jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [web, computer] } });
+  await mount("zh-CN", false, web.id);
+  const input = detail().querySelector<HTMLInputElement>('input[aria-label="搜索工具名称或描述…"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "surface_read");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(detail().textContent).not.toContain("other_0");
+  await act(async () => Array.from(container.querySelectorAll<HTMLElement>("aside strong")).find(node => node.textContent === computer.name)!.click());
+  expect(detail().textContent).toContain("computer_list_apps");
+  expect(detail().textContent).not.toContain("没有匹配的工具");
+  expect(getConnectorDefinition).toHaveBeenLastCalledWith({ id: computer.id, file: "connector.json" });
+});
+
 it("no_auth list and detail consistently show no configuration required",async()=>{
  const desktop:ConnectorSummary={...item,type:"native",hasNative:true,hasCli:false,hasMcp:false,authMode:"none",builtin:true,readOnly:true};
  jest.mocked(getAdminConnectors).mockResolvedValue({code:0,msg:"",data:{connectors:[desktop]}});
