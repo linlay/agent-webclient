@@ -223,7 +223,7 @@ const ComposerActionsPure: React.FC<
   const mobile = isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname);
   // 移动端没有 hover，不挂 tooltip。
   const withTooltip = (title: React.ReactNode, node: React.ReactElement) =>
-    mobile ? node : <Tooltip title={title}>{node}</Tooltip>;
+    mobile ? node : <ComposerTooltip title={title}>{node}</ComposerTooltip>;
 
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [connectorPickerSession, setConnectorPickerSession] = useState(0);

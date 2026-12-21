@@ -715,7 +715,10 @@ html[data-theme="dark"] .composer-pill {
     flex-direction: row;
     align-items: center;
     height: 50px;
+    flex: none;
     margin: 0;
+    /* Desktop observes this row. Don't animate intermediate heights on collapse. */
+    transition: none;
     padding: 8px;
     border: 0;
     border-radius: 0;
@@ -733,6 +736,12 @@ html[data-theme="dark"] .composer-pill {
     min-height: 0 !important;
     max-height: 34px !important;
     overflow-y: auto !important;
+}
+
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill textarea::placeholder {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 :global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .composer-pill > .composer-actions {
