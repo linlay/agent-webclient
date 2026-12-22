@@ -223,6 +223,19 @@ describe("createConversationPushHandler", () => {
 	});
 
 
+  it("keeps group invalidations out of personal chat and Run state", () => {
+    const dispatchEvent = jest.fn();
+    Object.defineProperty(globalThis, "window", { value: { dispatchEvent }, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "CustomEvent", { value: class {
+      constructor(public type: string) {}
+    }, configurable: true, writable: true });
+    const onPush = createConversationPushHandler({ dispatch, stateRef: { current: createState() }, handleEvent });
+    onPush({frame:"push",type:"group.changed",data:{groupId:"room-1"}});
+    expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({type:"agent:group-changed"}));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(handleEvent).not.toHaveBeenCalled();
+  });
+
   it.each(["agents.changed", "chats.order.changed", "chat.primary.changed"])("refreshes navigation after %s from another client", (type) => {
     const invalidate = jest.spyOn(dataQueryCache, "invalidatePrefix");
     const dispatchEvent = jest.fn();

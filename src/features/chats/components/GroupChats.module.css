@@ -1,0 +1,104 @@
+.launch,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  min-width: 0;
+  border: 0;
+  color: var(--ink-1);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  text-align: left;
+}
+.launch {
+  margin: 0 10px;
+  width: calc(100% - 20px);
+}
+.launch:hover,
+.row:hover {
+  background: var(--accent-soft);
+}
+.top,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top {
+  padding-right: 36px;
+}
+.list,
+.room,
+.members,
+.code {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.list {
+  max-height: 62dvh;
+  overflow-y: auto;
+  gap: 8px;
+}
+.members {
+  width: min(260px, 65vw);
+  max-height: 42dvh;
+  overflow: auto;
+}
+.members > div {
+  justify-content: space-between;
+}
+.room {
+  height: min(650px, 72dvh);
+}
+.code {
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.log {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 12px 4px;
+  border-block: 1px solid var(--border);
+  overscroll-behavior: contain;
+}
+.empty {
+  color: var(--text-muted);
+  text-align: center;
+  padding: 38px 0;
+}
+.post,
+.mine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.mine {
+  align-items: flex-end;
+}
+.room small,
+.list small {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.post > div,
+.mine > div {
+  max-width: 85%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 9px 13px;
+}
+.mine > div {
+  background: var(--accent-soft);
+  border-color: transparent;
+}

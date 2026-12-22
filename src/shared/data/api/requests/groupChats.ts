@@ -1,0 +1,42 @@
+import { postJson, requestJson } from "@/shared/data/api/http";
+
+export interface GroupRoom {
+  chatId: string;
+  title: string;
+  ownerId: string;
+  unread: boolean;
+}
+
+export interface GroupPost {
+  id: number;
+  requestId: string;
+  senderId: string;
+  senderName: string;
+  updatedAt: number;
+  message: string;
+}
+
+export interface GroupHistory {
+  messages: GroupPost[];
+  members: { id: string; name: string }[];
+  more: boolean;
+}
+
+const base = "/api/group-chats";
+const room = (id: string) => base + "/" + encodeURIComponent(id);
+
+export const groupChats = {
+  list: () => requestJson<GroupRoom[]>(base),
+  create: (title: string) => postJson<{ chatId: string }>(base, { title }),
+  join: (invite: string) => postJson<{ chatId: string }>(base + "/join", { invite }),
+  invite: (id: string) => postJson<{ invite: string }>(room(id) + "/invite", {}),
+  remove: (id: string, user: string) =>
+    requestJson(room(id) + "/members/" + encodeURIComponent(user), { method: "DELETE" }),
+  history: (id: string, cursor?: { before: number } | { after: number }) => {
+    const query = cursor ? ("before" in cursor ? "?before=" + cursor.before : "?after=" + cursor.after) : "";
+    return requestJson<GroupHistory>(room(id) + "/messages" + query);
+  },
+  send: (id: string, requestId: string, message: string) =>
+    postJson<GroupPost>(room(id) + "/messages", { requestId, message }),
+  read: (id: string, readId: number) => postJson(room(id) + "/read", { readId }),
+};

@@ -42,6 +42,7 @@ import { resolveCurrentWorkerSummary } from "../lib/currentWorker";
 import type { WorkerActionHandlers } from "./WorkerActionsMenu";
 import { WorkerConversationPreviewList } from "@/features/workers/components/WorkerConversationPreviewList";
 import { SidebarHistorySection } from "@/features/chats/components/SidebarHistorySection";
+import { GroupChats } from "@/features/chats/components/GroupChats";
 import { markChatRead } from "@/shared/data";
 import { useChatOperations } from "@/features/chats/hooks/useChatOperations";
 import {
@@ -763,6 +764,7 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
         )}
 
         <div className={CHAT_LIST_CLASS} id="chat-list">
+          {expanded && <GroupChats />}
           {expanded && quickActionsEnabled && (
             <WorkerQuickActions onOpenCommand={onOpenCommand} onOpenMemory={onOpenMemory}
               hideNewChat={state.primaryNavigation && generalWorkers.length === 0}
