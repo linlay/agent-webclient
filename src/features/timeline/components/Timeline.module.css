@@ -555,7 +555,7 @@
     padding: 10px 12px;
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--line-soft) 88%, transparent);
-    background: color-mix(in srgb, var(--bg-input) 86%, var(--bg-elev-2));
+    background: var(--code-block-surface);
     line-height: 1.48;
 }
 
@@ -572,7 +572,7 @@
     line-height: 1;
     vertical-align: middle;
     border: 1px solid color-mix(in srgb, var(--line-soft) 88%, transparent);
-    background: color-mix(in srgb, var(--bg-input) 86%, var(--bg-elev-2));
+    background: var(--code-block-surface);
 }
 
 :global(.timeline-markdown) a {

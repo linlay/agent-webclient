@@ -129,7 +129,7 @@
 }
 
 :global(.tool-call-card) {
-    background: color-mix(in srgb, var(--bg-input) 86%, var(--bg-elev-2));
+    background: var(--code-block-surface);
     border-radius: 10px;
 }
 
