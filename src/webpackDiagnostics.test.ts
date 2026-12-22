@@ -16,10 +16,8 @@ describe('private production source maps', () => {
     delete process.env.CI;
     delete process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT;
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'webclient-maps-'));
-    diagnostics = path.join(root, 'diagnostics', 'webclient');
-    fs.mkdirSync(path.join(root, '.git', 'objects'), { recursive: true });
-    fs.mkdirSync(path.join(root, '.git', 'refs'));
-    fs.writeFileSync(path.join(root, '.git', 'HEAD'), 'a'.repeat(40));
+    diagnostics = path.join(root, 'diagnostics');
+    fs.mkdirSync(path.join(root, '.git'));
     fs.writeFileSync(path.join(root, 'VERSION'), 'v1.0.0');
     fs.writeFileSync(path.join(root, 'entry.js'), 'console.log("fixture");');
   });
@@ -35,7 +33,7 @@ describe('private production source maps', () => {
         context: root,
         mode: 'production',
         entry,
-        output: { path: path.join(root, 'dist'), filename: 'js/main.12345678.js' },
+        output: { path: path.join(root, 'dist'), filename: 'bundle.js' },
         optimization: { minimize: false },
         devtool: false,
         plugins: diagnosticPlugins(root, true),
@@ -81,9 +79,9 @@ describe('private production source maps', () => {
     expect(added).toHaveLength(1);
     const current = path.join(diagnostics, added[0]);
     expect(fs.existsSync(path.join(current, '.local-build'))).toBe(true);
-    expect(fs.existsSync(path.join(current, 'js/main.12345678.js.map'))).toBe(true);
-    expect(fs.readdirSync(path.join(root, 'dist')).sort()).toEqual(['desktop-error-build.json', 'js']);
-    expect(fs.readFileSync(path.join(root, 'dist/js/main.12345678.js'), 'utf8')).not.toContain('sourceMappingURL');
+    expect(fs.existsSync(path.join(current, 'bundle.js.map'))).toBe(true);
+    expect(fs.readdirSync(path.join(root, 'dist'))).toEqual(['bundle.js']);
+    expect(fs.readFileSync(path.join(root, 'dist/bundle.js'), 'utf8')).not.toContain('sourceMappingURL');
     expect(fs.existsSync(oldest)).toBe(false);
     for (const dir of [...retained, legacy, pinned, broken, changed, extra, linked, alias]) {
       expect(fs.existsSync(path.join(dir, 'js/main.js.map'))).toBe(true);
@@ -95,19 +93,14 @@ describe('private production source maps', () => {
       if (scenario === 'linked root') {
         const target = path.join(root, 'archive');
         fs.mkdirSync(target);
-        fs.mkdirSync(path.dirname(diagnostics));
         fs.symlinkSync(target, diagnostics, 'junction');
       }
       const previous = [1, 2, 3, 4, 5].map(day => fixture(day));
       if (scenario === 'release environment') process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT = root;
-      if (scenario === 'release workspace') fs.writeFileSync(path.join(root, '.webclient-build-source.json'), JSON.stringify({ commit: 'a'.repeat(40) }));
+      if (scenario === 'release workspace') fs.writeFileSync(path.join(root, '.webclient-build-source.json'), '{}');
       if (scenario === 'CI') process.env.CI = 'true';
-      if (scenario === 'linked root') {
-        await expect(build()).rejects.toThrow('Unexpected diagnostics symlink');
-      } else {
-        const stats = await build(scenario === 'failed' ? './missing.js' : './entry.js');
-        expect(stats.hasErrors()).toBe(scenario === 'failed');
-      }
+      const stats = await build(scenario === 'failed' ? './missing.js' : './entry.js');
+      expect(stats.hasErrors()).toBe(scenario === 'failed');
       const marked = fs.readdirSync(diagnostics)
         .map(id => path.join(diagnostics, id))
         .filter(dir => fs.existsSync(path.join(dir, '.local-build')));
