@@ -33,6 +33,7 @@ export const materialIconSymbolIds = {
   collapse_content: "material-symbol-collapse-content",
   compact_context: "material-symbol-compact-context",
   compress: "material-symbol-compress",
+  compress_ring: "material-symbol-compress-ring",
   conditions: "material-symbol-conditions",
   content_copy: "material-symbol-content-copy",
   create_new_folder: "material-symbol-create-new-folder",

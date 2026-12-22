@@ -15,6 +15,7 @@ import {
 describe("MaterialIcon", () => {
   it("exposes the material icon names used by the app", () => {
     expect(MATERIAL_ICON_NAMES).toContain("add");
+    expect(MATERIAL_ICON_NAMES).toContain("compress_ring");
     expect(MATERIAL_ICON_NAMES).toContain("progress_activity");
     expect(MATERIAL_ICON_NAMES).toContain("dark_mode");
     expect(MATERIAL_ICON_NAMES).toContain("light_mode");

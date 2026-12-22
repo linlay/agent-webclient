@@ -359,6 +359,22 @@
     top: calc(50% + 9px);
 }
 
+/* 压缩提示卡片同理：图标随卡片中线居中。图标居中后上方线段够不到它、下方线段又贴着
+   图标下沿，看起来像断成几截；这里让连线在图标上下各留 2px 断开，其余保持连续。 */
+:global(.timeline-row-compact) :global(.timeline-marker)::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    width: 1px;
+    top: 0;
+    bottom: calc(50% + 11px);
+    background: var(--line-soft);
+}
+
+:global(.timeline-row-compact) :global(.timeline-marker)::after {
+    top: calc(50% + 11px);
+}
+
 /* 精简过程：节点图标不再占图标列，改为行内放进各块自己的头部（TimelineRow 从交互
    上下文的 detailLevel 决定是否渲染行内图标）。图标列撤掉后节点之间的时间线竖线也
    随之消失，所有行收成单列，正文与折叠展开的明细天然共用同一条左边缘，不需要任何

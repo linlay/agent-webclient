@@ -298,7 +298,7 @@ const NodeIcon: React.FC<{
     ? (isInfo ? NODE_ICON_TONE_SYSTEM_INFO : NODE_ICON_TONE_SYSTEM_ALERT)
     : (entry?.tone ?? NODE_ICON_TONE_ASSISTANT);
   const iconName: MaterialIconName = isSystem
-    ? (isInfo ? (messageVariant === "compact" ? "compress" : "info") : "warning")
+    ? (isInfo ? (messageVariant === "compact" ? "compress_ring" : "info") : "warning")
     : (entry?.icon ?? "smart_toy");
 
   return (
@@ -545,25 +545,29 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
   /* System messages */
   if (node && node.kind === "message" && node.role === "system") {
     const systemIcon = <NodeIcon kind="message" role="system" messageVariant={node.messageVariant} systemMessageLevel={node.systemMessageLevel} />;
+    // 压缩提示是一张带内边距的卡片：图标随卡片中线居中，才和文案落在同一条水平线上。
+    const isCompactRow = node.messageVariant === "compact";
+    // 精简档下压缩提示不展示图标：卡片自己就是这一行的全部内容。
+    const hideCompactIcon = compact && isCompactRow;
+    const systemAlert = (
+      <SystemAlert
+        level={node.systemMessageLevel}
+        text={node.text || ""}
+        tooltip={node.tooltip}
+        errorDetail={node.errorDetail}
+      />
+    );
     return (
       <div
-        className={TIMELINE_ROW_FLOW_CLASS_NAME}
+        className={isCompactRow ? `${TIMELINE_ROW_FLOW_CLASS_NAME} timeline-row-compact` : TIMELINE_ROW_FLOW_CLASS_NAME}
         data-kind="message"
         data-role="system"
         data-node-id={anchorNodeId}
         data-task-id={taskID || undefined}
       >
-        {markerSlot(systemIcon)}
+        {markerSlot(hideCompactIcon ? null : systemIcon, isCompactRow)}
         <div className={TIMELINE_FLOW_CONTENT_CLASS_NAME}>
-          {inlineRow(
-            systemIcon,
-            <SystemAlert
-              level={node.systemMessageLevel}
-              text={node.text || ""}
-              tooltip={node.tooltip}
-              errorDetail={node.errorDetail}
-            />,
-          )}
+          {hideCompactIcon ? systemAlert : inlineRow(systemIcon, systemAlert, isCompactRow)}
           {timeNode}
         </div>
       </div>
