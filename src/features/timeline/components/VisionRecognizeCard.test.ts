@@ -203,6 +203,57 @@ it('shows tool name, status, dot and clickable path in the header and keeps deta
   expect(container.textContent).toContain('/private/outside.png');
 });
 
+it('hides the raw parameter block and locks the panel in simple detail', () => {
+  const done: TimelineNode = {
+    ...runningCall,
+    status: 'success',
+    durationMs: 42,
+    result: {
+      text: JSON.stringify({
+        ok: true,
+        content: '{"label":"cat"}',
+        images: [{ name: 'demo.png', url: '@chat/demo.png' }],
+      }),
+      isCode: true,
+    },
+  };
+
+  render([done], false, 'owner', { detailLevel: 'simple' });
+  const header = panelHeader();
+  expect(header.getAttribute('aria-expanded')).toBe('false');
+  // simple 档不渲染参数与结果代码块，也不出箭头。
+  expect(container.querySelector('[data-vision-tool-details]')).toBeNull();
+  expect(container.querySelector('.ant-collapse-arrow')).toBeNull();
+
+  expandPanel();
+  expect(header.getAttribute('aria-expanded')).toBe('false');
+  expect(container.querySelector('[data-vision-tool-details]')).toBeNull();
+  expect(container.querySelector('[data-vision-actions]')).toBeNull();
+  expect(container.textContent).not.toContain('{"label":"cat"}');
+  // 图片行在折叠面板外常驻展示，不受 simple 档影响。
+  expect(container.querySelector('[data-vision-image-index="0"]')).not.toBeNull();
+});
+
+it('keeps the failure text expandable without the raw block in simple detail', () => {
+  const failed: TimelineNode = {
+    ...runningCall,
+    id: 'v-simple-failed',
+    status: 'failed',
+    result: {
+      text: JSON.stringify({ ok: false, message: 'vision model failed' }),
+      isCode: true,
+    },
+  };
+
+  render([failed], false, 'owner', { detailLevel: 'simple' });
+  expect(container.querySelector('[data-vision-error]')).toBeNull();
+
+  expandPanel();
+  expect(panelHeader().getAttribute('aria-expanded')).toBe('true');
+  expect(container.querySelector('[data-vision-error]')?.textContent).toBe('vision model failed');
+  expect(container.querySelector('[data-vision-tool-details]')).toBeNull();
+});
+
 it('previews chat-scoped argument images with scan overlay while recognition is still running', () => {
   render([runningCall], true);
   expect(container.querySelector('[data-vision-status="analyzing"]')).not.toBeNull();
