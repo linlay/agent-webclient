@@ -1,8 +1,8 @@
 :root {
     --bg-base: #ffffff;
     --surface-soft: #f8f8f8;
-    --surface-strong: #fafafa;
-    --control-input-bg: #f7f8fa;
+    --surface-strong: #ffffff;
+    --control-input-bg: #ffffff;
     --control-hover-bg: rgba(0, 0, 0, 0.04);
     --nav-selected-bg: rgba(0, 0, 0, 0.08);
     --ink: #1d2129;
@@ -122,6 +122,7 @@ html[data-theme="dark"] {
     --new-chat-input-surface: var(--control-input-bg);
     --management-page-surface: var(--bg-base);
     --panel-surface: var(--surface-strong);
+    --code-block-surface: color-mix(in srgb, var(--bg-input) 86%, var(--bg-elev-2));
     /* Compatibility names are projections, never separate palettes. */
     --bg-elev-1: var(--surface-soft);
     --bg-elev-2: var(--surface-strong);
@@ -137,4 +138,9 @@ html[data-theme="dark"] {
     --radius-md: var(--control-radius);
     --radius-lg: var(--control-radius-lg);
     --bg-elevated: var(--control-popover-bg);
+}
+
+html:not([data-theme="dark"]):not([data-skin]),
+html[data-theme="light"][data-skin="default"] {
+    --code-block-surface: var(--surface-soft);
 }

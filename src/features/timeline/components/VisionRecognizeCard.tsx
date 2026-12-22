@@ -324,14 +324,21 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   const label = statusMessage(display, t);
   const argsText = (node.argsText ?? "").trim();
   const resultText = (node.result?.text ?? "").trim();
-  const hasRawDetails = argsText !== "" || resultText !== "";
+  // simple 档不展示工具原始参数与结果代码块；详细档保持原有行为。
+  const simpleDetail = interaction?.detailLevel === "simple";
+  const showRawDetails = !simpleDetail && (argsText !== "" || resultText !== "");
   const durationText = formatToolDuration(node.durationMs, t);
   const rawCopyText = `${argsText ? formatToolArgumentsInline(argsText) : ""}${argsText && resultText ? "\n\n" : ""}${resultText}`;
-  const hasHeaderActions = durationText !== "" || hasRawDetails;
+  const hasHeaderActions = durationText !== "" || showRawDetails;
   const failureText =
     display.status === "failed"
       ? display.errorText || t("timeline.vision.failed")
       : "";
+  // simple 档只有面板确有内容（如失败文案）时才可展开；详细档始终可展开。
+  const panelExpandable = !simpleDetail || showRawDetails || failureText !== "";
+  const isExpanded = panelExpandable && expanded;
+  // 不可展开时右上角按钮永远不会出现，不必为它们预留宽度。
+  const reserveHeaderActions = panelExpandable && hasHeaderActions;
   const toolLabel = t("timeline.vision.title");
   const firstImage = display.images[0];
   const primaryPath = firstImage ? firstImage.hostPath || firstImage.url || firstImage.name : "";
@@ -568,14 +575,14 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
       data-tool-id={node.toolId || node.id}
       data-vision-status={display.status}
     >
-      {expanded && hasHeaderActions && (
+      {isExpanded && hasHeaderActions && (
         <div className={styles.headerActions} data-vision-actions="">
           {durationText && (
             <span className={styles.headerDuration} data-vision-duration="">
               {durationText}
             </span>
           )}
-          {hasRawDetails && (
+          {showRawDetails && (
             <Tooltip
               title={
                 isWrap
@@ -603,7 +610,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
               </UiButton>
             </Tooltip>
           )}
-          {hasRawDetails && (
+          {showRawDetails && (
             <Tooltip title={copyLabel}>
               <UiButton
                 className="ui-icon-hover-20"
@@ -622,13 +629,15 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         </div>
       )}
       <TimelineCollapse
-        expanded={expanded}
+        expanded={isExpanded}
+        expandable={panelExpandable}
         onExpand={setExpanded}
         className={[
           styles.collapse,
           // 空间始终预留，展开出现右上角按钮时路径宽度与截断保持稳定。
-          hasHeaderActions ? styles.collapseWithActions : "",
-          durationText ? styles.collapseWithDuration : "",
+          reserveHeaderActions ? styles.collapseWithActions : "",
+          reserveHeaderActions && durationText ? styles.collapseWithDuration : "",
+          panelExpandable ? "" : styles.collapseStatic,
         ].filter(Boolean).join(" ")}
         label={
           <span className={styles.header}>
@@ -693,7 +702,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         }
       >
         <div className={styles.panel}>
-          {hasRawDetails && (
+          {showRawDetails && (
             <div className={`${styles.rawDetails} tool-call-card`} data-vision-tool-details="">
               <div className="tool-call-body">
                 <code

@@ -953,37 +953,27 @@ describe("TopNav", () => {
 		expect(html).not.toContain("本次调用</h3><span");
 	});
 
-	it("renders compact usage tool call counts", () => {
-		const state = createInitialState();
+	it("keeps compaction usage out of the three usage sections", () => {
 		useAppState.mockReturnValue({
-			...state,
+			...createInitialState(),
+			chatId: "chat_1",
 			usagePopoverOpen: true,
-			events: [
-				{
-					type: "compact.complete",
-					compactionUsage: {
-						promptTokens: 500,
-						completionTokens: 50,
-						totalTokens: 550,
-						timing: {
-							firstTokenLatencyMs: 700,
-                    generationDurationMs: 2000
-						},
-						llmChatCompletionCount: 2,
-                toolCallCount: 4
-            }
-					},
-    ] as any
+			events: [{
+				type: "compact.complete",
+				chatId: "chat_1",
+				level: "summary",
+				compactionUsage: { totalTokens: 550, llmChatCompletionCount: 2, toolCallCount: 4 },
+			}],
 		});
 
 		const html = renderToStaticMarkup(React.createElement(TopNav));
 
-		expect(html).toContain("上下文压缩");
-		expect(html).toContain("LLM 调用");
-		expect(html).toContain("工具调用");
-		expect(html).toContain("<strong>2</strong>");
-		expect(html).toContain("<strong>4</strong>");
-		expect(html).not.toContain("速率");
+		expect(html).toContain("压缩记录");
+		expect(Array.from(html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g), match => match[1]))
+			.toEqual(["本次调用", "最新运行累计", "对话累计"]);
+		expect(html).not.toContain("上下文压缩");
+		expect(html).not.toContain("LLM 调用");
+		expect(html).not.toContain("工具调用");
 	});
 
 	it("derives live output speed and shows zero tool calls when tool count is missing", () => {

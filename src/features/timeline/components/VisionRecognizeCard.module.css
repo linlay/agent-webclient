@@ -51,6 +51,19 @@
   max-width: 100%;
 }
 
+/* 展开体没有内容时（simple 档无参数代码块且无失败文案）：去掉箭头占位与可点击暗示。 */
+.call .collapse.collapseStatic :global(> .ant-collapse-item > .ant-collapse-header) {
+  cursor: default;
+}
+
+.call .collapse.collapseStatic :global(> .ant-collapse-item > .ant-collapse-header:hover) {
+  color: var(--ink-2);
+}
+
+.call .collapse.collapseStatic :global(> .ant-collapse-item > .ant-collapse-header .ant-collapse-expand-icon) {
+  display: none;
+}
+
 /* TimelineCollapse 默认让头部文本出现滚动条；这里改成省略号截断长文件名。 */
 .collapse.collapse :global(> .ant-collapse-item > .ant-collapse-header > .ant-collapse-header-text) {
   min-width: 0;

@@ -81,6 +81,7 @@ import type {
 } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
 import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
+import { isChatCompactEvent } from "@/features/runs/lib/contextCompact";
 import { areConversationInteractionsBlocked } from "@/features/conversation/lib/chatTransition";
 import { useConversationSurface } from "@/shared/ui/ConversationSurfaceContext";
 import { UiButton } from "@/shared/ui/UiButton";
@@ -714,15 +715,6 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
   const holdToSpeak =
     dictationEnabled && speechSupported && !isVoiceMode && !isFrontendActive;
 
-  function resolveHasCompactUsage(events: typeof state.events): boolean {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const event = events[i] as Record<string, unknown>;
-      if (event.type !== "compact.complete") continue;
-      return Boolean(event.compactionUsage);
-    }
-    return false;
-  }
-
   const currentChatDetail = state.chats.find(chat => chat.chatId === state.chatId)?.display?.effectiveDetail;
   const slashAvailability = useMemo(
     () => ({
@@ -739,7 +731,7 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
       canShowUsage:
         Boolean(state.usageSnapshot) ||
         isMainChatRunning ||
-        resolveHasCompactUsage(state.events),
+        state.events.some(event => isChatCompactEvent(event, state.chatId)),
       canCompactActiveRun: supportsActiveRunContextCompact(currentWorker),
       compactPending:
         state.commandStatusOverlay.visible &&

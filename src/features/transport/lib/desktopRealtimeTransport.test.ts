@@ -518,31 +518,60 @@ describe("DesktopRealtimeTransport", () => {
     expect(getDesktopPlatformFrameClient()).toBeNull();
   });
 
-  it("surfaces an orphaned connection_unavailable error frame as error status", async () => {
+  it("loads another chat after the broker reports a request that already timed out locally", async () => {
+    jest.useFakeTimers();
     const session = new FakeDesktopPlatformSession();
-    const transport = new DesktopRealtimeTransport({
-      transportVersion: 2,
-      createSession: () => session,
-    });
-    session.connected();
-    await flush();
-    const statuses: string[] = [];
-    transport.subscribeStatus((status) => statuses.push(status));
+    const transport = new DesktopRealtimeTransport({ transportVersion: 2, createSession: () => session });
+    try {
+      session.connected();
+      const client = getDesktopPlatformFrameClient()!;
+      const compact = client.request({ type: "/api/compact", payload: { chatId: "first" } });
+      const timeout = expect(compact).rejects.toMatchObject({ code: "PLATFORM_REQUEST_TIMEOUT" });
+      await jest.advanceTimersByTimeAsync(30_000);
+      await timeout;
+      session.frame({
+        frame: "error",
+        id: session.sent[0].id,
+        type: "connection_unavailable",
+        code: 503,
+        msg: "/api/compact timed out",
+      });
 
-    session.frame({
-      frame: "error",
-      id: "pfr_mu2h8241",
-      type: "connection_unavailable",
-      code: 503,
-      status: 503,
-      msg: "Agent Platform is unavailable",
-      data: { code: "connection_unavailable", message: "Agent Platform is unavailable" },
-    });
-    await flush();
+      expect(transport.getStatus()).toBe("connected");
+      const chat = client.request({ type: "/api/chat", payload: { chatId: "next" } });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(session.sent.map(frame => frame.type)).toEqual(["/api/compact", "/api/chat"]);
+      session.frame({ frame: "response", id: session.sent[1].id, code: 0, data: { chatId: "next" } });
+      await expect(chat).resolves.toMatchObject({ data: { chatId: "next" } });
+    } finally {
+      transport.dispose();
+      jest.useRealTimers();
+    }
+  });
 
-    expect(transport.getStatus()).toBe("error");
-    expect(statuses).toContain("error");
-    transport.dispose();
+  it("rejects an active request but keeps the host connection state on a request error", async () => {
+    const session = new FakeDesktopPlatformSession();
+    const transport = new DesktopRealtimeTransport({ transportVersion: 2, createSession: () => session });
+    try {
+      session.connected();
+      const client = getDesktopPlatformFrameClient()!;
+      const chat = client.request({ type: "/api/chat", payload: { chatId: "chat" } });
+      await flush();
+      session.frame({ frame: "error", id: session.sent[0].id, type: "connection_unavailable", status: 503 });
+      await expect(chat).rejects.toMatchObject({ status: 503 });
+      expect(transport.getStatus()).toBe("connected");
+
+      session.state({
+        phase: "reconnecting", logicalGeneration: 1, physicalGeneration: 1, reconnectCount: 1, retryable: true,
+      });
+      session.frame({ frame: "error", id: session.sent[0].id, type: "connection_unavailable", status: 503 });
+      expect(transport.getStatus()).toBe("reconnecting");
+      await expect(client.request({ type: "/api/chat" })).rejects.toMatchObject({
+        code: "PLATFORM_CONNECTION_UNAVAILABLE",
+      });
+    } finally {
+      transport.dispose();
+    }
   });
 
   it("keeps one logical Frame Port session healthy across 120 seconds of business silence", async () => {

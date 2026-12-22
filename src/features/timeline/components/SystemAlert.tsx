@@ -105,18 +105,19 @@ export const SystemAlert: React.FC<{
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const copyGeneration = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
-  const alertRef = useRef<HTMLDivElement | null>(null);
-  const [alertWidth, setAlertWidth] = useState<number | undefined>(undefined);
+  // tooltip 宽度跟随文案区：配合 topLeft 左对齐，浮层与内容左边缘一致，不再伸到图标列。
+  const messageRef = useRef<HTMLDivElement | null>(null);
+  const [messageWidth, setMessageWidth] = useState<number | undefined>(undefined);
 
   useEffect(() => {
-    const el = alertRef.current;
+    const el = messageRef.current;
     if (!el) return;
-    const updateWidth = () => setAlertWidth(el.offsetWidth);
+    const updateWidth = () => setMessageWidth(el.offsetWidth);
     updateWidth();
     const observer = new ResizeObserver(updateWidth);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [tooltip]);
 
   useEffect(() => () => {
     copyGeneration.current += 1;
@@ -152,7 +153,6 @@ export const SystemAlert: React.FC<{
 
   return (
     <div
-      ref={alertRef}
       className={presentationClasses("system-alert")}
       data-level={level}
     >
@@ -160,17 +160,24 @@ export const SystemAlert: React.FC<{
         {tooltip ? (
           <Tooltip
             title={tooltip}
+            placement="topLeft"
             styles={{
-              root: { width: alertWidth, maxWidth: alertWidth },
+              root: { width: messageWidth, maxWidth: messageWidth },
               body: { width: "100%", maxWidth: "none" },
             }}
           >
-            <div className={presentationClasses("system-alert-message")}>
+            <div
+              ref={messageRef}
+              className={presentationClasses("system-alert-message")}
+            >
               {text}
             </div>
           </Tooltip>
         ) : (
-          <div className={presentationClasses("system-alert-message")}>
+          <div
+            ref={messageRef}
+            className={presentationClasses("system-alert-message")}
+          >
             {text}
           </div>
         )}

@@ -29,6 +29,16 @@ const awaiting: TimelineNode = {
   ts: 1,
   text: "[]",
 } as TimelineNode;
+const compactSystem: TimelineNode = {
+  id: "c1",
+  kind: "message",
+  role: "system",
+  messageVariant: "compact",
+  systemMessageLevel: "info",
+  ts: 1,
+  text: "已压缩工具上下文 · 本次压缩 46.54%",
+  tooltip: "压缩比例以本次压缩前的上下文为基准",
+} as TimelineNode;
 const wait: TimelineNode = {
   id: "w1",
   kind: "tool",
@@ -70,6 +80,21 @@ describe("TimelineRow icon placement by detail level", () => {
     const simple = render(wait, "simple");
     expect(simple).not.toContain("timeline-marker");
     expect(simple).toContain("timeline-inline-row-center");
+  });
+
+  it("centers the compact icon on its card in detailed and hides it in simple", () => {
+    const detailed = render(compactSystem, "detailed");
+    expect(detailed).toContain('data-material-icon="compress_ring"');
+    expect(detailed).toContain("timeline-row-compact");
+    // 图标随卡片中线居中，而不是贴在卡片顶边。
+    expect(detailed).toContain("timeline-marker tw:relative tw:flex tw:self-stretch tw:items-center");
+    // 精简档不展示压缩提示的图标：只剩卡片，不占行内图标槽。
+    const simple = render(compactSystem, "simple");
+    expect(simple).not.toContain('data-material-icon="compress_ring"');
+    expect(simple).not.toContain("timeline-marker");
+    expect(simple).not.toContain("timeline-inline-icon");
+    expect(simple).not.toContain("timeline-inline-row");
+    expect(simple).toContain("已压缩工具上下文");
   });
 
   it("puts the inline icon inside a collapse header in simple mode", () => {

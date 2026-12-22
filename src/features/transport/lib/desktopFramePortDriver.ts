@@ -263,6 +263,8 @@ export class DesktopFramePortDriver extends PlatformFrameClient {
     this.automaticReopenTimer = null;
   }
 
+  // A late request timeout can arrive as connection_unavailable while the host
+  // is still connected. Only host state and session lifecycle determine status.
   private handleState(state: DesktopPlatformConnectionState): void {
     if (this.disposed || this.closeError) return;
     const next = toRealtimeStatus(state);
@@ -292,9 +294,5 @@ export class DesktopFramePortDriver extends PlatformFrameClient {
     if (status !== "connected") this.linkedRequests.clearDirectory();
     this.status = status;
     for (const listener of this.statusListeners) listener(status);
-  }
-
-  protected handleConnectionError(_error: Error): void {
-    this.setStatus("error");
   }
 }

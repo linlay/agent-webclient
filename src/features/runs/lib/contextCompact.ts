@@ -1,5 +1,10 @@
 import type { AgentEvent, AIContextCompactEvent } from "@/shared/contracts/agentEvents";
 
+export function isChatCompactEvent(event: AgentEvent, chatId: string): event is AIContextCompactEvent {
+  return Boolean(chatId) && (!event.chatId || event.chatId === chatId)
+    && (event.type === "compact.start" || event.type === "compact.complete" || event.type === "compact.failed");
+}
+
 export interface CompactPhase {
   chatId: string;
   runId: string;
