@@ -1,5 +1,15 @@
 # Desktop宿主桥接
 
+## 内嵌页面异常
+
+仅正式构建的 Desktop 顶层 WebView 在本机 `http://127.0.0.1:<端口>` 且检测到宿主桥时接入。页面初始化、从缓存恢复、重新可见、解除冻结或 Desktop 再次激活页面时，先关闭采集，再向 `window` 发送 `zenmind:desktop-error-ready`。宿主通过 `zenmind:desktop-error-consent` 返回或更新授权，只有 `CustomEvent.detail === true` 才启用采集。撤销或离开页面时移除全局异常监听。页面不保存用户选择，也不补报授权前的异常。
+
+React 错误边界、路由错误页、脚本错误和未处理的 Promise 拒绝分别使用 `render`、`route`、`error`、`unhandledrejection`。页面通过 `zenmind:desktop-error` 的 `detail` 传递 JSON 字符串，字段包括 `schemaVersion: 1`、`webclientBuildId`、`kind`、`errorType`、`frames` 和可选的 `breadcrumbs`。每个位置只含相对文件名、从 1 开始的行号和列号，最多保留 20 个。无法确认脚本归属的全局错误不转发。取消操作和同一异常对象的重复回调会被忽略。原消息、组件栈、路由和复制报告仅供本地诊断。
+
+事件名和字段沿用 Desktop 的共享桥接协议。仅在授权期间记录最近 20 个操作，链接点击记为 `navigate`，发送或追加消息记为 `send-message`，运行开始记为 `request`，内容开始或快照更新记为 `render`。不传递输入、正文、链接、原始事件名或本地诊断历史。撤销授权或重新请求授权时清空，空记录省略该字段。
+
+页面使用 HTML 中的清单过滤文件名，宿主独立核验发送窗口、来源、授权和安装目录中的 `desktop-error-build.json`。WebClient 不直接请求异常接口。
+
 ## 主聊天顶栏的宿主导航浮层
 
 Desktop 主侧栏收起时，宿主在主聊天顶栏左侧展示搜索、后退、前进与展开按钮。WebClient 的 Agent TopNav 消费独立只读布局桥，为宿主传来的占宽预留空间；普通聊天正文、Composer、Run transport 与 Router 不因该布局更新而重新挂载或导航。

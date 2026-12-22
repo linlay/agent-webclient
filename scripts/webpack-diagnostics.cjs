@@ -57,6 +57,33 @@ function rotateLocalBuilds(root, build) {
   }
 }
 
+// Use final hashed filenames for both the host's allowlist and the page's local filter.
+function emitDesktopInventory(compilation, buildId) {
+  const html = compilation.getAsset('index.html');
+  if (!html) return;
+  const files = compilation.getAssets().map(asset => asset.name)
+    .filter(name => name.startsWith('js/') && name.endsWith('.js')).sort();
+  if (!files.length || files.length > 4096 ||
+      files.some(file => !/^js\/(?:main\.[0-9a-f]{8}|\d{1,10}\.[0-9a-f]{8}\.chunk)\.js$/.test(file))) {
+    throw new Error('Invalid Desktop script inventory');
+  }
+  // Webpack may replace the content hash after creating the private map.
+  for (const file of files) {
+    const map = compilation.getAsset('../diagnostics/' + buildId + '/' + file + '.map');
+    if (!map) continue;
+    const data = JSON.parse(map.source.source().toString());
+    if (data.file === file) continue;
+    data.file = file;
+    compilation.updateAsset(map.name, new webpack.sources.RawSource(JSON.stringify(data)));
+  }
+  const inventory = JSON.stringify({ buildId, files });
+  const input = html.source.source().toString();
+  if (!input.includes('</head>')) throw new Error('Cannot embed Desktop script inventory');
+  const tag = '<script type="application/json" id="desktop-error-build">' + inventory + '</script>';
+  compilation.updateAsset('index.html', new webpack.sources.RawSource(input.replace('</head>', tag + '</head>')));
+  compilation.emitAsset('desktop-error-build.json', new webpack.sources.RawSource(inventory));
+}
+
 module.exports = function diagnosticPlugins(root, production) {
   let commit = 'unknown';
   try {
@@ -80,7 +107,12 @@ module.exports = function diagnosticPlugins(root, production) {
       new webpack.SourceMapDevToolPlugin({
         filename: `${directory}/[file].map`,
         append: false,
-        moduleFilenameTemplate: 'webpack://agent-webclient/[resource-path]',
+        noSources: true,
+        moduleFilenameTemplate: ({ absoluteResourcePath, hash }) => {
+          const file = path.relative(root, absoluteResourcePath).split(path.sep).join('/');
+          return 'webpack://agent-webclient/' + (file.startsWith('src/') ? file : 'vendor/' + hash);
+        },
+        fallbackModuleFilenameTemplate: 'webpack://agent-webclient/module/[hash]',
       }),
       {
         apply(compiler) {
@@ -101,11 +133,15 @@ module.exports = function diagnosticPlugins(root, production) {
               compilation.emitAsset(`${directory}/build.json`, new webpack.sources.RawSource(JSON.stringify(build, null, 2)));
             });
             compilation.hooks.processAssets.tap({ name: 'CheckBuildPaths', stage: webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT }, () => {
+              emitDesktopInventory(compilation, build.id);
               const buildUrl = pathToFileURL(root + path.sep).href;
               for (const { name, source } of compilation.getAssets()) {
-                if (name.startsWith('../') || !/\.(?:[cm]?js|css|html|json|svg)$/i.test(name)) continue;
+                if (name.startsWith('../')) continue;
+                if (/\.map$/i.test(name)) throw new Error('Unexpected public map: ' + name);
+                if (!/\.(?:[cm]?js|css|html|json|svg)$/i.test(name)) continue;
                 const text = source.source().toString();
-                if (text.includes(buildUrl) || /file:\/\/\/(?:Users|home|[a-z]:\/Users)\//i.test(text)) {
+                if (/^\s*\/\/[#@]\s*sourceMappingURL=/m.test(text)) throw new Error('Public source map reference: ' + name);
+                if (text.includes(buildUrl) || text.includes(root) || /file:\/\/\/(?:Users|home|[a-z]:\/Users)\//i.test(text)) {
                   throw new Error('Build machine file URL in public asset: ' + name);
                 }
               }

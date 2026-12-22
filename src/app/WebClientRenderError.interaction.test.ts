@@ -1,12 +1,56 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url":"http://127.0.0.1:11948/"}
+ */
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { WebClientRenderErrorBoundary, WebClientRenderErrorFallback } from "./WebClientRenderError";
+import { WebClientRenderErrorBoundary, WebClientRenderErrorFallback, WebClientRouteErrorPage } from "./WebClientRenderError";
+import { installRenderDiagnosticInteractions } from "@/shared/utils/renderDiagnostics";
+import { useRouteError } from "react-router-dom";
 import { copyText } from "@/shared/utils/copy";
 
 jest.mock("@/shared/utils/copy", () => ({ copyText: jest.fn() }));
-jest.mock("react-router-dom", () => ({ isRouteErrorResponse: () => false, useRouteError: () => null }));
+jest.mock("react-router-dom", () => ({ isRouteErrorResponse: () => false, useRouteError: jest.fn() }));
 jest.mock("@/shared/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+
+it("reports actual React and router boundaries once and leaves diagnostic details local", () => {
+  const id = "66666666-7777-4888-9999-000000000000";
+  Object.assign(globalThis, {
+    IS_REACT_ACT_ENVIRONMENT: true, __WEBCLIENT_BUILD__: { id },
+    __AGENT_WEBCLIENT_RUNTIME_CONFIG__: { DESKTOP_APP: true }, __DESKTOP_WEBVIEW_BRIDGE__: true,
+  });
+  const inventory = document.createElement("script");
+  inventory.type = "application/json";
+  inventory.id = "desktop-error-build";
+  inventory.textContent = JSON.stringify({ buildId: id, files: ["js/main.1234abcd.js"] });
+  document.head.append(inventory);
+  const receive = jest.fn();
+  window.addEventListener("zenmind:desktop-error", receive);
+  const stop = installRenderDiagnosticInteractions();
+  const logging = jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const root = createRoot(document.createElement("div"));
+  const error = new TypeError("private render details");
+  function Broken(): never { throw error; }
+  try {
+    window.dispatchEvent(new CustomEvent("zenmind:desktop-error-consent", { detail: true }));
+    act(() => root.render(React.createElement(WebClientRenderErrorBoundary, null, React.createElement(Broken))));
+    jest.mocked(useRouteError).mockReturnValue({ data: "private response" });
+    act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(WebClientRouteErrorPage))));
+    expect(receive.mock.calls.map(([event]) => JSON.parse(event.detail))).toEqual([
+      { schemaVersion: 1, webclientBuildId: id, kind: "render", errorType: "TypeError", frames: [] },
+      { schemaVersion: 1, webclientBuildId: id, kind: "route", errorType: "Error", frames: [] },
+    ]);
+  } finally {
+    act(() => root.unmount());
+    logging.mockRestore();
+    stop();
+    window.removeEventListener("zenmind:desktop-error", receive);
+    inventory.remove();
+    for (const key of ["__WEBCLIENT_BUILD__", "__AGENT_WEBCLIENT_RUNTIME_CONFIG__", "__DESKTOP_WEBVIEW_BRIDGE__"]) {
+      Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
 
 it("copies the displayed report and keeps it stable across success and failure feedback", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

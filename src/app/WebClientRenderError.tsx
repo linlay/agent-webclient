@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { copyText } from "@/shared/utils/copy";
+import { reportDesktopBoundaryError } from "@/shared/data/desktop/desktopErrors";
 import { createRenderDiagnosticReport } from "@/shared/utils/renderDiagnostics";
 import { isRouteErrorResponse, useRouteError } from "react-router-dom";
 import { useI18n } from "@/shared/i18n";
@@ -179,6 +180,7 @@ export class WebClientRenderErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: unknown, info: React.ErrorInfo): void {
+    reportDesktopBoundaryError("render", error);
     this.setState({ componentStack: info.componentStack || "" });
   }
 
@@ -207,5 +209,6 @@ export class WebClientRenderErrorBoundary extends React.Component<
 
 export const WebClientRouteErrorPage: React.FC = () => {
   const error = useRouteError();
+  useEffect(() => reportDesktopBoundaryError("route", error), [error]);
   return <WebClientRenderErrorFallback error={error} />;
 };
