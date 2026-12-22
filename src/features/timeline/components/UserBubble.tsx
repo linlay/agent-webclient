@@ -12,8 +12,9 @@ interface UserBubbleProps {
 
 const USER_BUBBLE_COLLAPSED_MAX_HEIGHT = 300;
 
+// Draw the dark edge inside the bubble so a theme switch preserves the scroll anchor.
 const USER_BUBBLE_CLASS_NAME =
-	"timeline-user-bubble tw:rounded-[14px_14px_4px_14px] tw:bg-accent tw:px-3.5 tw:py-2.5 tw:text-[var(--accent-on)] tw:shadow-[0_6px_16px_rgba(38,99,235,0.18)] tw:[html[data-theme=dark]_&]:border tw:[html[data-theme=dark]_&]:border-[color-mix(in_srgb,var(--accent-electric)_60%,transparent)]  tw:[html[data-theme=dark]_&]:shadow-[0_6px_18px_rgba(8,24,56,0.28)]";
+	"timeline-user-bubble tw:rounded-[14px_14px_4px_14px] tw:bg-accent tw:px-3.5 tw:py-2.5 tw:text-[var(--accent-on)] tw:shadow-[0_6px_16px_rgba(38,99,235,0.18)] tw:[html[data-theme=dark]_&]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent-electric)_60%,transparent),0_6px_18px_rgba(8,24,56,0.28)]";
 const USER_BUBBLE_COMMAND_CLASS_NAME =
 	"is-command tw:w-fit tw:max-w-[min(100%,720px)]";
 const USER_BUBBLE_TEXT_CLASS_NAME =

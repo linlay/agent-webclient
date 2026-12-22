@@ -1,0 +1,50 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  container-type: inline-size;
+}
+
+.scene canvas {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.frost {
+  top: 0;
+  border-radius: inherit;
+  /* Preserve contrast behind the expand icon and the add button. */
+  mask-image: radial-gradient(circle at 13px calc(100% - 22px), transparent 9px, #000 18px),
+    radial-gradient(circle at calc(100% - 13px) 13px, transparent 6px, #000 16px);
+  mask-composite: intersect;
+}
+
+/* Keep long placeholders and multi-line drafts clear of the illustration. */
+@container (max-width: 660px) {
+  .scene .frost {
+    mask-image: linear-gradient(to bottom, #000 4px, #0002 14px, #0002 calc(100% - 16px), #000 100%);
+    mask-composite: add;
+  }
+}
+
+.scene[data-writing="true"] .frost {
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .frost { transition: opacity 220ms ease; }
+}
+
+/* The new-chat greeting sits just above the middle of the composer. */
+.scene[data-new-chat="true"] canvas:first-child {
+  mask-image: radial-gradient(ellipse 164px 45px at 50% 8px, transparent 68%, #000 100%);
+}
+
+/* In an existing conversation keep particles close to the rim, below the last message. */
+.scene[data-new-chat="false"] canvas:first-child {
+  mask-image: linear-gradient(transparent 48px, #000 90px);
+}

@@ -6,6 +6,8 @@ import { locateSelectedTextReference } from "@/shared/data/desktop/selectedTextL
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
 import { FailedSubmissions } from "./FailedSubmissions";
+import { ComposerSeason } from "./ComposerSeason";
+import type { Season } from "../lib/seasonalArtwork";
 import { readComposerModel } from "../lib/composerModelSelection";
 import { mergeRunAccessLevel, resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
 import { readComposerAccessLevel, readComposerQueryAccessLevel, resolveComposerAccessScope } from "../lib/composerAccessLevel";
@@ -106,6 +108,7 @@ const presentationClasses = bindCssModuleClasses({ ...composerPresentation });
 
 
 interface ComposerAreaProps {
+  season?: Season;
   enableNewChatContext?: boolean;
   emptyInputMinRows?: number;
   inputMaxRows?: number;
@@ -128,6 +131,7 @@ const VOICE_HINT_CLASS =
 const EMPTY_AGENT_SKILLS: readonly AgentSkill[] = [];
 
 export const ComposerArea: React.FC<ComposerAreaProps> = ({
+  season,
   enableNewChatContext = false,
   emptyInputMinRows = 5,
   inputMaxRows = 10,
@@ -1234,6 +1238,9 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
                 data-file-drag-active={fileDropHighlight ? "true" : undefined}
                 {...fileDrop.handlers}
               >
+                {season && !isVoiceMode && !isFrontendActive && !conversationBlocking && !fileDropHighlight && (
+                  <ComposerSeason season={season} dark={state.themeMode === "dark"} length={inputValue.length} newChat={isBlankConversation} />
+                )}
                 {!fileDropSurfaceHost && fileDropHint}
                 <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
                   restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
