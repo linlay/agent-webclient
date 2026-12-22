@@ -3,7 +3,9 @@ import { message } from "antd";
 import {
   isRegistryEditableCategory,
   defaultRegistryFileName,
+  defaultRegistryFileStem,
   filterRegistryItems,
+  findRegistryFileConflict,
   normalizeToolToSummary,
   registryDetailFromSource,
   registryItemKey,
@@ -438,45 +440,89 @@ export function useRegistryConsoleRuntime() {
     [deleting, detail, isToolsTab, loadDetail, newDraft, t],
   );
 
-  const saveDraft = useCallback(async () => {
-    if (!detail || isToolsTab) return;
-    setSaving(true);
-    setError("");
-    try {
-      const response = await updateAdminSource({
-        target: {
-          type: "registry",
-          category: detail.category,
-          file: detail.file,
-        },
-        content: draft,
-        baseSha256: detail.sha256,
-      });
-      const refreshedResponse = await getAdminRegistries();
-      const refreshedItems = (refreshedResponse.data.items || []).filter(
-        (item) => isRegistryEditableCategory(item.category),
-      );
-      const refreshed = refreshedItems.find(
-        (item) =>
-          item.category === detail.category && item.file === detail.file,
-      );
-      const nextDetail = registryDetailFromSource(response.data, {
-        ...detail,
-        ...refreshed,
-      });
-      setDetail(nextDetail);
-      setDraft(nextDetail.content || draft);
-      setDirty(false);
-      setNewDraft(false);
-      setSelectedKey(registryItemKey(nextDetail));
-      setItems(refreshedItems);
-      message.success(t("registryConsole.message.savedWaiting"));
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : String(saveError));
-    } finally {
-      setSaving(false);
-    }
-  }, [detail, draft, isToolsTab, t]);
+  /**
+   * 保存当前草稿。`fileName` 只在新建草稿弹出的命名框里传入，用于决定落盘位置；
+   * 新建草稿没有基线 sha，不传 `baseSha256`，因此覆盖已有文件由后端直接原子写。
+   * 成功返回 null，失败返回错误文案（同时写入页面级 error）。
+   */
+  const saveDraft = useCallback(
+    async (fileName?: string): Promise<string | null> => {
+      if (!detail || isToolsTab) return null;
+      const targetFile = fileName || detail.file;
+      setSaving(true);
+      setError("");
+      try {
+        const response = await updateAdminSource({
+          target: {
+            type: "registry",
+            category: detail.category,
+            file: targetFile,
+          },
+          content: draft,
+          baseSha256: newDraft ? undefined : detail.sha256,
+        });
+        const refreshedResponse = await getAdminRegistries();
+        const refreshedItems = (refreshedResponse.data.items || []).filter(
+          (item) => isRegistryEditableCategory(item.category),
+        );
+        const refreshed = refreshedItems.find(
+          (item) =>
+            item.category === detail.category && item.file === targetFile,
+        );
+        const nextDetail = {
+          ...registryDetailFromSource(response.data, {
+            ...detail,
+            ...refreshed,
+          }),
+          file: targetFile,
+        };
+        setDetail(nextDetail);
+        setDraft(nextDetail.content || draft);
+        setDirty(false);
+        setNewDraft(false);
+        setSelectedKey(registryItemKey(nextDetail));
+        setItems(refreshedItems);
+        message.success(t("registryConsole.message.savedWaiting"));
+        return null;
+      } catch (saveError) {
+        const failure =
+          saveError instanceof Error ? saveError.message : String(saveError);
+        setError(failure);
+        return failure;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [detail, draft, isToolsTab, newDraft, t],
+  );
+
+  /**
+   * 点保存时重拉一次列表做权威重名判断；拉取失败时退回已加载的快照，
+   * 不因为一次列表请求失败就阻断保存。
+   */
+  const refreshFileNameConflict = useCallback(
+    async (stem: string): Promise<string> => {
+      if (!detail) return "";
+      try {
+        const response = await getAdminRegistries();
+        const nextItems = (response.data.items || []).filter((item) =>
+          isRegistryEditableCategory(item.category),
+        );
+        setItems(nextItems);
+        return findRegistryFileConflict(nextItems, detail.category, stem);
+      } catch {
+        return findRegistryFileConflict(items, detail.category, stem);
+      }
+    },
+    [detail, items],
+  );
+
+  /** 新建草稿命名框的默认主干：跟随草稿里的 key。 */
+  const defaultFileNameStem = useMemo(
+    () =>
+      detail ? defaultRegistryFileStem(draft, detail.key, detail.file) : "",
+    [detail, draft],
+  );
 
   const refreshCurrent = useCallback(() => {
     if (isToolsTab) void loadTools();
@@ -492,6 +538,7 @@ export function useRegistryConsoleRuntime() {
     activeCategory,
     categoryCounts,
     currentCategoryItems,
+    defaultFileNameStem,
     deleteItem,
     deleting,
     detail,
@@ -506,6 +553,7 @@ export function useRegistryConsoleRuntime() {
     newDraft,
     openItem,
     refreshCurrent,
+    refreshFileNameConflict,
     saveDraft,
     saving,
     searchText,

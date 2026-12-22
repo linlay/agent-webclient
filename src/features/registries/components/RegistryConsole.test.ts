@@ -5,9 +5,16 @@ import path from "node:path";
 import { RegistryConsole } from "@/features/registries/components/RegistryConsole";
 import { RegistryCapabilityIconTag } from "@/features/registries/components/RegistryListPane";
 import {
-  filterRegistryItems,
+  REGISTRY_FILE_EXTENSION,
   defaultRegistryFileName,
+  defaultRegistryFileStem,
+  filterRegistryItems,
+  findRegistryFileConflict,
   listItemOwnerLabel,
+  normalizeRegistryFileStem,
+  readDraftKey,
+  registryFileStem,
+  resolveRegistryFileName,
   normalizeToolToSummary,
   readToolKind,
   readToolSourceCategory,
@@ -30,7 +37,7 @@ import { I18nProvider, type Locale } from "@/shared/i18n";
 
 jest.mock("antd", () => {
   const React = require("react");
-  const Input = ({ prefix, suffix, ...props }: any) =>
+  const Input = ({ prefix, suffix, status: _status, ...props }: any) =>
     React.createElement(
       "div",
       { className: "mock-input" },
@@ -39,6 +46,18 @@ jest.mock("antd", () => {
       suffix,
     );
   Input.TextArea = (props: any) => React.createElement("textarea", props);
+  // 命名框用的是 <Modal> 组件，重名警告刻意不再叠一个 Modal.confirm。
+  const Modal = ({ open, title, children, footer }: any) =>
+    open
+      ? React.createElement(
+          "div",
+          { className: "mock-modal" },
+          title,
+          children,
+          footer,
+        )
+      : null;
+  Modal.confirm = jest.fn();
   return {
     Drawer: ({ open, children, rootClassName }: any) =>
       open
@@ -46,7 +65,7 @@ jest.mock("antd", () => {
         : null,
     Dropdown: ({ children }: any) => React.createElement(React.Fragment, null, children),
     Input,
-    Modal: { confirm: jest.fn() },
+    Modal,
     Spin: ({ children }: any) => React.createElement(React.Fragment, null, children),
     message: {
       info: jest.fn(),
@@ -322,6 +341,99 @@ describe("RegistryConsole", () => {
     expect(source).toContain("deleteAdminSource");
     expect(source).toContain("setDirty(true)");
     expect(source).toContain("window.confirm");
+  });
+
+  it("reads the draft key and normalizes the file name stem", () => {
+    expect(readDraftKey("key: th-minimax-m4\nname: Max M4\n")).toBe("th-minimax-m4");
+    expect(readDraftKey('key: "quoted key" # tail\n')).toBe("quoted key");
+    expect(readDraftKey("key: a#b # tail\n")).toBe("a#b");
+    expect(readDraftKey("name: x\n  key: indented\n")).toBe("");
+    expect(readDraftKey("key:\nname: x\n")).toBe("");
+    expect(readDraftKey("key: |\n  block\n")).toBe("");
+    expect(readDraftKey("key: [a, b]\n")).toBe("");
+
+    expect(normalizeRegistryFileStem("  foo  ")).toEqual({ ok: true, stem: "foo" });
+    expect(normalizeRegistryFileStem("foo.yml")).toEqual({ ok: true, stem: "foo" });
+    expect(normalizeRegistryFileStem("foo.YAML")).toEqual({ ok: true, stem: "foo" });
+    expect(normalizeRegistryFileStem("  ")).toEqual({ ok: false, reason: "empty" });
+    expect(normalizeRegistryFileStem(".yml")).toEqual({ ok: false, reason: "empty" });
+    for (const invalid of [".hidden", "a/b", "a\\b", "a..b", "a:b", 'a"b', "a|b", "a?"]) {
+      expect(normalizeRegistryFileStem(invalid)).toEqual({ ok: false, reason: "invalid" });
+    }
+
+    expect(registryFileStem("openai.yaml")).toBe("openai");
+    expect(defaultRegistryFileStem("key: from-draft\n")).toBe("from-draft");
+    expect(defaultRegistryFileStem("name: x\n", "detail-key", "new-model.yml")).toBe("detail-key");
+    expect(defaultRegistryFileStem("name: x\n", undefined, "new-model.yml")).toBe("new-model");
+    expect(defaultRegistryFileStem("key: a/b\n", "detail-key", "new-model.yml")).toBe("detail-key");
+    expect(defaultRegistryFileStem("name: x\n", undefined, undefined)).toBe("");
+  });
+
+  it("detects existing files by stem and keeps their extension on overwrite", () => {
+    const items = [
+      ...registryItems,
+      { category: "models" as const, file: "DeepSeek.yaml", status: "ready" as const },
+    ];
+
+    expect(findRegistryFileConflict(items, "models", "broken-model")).toBe("broken-model.yml");
+    expect(findRegistryFileConflict(items, "models", "deepseek")).toBe("DeepSeek.yaml");
+    expect(findRegistryFileConflict(items, "providers", "broken-model")).toBe("");
+    expect(findRegistryFileConflict(items, "models", "  ")).toBe("");
+
+    expect(resolveRegistryFileName("foo")).toBe(`foo${REGISTRY_FILE_EXTENSION}`);
+    expect(resolveRegistryFileName("foo", "bar.yaml")).toBe("foo.yaml");
+    expect(resolveRegistryFileName("foo", "bar")).toBe(`foo${REGISTRY_FILE_EXTENSION}`);
+  });
+
+  it("ships the new-file name dialog copy in both locales", () => {
+    for (const locale of ["zh-CN", "en-US"]) {
+      const source = fs.readFileSync(
+        path.join(process.cwd(), `src/shared/i18n/locales/${locale}.ts`),
+        "utf8",
+      );
+      for (const key of [
+        "title",
+        "label",
+        "hint",
+        "error.empty",
+        "error.invalid",
+        "conflict",
+        "overwrite",
+        "cancel",
+      ]) {
+        expect(source).toContain(`"registryConsole.nameDialog.${key}"`);
+      }
+    }
+  });
+
+  it("names new registry files through the console instead of saving directly", () => {
+    const runtime = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "src/features/registries/hooks/useRegistryConsoleRuntime.ts",
+      ),
+      "utf8",
+    );
+    const console = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "src/features/registries/components/RegistryConsole.tsx",
+      ),
+      "utf8",
+    );
+
+    expect(runtime).toContain("refreshFileNameConflict");
+    expect(runtime).toContain("defaultFileNameStem");
+    expect(runtime).toContain("findRegistryFileConflict");
+    expect(runtime).toContain("baseSha256: newDraft ? undefined : detail.sha256");
+    expect(console).toContain("handleSaveRequest");
+    expect(console).toContain("REGISTRY_FILE_EXTENSION");
+    expect(console).toContain("registryConsole.nameDialog.title");
+    expect(console).toContain("registryConsole.nameDialog.overwrite");
+    expect(console).toContain("registryConsole.nameDialog.conflict");
+    // 重名只内联警告，不叠第二个 Modal。
+    expect(console).not.toContain("onClick={() => void runtime.saveDraft()}");
+    expect(console).not.toContain("onSave={() => void runtime.saveDraft()}");
   });
 
   it("wires row actions and delete into the list pane and console", () => {

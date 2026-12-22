@@ -1243,6 +1243,16 @@ export const enUSMessages = {
   "registryConsole.tools.field.sourceCategory": "Source category",
   "registryConsole.tools.field.description": "Description",
   "registryConsole.list.count.tools": "Tools {count}",
+  "registryConsole.nameDialog.title": "Save as a new file",
+  "registryConsole.nameDialog.label": "File name",
+  "registryConsole.nameDialog.hint": "Will be saved to {path}",
+  "registryConsole.nameDialog.error.empty": "Enter a file name",
+  "registryConsole.nameDialog.error.invalid":
+    "File name cannot start with . or contain .. or / \\ : * ? \" < > |",
+  "registryConsole.nameDialog.conflict":
+    "{file} already exists. \"Overwrite\" replaces the existing file and cannot be undone.",
+  "registryConsole.nameDialog.overwrite": "Overwrite",
+  "registryConsole.nameDialog.cancel": "Cancel",
   "toolSource.platform": "Built-in",
   "toolSource.external": "External",
   "toolSource.mcp": "MCP",

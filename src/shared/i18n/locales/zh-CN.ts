@@ -1309,6 +1309,16 @@ export const zhCNMessages = {
   "registryConsole.tools.field.sourceCategory": "来源分类",
   "registryConsole.tools.field.description": "描述",
   "registryConsole.list.count.tools": "工具 {count} 个",
+  "registryConsole.nameDialog.title": "保存为新文件",
+  "registryConsole.nameDialog.label": "文件名",
+  "registryConsole.nameDialog.hint": "将保存到 {path}",
+  "registryConsole.nameDialog.error.empty": "请输入文件名",
+  "registryConsole.nameDialog.error.invalid":
+    "文件名不能以 . 开头，也不能包含 .. 或 / \\ : * ? \" < > |",
+  "registryConsole.nameDialog.conflict":
+    "{file} 已存在。点击「覆盖保存」会直接替换原文件，且无法恢复。",
+  "registryConsole.nameDialog.overwrite": "覆盖保存",
+  "registryConsole.nameDialog.cancel": "取消",
   "toolSource.platform": "内置",
   "toolSource.external": "外部",
   "toolSource.mcp": "MCP",
