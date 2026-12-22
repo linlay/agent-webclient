@@ -32,7 +32,7 @@ it("reports actual React and router boundaries once and leaves diagnostic detail
   const error = new TypeError("private render details");
   function Broken(): never { throw error; }
   try {
-    window.dispatchEvent(new CustomEvent("zenmind:desktop-error-consent", { detail: true }));
+    window.dispatchEvent(new CustomEvent("zenmind:desktop-error-collection", { detail: true }));
     act(() => root.render(React.createElement(WebClientRenderErrorBoundary, null, React.createElement(Broken))));
     jest.mocked(useRouteError).mockReturnValue({ data: "private response" });
     act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(WebClientRouteErrorPage))));

@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:bb8fd877997f3d498e9c1098613f02027f5103d164016d8a310c77608a6ec2b9
+// sha256:9ebcd14a7aead4e6a46331fa9e7cc09709de3f120ff5adfd1d5c02adbf5ba485
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -15,9 +15,9 @@ export const AGENT_WEBCLIENT_PLATFORM_FRAME_PORT_GLOBAL =
   "__AGENT_WEBCLIENT_PLATFORM_FRAME_PORT__" as const;
 export const AGENT_WEBCLIENT_WORKPANEL_BRIDGE_GLOBAL =
   "__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__" as const;
-// DOM events carry only readiness, boolean consent and a JSON-encoded report.
+// DOM events carry only readiness, a boolean collection flag and a JSON-encoded report.
 export const AGENT_WEBCLIENT_ERROR_READY_EVENT = "zenmind:desktop-error-ready";
-export const AGENT_WEBCLIENT_ERROR_CONSENT_EVENT = "zenmind:desktop-error-consent";
+export const AGENT_WEBCLIENT_ERROR_COLLECTION_EVENT = "zenmind:desktop-error-collection";
 export const AGENT_WEBCLIENT_ERROR_EVENT = "zenmind:desktop-error";
 export const AGENT_WEBCLIENT_ERROR_ACTIONS = ["navigate", "render", "send-message", "request"] as const;
 export const AGENT_WEBCLIENT_ERROR_MAX_ITEMS = 20;

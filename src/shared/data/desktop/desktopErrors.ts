@@ -1,5 +1,5 @@
 import {
-  AGENT_WEBCLIENT_ERROR_CONSENT_EVENT, AGENT_WEBCLIENT_ERROR_EVENT, AGENT_WEBCLIENT_ERROR_READY_EVENT,
+  AGENT_WEBCLIENT_ERROR_COLLECTION_EVENT, AGENT_WEBCLIENT_ERROR_EVENT, AGENT_WEBCLIENT_ERROR_READY_EVENT,
   AGENT_WEBCLIENT_ERROR_MAX_ITEMS, type AgentWebclientErrorAction, type AgentWebclientErrorReport,
 } from "@/shared/contracts/generated/agentWebclientBridge";
 import { hasDesktopHostBridge } from "./desktopHostBridge";
@@ -60,7 +60,7 @@ function scriptFrames(files: Set<string>, stack?: string, event?: ErrorEvent): F
 let capture: ((kind: Kind, value: unknown, event?: ErrorEvent) => void) | undefined;
 const breadcrumbs: AgentWebclientErrorAction[] = [];
 
-// Never read back the richer local history: it can include routes and pre-consent events.
+// Never read back the richer local history: it can include routes and pre-collection events.
 export function recordDesktopAction(kind: "interaction" | "event", name: string): void {
   if (!capture) return;
   let action: AgentWebclientErrorAction;
@@ -121,8 +121,10 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
     window.removeEventListener("error", onError);
     window.removeEventListener("unhandledrejection", onRejection);
   }
-  function consent(event: Event) {
+  function collection(event: Event) {
     if ((event as CustomEvent).detail !== true || !embedded()) return disable();
+    // A new notification can mark an account change on the same page.
+    breadcrumbs.length = 0;
     if (capture === report) return;
     capture = report;
     window.addEventListener("error", onError);
@@ -137,7 +139,7 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
   const onActive = (event: Event) => {
     if ((event as CustomEvent<DesktopLiveSurfaceActiveEventDetail>).detail?.active === true) ready();
   };
-  window.addEventListener(AGENT_WEBCLIENT_ERROR_CONSENT_EVENT, consent);
+  window.addEventListener(AGENT_WEBCLIENT_ERROR_COLLECTION_EVENT, collection);
   window.addEventListener("pageshow", onShow);
   window.addEventListener("pagehide", disable);
   window.addEventListener(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, onActive);
@@ -146,7 +148,7 @@ export function installDesktopErrors(webclientBuildId: string): () => void {
   ready();
   return () => {
     disable();
-    window.removeEventListener(AGENT_WEBCLIENT_ERROR_CONSENT_EVENT, consent);
+    window.removeEventListener(AGENT_WEBCLIENT_ERROR_COLLECTION_EVENT, collection);
     window.removeEventListener("pageshow", onShow);
     window.removeEventListener("pagehide", disable);
     window.removeEventListener(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, onActive);

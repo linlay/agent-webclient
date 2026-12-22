@@ -21,7 +21,7 @@ const desktopMirrorPath = configuredDesktopMirror
 
 const normalizeContractText = (value) => value.replace(/\r\n/gu, "\n");
 const vendored = normalizeContractText(fs.readFileSync(vendoredPath, "utf8"));
-const expectedMirrorHash = "434f49b3d421cb86829dc5d1463d87ef78aed6228e851b48675392dccd958055";
+const expectedMirrorHash = "427e68c60ad8f50abbcd594fde0591d2bf081af7bd3507afeaa4d16440f07dfa";
 const actualHash = crypto.createHash("sha256").update(vendored).digest("hex");
 
 if (actualHash !== expectedMirrorHash) {

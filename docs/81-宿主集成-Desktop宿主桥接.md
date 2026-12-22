@@ -2,7 +2,7 @@
 
 ## 内嵌页面异常
 
-仅正式构建的 Desktop 顶层 WebView 在本机 `http://127.0.0.1:<端口>` 且检测到宿主桥时接入。页面初始化、从缓存恢复、重新可见、解除冻结或 Desktop 再次激活页面时，先关闭采集，再向 `window` 发送 `zenmind:desktop-error-ready`。宿主通过 `zenmind:desktop-error-consent` 返回或更新授权，只有 `CustomEvent.detail === true` 才启用采集。撤销或离开页面时移除全局异常监听。页面不保存用户选择，也不补报授权前的异常。
+仅正式构建的 Desktop 顶层 WebView 在本机 `http://127.0.0.1:<端口>` 且检测到宿主桥时接入。页面初始化、从缓存恢复、重新可见、解除冻结或 Desktop 再次激活页面时，先关闭采集，再向 `window` 发送 `zenmind:desktop-error-ready`。宿主通过 `zenmind:desktop-error-collection` 通知采集状态，仅 `CustomEvent.detail === true` 时启用。新通知清空本次操作记录，停用或离开时移除监听。登录变化由宿主处理。异常协议不接受页面指定账号，只有隔离的预加载脚本能随 IPC 转交宿主下发的随机会话标识。
 
 React 错误边界、路由错误页、脚本错误和未处理的 Promise 拒绝分别使用 `render`、`route`、`error`、`unhandledrejection`。页面通过 `zenmind:desktop-error` 的 `detail` 传递 JSON 字符串，字段包括 `schemaVersion: 1`、`webclientBuildId`、`kind`、`errorType`、`frames` 和可选的 `breadcrumbs`。每个位置只含相对文件名、从 1 开始的行号和列号，最多保留 20 个。无法确认脚本归属的全局错误不转发。取消操作和同一异常对象的重复回调会被忽略。原消息、组件栈、路由和复制报告仅供本地诊断。
 

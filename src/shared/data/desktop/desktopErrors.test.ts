@@ -12,7 +12,7 @@ const chunk = "js/10056.0be8ee7d.chunk.js";
 const origin = window.location.origin;
 const ready = jest.fn();
 const received = jest.fn();
-const consent = (detail: unknown) => window.dispatchEvent(new CustomEvent("zenmind:desktop-error-consent", { detail }));
+const collection = (detail: unknown) => window.dispatchEvent(new CustomEvent("zenmind:desktop-error-collection", { detail }));
 const rejection = (reason: unknown) => window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
 const host = window as Window & { __DESKTOP_WEBVIEW_BRIDGE__?: boolean };
 let stop: (() => void) | undefined;
@@ -58,35 +58,35 @@ it.each(["browser", "standalone", "wrong build", "invalid file"])("does not conn
   if (mode === "invalid file") document.getElementById("desktop-error-build")!.textContent =
     JSON.stringify({ buildId: webclientBuildId, files: ["../" + main] });
   stop = installRenderDiagnosticInteractions();
-  consent(true);
+  collection(true);
   reportDesktopBoundaryError("render", new Error("secret"));
   expect(ready).not.toHaveBeenCalled();
   expect(received).not.toHaveBeenCalled();
 });
 
-it("starts disabled and refuses to read errors before consent, after revocation or after cleanup", () => {
+it("starts disabled and refuses to read errors before collection, after disabling or after cleanup", () => {
   const read = jest.fn(() => "secret");
   const error = Object.defineProperty(new Error(), "stack", { get: read });
   stop = installRenderDiagnosticInteractions();
   expect(ready).toHaveBeenCalledTimes(1);
   for (const state of [undefined, "true", 1, true, false]) {
-    if (state !== undefined) consent(state);
+    if (state !== undefined) collection(state);
     if (state !== true) {
       reportDesktopBoundaryError("route", error);
       rejection(error);
     }
   }
   stop();
-  consent(true);
+  collection(true);
   reportDesktopBoundaryError("render", error);
   expect(read).not.toHaveBeenCalled();
   expect(received).not.toHaveBeenCalled();
 });
 
-it("shares only fixed actions from the current consent period, never local routes or input", () => {
+it("shares only fixed actions from the current collection period, never local routes or input", () => {
   stop = installRenderDiagnosticInteractions();
   recordRenderBreadcrumb("event", "content.start");
-  consent(true);
+  collection(true);
   recordRenderBreadcrumb("interaction", "input");
   recordRenderBreadcrumb("event", "request.query.secret");
   recordRenderBreadcrumb("interaction", "a");
@@ -96,9 +96,14 @@ it("shares only fixed actions from the current consent period, never local route
   reportDesktopBoundaryError("render", new Error("private"));
   expect(payload().breadcrumbs).toEqual(["navigate", "send-message", "request", "render"]);
   received.mockClear();
-  consent(false);
+  recordRenderBreadcrumb("event", "request.query");
+  collection(true);
+  reportDesktopBoundaryError("render", new Error("next account"));
+  expect(payload()).not.toHaveProperty("breadcrumbs");
+  received.mockClear();
+  collection(false);
   recordRenderBreadcrumb("event", "request.steer");
-  consent(true);
+  collection(true);
   reportDesktopBoundaryError("render", new Error("secret"));
   expect(payload()).not.toHaveProperty("breadcrumbs");
   received.mockClear();
@@ -108,26 +113,26 @@ it("shares only fixed actions from the current consent period, never local route
   expect(payload().breadcrumbs).toEqual([...Array(19).fill("request"), "navigate"]);
 });
 
-it("requires fresh consent on restore, visibility, resume and Desktop surface activation", () => {
+it("requires fresh collection on restore, visibility, resume and Desktop surface activation", () => {
   stop = installRenderDiagnosticInteractions();
-  consent(true);
+  collection(true);
   window.dispatchEvent(new Event("pagehide"));
   reportDesktopBoundaryError("route", {});
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   document.dispatchEvent(new Event("resume"));
   document.dispatchEvent(new Event("visibilitychange"));
-  consent(true);
+  collection(true);
   window.dispatchEvent(new CustomEvent(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, { detail: { active: true } }));
   reportDesktopBoundaryError("route", {});
   expect(ready).toHaveBeenCalledTimes(5);
   expect(received).not.toHaveBeenCalled();
-  consent(true);
+  collection(true);
   reportDesktopBoundaryError("route", { name: "RangeError", stack: "secret", data: { message: "private" } });
   expect(payload()).toEqual({ schemaVersion: 1, webclientBuildId, kind: "route", errorType: "Error", frames: [] });
 });
 
 it("accepts a synchronous ready reply, keeps only known positions and deduplicates across callbacks", () => {
-  ready.mockImplementationOnce(() => consent(true));
+  ready.mockImplementationOnce(() => collection(true));
   stop = installRenderDiagnosticInteractions();
   const error = new TypeError("private");
   error.stack = [
@@ -152,7 +157,7 @@ it("accepts a synchronous ready reply, keeps only known positions and deduplicat
 
 it("only falls back to current-build ErrorEvent filenames with one-based coordinates", () => {
   stop = installRenderDiagnosticInteractions();
-  consent(true);
+  collection(true);
   const filename = origin + "/" + main + "?token=secret";
   for (const colno of [0, 2147483648, 2]) {
     window.dispatchEvent(new ErrorEvent("error", { filename, lineno: 1, colno, message: "private" }));
@@ -165,7 +170,7 @@ it("only falls back to current-build ErrorEvent filenames with one-based coordin
 
 it("ignores cancellations, throwing accessors and external faults and bounds rejection frames", () => {
   stop = installRenderDiagnosticInteractions();
-  consent(true);
+  collection(true);
   const stack = `    at ${origin}/${chunk}:1:4\n`.repeat(40);
   rejection(Object.assign(new Error(), { name: "AbortError", stack }));
   rejection(Object.defineProperty(new Error(), "stack", { get() { throw new Error("private"); } }));
