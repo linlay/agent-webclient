@@ -1,4 +1,4 @@
-import type { AIUsageStats } from "@/shared/contracts/agentEvents";
+import { AIContextEventTypeEnum, type AIUsageStats } from "@/shared/contracts/agentEvents";
 import {
   buildUsageMetrics,
   hasUsageControlContent,
@@ -100,11 +100,17 @@ describe("buildUsageMetrics percent projection", () => {
 });
 
 describe("hasUsageControlContent", () => {
-  it("requires a snapshot, compact usage, or an active run", () => {
+  it("requires a snapshot, current chat compaction records, or an active run", () => {
     expect(hasUsageControlContent({})).toBe(false);
-    expect(hasUsageControlContent({ usageSnapshot: null, compactUsage: null, running: false })).toBe(false);
+    expect(hasUsageControlContent({ usageSnapshot: null, running: false })).toBe(false);
     expect(hasUsageControlContent({ running: true })).toBe(true);
-    expect(hasUsageControlContent({ compactUsage: { totalTokens: 10 } })).toBe(true);
+    const events = [{ type: AIContextEventTypeEnum.CompactComplete, chatId: "chat_1", compactionUsage: { totalTokens: 10 } }];
+    expect(hasUsageControlContent({ events, chatId: "chat_2" })).toBe(false);
+    expect(hasUsageControlContent({ events, chatId: "chat_1" })).toBe(true);
+    expect(hasUsageControlContent({
+      chatId: "chat_1",
+      events: [{ type: AIContextEventTypeEnum.CompactStart, chatId: "chat_1" }],
+    })).toBe(true);
     expect(hasUsageControlContent({
       usageSnapshot: {
         type: "usage.snapshot",

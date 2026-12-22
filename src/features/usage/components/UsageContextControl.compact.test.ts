@@ -68,10 +68,13 @@ describe("shared compaction chooser", () => {
     jest.restoreAllMocks();
   });
 
-  const render = async (source: "usage" | "command") => {
+  const render = async (source: "usage" | "command", presentation: "popover" | "drawer" | "mobile" = "popover") => {
+    if (presentation === "mobile") container.classList.add("layout-mobile");
     await act(async () => root.render(React.createElement(I18nProvider, { locale: "en-US", persistLocale: false },
       React.createElement(ConfigProvider, { theme: { token: { motion: false } } },
-        React.createElement(AntdApp, null, React.createElement(source === "usage" ? UsageContextControl : CommandEntry)),
+        React.createElement(AntdApp, null, source === "usage"
+          ? React.createElement(UsageContextControl, { presentation })
+          : React.createElement(CommandEntry)),
       ),
     )));
   };
@@ -85,6 +88,8 @@ describe("shared compaction chooser", () => {
     await click(source === "usage" ? '[aria-label="Compact"]' : "button");
   };
 
+  const historyButton = () => [...document.querySelectorAll("button")].find(el => el.textContent?.includes("Compaction history"))!;
+
   it("opens the recorded stages without submitting a compact request or requiring usage", async () => {
     mockState.usageSnapshot = null;
     mockState.events = [
@@ -95,15 +100,51 @@ describe("shared compaction chooser", () => {
       { type: CompactType.CompactComplete, chatId: "other", compactId: "foreign", currentTokens: 999 },
     ];
     await render("usage");
-    const button = [...document.querySelectorAll("button")].find(el => el.textContent?.includes("Compaction history"))!;
-    expect(button.getAttribute("aria-expanded")).toBe("false");
+    const button = historyButton();
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.hasAttribute("aria-expanded")).toBe(false);
+    expect(button.textContent).toContain("2");
+    expect(document.querySelector(".ant-modal")).toBeNull();
     await act(async () => button.click());
-    const rows = document.getElementById(button.getAttribute("aria-controls")!)!.querySelectorAll("li");
+    expect(mockDispatch).toHaveBeenCalledWith({ type: "SET_USAGE_POPOVER_OPEN", open: false });
+    expect(document.querySelector(".usage-popover ol")).toBeNull();
+    const rows = document.querySelectorAll('.ant-modal[role="dialog"] ol li');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain("Summary timeout");
     expect(rows[1].textContent).toContain("75.00% (54,000 tokens)");
     expect(rows[1].textContent).toContain("18,000 tokens");
     expect(rows[1].textContent).toContain("Automatic");
+    expect(rows[1].textContent).not.toContain("Summary generation used");
+    await click(".ant-modal-close");
+    await act(async () => jest.runOnlyPendingTimersAsync());
+    expect(document.querySelector(".ant-modal")).toBeNull();
+    expect(mockSubmitCompact).not.toHaveBeenCalled();
+  });
+
+  it.each(["popover", "drawer", "mobile"] as const)("keeps long history independent of the %s and scoped to the current chat", async presentation => {
+    mockState.events = Array.from({ length: 60 }, (_, index) => ({
+      type: CompactType.CompactComplete,
+      chatId: "chat-1",
+      compactId: String(index),
+      level: "summary",
+      compactionUsage: { totalTokens: 1000 + index },
+    }));
+    await render("usage", presentation);
+    expect(document.querySelectorAll(".usage-popover-section")).toHaveLength(3);
+    expect(document.body.textContent).not.toContain("Summary generation used");
+    expect(historyButton().textContent).toContain("60");
+    await act(async () => historyButton().click());
+    mockState.usagePopoverOpen = false;
+    await render("usage", presentation);
+    await act(async () => jest.runOnlyPendingTimersAsync());
+    const rows = document.querySelectorAll(".ant-modal ol li");
+    expect(rows).toHaveLength(60);
+    expect(rows[0].textContent).toContain("Summary generation used 1,059 tokens");
+    expect(rows[59].textContent).toContain("Summary generation used 1,000 tokens");
+    mockState.chatId = "chat-2";
+    mockState.events = [{ type: CompactType.CompactStart, chatId: "chat-2" }];
+    await render("usage", presentation);
+    expect(document.querySelector(".ant-modal")).toBeNull();
     expect(mockSubmitCompact).not.toHaveBeenCalled();
   });
 

@@ -1,9 +1,5 @@
 import type { AgentEvent, AIContextCompactEvent } from "@/shared/contracts/agentEvents";
-
-export function isChatCompactEvent(event: AgentEvent, chatId: string): event is AIContextCompactEvent {
-  return Boolean(chatId) && (!event.chatId || event.chatId === chatId)
-    && (event.type === "compact.start" || event.type === "compact.complete" || event.type === "compact.failed");
-}
+import { isChatCompactEvent } from "@/features/runs/lib/contextCompact";
 
 export function collectCompactHistory(events: readonly AgentEvent[], chatId: string) {
   const stages = new Map<string, AIContextCompactEvent>();
@@ -22,6 +18,7 @@ export function collectCompactHistory(events: readonly AgentEvent[], chatId: str
       scope: event.scope ?? previous?.scope,
       estimatedTokens: event.estimatedTokens ?? previous?.estimatedTokens,
       currentTokens: event.currentTokens ?? previous?.currentTokens,
+      compactionUsage: event.compactionUsage ?? previous?.compactionUsage,
       error: event.error ?? previous?.error,
       detail: event.detail ?? previous?.detail,
     });

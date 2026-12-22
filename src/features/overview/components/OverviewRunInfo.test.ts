@@ -82,7 +82,9 @@ describe("overview run disclosure", () => {
     expect(completed).toContain("Completed");
   });
 
-  it("shows chat compression records in Overview without opening Run information", async () => {
+  it("opens compaction history in a separate dialog from Overview", async () => {
+    const getComputedStyle = window.getComputedStyle;
+    const styleSpy = jest.spyOn(window, "getComputedStyle").mockImplementation(element => getComputedStyle(element));
     const state = createInitialState();
     state.chatId = initialInfo.chatId;
     state.events = [{ type: CompactType.CompactComplete, chatId: state.chatId, scope: "history",
@@ -91,8 +93,11 @@ describe("overview run disclosure", () => {
       React.createElement(OverviewContentView, { state, runInfo: initialInfo }),
     )));
     const button = [...container.querySelectorAll("button")].find(el => el.textContent?.includes("Compaction history"))!;
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     await act(async () => button.click());
-    const list = document.getElementById(button.getAttribute("aria-controls")!)!;
+    styleSpy.mockRestore();
+    expect(container.querySelector("ol")).toBeNull();
+    const list = document.querySelector('[role="dialog"] ol')!;
     expect(list.textContent).toContain("Manual");
     expect(list.textContent).toContain("250 tokens");
     expect(list.textContent).not.toContain("%");

@@ -1,6 +1,5 @@
-import type { AIUsageEstimatedCost, AIUsageSnapshotEvent, AIUsageStats } from "@/shared/contracts/agentEvents";
-import { isChatCompactEvent } from "./compactHistory";
-import type { AppState } from "@/app/state/AppContext";
+import type { AgentEvent, AIUsageEstimatedCost, AIUsageSnapshotEvent, AIUsageStats } from "@/shared/contracts/agentEvents";
+import { isChatCompactEvent } from "@/features/runs/lib/contextCompact";
 
 export interface UsageMetricPercent {
   label: string;
@@ -225,29 +224,18 @@ export function buildUsageMetrics(
   ];
 }
 
-export function resolveLatestCompactUsage(events: AppState["events"]): AIUsageStats | null {
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index] as Record<string, unknown>;
-    if (event.type !== "compact.complete") continue;
-    const usage = event.compactionUsage;
-    return usage && typeof usage === "object" ? usage as AIUsageStats : null;
-  }
-  return null;
-}
-
 /**
- * 头部用量入口只在有内容可展示时出现（用量快照、压缩用量或运行中）。
+ * 头部用量入口只在有内容可展示时出现（用量快照、当前对话压缩记录或运行中）。
  * 桌面与手机端都把入口渲染在标题区，由 `UsageContextControl` 用本函数自行隐藏。
  */
 export function hasUsageControlContent(input: {
   usageSnapshot?: AIUsageSnapshotEvent | null;
-  compactUsage?: AIUsageStats | null;
   chatId?: string;
-  events?: AppState["events"];
+  events?: readonly AgentEvent[];
   running?: boolean;
 }): boolean {
   const chatId = input.chatId || "";
-  return Boolean(input.usageSnapshot || input.compactUsage || input.running
+  return Boolean(input.usageSnapshot || input.running
     || input.events?.some(event => isChatCompactEvent(event, chatId)));
 }
 

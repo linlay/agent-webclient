@@ -7,7 +7,6 @@ import {
   useOptionalAppContext,
 } from "@/app/state/AppContext";
 import type {
-  AIUsageEstimatedCost,
   AIUsageSnapshotEvent,
   AIUsageStats,
 } from "@/shared/contracts/agentEvents";
@@ -38,14 +37,13 @@ import {
   resolveContextPercent,
   resolveDisplayTotal,
   resolveFirstTokenLatency,
-  resolveLatestCompactUsage,
   resolveOutputTokensPerSecond,
   readUsageNumber,
   type UsageHeaderStat,
   type UsageMetric,
 } from "@/features/usage/lib/usageMetrics";
 import styles from "./UsageContextControl.module.css";
-import { CompactHistory } from "./CompactHistory";
+import { useCompactHistory } from "./CompactHistory";
 import { UsageStackedMetrics } from "./UsageStackedMetrics";
 import {
   canSubmitCompact,
@@ -407,10 +405,8 @@ export const UsageContextControl: React.FC<{
   const isMainChatRunning = Boolean(mainChatRuntime?.running);
   const currentWorker = resolveCurrentWorkerSummary(state);
   const usageSnapshot = state.usageSnapshot;
-  const compactUsage = resolveLatestCompactUsage(state.events);
   const showUsageControl = hasUsageControlContent({
     usageSnapshot,
-    compactUsage,
     events: state.events,
     chatId: state.chatId,
     running: isMainChatRunning,
@@ -503,6 +499,15 @@ export const UsageContextControl: React.FC<{
   const handleCloseUsagePopover = React.useCallback(() => {
     dispatch({ type: "SET_USAGE_POPOVER_OPEN", open: false });
   }, [dispatch]);
+
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const history = useCompactHistory({
+    chatId: state.chatId,
+    events: state.events,
+    triggerVisible: state.usagePopoverOpen,
+    onOpen: handleCloseUsagePopover,
+    afterClose: () => triggerRef.current?.focus(),
+  });
 
   const openCompactChooser = useCompactChooser(submitCompactCommand);
   const handleOpenCompactChooser = React.useCallback(() => {
@@ -621,7 +626,7 @@ export const UsageContextControl: React.FC<{
         </Flex>
       </Flex>
       {mobile && contextWindow}
-      <CompactHistory key={state.chatId} chatId={state.chatId} events={state.events} />
+      {history.trigger}
       <UsageSection
         title={t("topNav.usage.section.current")}
         metrics={buildUsageMetrics(t, usageSnapshot?.usage?.current)}
@@ -667,21 +672,12 @@ export const UsageContextControl: React.FC<{
           />
         }
       />
-      {compactUsage ? (
-        <UsageSection
-          title={t("topNav.usage.section.compact")}
-          metrics={buildUsageMetrics(t, compactUsage)}
-          stats={compactUsage}
-          variant={metricVariant}
-          mobile={mobile}
-          aside={<UsageCallCounts t={t} stats={compactUsage} />}
-        />
-      ) : null}
     </div>
   );
 
   const triggerButton = (
     <UiButton
+      ref={triggerRef}
       className={USAGE_TRIGGER_CLASS}
       variant="ghost"
       size="sm"
@@ -728,21 +724,25 @@ export const UsageContextControl: React.FC<{
         >
           {detailContent}
         </Drawer>
+        {history.dialog}
       </>
     );
   }
 
   return (
-    <Popover
-      open={state.usagePopoverOpen}
-      trigger="click"
-      placement={placement ?? (isCompactViewport ? "bottom" : "bottomRight")}
-      arrow={false}
-      classNames={{ root: USAGE_POPOVER_ROOT_CLASS }}
-      onOpenChange={handleUsagePopoverOpenChange}
-      content={detailContent}
-    >
-      {triggerButton}
-    </Popover>
+    <>
+      <Popover
+        open={state.usagePopoverOpen}
+        trigger="click"
+        placement={placement ?? (isCompactViewport ? "bottom" : "bottomRight")}
+        arrow={false}
+        classNames={{ root: USAGE_POPOVER_ROOT_CLASS }}
+        onOpenChange={handleUsagePopoverOpenChange}
+        content={detailContent}
+      >
+        {triggerButton}
+      </Popover>
+      {history.dialog}
+    </>
   );
 };

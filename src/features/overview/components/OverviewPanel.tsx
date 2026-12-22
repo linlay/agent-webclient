@@ -13,7 +13,7 @@ import { buildPlanSummaryView } from "@/features/plan/lib/planSummary";
 import { Collapse, Flex, Tooltip, Typography } from "antd";
 import { FileIcon } from "@/shared/components/file-icon";
 import { TextCountUp } from "@/shared/components/text-count-up";
-import { CompactHistory } from "@/features/usage/components/CompactHistory";
+import { useCompactHistory } from "@/features/usage/components/CompactHistory";
 import { OverviewRunInfoSection } from "./OverviewRunInfo";
 import {
   buildOverviewRunInfo,
@@ -345,6 +345,7 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
 }) => {
   const openTarget = useOpenTarget();
   const { t } = useI18n();
+  const history = useCompactHistory({ chatId: state.chatId, events: state.events });
   const [fileChangeAnimation, setFileChangeAnimation] = React.useState<{
     version: number;
     paths: Set<string>;
@@ -892,7 +893,8 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
         info={runInfo}
         hasContent={overviewSections.some((section) => section.hasData)}
       />
-      <CompactHistory key={`compact-${state.chatId}`} chatId={state.chatId} events={state.events} />
+      {history.trigger}
+      {history.dialog}
       {overviewSections
         .filter((section) => section.hasData)
         .map((section) => (
