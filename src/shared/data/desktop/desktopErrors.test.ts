@@ -9,6 +9,7 @@ import { reportDesktopBoundaryError } from "./desktopErrors";
 const webclientBuildId = "66666666-7777-4888-9999-000000000000";
 const main = "js/main.1234abcd.js";
 const chunk = "js/10056.0be8ee7d.chunk.js";
+const inventory = { buildId: webclientBuildId, files: [main, chunk] };
 const origin = window.location.origin;
 const ready = jest.fn();
 const received = jest.fn();
@@ -32,11 +33,6 @@ beforeEach(() => {
     __AGENT_WEBCLIENT_RUNTIME_CONFIG__: { DESKTOP_APP: true },
   });
   host.__DESKTOP_WEBVIEW_BRIDGE__ = true;
-  const tag = document.createElement("script");
-  tag.type = "application/json";
-  tag.id = "desktop-error-build";
-  tag.textContent = JSON.stringify({ buildId: webclientBuildId, files: [main, chunk] });
-  document.head.append(tag);
   window.addEventListener("zenmind:desktop-error-ready", ready);
   window.addEventListener("zenmind:desktop-error", received);
 });
@@ -45,20 +41,17 @@ afterEach(() => {
   stop?.();
   window.removeEventListener("zenmind:desktop-error-ready", ready);
   window.removeEventListener("zenmind:desktop-error", received);
-  document.getElementById("desktop-error-build")?.remove();
   delete host.__DESKTOP_WEBVIEW_BRIDGE__;
   Reflect.deleteProperty(globalThis, "__WEBCLIENT_BUILD__");
   Reflect.deleteProperty(globalThis, "__AGENT_WEBCLIENT_RUNTIME_CONFIG__");
 });
 
-it.each(["browser", "standalone", "wrong build", "invalid file"])("does not connect in %s mode", mode => {
+it.each(["browser", "standalone", "wrong build"])("does not connect in %s mode", mode => {
   if (mode === "browser") delete host.__DESKTOP_WEBVIEW_BRIDGE__;
   if (mode === "standalone") Object.assign(globalThis, { __AGENT_WEBCLIENT_RUNTIME_CONFIG__: {} });
   if (mode === "wrong build") Object.assign(globalThis, { __WEBCLIENT_BUILD__: { id: "unknown" } });
-  if (mode === "invalid file") document.getElementById("desktop-error-build")!.textContent =
-    JSON.stringify({ buildId: webclientBuildId, files: ["../" + main] });
   stop = installRenderDiagnosticInteractions();
-  collection(true);
+  collection(inventory);
   reportDesktopBoundaryError("render", new Error("secret"));
   expect(ready).not.toHaveBeenCalled();
   expect(received).not.toHaveBeenCalled();
@@ -69,15 +62,16 @@ it("starts disabled and refuses to read errors before collection, after disablin
   const error = Object.defineProperty(new Error(), "stack", { get: read });
   stop = installRenderDiagnosticInteractions();
   expect(ready).toHaveBeenCalledTimes(1);
-  for (const state of [undefined, "true", 1, true, false]) {
+  for (const state of [undefined, "true", 1, true, { ...inventory, buildId: "76666666-7777-4888-9999-000000000000" },
+    { ...inventory, files: ["../" + main] }, inventory, null]) {
     if (state !== undefined) collection(state);
-    if (state !== true) {
+    if (state !== inventory) {
       reportDesktopBoundaryError("route", error);
       rejection(error);
     }
   }
   stop();
-  collection(true);
+  collection(inventory);
   reportDesktopBoundaryError("render", error);
   expect(read).not.toHaveBeenCalled();
   expect(received).not.toHaveBeenCalled();
@@ -86,7 +80,7 @@ it("starts disabled and refuses to read errors before collection, after disablin
 it("shares only fixed actions from the current collection period, never local routes or input", () => {
   stop = installRenderDiagnosticInteractions();
   recordRenderBreadcrumb("event", "content.start");
-  collection(true);
+  collection(inventory);
   recordRenderBreadcrumb("interaction", "input");
   recordRenderBreadcrumb("event", "request.query.secret");
   recordRenderBreadcrumb("interaction", "a");
@@ -97,13 +91,13 @@ it("shares only fixed actions from the current collection period, never local ro
   expect(payload().breadcrumbs).toEqual(["navigate", "send-message", "request", "render"]);
   received.mockClear();
   recordRenderBreadcrumb("event", "request.query");
-  collection(true);
+  collection(inventory);
   reportDesktopBoundaryError("render", new Error("next account"));
   expect(payload()).not.toHaveProperty("breadcrumbs");
   received.mockClear();
-  collection(false);
+  collection(null);
   recordRenderBreadcrumb("event", "request.steer");
-  collection(true);
+  collection(inventory);
   reportDesktopBoundaryError("render", new Error("secret"));
   expect(payload()).not.toHaveProperty("breadcrumbs");
   received.mockClear();
@@ -115,24 +109,24 @@ it("shares only fixed actions from the current collection period, never local ro
 
 it("requires fresh collection on restore, visibility, resume and Desktop surface activation", () => {
   stop = installRenderDiagnosticInteractions();
-  collection(true);
+  collection(inventory);
   window.dispatchEvent(new Event("pagehide"));
   reportDesktopBoundaryError("route", {});
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   document.dispatchEvent(new Event("resume"));
   document.dispatchEvent(new Event("visibilitychange"));
-  collection(true);
+  collection(inventory);
   window.dispatchEvent(new CustomEvent(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, { detail: { active: true } }));
   reportDesktopBoundaryError("route", {});
   expect(ready).toHaveBeenCalledTimes(5);
   expect(received).not.toHaveBeenCalled();
-  collection(true);
+  collection(inventory);
   reportDesktopBoundaryError("route", { name: "RangeError", stack: "secret", data: { message: "private" } });
   expect(payload()).toEqual({ schemaVersion: 1, webclientBuildId, kind: "route", errorType: "Error", frames: [] });
 });
 
 it("accepts a synchronous ready reply, keeps only known positions and deduplicates across callbacks", () => {
-  ready.mockImplementationOnce(() => collection(true));
+  ready.mockImplementationOnce(() => collection(inventory));
   stop = installRenderDiagnosticInteractions();
   const error = new TypeError("private");
   error.stack = [
@@ -157,7 +151,7 @@ it("accepts a synchronous ready reply, keeps only known positions and deduplicat
 
 it("only falls back to current-build ErrorEvent filenames with one-based coordinates", () => {
   stop = installRenderDiagnosticInteractions();
-  collection(true);
+  collection(inventory);
   const filename = origin + "/" + main + "?token=secret";
   for (const colno of [0, 2147483648, 2]) {
     window.dispatchEvent(new ErrorEvent("error", { filename, lineno: 1, colno, message: "private" }));
@@ -170,7 +164,7 @@ it("only falls back to current-build ErrorEvent filenames with one-based coordin
 
 it("ignores cancellations, throwing accessors and external faults and bounds rejection frames", () => {
   stop = installRenderDiagnosticInteractions();
-  collection(true);
+  collection(inventory);
   const stack = `    at ${origin}/${chunk}:1:4\n`.repeat(40);
   rejection(Object.assign(new Error(), { name: "AbortError", stack }));
   rejection(Object.defineProperty(new Error(), "stack", { get() { throw new Error("private"); } }));

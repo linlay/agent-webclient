@@ -60,7 +60,7 @@ test("the public inventory, executed script and private maps describe the same r
   const { buildId: id, files } = JSON.parse(inventory);
   assert.deepEqual(JSON.parse(inventory), { buildId: id, files: readdirSync(join(dist, "js")).map(s => "js/" + s).sort() });
   assert.equal(files.length, 2);
-  assert.ok(readFileSync(join(dist, "index.html"), "utf8").includes('id="desktop-error-build">' + inventory + '</script>'));
+  assert.doesNotMatch(readFileSync(join(dist, "index.html"), "utf8"), /desktop-error-build/);
   assert.ok(!readdirSync(dist, { recursive: true }).some(file => /\.map$|^manifest\.json$|^build\.json$/.test(file)));
   const read = file => readFileSync(join(archive, id, file));
   const info = JSON.parse(read("build.json"));

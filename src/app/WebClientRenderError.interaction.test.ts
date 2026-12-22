@@ -19,11 +19,6 @@ it("reports actual React and router boundaries once and leaves diagnostic detail
     IS_REACT_ACT_ENVIRONMENT: true, __WEBCLIENT_BUILD__: { id },
     __AGENT_WEBCLIENT_RUNTIME_CONFIG__: { DESKTOP_APP: true }, __DESKTOP_WEBVIEW_BRIDGE__: true,
   });
-  const inventory = document.createElement("script");
-  inventory.type = "application/json";
-  inventory.id = "desktop-error-build";
-  inventory.textContent = JSON.stringify({ buildId: id, files: ["js/main.1234abcd.js"] });
-  document.head.append(inventory);
   const receive = jest.fn();
   window.addEventListener("zenmind:desktop-error", receive);
   const stop = installRenderDiagnosticInteractions();
@@ -32,7 +27,7 @@ it("reports actual React and router boundaries once and leaves diagnostic detail
   const error = new TypeError("private render details");
   function Broken(): never { throw error; }
   try {
-    window.dispatchEvent(new CustomEvent("zenmind:desktop-error-collection", { detail: true }));
+    window.dispatchEvent(new CustomEvent("zenmind:desktop-error-collection", { detail: { buildId: id, files: ["js/main.1234abcd.js"] } }));
     act(() => root.render(React.createElement(WebClientRenderErrorBoundary, null, React.createElement(Broken))));
     jest.mocked(useRouteError).mockReturnValue({ data: "private response" });
     act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(WebClientRouteErrorPage))));
@@ -45,7 +40,6 @@ it("reports actual React and router boundaries once and leaves diagnostic detail
     logging.mockRestore();
     stop();
     window.removeEventListener("zenmind:desktop-error", receive);
-    inventory.remove();
     for (const key of ["__WEBCLIENT_BUILD__", "__AGENT_WEBCLIENT_RUNTIME_CONFIG__", "__DESKTOP_WEBVIEW_BRIDGE__"]) {
       Reflect.deleteProperty(globalThis, key);
     }
