@@ -102,3 +102,15 @@
   background: var(--accent-soft);
   border-color: transparent;
 }
+.agent {
+  color: var(--accent);
+}
+.quote {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+}

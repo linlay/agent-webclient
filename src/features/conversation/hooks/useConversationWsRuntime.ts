@@ -845,9 +845,10 @@ export function createConversationPushHandler(
 ): (frame: WsPushFrame) => void {
 	return (frame) => {
 		const wireType = readPushWireType(frame);
-		if (wireType === "group.changed") {
+		if (wireType === "group.changed" || wireType === "group.reply_failed") {
 			if (typeof window !== "undefined") {
-				window.dispatchEvent(new CustomEvent("agent:group-changed"));
+				const name = wireType === "group.changed" ? "agent:group-changed" : "agent:group-reply-failed";
+				window.dispatchEvent(new CustomEvent(name, { detail: frame.data }));
 			}
 			return;
 		}

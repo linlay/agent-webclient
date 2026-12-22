@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import { Badge, Button, Input, Modal, Popconfirm, Popover, Spin, Typography } from "antd";
 import { getGatewaySession } from "@/shared/data/auth/gatewaySession";
 import { createRequestId } from "@/shared/data/api/http";
 import {
   groupChats,
+  type GroupAgent,
   type GroupRoom,
   type GroupHistory,
   type GroupPost,
@@ -237,7 +238,30 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [retry, setRetry] = useState<{ requestId: string; text: string } | null>(null);
+  const [retry, setRetry] = useState<{ requestId: string; text: string; agent?: string } | null>(null);
+  const canMention = getGatewaySession()?.features?.groupMentions === true;
+  const input = useRef<ComponentRef<typeof Input.TextArea>>(null);
+  const [mention, setMention] = useState<GroupAgent>();
+  const [picking, setPicking] = useState(false);
+  const [agents, setAgents] = useState<GroupAgent[]>();
+  const isRetry = retry?.text === draft.trim() && retry.agent === mention?.key;
+  useEffect(() => {
+    if (!picking) return;
+    let active = true;
+    setAgents(undefined);
+    void groupChats.agents(id).then(
+      ({ data }) => { if (active) setAgents(data); },
+      () => { if (active) setAgents([]); },
+    );
+    return () => { active = false; };
+  }, [id, picking]);
+  useEffect(() => {
+    const onFailure = (event: Event) => {
+      if ((event as CustomEvent).detail?.groupId === id) toast.warning(t("groupChats.replyFailure"));
+    };
+    window.addEventListener("agent:group-reply-failed", onFailure);
+    return () => window.removeEventListener("agent:group-reply-failed", onFailure);
+  }, [id, toast, t]);
   const cursor = useRef(0);
   const read = useRef(0);
   const log = useRef<HTMLDivElement>(null);
@@ -318,22 +342,26 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
       toast.error(t("groupChats.limit"));
       return;
     }
-    const requestId = retry?.text === text ? retry.requestId : createRequestId("group");
+    const requestId = isRetry && retry ? retry.requestId : createRequestId("group");
+    setPicking(false);
     setSending(true);
     try {
-      await groupChats.send(id, requestId, text);
+      await groupChats.send(id, requestId, text, mention);
       setRetry(null);
       setDraft("");
+      setMention(undefined);
       atEnd.current = true;
       refreshGroups();
-    } catch {
-      setRetry({ requestId, text });
+    } catch (err) {
+      if (mention && (err as { status?: number }).status === 409) toast.warning(t("groupChats.agentUnavailable"));
+      setRetry({ requestId, text, agent: mention?.key });
     } finally {
       setSending(false);
     }
   }
 
   const owner = user === room.ownerId;
+  const questions = new Map(posts.filter((post) => post.mention && post.runId).map((post) => [post.runId, post]));
   const memberList = (
     <div className={styles.members}>
       {members.map((m) => (
@@ -418,21 +446,69 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
         {posts.map((post) => (
           <div key={post.id} className={post.senderId === user ? styles.mine : styles.post}>
             <small>
+              {post.agentKey && <strong className={styles.agent}>{t("groupChats.agent")} </strong>}
               {post.senderName} · {new Date(post.updatedAt).toLocaleString()}
             </small>
-            <div>{post.message}</div>
+            <div>
+              {post.agentKey && post.runId && questions.has(post.runId) && (
+                <small className={styles.quote}>
+                  {t("groupChats.answer")} {questions.get(post.runId)?.senderName} · {questions.get(post.runId)?.message}
+                </small>
+              )}
+              {post.mention && <strong className={styles.agent}>@{post.mention.name} </strong>}
+              {post.message}
+            </div>
           </div>
         ))}
       </div>
       {failed && <Button onClick={refreshGroups}>{t("groupChats.failure")}</Button>}
-      {retry && <small role="alert">{t("groupChats.sendFailure")}</small>}
+      {isRetry && <small role="alert">{t("groupChats.sendFailure")}</small>}
+      {mention && (
+        <div className={styles.actions}>
+          <Button size="small" disabled={sending} aria-label={t("groupChats.unselect")} onClick={() => {
+            setMention(undefined);
+            input.current?.focus();
+          }}>@{mention.name} ×</Button>
+        </div>
+      )}
       <div className={styles.actions}>
+        {canMention && !mention && (
+          <Popover
+            trigger="click"
+            placement="topLeft"
+            open={picking}
+            onOpenChange={setPicking}
+            content={
+              <div className={styles.members}>
+                <small>{t("groupChats.agentsInfo")}</small>
+                {!agents ? <Spin /> : !agents.length ? <small>{t("groupChats.noAgents")}</small> : agents.map((agent) => (
+                  <button key={agent.key} className={styles.row} type="button" onClick={() => {
+                    setMention(agent);
+                    setPicking(false);
+                    if (draft === "@") setDraft("");
+                    input.current?.focus();
+                  }}>
+                    <Typography.Text ellipsis>@{agent.name}</Typography.Text>
+                    <small>{agent.key}</small>
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <Button aria-label={t("groupChats.mention")} disabled={sending}>@</Button>
+          </Popover>
+        )}
         <Input.TextArea
+          ref={input}
           autoSize={{ minRows: 1, maxRows: 5 }}
           placeholder={t("groupChats.input")}
           readOnly={sending}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value;
+            setDraft(value);
+            if (canMention && !mention) setPicking(value === "@");
+          }}
           onPressEnter={(e) => {
             if (!e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -441,7 +517,7 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
           }}
         />
         <Button type="primary" loading={sending} disabled={!draft.trim()} onClick={send}>
-          {t(retry && retry.text === draft.trim() ? "groupChats.retry" : "groupChats.send")}
+          {t(isRetry ? "groupChats.retry" : "groupChats.send")}
         </Button>
       </div>
     </div>

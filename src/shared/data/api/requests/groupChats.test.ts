@@ -13,6 +13,15 @@ describe("Gateway group chat", () => {
       expect(JSON.parse(String(options.body))).toEqual({ requestId: "r1", message: "@agent" });
     }
   });
+  it("only sends a structured mention for a selected Cloud agent", async () => {
+    const mention = { key: "lumi", name: "露米" };
+    await groupChats.agents("c");
+    await groupChats.send("c", "r2", "何时上线？", mention);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/group-chats/c/agents");
+    const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("/api/group-chats/c/messages");
+    expect(JSON.parse(String(options.body))).toEqual({ requestId: "r2", message: "何时上线？", mention });
+  });
   it("distinguishes catch-up from browsing earlier messages", async () => {
     await groupChats.history("c", { after: 70 });
     await groupChats.history("c", { before: 31 });
