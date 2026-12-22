@@ -10,7 +10,7 @@ Composer 由 `ComposerArea` 组合输入框、操作按钮、slash 命令、ment
 - 展示附件、语音、模型、访问级别和 planning mode 控件入口。
 
 ## 核心流程
-用户输入文本时，Composer hooks 同步 draft、mention 和 slash palette 状态。历史 Chat 的文本草稿和手动技能选择按 `chatId` 保存和恢复；未获得稳定 `chatId` 的 New Chat 统一使用空 key，因此不同 Agent 的 New Chat 共享同一份运行期草稿与手动技能选择。普通 Chat、New Chat 或 Agent 切换只切换当前槽位，不清空已保存内容。用户发送时清空当前草稿和手动技能；宿主提供显式一次性预填时替换空 Chat 槽位的草稿与手动技能，纯文本预填清除旧手动技能，明确空草稿则同时清空两者；显式技能预填替换为指定技能。未提供预填字段的普通新聊天保留共享草稿与选择，历史 Chat 缓存和合法宿主强制技能不受影响。独立 `/查询词` 同时过滤内置命令与当前 Agent 的 Skills；选择 Skill 后形成可移除的统一引用标签，再次选择其他 Skill 是追加而不是替换，支持重复打开 slash palette 多选。点击发送或按快捷键后，`useComposerSend` 决定执行 slash command、steer、普通 query 或阻止发送。Team 不展示 Skills，运行中的 steer 不允许新增或携带 Skills；附件、语音和 awaiting 会影响发送按钮可用性。
+用户输入文本时，Composer hooks 同步 draft、mention 和 slash palette 状态。历史 Chat 的文本草稿和手动技能选择按 `chatId` 保存和恢复；未获得稳定 `chatId` 的 New Chat 统一使用空 key，因此不同 Agent 的 New Chat 共享同一份运行期草稿与手动技能选择。普通 Chat、New Chat 或 Agent 切换只切换当前槽位，不清空已保存内容。用户发送时清空当前草稿和手动技能；宿主提供显式一次性预填时替换空 Chat 槽位的草稿与手动技能，纯文本预填清除旧手动技能，明确空草稿则同时清空两者；显式技能预填替换为指定技能。未提供预填字段的普通新聊天保留共享草稿与选择，历史 Chat 缓存和合法宿主强制技能不受影响。独立 `/查询词` 同时过滤内置命令与当前 Agent 的 Skills；选择 Skill 后形成可移除的统一引用标签，再次选择其他 Skill 是追加而不是替换，支持重复打开 slash palette 多选。点击发送或按快捷键后，`useComposerSend` 决定执行 slash command、steer、普通 query 或阻止发送。Skills 入口按 `interactionConfig.attachment.skills` 判定（不再按 TEAM 隐藏），Native 活动 Run 的 steer 支持携带完整 `references`（含技能、知识库、对话、文件与选区引用）；附件、语音和 awaiting 会影响发送按钮可用性。
 
 跨端划词“添加到对话”把 WebClient 在执行时重新校验的文本保存为当前 Chat 的内存态 `selection` reference，Composer 聚合显示 `N 条批注`，可预览和逐条移除；它与原草稿、文件和 Skills 合并但不自动发送，运行中发送时可独立或随文字一起进入 steer 队列；入队后由队列持有引用，取消或拒绝时恢复，Run 结束后，已有主 query 历史的纯选区排队项也可转 query 并继续携带引用；缺少历史确认时恢复输入区等待正文。同一主 Chat 的首次 query 要求非空正文，后续 query 可只带有效文件、对话或选区引用，仅最后一次主 Run 明确异常结束或取消、且服务端 canContinue 为 true 时允许正文和引用都为空，表示继续。空 query 保留空 message，仅模型输入补充 `Continue based on the current conversation context.`，时间线不生成空白用户气泡；空 steer 仍禁止；只有 Run identity 被接受后才清理对应片段，受理前失败继续保留。未发送片段不写 localStorage。
 
@@ -105,7 +105,7 @@ Composer 的“+”菜单提供“连接器”，按当前 Agent 加载已安装
 
 ## 当前 Agent 不可用
 
-Composer 按当前 Chat 的持久化 owner 独立请求 `/api/agent`；不依赖当前 Agent 出现在导航目录，也不构造占位的可执行 Agent。进入会话、返回页面/窗口聚焦以及显式重试会重新检查当前详情，并清除详情缓存；请求超时为 15 秒，旧请求在切换、重试或超时后不得覆盖新状态。
+Composer 按当前 Chat 的持久化 owner 独立请求 `/api/agent`；不依赖当前 Agent 出现在导航目录，也不构造占位的可执行 Agent。进入会话、显式重试、收到 `catalog.updated` 或重连时会检查当前详情；窗口聚焦仅在状态为 `unavailable` / `forbidden` / `error`（或 Gateway 模式下 `available`）且无在途检查时触发复查（详见下方“Composer 目录同步”）。请求超时为 15 秒，旧请求在切换、重试或超时后不得覆盖新状态。
 
 - 检查中：首次检查或切换 Agent/Chat 时保留输入框，在原有操作栏内提示“正在检查 Agent 状态…”，暂不开放发送。同一 Agent/Chat 的后台复查保留上次已确认状态，不临时禁用操作、不卸载输入框或配置按钮、不改变输入区高度；新结果到达后再更新执行状态。聚焦发生在鼠标按下之前，不能让检查引发聊天视口变化而吞掉首次点击。
 - 404：composer 显示“当前 Agent 不可用，点击查看配置”，链接到 `/agents/:agentKey`，不在页面顶部另加提示。现有接口不能区分配置无效和已删除，使用统一文案；配置页按管理接口显示诊断或不存在错误。
@@ -131,7 +131,7 @@ Enter 将当前文字或有效引用加入本地等待区；输入框为空时 C
 
 ## Composer 目录同步
 
-Platform 正常聚焦不再刷新 `/api/agent` 和 `/api/skills`。Agent 根据 catalog.updated（除 viewports）、重连和显式重试刷新；仅 unavailable/forbidden/error 且无在途检查时允许 focus 强制恢复。checking 与 authentication_required 不响应 focus，认证凭证更新另行触发检查。界面和发送拦截统一读取全局 agentAvailability；同 Agent 的 Chat 切换沿用确认状态，后台刷新不替换输入区。
+Platform 正常聚焦不再刷新 `/api/agent` 和 `/api/skills`。Agent 根据 `catalog.updated`、重连和显式重试刷新；仅 unavailable/forbidden/error 且无在途检查时允许 focus 强制恢复。checking 与 authentication_required 不响应 focus，认证凭证更新另行触发检查。界面和发送拦截统一读取全局 agentAvailability；同 Agent 的 Chat 切换沿用确认状态，后台刷新不替换输入区。
 
 Composer 技能候选及已选技能订阅 skills/agents/config/connectors 目录通知和重连。菜单打开与重新检查仍强制刷新，多个消费者共享请求；技能置顶由同一目录响应提供，跨窗口改置顶在下次打开菜单时同步。目录明确缺少的手动技能仍提示移除；服务端拒绝技能时保留错误提示、配置入口和重新检查，有 skillId 才展示精确 ID。
 

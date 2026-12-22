@@ -1,18 +1,18 @@
 /** @jest-environment jsdom */
 import { deleteConnector, cancelConnectorAuth, getAdminConnectors, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, importConnectorArchive, importConnectorMCP, logoutConnectorAuth, startConnectorAuth, updateConnectorDefinition } from "./connectors";
 import { ApiError, requestJson, setAccessToken } from "@/shared/data/api/http";
-import { getConnectors, setAgentConnector, getAdminAgentConnectors, setAdminAgentConnector } from "./connectors";
-import { checkConnectorConnection, getConnectorConnections, prepareConnector, saveConnectorCredentials } from "./connectors";
+import { getConnectors, setAgentConnector, getAdminAgentConnectors } from "./connectors";
+import { checkConnectorConnection, getConnectorConnection, prepareConnector, saveConnectorCredentials } from "./connectors";
 jest.mock("@/shared/data/api/http", () => ({
   ...jest.requireActual("@/shared/data/api/http"),
   requestJson: jest.fn(),
 }));
 beforeEach(() => jest.clearAllMocks());
 
-it("reads deployment configuration snapshots through the uncached HTTP endpoint", async () => {
+it("reads a connector connection snapshot through the uncached HTTP endpoint", async () => {
   const controller = new AbortController();
-  await getConnectorConnections(controller.signal);
-  expect(requestJson).toHaveBeenCalledWith("/api/connectors/connection", { method: "GET", cache: "no-store", signal: controller.signal });
+  await getConnectorConnection("demo", controller.signal);
+  expect(requestJson).toHaveBeenCalledWith("/api/connectors/connection?id=demo", { method: "GET", cache: "no-store", signal: controller.signal });
 });
 
 it("checks a package or MCP component without replaying or redirecting on credential rejection", async () => {
@@ -57,14 +57,11 @@ it("loads the minimal usage catalog with an encoded Agent scope and forwards can
   expect(requestJson).toHaveBeenNthCalledWith(2, "/api/connectors", { cache: "no-store" });
 });
 
-it("keeps complete Agent mount reads and writes on independent management endpoints", async () => {
+it("keeps complete Agent mount reads on the independent management endpoint", async () => {
   const controller = new AbortController();
-  const input = { agentKey: "zenmi", connectorId: "docs", enabled: true };
   jest.mocked(requestJson).mockResolvedValueOnce({ code: 0, msg: "", data: { key: "demo", connectorBindings: [], reloadPending: false } });
   await getAdminAgentConnectors("zenmi & other", controller.signal);
-  await setAdminAgentConnector(input, controller.signal);
   expect(requestJson).toHaveBeenNthCalledWith(1, "/api/admin/agent?agentKey=zenmi+%26+other", { cache: "no-store", signal: controller.signal });
-  expect(requestJson).toHaveBeenNthCalledWith(2, "/api/admin/agents/connectors", { method: "PUT", body: JSON.stringify(input), cache: "no-store", signal: controller.signal });
 });
 
 it("uploads exactly one ZIP without forcing a JSON content type and only adds overwrite when requested", async () => {

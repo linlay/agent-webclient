@@ -24,16 +24,6 @@ export function removeSetValue<T>(source: Set<T>, value: T): Set<T> {
 	return next;
 }
 
-export function toggleSetValue<T>(source: Set<T>, value: T): Set<T> {
-	const next = new Set(source);
-	if (next.has(value)) {
-		next.delete(value);
-	} else {
-		next.add(value);
-	}
-	return next;
-}
-
 export { upsertArtifact } from "@/features/artifacts/lib/artifactsState";
 export { upsertFileChange } from "@/features/overview/lib/overviewState";
 export { patchActiveAwaiting } from "@/features/tools/lib/toolsState";

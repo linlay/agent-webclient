@@ -1,13 +1,13 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { getAdminAgentConnectors, getAdminConnectors, setAdminAgentConnector, setAgentConnector, getAdminTools, type ConnectorSummary } from "@/shared/data";
+import { getAdminAgentConnectors, getAdminConnectors, setAgentConnector, getAdminTools, type ConnectorSummary } from "@/shared/data";
 import { AgentConnectorCapabilities } from "./AgentConnectorCapabilities";
 import { useAgentConnectorCapabilities } from "../hooks/useAgentConnectorCapabilities";
 function Harness({ agentKey }: { agentKey: string }) { return React.createElement(AgentConnectorCapabilities, useAgentConnectorCapabilities(agentKey)); }
 
 jest.mock("@/shared/data", () => ({
-  getAdminTools: jest.fn(), getAdminAgentConnectors: jest.fn(), getAdminConnectors: jest.fn(), setAdminAgentConnector: jest.fn(), setAgentConnector: jest.fn(),
+  getAdminTools: jest.fn(), getAdminAgentConnectors: jest.fn(), getAdminConnectors: jest.fn(), setAgentConnector: jest.fn(),
 }));
 const push = { subscribe: jest.fn(() => jest.fn()) };
 jest.mock("@/features/transport/hooks/useRealtimeTransport", () => ({ usePushTransport: () => push }));
@@ -55,7 +55,6 @@ it("shows the platform preset in Agent management as a read-only item with no mo
   expect(container.textContent).toContain("lock");
   expect(container.textContent).toContain("docs");
   expect(container.querySelector("input, button, [role=switch]")).toBeNull();
-  expect(setAdminAgentConnector).not.toHaveBeenCalled();
   expect(setAgentConnector).not.toHaveBeenCalled();
 });
 
@@ -81,7 +80,7 @@ it("offers retry when the management read fails without invoking a mutation", as
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("agents.connectors.loadFailed");
   await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
   expect(container.textContent).toContain("网页控制");
-  expect(setAdminAgentConnector).not.toHaveBeenCalled();
+  expect(setAgentConnector).not.toHaveBeenCalled();
 });
 
 it("reuses bindings from the loaded Agent detail without a second Agent request", async () => {
@@ -129,7 +128,6 @@ it("edits a draft, locks presets and lets a read-only builtin package be mounted
   await click(container.querySelector<HTMLButtonElement>('[aria-label="agents.connectors.removeNamed:HTTP"]')!);
   expect(draftChanged).toHaveBeenLastCalledWith(["docs"]);
   expect(container.textContent).not.toContain("agents.connectors.draftAdded");
-  expect(setAdminAgentConnector).not.toHaveBeenCalled();
   expect(setAgentConnector).not.toHaveBeenCalled();
 });
 

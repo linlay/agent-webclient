@@ -8,8 +8,7 @@ export type EndpointTransport =
   | "ws"
   | "ws-stream"
   | "resource"
-  | "terminal-ws"
-  | "voice-ws";
+  | "terminal-ws";
 
 export interface EndpointCachePolicy {
   ttlMs?: number;

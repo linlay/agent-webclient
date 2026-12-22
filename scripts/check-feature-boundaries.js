@@ -95,7 +95,6 @@ for (const feature of featureNames) {
     for (const importedPath of imports) {
       if (
         importedPath.startsWith("@/app/pages/") ||
-        importedPath.startsWith("@/app/modals/") ||
         importedPath.startsWith("@/app/layout/")
       ) {
         violations.push(`${relativeFile}: feature must not import ${importedPath}`);

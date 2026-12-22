@@ -8,7 +8,7 @@ AGENT Webclient 是面向智能体平台的前端展示框架，在桌面端的�
 
 独立 WebClient 侧栏支持跨普通 Agent、CODER、KBASE 与 Team 的统一 Pinned：菜单置顶/取消置顶，组内拖动或键盘排序，收起侧栏仍可打开置顶列表。状态复用 Platform 的 `chat-pinned.json`，不写浏览器独立副本；各 Worker 的 5 条预览在后端截取前排除置顶项，历史总数保持完整。
 
-Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 Desktop v1 ZIP 皮肤。`DESKTOP_APP=true` 且宿主明确声明透明合成能力时，主聊天复用 Desktop 唯一壁纸；否则使用匹配明暗的实色。演示运行 `npm run preview:appearance`，详见[皮肤与背景协作](docs/82-界面基础-皮肤与背景协作.md)。
+Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 Desktop `"1.1"` ZIP 皮肤。`DESKTOP_APP=true` 且宿主明确声明透明合成能力时，主聊天复用 Desktop 唯一壁纸；否则使用匹配明暗的实色。演示运行 `npm run preview:appearance`，详见[皮肤与背景协作](docs/82-界面基础-皮肤与背景协作.md)。
 
 ## 这个项目是什么
 
@@ -85,8 +85,6 @@ VIEW 连接器使用 Chat 快照和隔离 iframe 展示 HTML，QLC 提供 JSON �
 
 Markdown 内的 Chat 资源使用 `@chat/...`，Workspace 文件使用 `@workspace/...` 或由 Platform 校验的主机绝对路径。资源读取、预览和下载规则见 [Artifact 与资源预览](docs/33-运行时间线-Artifact发布与资源预览.md)。
 
-![HTML 表单示意](docs/images/screenshots/business-viewport.png)
-
 ### 侧边栏与管理入口
 
 左侧侧边栏聚合 Agent、Team、对话、pending awaiting、active run 和未读状态。管理页提供 Agent 定义查看、创建、编辑、排序和诊断；Registry 页面管理 provider、model 与非 MCP tools，MCP/CLI/VIEW 连接器安装包、附带技能和组件工具由独立 `/connectors` 页面管理，支持 ZIP 或 MCP 地址导入和外部包删除；删除前确认并检查 Agent 占用，内置包保持只读。
@@ -147,7 +145,9 @@ make dev
 开发模式下，Webpack Dev Server 会代理：
 
 - 普通 `/api/*` 到 `BASE_URL`
-- 实时语音 v1 与普通 API 共用 Platform `BASE_URL`；`VOICE_ENABLED=true` 且 capabilities.enabled 才显示入口。默认关闭，已通过隔离与 Chrome 合成输入验证，真实供应商/真人/设备验收待完成。
+- 实时语音 v1（`/api/voice/ws`）与普通 API 共用 Platform `BASE_URL`；`VOICE_ENABLED=true` 且 capabilities.enabled 才显示入口。默认关闭，已通过隔离与 Chrome 合成输入验证，真实供应商/真人/设备验收待完成。
+- 语音听写 `/api/dictation/ws` 到 `BASE_URL`
+- 嵌入式终端 `/api/terminal/ws` 到 `BASE_URL`
 - `/ws` 到 `BASE_URL`
 - `/auth/*` 到 `BASE_URL`，供 Gateway OIDC/SSO 使用
 
@@ -192,12 +192,7 @@ make release
 make release-program
 ```
 
-默认生成：
-
-```text
-dist/release/agent-webclient-vX.Y.Z-darwin-arm64.tar.gz
-dist/release/agent-webclient-vX.Y.Z-windows-amd64.zip
-```
+默认按当前主机平台生成对应压缩包（如 `dist/release/agent-webclient-vX.Y.Z-darwin-arm64.tar.gz`）；显式传入 `PROGRAM_TARGET_MATRIX` 或 `PROGRAM_TARGETS` 时可按目标矩阵批量生成多平台归档（如 `darwin/arm64` 的 `.tar.gz`、`windows/amd64` 的 `.zip`）。
 
 Program Bundle 包含 `manifest.json`、`.env.example`、`frontend/dist/` 和 Desktop 启停脚本。它不内置后端服务，HTTP 托管、静态资源服务和代理路由由 Desktop main process 负责。Desktop Program Bundle 中的 `PORT`、`DESKTOP_APP` 和普通 `/api` 的 `BASE_URL` 由 Desktop 在 host-managed start 阶段提供，不写入 bundle `.env`；Agent Platform `/ws` 只由 Desktop Main Broker 持有，guest 不具备该路由。
 
@@ -211,16 +206,21 @@ Program Bundle 包含 `manifest.json`、`.env.example`、`frontend/dist/` 和 De
 | --- | --- | --- |
 | `PORT` | 否 | 本地开发端口；Program Bundle 运行时由 Desktop 宿主注入 |
 | `BASE_URL` | 是 | Platform 或 Bot Gateway HTTP API 与主 `/ws` 基地址 |
+| `DESKTOP_APP` | 否 | 是否以 Desktop 宿主托管模式运行（`true` 时由 Desktop 宿主注入，本地开发省略或设为 `false`） |
 | `VOICE_ENABLED` | 否 | 部署语音入口开关，默认 false；仍须 Platform capabilities.enabled；只支持 Platform 模式 |
+| `DICTATION_ENABLED` | 否 | 输入法语音听写开关，默认 false；需配合 Platform dictation capabilities 使用 |
 | `BACKEND_MODE` | 否 | `platform`（默认）保留 Token 认证；`gateway` 使用 Bot Gateway 的 Session Cookie、CSRF 与 SSO 回跳 |
 | `DEBUG_PANEL_ENABLED` | 否 | 是否显示调试面板入口 |
 | `SETTINGS_MENU_ENABLED` | 否 | 是否显示设置入口 |
 | `QUICK_ACTIONS_ENABLED` | 否 | 是否启用快捷操作，默认关闭 |
 | `DEBUG_RUN_OBSERVATION_ENABLED` | 否 | 是否启用 Run 观察调试，默认关闭 |
 | `DELTA_LOGS_ENABLED` | 否 | 是否记录增量事件日志，默认关闭 |
+| `CHAT_WATERMARK_ENABLED` | 否 | 是否启用聊天区域用户信息水印，默认关闭 |
 | `BRAND_ID` | 否 | 本地 HTML 导出的品牌标识，未配置或留空时输出空值 |
 | `PRODUCT_NAME` | 否 | 侧栏和首页使用完整产品名。留空时侧栏保留两行 `AGENT` 和 `Webclient`，首页标题为 `AGENT Webclient` |
+| `PRODUCT_DOWNLOAD_PAGE_URL` | 否 | 公开分享页本地预览可选的应用下载页链接（仅 `preview:conversation-export` 使用） |
 | `CONVERSATION_EXPORT_ASSET_ORIGIN` | HTML 导出时是 | Tunnel 资源 origin；生产必须为 HTTPS，本地开发可使用 loopback HTTP，例如 `http://127.0.0.1:11961` |
+| `FORBIDDEN_BRAND_TERMS` | 分享发布时是 | Node 侧分享模板发布校验使用的逗号分隔禁用品牌词表（仅用于忽略的 `.env` 或 CI） |
 
 本地开发和 Program Bundle 构建复用同一组变量名。`.env` 是本地真实配置，不提交版本库。
 
@@ -249,13 +249,15 @@ AGENT Webclient 需要一个可访问的上游智能体服务。常用入口包�
 public/                 HTML 模板等静态入口资源
 docs/                   中文专题设计文档和截图资源，专题按模块编号
 src/app/                应用壳层、路由、布局、状态与页面入口
+src/chat-element/       可独立嵌入的 <ai-chat> Web Component 源码
 src/export/             静态对话 HTML 的独立只读渲染运行时
 src/features/           对话、时间线、工具、计划、worker 等功能模块
 src/shared/data/        API 端点注册、请求客户端、鉴权和轻量缓存
 src/shared/styles/      全局主题变量和样式入口
 src/shared/ui/          通用基础 UI 组件
 src/shared/utils/       通用工具函数
-scripts/                Program Bundle、协议同步和构建辅助脚本
+qa/                     组件/管理台/外观/移动端/分享页本地预览夹具
+scripts/                Program Bundle、协议校验与构建辅助脚本
 ```
 
 ## 深入文档
@@ -308,8 +310,8 @@ scripts/                Program Bundle、协议同步和构建辅助脚本
 - [60-页面能力-Memory页面](docs/60-页面能力-Memory页面.md)
 - [61-页面能力-Archive归档页面](docs/61-页面能力-Archive归档页面.md)
 - [62-页面能力-Automation页面](docs/62-页面能力-Automation页面.md)
-- [62-页面能力-知识库中心](docs/62-页面能力-知识库中心.md)
 - [63-页面能力-Project文件浏览器](docs/63-页面能力-Project文件浏览器.md)
+- [64-页面能力-知识库中心](docs/64-页面能力-知识库中心.md)
 
 ### 70+ 周边能力与交付
 
@@ -354,6 +356,6 @@ make dev
 
 直连 Platform/Desktop 时，BOT 聊天的消息（正文，或只带有效文件/选区引用）走 `/api/send`，待发气泡按身份本地保存，消费后按 requestId 转正式消息；刷新恢复待收取，启动清库后提示未送达，允许新 requestId 重发或本地删除。收件箱分待收取、已收件和只读垃圾箱，角标取待收取总数。收据 `status` 已为 failed 时直接标未送达，不挂接 runId。其他 mode 及网关模式下，运行中附件 steer 复用 `/api/upload` 与 `references`，支持纯图片、HTML/MD 等普通文件及混合附件；待发送队列、取消/拒绝恢复、实时与历史时间线均保留附件。同一主 Chat 首次 query 要求非空正文，后续 query 可只带有效文件或选区引用。Run 结束后，已有主 query 历史的纯引用排队项可转为后续 query；缺少历史确认时恢复输入区等待正文。空正文且无引用的 query 仅在已有主 query 历史、服务端 Chat 明确 `canContinue:true` 且无活动 Run 或待处理 awaiting 时允许。详见 [消息发送路由与运行控制](docs/22-对话输入-消息发送路由与运行控制.md)。
 
-知识库中心 `/kbases` 由 `features/kbases` 管理，支持多 collection 建库、后台索引状态、集合与路径浏览，以及综合/全文/向量/图召回方式选择；可用性以 KBX 索引状态为准，图谱构建尚未接通，见 [知识库中心](docs/62-页面能力-知识库中心.md)。
+知识库中心 `/kbases` 由 `features/kbases` 管理，支持多 collection 建库、后台索引状态、集合与路径浏览，以及综合/全文/向量/图召回方式选择；可用性以 KBX 索引状态为准，图谱构建尚未接通，见 [知识库中心](docs/64-页面能力-知识库中心.md)。
 
 TEAM 与普通 Agent 共用 agentKey 身份、目录、管理和运行控制。成员配置来自 teamConfig；不维护独立 Team 列表。

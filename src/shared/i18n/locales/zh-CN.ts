@@ -1447,16 +1447,12 @@ export const zhCNMessages = {
   "confirmDialog.validation.number": "请输入数字",
   "confirmDialog.validation.select": "请选择一个选项",
   "confirmDialog.validation.text": "请输入内容",
-  "composer.background.learn.error": "学习失败",
-  "composer.background.learn.pending": "正在学习中...",
   "composer.background.compact.error": "上下文压缩失败",
   "composer.background.compact.pending": "正在压缩上下文...",
   "composer.background.compact.waiting": "等待当前步骤完成...",
   "composer.background.compact.compacting": "正在压缩上下文...",
   "composer.background.compact.toolsCompacting": "正在压缩工具上下文...",
   "composer.background.compact.summaryCompacting": "正在生成上下文摘要...",
-  "composer.background.remember.error": "记忆失败",
-  "composer.background.remember.pending": "正在记忆中...",
   "composer.input.placeholder.default":
     "Enter 发送，Shift+Enter 换行",
   "composer.input.placeholder.holdToSpeak":

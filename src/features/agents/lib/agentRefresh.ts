@@ -12,7 +12,3 @@ export function agentRefresh(scope: object, agentKey: string) {
 export function rejectAgentCheck(scope: object, agentKey: string) {
   agentRefresh(scope, agentKey).cancel(() => invalidateAgentDetail(agentKey));
 }
-export function affectsAgentCatalog(frame: { data?: unknown }) {
-  const reason = (frame.data as { reason?: string } | undefined)?.reason;
-  return reason !== "viewports";
-}

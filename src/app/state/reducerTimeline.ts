@@ -9,14 +9,8 @@ export function reduceTimelineState(
 	state: AppState,
 	action: AppAction,
 ): AppState | null {
-	switch (action.type) {
-		case "ADD_EXECUTED_ACTION_ID":
-			// Conversation owns this action; keep this entry point outside its scope.
-			return null;
-		default:
-			return reduceArtifactsState(state, action)
-				?? reduceOverviewState(state, action)
-				?? reduceToolsState(state, action)
-				?? reduceTimelineDomainState(state, action);
-	}
+	return reduceArtifactsState(state, action)
+		?? reduceOverviewState(state, action)
+		?? reduceToolsState(state, action)
+		?? reduceTimelineDomainState(state, action);
 }

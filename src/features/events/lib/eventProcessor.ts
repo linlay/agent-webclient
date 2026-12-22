@@ -103,7 +103,6 @@ function routeStreamEvent(
 		type === "tool.wait" ||
 		type === "tool.result" ||
 		type === "tool.end" ||
-		type.startsWith("action.") ||
 		type === "artifact.publish"
 	) {
 		return processToolEvent(event, state);

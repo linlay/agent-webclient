@@ -1,5 +1,4 @@
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
-import type { Message } from "@/features/conversation/lib/messageState";
 
 export type ConversationSurfaceMode = "main" | "agent" | "copilot" | "preview";
 export type ChatTransitionPhase = "loading" | "applying" | "restoring" | "ready" | "error";
@@ -36,8 +35,6 @@ export interface ConversationState {
   requestId: string;
   streaming: boolean;
   abortController: AbortController | null;
-  messagesById: Map<string, Message>;
-  messageOrder: string[];
   events: AgentEvent[];
   chatLoadSeq: number;
   chatTransition: ChatTransition | null;
@@ -66,10 +63,7 @@ export type ConversationAction =
   | { type: "PUSH_EVENT"; event: AgentEvent }
   | { type: "CLEAR_EVENTS" }
   | { type: "SET_PLANNING_MODE"; chatId: string; enabled: boolean; persist?: boolean }
-  | { type: "TOGGLE_RUN_DOWNVOTE"; runKey: string }
   | { type: "SET_RUN_DOWNVOTED"; runKey: string; downvoted: boolean }
-  | { type: "SET_MESSAGE"; id: string; message: Message }
-  | { type: "SET_MESSAGE_ORDER"; order: string[] }
   | { type: "SET_CHAT_AGENT_BY_ID"; chatId: string; agentKey: string };
 
 export function createInitialConversationState(): ConversationState {
@@ -82,8 +76,6 @@ export function createInitialConversationState(): ConversationState {
     requestId: "",
     streaming: false,
     abortController: null,
-    messagesById: new Map(),
-    messageOrder: [],
     events: [],
     chatLoadSeq: 0,
     chatTransition: null,

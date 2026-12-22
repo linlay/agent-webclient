@@ -1,6 +1,6 @@
 import {
-  getConnectors, getAgent, setAgentConnector, getConnectorConnection, getConnectorConnections,
-  getAdminConnectors, getAdminAgentConnectors, setAdminAgentConnector,
+  getConnectors, getAgent, setAgentConnector, getConnectorConnection,
+  getAdminConnectors, getAdminAgentConnectors,
 } from "@/shared/data";
 import { requestJson } from "@/shared/data/api/http";
 import { requestDataThroughExecutor } from "@/shared/data/api/dataRequestExecutor";
@@ -79,13 +79,12 @@ it.each([
   expect(requestJson).not.toHaveBeenCalled();
 });
 
-it("keeps management directory and mounting calls on HTTP", async () => {
+it("keeps management directory and mounting reads on HTTP", async () => {
   await getAdminConnectors();
   jest.mocked(requestJson).mockResolvedValueOnce({ code: 0, msg: "", data: { key: "demo", connectorBindings: [], reloadPending: false } });
   await getAdminAgentConnectors("demo");
-  await setAdminAgentConnector({ agentKey: "demo", connectorId: "docs", enabled: true });
   expect(jest.mocked(requestJson).mock.calls.map(call => call[0])).toEqual([
-    "/api/admin/connectors", "/api/admin/agent?agentKey=demo", "/api/admin/agents/connectors",
+    "/api/admin/connectors", "/api/admin/agent?agentKey=demo",
   ]);
   expect(requestDataThroughExecutor).not.toHaveBeenCalled();
 });
@@ -94,10 +93,8 @@ it("uses HTTP configuration snapshots alongside the Platform WebSocket catalog a
   const { signal } = new AbortController();
   const state = { connectorId: "wecom", configured: false, configurationRequired: true };
   jest.mocked(requestJson)
-    .mockResolvedValueOnce({ code: 0, data: { connections: [state] } })
     .mockResolvedValueOnce({ code: 0, data: state });
   await getConnectors("demo", signal);
-  await expect(getConnectorConnections(signal)).resolves.toMatchObject({ data: { connections: [state] } });
   await expect(getConnectorConnection("wecom", signal)).resolves.toMatchObject({ data: state });
   await setAgentConnector({ agentKey: "demo", connectorId: "wecom", enabled: false }, signal);
   expect(jest.mocked(requestDataThroughExecutor).mock.calls).toEqual([
@@ -105,7 +102,6 @@ it("uses HTTP configuration snapshots alongside the Platform WebSocket catalog a
     ["/api/agents/connectors", { agentKey: "demo", connectorId: "wecom", enabled: false }, { signal }],
   ]);
   expect(jest.mocked(requestJson).mock.calls).toEqual([
-    ["/api/connectors/connection", { method: "GET", cache: "no-store", signal }],
     ["/api/connectors/connection?id=wecom", { method: "GET", cache: "no-store", signal }],
   ]);
 });
@@ -115,10 +111,10 @@ it("keeps HTTP state observation independent of a failed Platform WebSocket muta
   jest.mocked(requestDataThroughExecutor).mockRejectedValueOnce(error);
   await expect(setAgentConnector({ agentKey: "demo", connectorId: "wecom", enabled: false })).rejects.toBe(error);
   expect(requestJson).not.toHaveBeenCalled();
-  await getConnectorConnections();
+  await getConnectorConnection("wecom");
   expect(requestDataThroughExecutor).toHaveBeenCalledTimes(1);
   expect(jest.mocked(requestJson).mock.calls).toEqual([
-    ["/api/connectors/connection", { method: "GET", cache: "no-store", signal: undefined }],
+    ["/api/connectors/connection?id=wecom", { method: "GET", cache: "no-store", signal: undefined }],
   ]);
 });
 

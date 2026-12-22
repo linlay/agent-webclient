@@ -37,7 +37,6 @@ export type ComposerSteerAction =
   | { type: "CLAIM_PENDING_STEER"; chatId: string; runId: string; steerId: string }
   | { type: "ENQUEUE_PENDING_STEER"; steer: PendingSteer; chatId?: string }
   | ({ type: "UPDATE_PENDING_STEER_STATUS"; status: PendingSteer["status"] } & PendingSteerTarget)
-  | ({ type: "REMOVE_PENDING_STEER" } & PendingSteerTarget)
   | ({ type: "CONFIRM_PENDING_STEER" } & PendingSteerTarget)
   | { type: "SET_PENDING_STEER_ERROR"; chatId: string; runId: string; steerId: string; error: string }
   | { type: "RESTORE_PENDING_STEER"; chatId: string; runId: string; steerId: string }

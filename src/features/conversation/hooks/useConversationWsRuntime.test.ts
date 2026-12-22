@@ -104,8 +104,6 @@ function createState(overrides: Partial<AppState> = {}): AppState {
 		requestId: "",
 		streaming: false,
 		abortController: null,
-		messagesById: new Map(),
-		messageOrder: [],
 		events: [],
 		debugEvents: [],
 		debugLines: [],
@@ -119,40 +117,23 @@ function createState(overrides: Partial<AppState> = {}): AppState {
 		toolStates: new Map(),
 		toolNodeById: new Map(),
 		contentNodeById: new Map(),
-		pendingTools: new Map(),
 		reasoningNodeById: new Map(),
 		reasoningCollapseTimers: new Map(),
-		actionStates: new Map(),
-		executedActionIds: new Set(),
 		timelineNodes: new Map(),
 		timelineOrder: [],
-		timelineNodeByMessageId: new Map(),
-		timelineDomCache: new Map(),
 		timelineCounter: 0,
-		renderQueue: {
-			dirtyNodeIds: new Set(),
-			scheduled: false,
-			stickToBottomRequested: false,
-        fullSyncNeeded: false
-		},
 		activeReasoningKey: "",
-		chatFilter: "",
 		workerSelectionKey: "",
 		workerRows: [],
 		workerIndexByKey: new Map(),
 		workerRelatedChats: [],
-		workerChatPanelCollapsed: true,
 		chatLoadSeq: 0,
 		leftDrawerOpen: false,
 		rightSidebarOpen: false,
 		rightSidebarOpenTab: null,
 		rightSidebarOpenSeq: 0,
 		viewerTabs: [],
-		artifactExpanded: false,
-		artifactManualOverride: null,
-		artifactAutoCollapseTimer: null,
 		planExpanded: false,
-		planManualOverride: null,
 		planAutoCollapseTimer: null,
 		mentionOpen: false,
 		mentionSuggestions: [],
@@ -2074,7 +2055,6 @@ describe("createConversationPushHandler continued", () => {
         lastRunContent: "updated elsewhere"
     })
 		});
-		expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({type: "agent:chat-runtime-updated", detail: {chatId: "chat_active"}}));
 		expect(dispatchEvent).not.toHaveBeenCalledWith(expect.objectContaining({type: "agent:refresh-worker-data"}));
 		expect(handleEvent).not.toHaveBeenCalled();
 	});
@@ -2339,7 +2319,6 @@ describe("createConversationPushHandler continued", () => {
     stateStreaming: true
 			}),
 		]);
-		expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({type: "agent:chat-runtime-updated", detail: {chatId: "chat_active"}}));
 		expect(dispatchEvent).not.toHaveBeenCalledWith(expect.objectContaining({type: "agent:refresh-worker-data"}));
 		expect(handleEvent).not.toHaveBeenCalled();
 	});
@@ -2471,9 +2450,7 @@ describe("createConversationPushHandler continued", () => {
         lastRunId: "run_failed"
     })
 		});
-		expect(dispatchEvent).toHaveBeenCalledTimes(2);
-    expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({type: "agent:chat-runtime-updated", detail: {chatId: "chat_active"}}));
-    expect(dispatchEvent).not.toHaveBeenCalledWith(expect.objectContaining({type: "agent:refresh-worker-data"}));
+		expect(dispatchEvent).not.toHaveBeenCalled();
 		expect(handleEvent).not.toHaveBeenCalled();
 	});
 

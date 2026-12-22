@@ -1,5 +1,3 @@
-import type { UiTimerHandle } from "@/shared/contracts/ui";
-
 export interface ResourceFile {
   mimeType: string;
   name: string;
@@ -24,19 +22,13 @@ export interface PublishedArtifact {
 
 export interface ArtifactsState {
   artifacts: PublishedArtifact[];
-  artifactExpanded: boolean;
-  artifactManualOverride: boolean | null;
-  artifactAutoCollapseTimer: UiTimerHandle | null;
 }
 
 export type ArtifactsAction =
-  | { type: "UPSERT_ARTIFACT"; artifact: PublishedArtifact }
-  | { type: "SET_ARTIFACT_EXPANDED"; expanded: boolean }
-  | { type: "SET_ARTIFACT_MANUAL_OVERRIDE"; override: boolean | null }
-  | { type: "SET_ARTIFACT_AUTO_COLLAPSE_TIMER"; timer: UiTimerHandle | null };
+  | { type: "UPSERT_ARTIFACT"; artifact: PublishedArtifact };
 
 export function createInitialArtifactsState(): ArtifactsState {
-  return { artifacts: [], artifactExpanded: false, artifactManualOverride: null, artifactAutoCollapseTimer: null };
+  return { artifacts: [] };
 }
 
 export function reduceArtifactsState<S extends ArtifactsState>(state: S, action: ArtifactsAction): S;
@@ -46,12 +38,6 @@ export function reduceArtifactsState<S extends ArtifactsState>(state: S, input: 
   switch (action.type) {
     case "UPSERT_ARTIFACT":
       return { ...state, artifacts: upsertArtifact(state.artifacts, action.artifact) };
-    case "SET_ARTIFACT_EXPANDED":
-      return { ...state, artifactExpanded: action.expanded };
-    case "SET_ARTIFACT_MANUAL_OVERRIDE":
-      return { ...state, artifactManualOverride: action.override };
-    case "SET_ARTIFACT_AUTO_COLLAPSE_TIMER":
-      return { ...state, artifactAutoCollapseTimer: action.timer };
     default: return null;
   }
 }

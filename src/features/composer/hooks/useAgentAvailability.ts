@@ -5,7 +5,7 @@ import { invalidateAgentDetail } from "@/shared/data/api/routedClient";
 import { getDataSessionRevision } from "@/shared/data/auth/dataSession";
 import { getBackendMode } from "@/shared/config/backendMode";
 import { usePushSignal, useReconnectSignal } from "@/features/transport/hooks/useRefreshSignals";
-import { agentRefresh, affectsAgentCatalog, rejectAgentCheck } from "@/features/agents/lib/agentRefresh";
+import { agentRefresh, rejectAgentCheck } from "@/features/agents/lib/agentRefresh";
 import type { Agent, AgentAvailability } from "@/features/agents/lib/agentState";
 const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 export function classifyAgentAvailabilityError(error: unknown): AgentAvailability {
@@ -55,7 +55,7 @@ export function useAgentAvailability(agentKey: string, _chatId: string) {
     refresh(changed);
     return () => { if (agentKey) agentRefresh(stateRef, agentKey).cancel(() => undefined); };
   }, [refresh, session, agentKey, dispatch]);
-  usePushSignal("catalog.updated", frame => { if (affectsAgentCatalog(frame)) refresh(); }, !!agentKey);
+  usePushSignal("catalog.updated", () => refresh(), !!agentKey);
   useReconnectSignal(() => refresh(), !!agentKey);
   useEffect(() => {
     if (!agentKey) return;

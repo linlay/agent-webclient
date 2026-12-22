@@ -898,11 +898,6 @@ export function createConversationPushHandler(
 			options.dispatch({ type: "UPSERT_CHAT", chat: { ...row, chatId: eventChatId } });
 		}
 
-    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function" &&
-        ["run.start", "run.complete", "run.cancel", "run.error", "chat.updated"].includes(type) && eventChatId) {
-      window.dispatchEvent(new CustomEvent("agent:chat-runtime-updated", {detail: {chatId: eventChatId}}));
-    }
-
 		if (type === "heartbeat") {
 			return;
 		}

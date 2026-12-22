@@ -289,14 +289,6 @@ export function useConversationActions() {
     }
   }, [dispatch, stateRef]);
 
-  const clearArtifactAutoCollapseTimer = useCallback(() => {
-    const timer = stateRef.current.artifactAutoCollapseTimer;
-    if (timer) {
-      window.clearTimeout(timer);
-      dispatch({ type: "SET_ARTIFACT_AUTO_COLLAPSE_TIMER", timer: null });
-    }
-  }, [dispatch, stateRef]);
-
   const focusComposerSoon = useCallback(() => {
     if (!allowsComposerAutoFocus()) return;
     window.requestAnimationFrame(() => {
@@ -309,12 +301,11 @@ export function useConversationActions() {
       // Replaying the current Chat replaces its projection, not its media connection.
       const preserveVoiceSession = stateRef.current.chatId === chatId && stateRef.current.inputMode === "voice";
       dispatch({ type: "SET_CHAT_ID", chatId });
-      clearArtifactAutoCollapseTimer();
       clearPlanAutoCollapseTimer();
       dispatch(preserveVoiceSession ? { type: "RESET_CONVERSATION", preserveVoiceSession: true } : { type: "RESET_CONVERSATION" });
       window.dispatchEvent(new CustomEvent("agent:reset-event-cache"));
     },
-    [clearArtifactAutoCollapseTimer, clearPlanAutoCollapseTimer, dispatch, stateRef],
+    [clearPlanAutoCollapseTimer, dispatch, stateRef],
   );
 
   /**
@@ -434,7 +425,6 @@ export function useConversationActions() {
         dispatchDetachActiveRun("new_conversation");
       }
       detachActiveConversationSession();
-      clearArtifactAutoCollapseTimer();
       clearPlanAutoCollapseTimer();
       window.dispatchEvent(new CustomEvent("agent:reset-event-cache"));
       // Blank-to-blank switches (e.g. changing Agent before the first query)
@@ -457,7 +447,6 @@ export function useConversationActions() {
       }
     },
     [
-      clearArtifactAutoCollapseTimer,
       clearPlanAutoCollapseTimer,
       conversationViewportRef,
       detachActiveConversationSession,

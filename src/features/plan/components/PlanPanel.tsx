@@ -95,10 +95,6 @@ export const PlanPanel: React.FC = () => {
               type: "SET_PLAN_EXPANDED",
               expanded: !state.planExpanded,
             });
-            dispatch({
-              type: "SET_PLAN_MANUAL_OVERRIDE",
-              override: !state.planExpanded,
-            });
           }}
         >
 				<Flex align="center" gap={10}>

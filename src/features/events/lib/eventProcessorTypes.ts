@@ -70,7 +70,7 @@ export type EventCommand =
 			nodeId: string;
 			text: string;
 			ts: number;
-			variant: "default" | "steer" | "remember" | "learn" | "compact";
+			variant: "default" | "steer" | "compact";
 			attachments?: TimelineNode["attachments"];
       references?: unknown[];
 			steerId?: string;

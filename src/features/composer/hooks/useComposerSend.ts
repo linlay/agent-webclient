@@ -85,10 +85,6 @@ interface UseComposerSendInput {
     toggleVoiceMode: () => void;
   };
   backgroundCommandText: {
-    rememberPending: string;
-    rememberError: string;
-    learnPending: string;
-    learnError: string;
     compactPending: string;
     compactError: string;
     compactWaiting?: string;

@@ -4,7 +4,7 @@ import type { ThemeMode } from "@/shared/styles/theme";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { UiTimerHandle } from "@/shared/contracts/ui";
 
-export type CommandStatusOverlayCommandType = "remember" | "learn" | "compact" | null;
+export type CommandStatusOverlayCommandType = "compact" | null;
 export type CommandStatusOverlayPhase = "pending" | "success" | "error";
 
 export interface CommandStatusOverlayState {

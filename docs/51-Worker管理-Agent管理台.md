@@ -22,7 +22,7 @@ Agent 管理台由 `/agents` 路由进入，页面壳层为 `src/app/pages/agent
 
 页面里的抽屉直接复用 `shared/ui/MobileSwipeDrawer` 与 `shared/ui/hooks/useMobileSwipeGestures`（它们与壳层左右抽屉同一套手势实现）：右滑打开、左滑关闭，面板 1:1 跟手并带弹簧落点，遮罩点击、Esc 和下拉方向反滑都能关闭；打开时详情区进入 `inert`，焦点回到触发按钮。手势只在 `agent-console` 内起手，文本框、横向滚动容器、`.ant-*` 弹层和已展开的其它面板不触发；手势根位于管理页自身的 `.ant-drawer` 内，手势 hook 会忽略祖先抽屉的遮挡判定，只拦与手势根平行的其它 open 抽屉和 Modal。
 
-移动壳层的标题栏动作通过 `MobilePageHeaderActionProvider` 注册：页面在 `AgentConsole` 里用 `useMobilePageHeaderAction` 提供 label、aria-label、图标和 `expanded`，`MobileLayout` 在页面 Drawer 的 `extra` 槽位渲染，不反向导入 `app/layout`。顶部按钮与滑动共用同一个 `mobileListOpen` 状态，按钮的 `aria-expanded` 跟随抽屉；选中、新建或行内菜单会先收起抽屉，再沿用原有 `onSelectAgentKey` / `onClearSelection` 路由跳转。`MobileLayout` 不再对 `/agents` 强制上下分栏，其他管理台（技能、归档、自动化、Registry）保持原有 28% 列表行。
+移动壳层的标题栏动作通过 `MobilePageHeaderActionProvider` 注册：页面在 `AgentConsole` 里用 `useMobilePageHeaderAction` 提供 label、aria-label、图标和 `expanded`，`MobileLayout` 在页面 Drawer 的 `extra` 槽位渲染，不反向导入 `app/layout`。顶部按钮与滑动共用同一个 `mobileListOpen` 状态，按钮的 `aria-expanded` 跟随抽屉；选中、新建或行内菜单会先收起抽屉，再沿用原有 `onSelectAgentKey` / `onClearSelection` 路由跳转。`MobileLayout` 不再对管理台强制上下分栏：智能体、技能、连接器、Registry、归档、自动化、知识库与记忆八个管理台均已统一使用 `MobileSwipeDrawer` 左侧全宽列表抽屉（详情独占整屏），不再保留旧的 28% 列表行布局。
 
 ## 连接器与工具分层
 

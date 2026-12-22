@@ -658,10 +658,6 @@ describe('useComposerSend active run gate', () => {
         accessLevel: 'ask_for_approval',
         attachmentChatId: uploadChatId,
         backgroundCommandText: {
-          rememberPending: '',
-          rememberError: '',
-          learnPending: '',
-          learnError: '',
           compactPending: '',
           compactError: '',
         },
@@ -800,10 +796,6 @@ describe('useComposerSend active run gate', () => {
         accessLevel: 'ask_for_approval',
         attachmentChatId: '',
         backgroundCommandText: {
-          rememberPending: '',
-          rememberError: '',
-          learnPending: '',
-          learnError: '',
           compactPending: '',
           compactError: '',
         },
@@ -923,10 +915,6 @@ describe('useComposerSend active run gate', () => {
         accessLevel: 'ask_for_approval',
         attachmentChatId: '',
         backgroundCommandText: {
-          rememberPending: '',
-          rememberError: '',
-          learnPending: '',
-          learnError: '',
           compactPending: '',
           compactError: '',
         },

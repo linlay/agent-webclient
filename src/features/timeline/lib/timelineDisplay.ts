@@ -480,9 +480,7 @@ export function buildTimelineDisplayItemsFromTerminals(
       node.kind === "message" &&
       node.role === "user" &&
       !node.taskId &&
-      node.messageVariant !== "steer" &&
-      node.messageVariant !== "remember" &&
-      node.messageVariant !== "learn";
+      node.messageVariant !== "steer";
 
     // 早期 flush：节点 runId 变化说明进入了新的 run，不依赖会被裁剪的终态时间戳。
     const nodeRunId = node.runId || "";

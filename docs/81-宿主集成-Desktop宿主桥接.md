@@ -79,8 +79,8 @@ Desktop active 信号可能早于当前 Chat 的 React 状态提交。恢复钩�
 - Standalone 根路由与 Desktop WorkPanel 都只使用正式 `desktop.workpanel.*` 语义，不维护平行 sidebar Action 映射。
 - Standalone 根路由分别注册七个精确 `desktop.workpanel.*` 与 `desktop.display` request type，直接消费纯 payload，并校验帧顶层可信 `source.chatId/runId/owner`；Desktop 模式不注册该 provider，因为 Platform 的 `desktop.*` 反向请求由 Desktop Main Broker 处理。
 - Agent WebClient guest 不读取、缓存或接收 access token；Desktop host 对 manifest 声明过鉴权的显式 HTTP `/api` 请求在 Main 内注入并在一次 401 后刷新。
-- Agents、Agent、Chats、Archives、Memory 等 capability 标记为 Platform WS 的数据请求复用 Frame Port；Automations、Admin/Registries、Project、上传下载和资源 Blob 保持普通 HTTP。Desktop 不再传递 `wsSource`。
-- Program manifest 只保留显式 HTTP `/api` 与独立可选 `/api/voice`；主 Platform request/response/stream/push 统一走 Main Broker Frame Port，guest 不声明 `/auth`、主 `/ws` 或 query/attach SSE。
+- Agents、Agent、Chats、Archives 等 capability 标记为 Platform WS 的数据请求复用 Frame Port；Memory（`/api/memory/*`）、Automations、Admin/Registries、Project（Git 快照/分支除外）、上传下载和资源 Blob 保持普通 HTTP。Copilot 嵌入场景仍兼容读取 `wsSource=desktop-copilot` 查询参数。
+- Program manifest 只声明显式代理路由 `/api/dictation/ws`、`/api/voice/ws`、`/api/terminal/ws` 与 `/api`；主 Platform request/response/stream/push 统一走 Main Broker Frame Port，guest 不声明 `/auth`、主 `/ws` 或 query/attach SSE。
 - Desktop 负责把 WebView 容器铺满主内容区，WebClient 的独立管理路由负责用页面布局填满 guest viewport；宿主不得注入 CSS 修补 guest 页面高度。
 - Desktop 的 Main Chat WorkPanel 按钮、presentation visibility 和 hide/show 语义属于宿主；WebClient 不维护 workspace/tab/visible 状态，也不借 Copilot Dock 代替该入口。Agent Chat 顶栏保留由 Debug 功能开关控制的调试按钮，通过既有 openTarget/WorkPanel bridge 打开当前 Chat 的 Debug item；它不承担整个 WorkPanel 的显隐控制。Settings Menu 与 Quick Actions 在 Desktop 模式下始终隐藏。
 - Program Bundle 的静态托管由 Desktop main process 负责，不在前端启动服务。
@@ -125,7 +125,7 @@ Main Chat Composer 只消费 owner Chat 匹配的 `workPanel.composer.insertDraf
 - `../src/features/transport/lib/platformFrameClient.ts`
 - `../src/features/transport/lib/desktopWorkPanelTransport.ts`
 
-## 外观快照 v1
+## 外观快照 "1.1"
 
 固定只读 `__AGENT_WEBCLIENT_APPEARANCE__` 提供 getSnapshot/subscribe，复用 canonical mirror 的受控解析器；版本与 routeRevision、WorkPanel v6、Frame Port v2 分离。`DESKTOP_APP=true` 只决定背景归属，仍需有效 `background.mode=host` 才启用透明；失效或旧宿主保留明暗实色回退。不分发壁纸、不操作业务导航或 transport。宿主先确认 guest 消费桥，再停止旧 URL 主题更新；最新快照优先于 URL。契约、竞态和双方发布检查见[皮肤与背景协作](82-界面基础-皮肤与背景协作.md)。
 
@@ -151,7 +151,7 @@ WebClient 提供 `/chat-preview/:chatId`（只读实时）及 `/chat-preview/:ch
 
 Chat Preview 仅提供会话内容与必要的加载、错误重试、等待确认提示，不渲染 Chat 标题或只读历史状态栏。嵌入 Kanban 时，“问题详情 / 历史记录”导航栏由 Desktop 原生 UI 持有，切换离开预览仍按既有生命周期释放观察者。
 
-划词引用弹层支持为每条原文编辑可选批注；输入过程只改本地草稿，Enter 或确认按钮才把批注写回引用，点层外或 Escape 丢弃未确认内容；清空并确认后省略 `annotation`。主聊天、旁聊及独立旁聊共用编辑组件，发送后的时间线与待发送 steer 队列只读展示原文和批注。发送失败保留草稿。仅使用顶层 `text`，不读取 `meta.text`；服务端引用无需 name/sourceKind 即可回放。ID 保持原始值，由 Platform 在模型提示词中映射短编号。query 仍需输入消息文字，steer 可只提交有效划词引用。
+划词引用弹层支持为每条原文编辑可选批注；输入过程只改本地草稿，Enter 或确认按钮才把批注写回引用，点层外或 Escape 丢弃未确认内容；清空并确认后省略 `annotation`。主聊天、旁聊及独立旁聊共用编辑组件，发送后的时间线与待发送 steer 队列只读展示原文和批注。发送失败保留草稿。仅使用顶层 `text`，不读取 `meta.text`；服务端引用无需 name/sourceKind 即可回放。ID 保持原始值，由 Platform 在模型提示词中映射短编号。首次 query 仍需输入消息文字，已有主 query 历史的后续 query 与 steer 均可只提交有效划词引用。
 
 划词编号使用独立正整数 `annotationIndex`，与 Reference ID 分离，进入请求及历史记录。页面蓝色序号气泡和模型称呼 `Annotation N` 均采用该值，不按文件/图片引用排序；编辑或清空批注不改变编号。编号在划词加入目标对话草稿时分配，主聊天按 chatId、旁聊按 session 隔离，新对话从 1 开始；切回已有草稿保留编号，删除后剩余草稿立即重排为连续编号（已恢复的历史引用保持原编号，新草稿接在其后），新建空白对话重置。捕获选区、历史读取与跨窗口解析不推进计数。DOM Range 仅在内存保留；添加引用后在原文附近打开无语音入口的可选批注栏，Enter 或确认按钮写回并收起、同时把焦点交还 Composer 输入框，Shift+Enter 换行，点击序号再次编辑。原文 DOM 消失或改变时隐藏锚点，引用仍可在片段汇总弹层编辑；点击汇总里的某条引用会回到原文：能重建锚点时高亮该批注并打开编辑栏，行被折叠面板藏住时先由时间线展开面板滚到该行再重画标记，都不可达时退回滚动到引用来源。
 

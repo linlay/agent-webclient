@@ -14,8 +14,6 @@ import { appendVisibleDebugEvent } from "@/features/events/lib/debugEventDisplay
 import {
 	addSetValue,
 	removeSetValue,
-	setMapValue,
-	toggleSetValue,
 } from "@/app/state/reducerHelpers";
 
 export function reduceConversationState(
@@ -245,8 +243,6 @@ export function reduceConversationState(
 				debugEvents: [],
 				timelineOrder: [],
 				timelineNodes: new Map(),
-				timelineNodeByMessageId: new Map(),
-				timelineDomCache: new Map(),
 				timelineCounter: 0,
 				contentNodeById: new Map(),
 				reasoningNodeById: new Map(),
@@ -254,23 +250,10 @@ export function reduceConversationState(
 				toolStates: new Map(),
 				taskItemsById: new Map(),
 				activeTaskIds: new Set(),
-				actionStates: new Map(),
 				activeReasoningKey: "",
 				activeFrontendTool: null,
 				activeAwaiting: null,
 				pendingAwaitings: [],
-			};
-		case "CLEAR_CONVERSATION_OVERVIEW":
-			return {
-				...state,
-				artifacts: [],
-				fileChanges: [],
-				plan: null,
-				planRuntimeByTaskId: new Map(),
-				taskItemsById: new Map(),
-				activeTaskIds: new Set(),
-				planCurrentRunningTaskId: "",
-				planLastTouchedTaskId: "",
 			};
 		case "APPEND_DEBUG": {
 			const debugLines =
@@ -284,13 +267,6 @@ export function reduceConversationState(
 		}
 		case "CLEAR_DEBUG":
 			return { ...state, debugLines: [] };
-		case "SET_MESSAGE":
-			return {
-				...state,
-				messagesById: setMapValue(state.messagesById, action.id, action.message),
-			};
-		case "SET_MESSAGE_ORDER":
-			return { ...state, messageOrder: action.order };
 		case "SYNC_COMPOSER_MODEL":
 			return syncChatModel(state, {
 				scope: resolveComposerAccessScope(state.accessToken), chatId: action.chatId, agentKey: "",
@@ -325,7 +301,6 @@ export function reduceConversationState(
 		case "CLAIM_PENDING_STEER":
 		case "ENQUEUE_PENDING_STEER":
 		case "UPDATE_PENDING_STEER_STATUS":
-		case "REMOVE_PENDING_STEER":
 		case "CONFIRM_PENDING_STEER":
 		case "SET_PENDING_STEER_ERROR":
 		case "SET_RESTORED_STEER_REFERENCES":
@@ -334,22 +309,12 @@ export function reduceConversationState(
 			const updates = reduceComposerSteerState(state, action, state.chatId || "");
 			return updates ? { ...state, ...updates } : state;
 		}
-		case "TOGGLE_RUN_DOWNVOTE":
-			return {
-				...state,
-				downvotedRunKeys: toggleSetValue(state.downvotedRunKeys, action.runKey),
-			};
 		case "SET_RUN_DOWNVOTED":
 			return {
 				...state,
 				downvotedRunKeys: action.downvoted
 					? addSetValue(state.downvotedRunKeys, action.runKey)
 					: removeSetValue(state.downvotedRunKeys, action.runKey),
-			};
-		case "ADD_EXECUTED_ACTION_ID":
-			return {
-				...state,
-				executedActionIds: addSetValue(state.executedActionIds, action.actionId),
 			};
 		default:
 			return null;

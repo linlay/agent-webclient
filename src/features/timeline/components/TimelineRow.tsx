@@ -249,16 +249,8 @@ export function formatTimelineTime(
 
 function isCommandMessageVariant(
   variant?: TimelineNode["messageVariant"],
-): variant is "steer" | "remember" | "learn" {
-  return variant === "steer" || variant === "remember" || variant === "learn";
-}
-
-function getCommandMessageLabel(
-  variant?: TimelineNode["messageVariant"],
-): string {
-  if (variant === "remember") return "/remember";
-  if (variant === "learn") return "/learn";
-  return "";
+): variant is "steer" {
+  return variant === "steer";
 }
 
 function getTimelineAttachmentSubtitle(
@@ -463,7 +455,7 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
       ? mailAskNode
         ? null
         : <MailBadge mail={node.mail} agents={agents} />
-      : getCommandMessageLabel(node.messageVariant);
+      : "";
     const commandText = String(node.text || "").trim();
     const steerAttachments = node.attachments || [];
     // 多个附件时图片退成文件卡片：一张大图会把整行撑满，其它引用被挤到看不见。

@@ -4,10 +4,10 @@
 设置菜单统一显示“连接器”，主路由为 `/connectors` 和 `/connectors/:connectorId`，旧 `/mcp-servers` 路由保留为页面入口别名。详情使用安装包 id；页面壳负责路由与查询参数适配，领域实现归 `src/features/connectors/`。
 
 - `GET /api/admin/connectors` 读取 `data.connectors[]` 中的清单、CLI/MCP/bin/skills 标识和各 MCP 组件同步状态。
-- `GET /api/admin/tools` 读取 MCP 工具摘要，按每个组件的完整 serverKey 精确归属；未匹配工具单独展示。工具名称优先使用 mcpToolName，不重复展示内部调用 key；旧响应仅去除已知的 mcp_<16 位十六进制>_ 前缀，实际调用标识保持不变。超过 8 个工具时提供名称与描述搜索。
+- 连接器工具摘要由 `GET /api/admin/connectors` 的 `tools` 字段一并返回（包含原生连接器固定所属工具和各已挂载 MCP 实例快照），不再请求 `/api/admin/tools`；MCP 工具按每个组件的完整 `serverKey` 精确归属，工具名称优先使用 `mcpToolName`，不重复展示内部调用 key，超过 8 个工具时提供名称与描述搜索（详见文末「管理工具归属」）。
 - `GET /api/admin/connectors/detail?id=...&file=...` 读取已存在的 connector.json、mcp.json、cli.json。
 - `GET /api/admin/connectors/skills?id=...` 读取指定原包的技能名称、描述、版本、触发词、文档相对路径、大小和更新时间。
-- `GET /api/admin/connectors/skills/detail?id=...&name=...` 读取包内指定技能的上述元数据及完整 SKILL.md、sha256；不使用技能中心或运行时的 Skill 接口。
+- `GET /api/admin/connectors/skills/detail?id=...&skillId=...` 读取包内指定技能的上述元数据及完整 SKILL.md、sha256；不使用技能中心或运行时的 Skill 接口。
 - `PUT /api/admin/connectors/detail` 提交 id、file、content 和必填 baseSha256，完整包校验和 reload 由后端负责。
 - `POST /api/admin/connectors/import` 使用 multipart 的 `file` 上传 ZIP，需要覆盖时额外提交 `overwrite=true`；成功读取 `data.id/name/version/installed/authMode`。
 - `GET /api/admin/connectors/auth?id=...` 恢复或轮询当前授权状态；`POST` 同地址异步开始登录，`DELETE` 同地址退出并清除此部署的连接器凭据。
@@ -118,7 +118,7 @@ ZIP 和 MCP 地址导入只安装连接器。弹窗不查询智能体列表，�
 
 外部连接器的概览和配置页操作区提供“删除连接器”，内置、只读或 `canDelete:false` 的条目不显示。确认窗口列出名称与 id，说明会移除安装包、组件、技能，以及该连接器的全部本地授权和 CLI 依赖、配置、缓存与数据；重新导入后需重新准备和登录，原状态无法恢复。存在草稿时在同一次确认中提示丢弃未保存修改。清理由 Platform 统一执行，前端不另行退出登录或操作状态文件。
 
-确认后调用 `DELETE /api/admin/connectors/detail?id=<id>`。操作期间禁止重复删除、配置保存、导入与切换目标。后端以当前 Agent 源码与已发布运行挂载检查占用；409 的 `data.error.agentKeys` 用于提示需要取消挂载的 Agent，并提示等待相关 Run/Terminal 结束。取消或失败保留当前选择、配置草稿和原 hash。成功后移除列表项、清理草稿、返回连接器列表并刷新目录与置顶；删除最后一项显示空态。后续刷新失败单独报告，过期目录响应不能把已删除项加回。
+确认后调用 `DELETE /api/admin/connectors/detail?id=<id>`。操作期间禁止重复删除、配置保存、导入与切换目标。确认删除后后端自动解除 `agent.yml` 中的静态连接器挂载并删除包；仅当活动 Run、子任务、终端或运行租约仍占用时返回 409 `connector_in_use`，此时 `data.error.agentKeys` 用于提示相关 Agent 并等待对应 Run/Terminal 结束（详见文末「删除与自动解除挂载」）。取消或失败保留当前选择、配置草稿和原 hash。成功后移除列表项、清理草稿、返回连接器列表并刷新目录与置顶；删除最后一项显示空态。后续刷新失败单独报告，过期目录响应不能把已删除项加回。
 
 `500 connector_cleanup_pending` 表示安装包已卸载但本地状态尚未清理完；页面顶层保留目标与脱敏诊断，即使目录已移除该连接器仍提供“重试清理”，直接重复同一 DELETE，不再次确认或发起登录。清理完成前禁用新的删除，重试失败保留入口，成功后刷新并显示原删除成功提示；其他连接器的配置草稿不受影响。
 

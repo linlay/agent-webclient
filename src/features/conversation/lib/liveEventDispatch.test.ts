@@ -8,7 +8,7 @@ it.each([false, true])('applies a live plan with resetRuntime=%s without touchin
   const initial: AppState = { ...createInitialState(),
     planRuntimeByTaskId: new Map([['task', { status: 'running', updatedAt: 1, error: '' }]]),
     planCurrentRunningTaskId: 'task', planLastTouchedTaskId: 'task',
-    planExpanded: true, planManualOverride: true,
+    planExpanded: true,
   };
   let state = initial;
   const actions: AppAction[] = [];
@@ -26,5 +26,4 @@ it.each([false, true])('applies a live plan with resetRuntime=%s without touchin
   expect(state.taskItemsById).toBe(initial.taskItemsById);
   expect(state.activeTaskIds).toBe(initial.activeTaskIds);
   expect(state.planExpanded).toBe(true);
-  expect(state.planManualOverride).toBe(true);
 });

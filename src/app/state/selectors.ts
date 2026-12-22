@@ -17,12 +17,10 @@ export function selectNavigationState(state: AppState) {
     agents: state.agents,
 
     chats: state.chats,
-    chatFilter: state.chatFilter,
     workerRows: state.workerRows,
     workerIndexByKey: state.workerIndexByKey,
     workerSelectionKey: state.workerSelectionKey,
     workerRelatedChats: state.workerRelatedChats,
-    workerChatPanelCollapsed: state.workerChatPanelCollapsed,
     sidebarPendingRequestCount: state.sidebarPendingRequestCount,
   };
 }
@@ -34,8 +32,6 @@ export function selectConversationState(state: AppState) {
     requestId: state.requestId,
     streaming: state.streaming,
     abortController: state.abortController,
-    messagesById: state.messagesById,
-    messageOrder: state.messageOrder,
     events: state.events,
     debugEvents: state.debugEvents,
     debugLines: state.debugLines,

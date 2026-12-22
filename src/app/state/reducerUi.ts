@@ -21,12 +21,6 @@ export function reduceUiState(
 		}
 		case "SET_ACCESS_TOKEN":
 			return { ...reduceAppChromeState(state, action), wsErrorMessage: "" };
-		case "CLOSE_RIGHT_SIDEBAR":
-			return {
-				...reduceViewersState(state, action),
-				artifactExpanded: false,
-				artifactManualOverride: false,
-			};
 		default:
 			return reduceViewersState(state, action)
 				?? reduceUsageState(state, action)

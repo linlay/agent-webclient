@@ -545,10 +545,6 @@ export function processToolEvent(
     return commands;
   }
 
-  if (type.startsWith("action.")) {
-    return commands;
-  }
-
   if (type === "artifact.publish") {
     const artifacts = normalizePublishedArtifacts(event);
     if (artifacts.length === 0) {
