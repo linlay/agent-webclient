@@ -1373,7 +1373,6 @@ export const zhCNMessages = {
   "composer.addMenu.connectors.reloadPending":
     "配置已保存，正在等待智能体重新加载。",
   "composer.addMenu.section.chat": "对话",
-  "composer.addMenu.file": "本地文件",
   "composer.camera.title": "拍照",
   "composer.camera.device": "摄像头",
   "composer.camera.switch": "切换摄像头",

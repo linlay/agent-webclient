@@ -114,12 +114,6 @@ describe("AddMenuTrigger", () => {
   const render = () => act(() => root.render(React.createElement(AddMenuTrigger, props)));
   const click = (selector: string) =>
     act(() => container.querySelector<HTMLButtonElement>(selector)!.click());
-  const openFiles = () => {
-    click('[aria-label="composer.addMenu.open"]');
-    const section = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-      .find((button) => button.textContent?.includes("composer.addMenu.section.files"))!;
-    act(() => section.click());
-  };
   const openMenu = () => click('[aria-label="composer.addMenu.open"]');
   const openChats = () => {
     openMenu();
@@ -135,9 +129,8 @@ describe("AddMenuTrigger", () => {
   };
   const screenshotItem = () => [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
     .find((button) => button.textContent?.includes("composer.addMenu.screenshot"));
-  const fileItems = () => [...container.querySelectorAll<HTMLButtonElement>(".composer-add-menu-detail-item")];
-  const fileItem = (label: string) =>
-    fileItems().find((button) => button.textContent?.includes(label))!;
+  const filesItem = () => [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    .find((button) => button.textContent?.includes("composer.addMenu.section.files"));
 
   it("renders a plus button", () => {
     render();
@@ -215,18 +208,19 @@ describe("AddMenuTrigger", () => {
     expect(container.textContent).toContain("Recent chat");
   });
 
-  it("shows screenshot directly in the add menu and keeps file picking in the files section", () => {
+  it("opens the file picker straight from the first-level add menu item", () => {
     render();
     openMenu();
     expect(screenshotItem()).toBeDefined();
-    const files = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-      .find((button) => button.textContent?.includes("composer.addMenu.section.files"))!;
-    act(() => files.click());
-    expect(fileItems().map((button) => button.textContent)).toEqual(["composer.addMenu.file"]);
+    const files = filesItem()!;
+    expect(files.querySelector('[data-material-icon="keyboard_arrow_right"]')).toBeNull();
 
-    click(".composer-add-menu-detail-item");
+    act(() => files.click());
+
     expect(props.onOpenFilePicker).toHaveBeenCalledTimes(1);
     expect(props.onCaptureScreenshot).not.toHaveBeenCalled();
+    expect(container.querySelector(".composer-add-menu-detail-item")).toBeNull();
+    expect(container.querySelector('[data-composer-add-menu]')).toBeNull();
   });
 
   it("captures a screenshot and closes the menu without opening the file picker", () => {
@@ -243,9 +237,9 @@ describe("AddMenuTrigger", () => {
   it("hides the screenshot action when the desktop bridge is unavailable", () => {
     props.canCaptureDesktopScreenshot = false;
     render();
-    openFiles();
+    openMenu();
 
-    expect(fileItems().map((button) => button.textContent)).toEqual(["composer.addMenu.file"]);
+    expect(filesItem()).toBeDefined();
     expect(screenshotItem()).toBeUndefined();
   });
 
@@ -273,12 +267,15 @@ describe("AddMenuTrigger", () => {
     expect(capturing.className).toContain("is-loading");
   });
 
-  it("keeps the whole files section reachable while a run is active", () => {
+  it("keeps the file action reachable while a run is active", () => {
     props.isMainChatRunning = true;
     render();
-    openFiles();
+    openMenu();
 
-    expect(fileItem("composer.addMenu.file").disabled).toBe(false);
+    const files = filesItem()!;
+    expect(files.disabled).toBe(false);
+    act(() => files.click());
+    expect(props.onOpenFilePicker).toHaveBeenCalledTimes(1);
   });
 
   it("closes the menu when the chat or agent changes so the popover cannot detach from the moved trigger", () => {

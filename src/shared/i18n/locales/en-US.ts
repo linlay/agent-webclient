@@ -1303,7 +1303,6 @@ export const enUSMessages = {
   "composer.addMenu.connectors.preset": "Platform preset",
   "composer.addMenu.connectors.reloadPending": "Configuration saved. Waiting for the agent to reload.",
   "composer.addMenu.section.chat": "Chats",
-  "composer.addMenu.file": "Local files",
   "composer.camera.title": "Take photo",
   "composer.camera.device": "Camera",
   "composer.camera.switch": "Switch camera",

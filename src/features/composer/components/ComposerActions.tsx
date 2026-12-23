@@ -257,7 +257,7 @@ const ComposerActionsPure: React.FC<
     && (speechState === undefined || speechState === "listening" || speechState === "fallback");
   const voiceBusy = speechListening && !voiceRecording;
   const voiceButtonStateClass = speechListening ? VOICE_BUTTON_ACTIVE_CLASS : "";
-  // 截屏入口位于 “+” 菜单的添加文件分组，这里只负责说明当前的禁用原因
+  // 截屏入口位于 “+” 菜单的一级动作区，这里只负责说明当前的禁用原因
   const screenshotDisabledReason = isFrontendActive
     ? t("composer.actions.screenshotDisabled.frontendActive")
     : isVoiceMode

@@ -45,7 +45,7 @@ import { KBasePicker } from "@/features/kbases/components/KBasePicker";
 import type { KBaseCatalog } from "@/features/kbases/hooks/useKBaseOptions";
 import type { SelectedKBase } from "@/features/kbases/lib/kbasesState";
 
-type Section = "kbases" | "files" | "skills" | "connectors" | "chat";
+type Section = "kbases" | "skills" | "connectors" | "chat";
 export interface AddMenuTriggerProps {
   interactionConfig?: import("@/shared/contracts/interaction").InteractionConfig;
   disabled: boolean;
@@ -83,7 +83,6 @@ const sectionMeta: Record<
   { icon: MaterialIconName; key: string; detailWidth?: number }
 > = {
   kbases: { icon: "book_2", key: "kbase.title", detailWidth: 320 },
-  files: { icon: "attach_file", key: "composer.addMenu.section.files" },
   skills: {
     icon: "bolt",
     key: "composer.addMenu.section.skills",
@@ -101,7 +100,7 @@ const sectionMeta: Record<
   },
 };
 // 一级面板导航条目："divider" 为分割线，可自由插入任意位置
-type NavEntry = Section | "screenshot" | "camera" | "planning" | "editing" | "divider";
+type NavEntry = Section | "files" | "screenshot" | "camera" | "planning" | "editing" | "divider";
 const sectionNav: NavEntry[] = [
   "files",
   "screenshot",
@@ -376,18 +375,6 @@ const AddMenuSectionDetail: React.FC<
           onSearchChange={onSearchChange}
           disabled={props.disabled}
         />
-      )}
-      {section === "files" && (
-        <>
-          {item(
-            <>
-              <MaterialIcon name="folder" />
-              <span>{t("composer.addMenu.file")}</span>
-            </>,
-            props.onOpenFilePicker,
-          )}
-
-        </>
       )}
       {section === "skills" && (
         <div className={presentationClasses("composer-add-menu-scroll")}>
@@ -763,6 +750,21 @@ const AddMenuPanel: React.FC<
             className={presentationClasses("composer-add-menu-divider")}
             aria-hidden="true"
           />
+        ) : entry === "files" ? (
+          <UiButton
+            key={entry}
+            variant="ghost"
+            size="sm"
+            role="menuitem"
+            className={presentationClasses("composer-add-menu-nav-item")}
+            onClick={() => {
+              props.onOpenFilePicker();
+              props.onClose();
+            }}
+          >
+            <MaterialIcon name="attach_file" />
+            <span>{t("composer.addMenu.section.files")}</span>
+          </UiButton>
         ) : entry === "screenshot" ? (
           <UiButton
             key={entry}
