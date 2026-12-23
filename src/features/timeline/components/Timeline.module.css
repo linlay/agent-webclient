@@ -339,19 +339,47 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    --timeline-connector-bottom: -8px;
+}
+
+:global(.timeline-run-items) {
+    --timeline-connector-bottom: -12px;
+}
+
+:global(.timeline-task-group-body) {
+    --timeline-connector-bottom: -8px;
 }
 
 :global(.timeline-marker)::after {
     content: "";
     position: absolute;
-    left: 8px;
+    left: 50%;
+    transform: translateX(-50%);
     width: 1px;
+    top: 20px;
+    bottom: var(--timeline-connector-bottom, -12px);
     background: var(--line-soft);
 }
 
-:global(.timeline-marker)::after {
-    top: 20px;
-    bottom: -12px;
+/* 只有下方确实没有后续节点（不在折叠区、无 run-meta 结束图标、或紧邻隐藏活动槽）的末尾行才收尾：
+   折叠/单行节点直接隐藏连线，避免下方伸出悬空尾巴；展开态或正文节点保留齐平底部的引导线（bottom: 0）。 */
+:global(.timeline-activity-slot) > :global(.timeline-row-flow) > :global(.timeline-marker)::after,
+:global(.timeline-run-items) > :global(.timeline-row-flow:not([data-kind="content"]):not(:has(.ant-collapse-item-active)):has(+ .timeline-activity-slot[data-activity-visible="false"])) > :global(.timeline-marker)::after,
+:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-row-flow:not([data-kind="content"]):not(:has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-run-items) > :global(.timeline-row-flow:not([data-kind="content"]):not(:has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-items) > :global(.timeline-row-flow:not([data-kind="content"]):not(:has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.timeline-task-group-body) > :global(.timeline-row-flow:not([data-kind="content"]):not(:has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.conversation-stage-item) > :global(.timeline-row-flow:not([data-kind="content"]):not(:has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after {
+    display: none;
+}
+
+:global(.timeline-run-items) > :global(.timeline-row-flow:is([data-kind="content"], :has(.ant-collapse-item-active)):has(+ .timeline-activity-slot[data-activity-visible="false"])) > :global(.timeline-marker)::after,
+:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-row-flow:is([data-kind="content"], :has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-run-items) > :global(.timeline-row-flow:is([data-kind="content"], :has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-items) > :global(.timeline-row-flow:is([data-kind="content"], :has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.timeline-task-group-body) > :global(.timeline-row-flow:is([data-kind="content"], :has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after,
+:global(.conversation-stage-item) > :global(.timeline-row-flow:is([data-kind="content"], :has(.ant-collapse-item-active))):last-child > :global(.timeline-marker)::after {
+    bottom: 0;
 }
 
 /* wait 卡片比图标高，图标随卡片中线居中；连线从图标下沿重新开始，避免穿过图标。 */
@@ -364,11 +392,19 @@
 :global(.timeline-row-compact) :global(.timeline-marker)::before {
     content: "";
     position: absolute;
-    left: 8px;
+    left: 50%;
+    transform: translateX(-50%);
     width: 1px;
     top: 0;
     bottom: calc(50% + 11px);
     background: var(--line-soft);
+}
+
+:global(.timeline-run-items) > :global(.timeline-row-compact):first-child > :global(.timeline-marker)::before,
+:global(.timeline-run-group) > :global(.timeline-row-compact):first-child > :global(.timeline-marker)::before,
+:global(.timeline-task-group-body) > :global(.timeline-row-compact):first-child > :global(.timeline-marker)::before,
+:global(.conversation-stage-item) > :global(.timeline-row-compact):first-child > :global(.timeline-marker)::before {
+    display: none;
 }
 
 :global(.timeline-row-compact) :global(.timeline-marker)::after {
