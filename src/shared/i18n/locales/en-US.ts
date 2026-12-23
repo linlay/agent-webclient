@@ -1812,6 +1812,8 @@ export const enUSMessages = {
   "archive.item.lastRun": "Last run",
   "archive.title": "Archive",
   "groupChats.title": "Group chats",
+  "groupChats.offline": "Offline",
+  "groupChats.linkHelp": "Check your Platform sign-in credentials and Gateway connection. Group chats will load automatically when the connection is restored.",
   "groupChats.mention": "Choose an agent to mention",
   "groupChats.unselect": "Remove mention",
   "groupChats.cloudBot": "Cloud Bot",

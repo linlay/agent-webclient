@@ -1905,6 +1905,8 @@ export const zhCNMessages = {
   "archive.item.lastRun": "最后运行",
   "archive.title": "归档",
   "groupChats.title": "群聊",
+  "groupChats.offline": "未连接",
+  "groupChats.linkHelp": "请检查 Platform 的账号登录凭证和 Gateway 连接。连接恢复后会自动加载群聊。",
   "groupChats.mention": "选择要提及的智能体",
   "groupChats.unselect": "取消提及",
   "groupChats.cloudBot": "Cloud Bot",

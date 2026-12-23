@@ -852,7 +852,7 @@ export function createConversationPushHandler(
 			}
 			return;
 		}
-		if (wireType === "chat.awaiting") {
+		if (wireType === "chat.awaiting" || wireType === "group.session") {
 			return;
 		}
 		const liveEvent = toPushEvent(frame);

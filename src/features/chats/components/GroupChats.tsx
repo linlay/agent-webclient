@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import { Badge, Button, Input, Modal, Popconfirm, Popover, Spin, Typography } from "antd";
+import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { getGatewaySession } from "@/shared/data/auth/gatewaySession";
 import { createRequestId } from "@/shared/data/api/http";
 import {
@@ -10,7 +11,7 @@ import {
   type GroupHistory,
   type GroupPost,
 } from "@/shared/data/api/requests/groupChats";
-import { useReconnectSignal } from "@/features/transport/hooks/useRefreshSignals";
+import { usePushSignal, useReconnectSignal } from "@/features/transport/hooks/useRefreshSignals";
 import { useI18n } from "@/shared/i18n";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
@@ -59,9 +60,61 @@ function refreshGroups() {
 }
 
 export function GroupChats() {
+  if (!isGatewayBackendMode()) return <PlatformGroups />;
   const session = getGatewaySession();
   if (!session?.features?.groupChats || !session.user) return null;
   return <GroupLauncher key={session.user.subject} user={session.user.subject} />;
+}
+
+// A Platform's local login can have a different subject from its Link.
+// Use only the account confirmed by the active Link for the group UI.
+function PlatformGroups() {
+  const [user, setUser] = useState<string | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+  const { t } = useI18n();
+  const version = useRef(0);
+  const refresh = useCallback(async () => {
+    const current = ++version.current;
+    try {
+      const { data } = await groupChats.session();
+      if (current !== version.current) return;
+      setUser(data.userId || "");
+      if (data.userId) setShowHelp(false);
+    } catch (error) {
+      // Older Platforms do not advertise group support.
+      if (current === version.current) setUser((error as { status?: number })?.status === 404 ? null : "");
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      version.current++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [refresh]);
+  usePushSignal("group.session", refresh);
+  useReconnectSignal(refresh);
+  if (user === null) return null;
+  if (user) return <GroupLauncher key={user} user={user} />;
+  return (
+    <div>
+      <button
+        type="button"
+        className={styles.launch}
+        aria-expanded={showHelp}
+        onClick={() => {
+          if (!showHelp) void refresh();
+          setShowHelp(!showHelp);
+        }}
+      >
+        <MaterialIcon name="question_answer" />
+        {t("groupChats.title")}
+        <small className={styles.offline}>{t("groupChats.offline")}</small>
+      </button>
+      {showHelp && <div role="status" className={styles.linkHelp}>{t("groupChats.linkHelp")}</div>}
+    </div>
+  );
 }
 
 function GroupLauncher({ user }: { user: string }) {
@@ -240,7 +293,7 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [retry, setRetry] = useState<{ requestId: string; text: string; agent?: string } | null>(null);
-  const canMention = getGatewaySession()?.features?.groupMentions === true;
+  const canMention = !isGatewayBackendMode() || getGatewaySession()?.features?.groupMentions === true;
   const input = useRef<ComponentRef<typeof Input.TextArea>>(null);
   const [mention, setMention] = useState<GroupAgent>();
   const [picking, setPicking] = useState(false);

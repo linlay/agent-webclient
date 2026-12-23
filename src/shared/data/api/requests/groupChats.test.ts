@@ -1,9 +1,13 @@
 import { groupChats } from "./groupChats";
 import { setupRequestHarness } from "@/shared/data/__testUtils__/requestHarness";
 
-describe("Gateway group chat", () => {
+describe("Group chat", () => {
   const { fetchMock } = setupRequestHarness();
 
+  it("gets the local group identity from Platform", async () => {
+    await groupChats.session();
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/group-chats/session");
+  });
   it("keeps retries on the group route with the same request ID and no agent or sender", async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       await groupChats.send("chat-1", "r1", "@agent");

@@ -133,6 +133,12 @@ BASE_URL=http://localhost:11949
 - `BASE_URL`：Platform 或 Bot Gateway地址，前端会把 `/api/*` 和 `/ws` 代理到这里。
 - `BACKEND_MODE`：默认 `platform`，保留 Bearer Token；官网 Bot 部署设置为 `gateway`，使用 Bot Gateway 的同源 Session Cookie，并在最终 401 后进入 SSO 登录流程。
 
+### 通过本地 Platform 使用群聊
+
+保持默认 `BACKEND_MODE=platform` 和本地 `BASE_URL`。WebClient 只向当前 Platform 请求 `/api/group-chats` 及其子路径。Platform 的个人 Device Link 连上支持群聊的 Gateway 后，`GET /api/group-chats/session` 返回群成员身份 `data.userId`，左侧展开后显示「群聊」。当前身份不可用时显示「群聊 · 未连接」，点击可查看提示。旧 Platform 未提供该接口时隐藏入口。Link 切换和主 WebSocket 重连后重新读取身份。群聊账号与本地登录主体可以不同。
+
+在「成员」中添加智能体，发送前通过输入框的 @ 候选选中成员。仅输入带 @ 的普通文本不会触发智能体。部署在 Gateway 上的网页版继续使用原有网页登录和会话能力。
+
 ### 2. 安装依赖并启动
 
 ```bash

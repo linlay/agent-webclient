@@ -7,15 +7,19 @@ import { createRoot } from "react-dom/client";
 import { TextEncoder } from "node:util";
 import { I18nProvider } from "@/shared/i18n";
 import { groupChats } from "@/shared/data/api/requests/groupChats";
+import { isGatewayBackendMode } from "@/shared/config/backendMode";
+import { usePushSignal } from "@/features/transport/hooks/useRefreshSignals";
 import { GroupChats } from "./GroupChats";
 
+jest.mock("@/shared/config/backendMode", () => ({ isGatewayBackendMode: jest.fn() }));
 jest.mock("@/shared/data/auth/gatewaySession", () => ({
-  getGatewaySession: () => ({ user: { subject: "alice" }, features: { groupChats: true, groupMentions: true } }),
+  getGatewaySession: () => isGatewayBackendMode() ? { user: { subject: "alice" }, features: { groupChats: true, groupMentions: true } } : undefined,
 }));
-jest.mock("@/features/transport/hooks/useRefreshSignals", () => ({ useReconnectSignal: jest.fn() }));
+jest.mock("@/features/transport/hooks/useRefreshSignals", () => ({ useReconnectSignal: jest.fn(), usePushSignal: jest.fn() }));
 jest.mock("@/shared/data/api/http", () => ({ createRequestId: () => "req" }));
 jest.mock("@/shared/data/api/requests/groupChats", () => ({
   groupChats: {
+    session: jest.fn(async () => ({ data: { userId: "alice" } })),
     list: jest.fn(async () => ({ data: [{ chatId: "g1", title: "Project", ownerId: "bob" }] })),
     history: jest.fn(),
     agentOptions: jest.fn(async () => ({ data: [{ key: "lumi", name: "Lumi", deviceId: "d1", deviceName: "Mac" }] })),
@@ -24,7 +28,9 @@ jest.mock("@/shared/data/api/requests/groupChats", () => ({
   },
 }));
 
-it("enrolls a local agent and sends the group member ID when picked with @", async () => {
+it.each([false, true])("enrolls a local agent and mentions the member (gateway mode %s)", async (gateway) => {
+  jest.clearAllMocks();
+  jest.mocked(isGatewayBackendMode).mockReturnValue(gateway);
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, TextEncoder });
   window.matchMedia = jest.fn().mockReturnValue({ matches: false, addListener() {}, removeListener() {} });
   const originalStyle = window.getComputedStyle;
@@ -42,13 +48,14 @@ it("enrolls a local agent and sends the group member ID when picked with @", asy
   }
   try {
     await act(async () => root.render(<I18nProvider locale="en-US" persistLocale={false}><GroupChats /></I18nProvider>));
+    expect(groupChats.session).toHaveBeenCalledTimes(gateway ? 0 : 1);
     await click("Group chats");
     await click("Project");
     await click("Members");
     await click("Add agent");
     await click("Lumi");
     expect(groupChats.addAgent).toHaveBeenCalledWith("g1", expect.objectContaining({ deviceId: "d1" }));
-    const input = document.querySelector("textarea")!;
+    const input = document.querySelector<HTMLTextAreaElement>("textarea[placeholder]")!;
     async function type(value: string) {
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, value);
@@ -64,5 +71,32 @@ it("enrolls a local agent and sends the group member ID when picked with @", asy
     await act(async () => root.unmount());
     host.remove();
     window.getComputedStyle = originalStyle;
+  }
+});
+
+it("shows an offline entry without fetching rooms and restores groups when Link reconnects", async () => {
+  jest.clearAllMocks();
+  jest.mocked(isGatewayBackendMode).mockReturnValue(false);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, TextEncoder });
+  const offline = { data: { userId: "" } };
+  (groupChats.session as jest.Mock).mockResolvedValueOnce(offline).mockResolvedValueOnce(offline);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<I18nProvider locale="en-US" persistLocale={false}><GroupChats /></I18nProvider>));
+    expect(host.textContent).toContain("Group chats");
+    expect(host.textContent).toContain("Offline");
+    await act(async () => host.querySelector("button")!.click());
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("sign-in credentials");
+    expect(groupChats.list).not.toHaveBeenCalled();
+    const change = jest.mocked(usePushSignal).mock.calls.find(([type]) => type === "group.session")![1];
+    await act(async () => { change({frame: "push", type: "group.session", data: {}}); });
+    expect(host.textContent).toContain("Group chats");
+    expect(host.textContent).not.toContain("Offline");
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(groupChats.list).toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });
