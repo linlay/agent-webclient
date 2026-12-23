@@ -1,7 +1,7 @@
-import libraryPresentation from "@/shared/ui/Presentation.module.css";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import sharedPresentation from "@/shared/ui/Presentation.module.css";
 import React from "react";
+import { Virtuoso } from "react-virtuoso";
 import { useAppDispatch, useAppState } from "@/app/state/AppContext";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { formatDebugTimestamp } from "@/shared/utils/debugTime";
@@ -16,7 +16,7 @@ import { buildConversationSharePath } from "@/shared/data/conversationSharePath"
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { EventInspector } from "@/features/debug/components/EventInspector";
 import { UiButton } from "@/shared/ui/UiButton";
-import { Flex, Tabs, Tag, Tooltip, Typography } from "antd";
+import { Tag } from "antd";
 import { buildSurfaceRoute, readSurfacePresentationContext } from "@/features/surfaces/lib/surfaceRoutes";
 import {
   DEBUG_EVENT_TABS,
@@ -39,19 +39,27 @@ function formatDebugTime(timestamp?: number): string {
 const DEBUG_PANEL_CLASS_NAME =
   "debug-panel tw:flex tw:h-full tw:flex-col tw:overflow-hidden";
 
-const DEBUG_EVENT_LIST_CLASS_NAME = "list tw:flex-1 tw:overflow-y-auto tw:p-2";
+const DEBUG_EVENT_LIST_CLASS_NAME =
+  "list tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:overflow-hidden";
 
-const DEBUG_EVENTS_TAB_CLASS_NAME =
-  "debug-events-tab tw:h-full tw:overflow-y-auto tw:pb-2";
+const DEBUG_FILTER_BAR_CLASS_NAME =
+  "tw:flex tw:shrink-0 tw:flex-wrap tw:gap-1.5 tw:px-2 tw:pt-2 tw:pb-1.5";
+
+const DEBUG_EVENTS_TAB_CLASS_NAME = "debug-events-tab tw:h-full";
+
+const EVENT_ROW_WRAPPER_CLASS_NAME = "tw:px-2 tw:py-[3px]";
 
 const EVENT_ROW_BASE_CLASS_NAME =
-  "event-row tw:relative tw:mt-1.5 tw:cursor-pointer tw:rounded-[10px] tw:border tw:py-2 tw:pl-3 tw:pr-2.5 tw:text-xs tw:transition-[border-color,background,transform] tw:duration-[160ms] tw:ease-in-out tw:[border-color:color-mix(in_srgb,var(--line-soft)_88%,transparent)] tw:hover:border-inherit tw:[html[data-theme=dark]_&]:border-[color-mix(in_srgb,var(--line-soft)_100%,transparent)] tw:[html[data-theme=dark]_&]:bg-[color-mix(in_srgb,var(--bg-elev-1)_92%,var(--bg-elev-2))]";
+  "event-row tw:relative tw:cursor-pointer tw:rounded-[10px] tw:border tw:py-2 tw:pl-3 tw:pr-2.5 tw:text-xs tw:transition-colors tw:duration-[160ms] tw:ease-in-out tw:[border-color:color-mix(in_srgb,var(--line-soft)_88%,transparent)] tw:hover:border-inherit tw:[html[data-theme=dark]_&]:border-[color-mix(in_srgb,var(--line-soft)_100%,transparent)] tw:[html[data-theme=dark]_&]:bg-[color-mix(in_srgb,var(--bg-elev-1)_92%,var(--bg-elev-2))]";
 
 const EVENT_ROW_ERROR_CLASS_NAME =
   "is-error-type tw:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent-danger)_38%,transparent)]";
 
 const EVENT_ROW_TIME_CLASS_NAME =
   "event-row-time tw:whitespace-nowrap tw:font-code tw:text-[10px] tw:leading-[1.35] tw:text-ink-muted tw:opacity-90";
+
+const EVENT_ROW_ID_CLASS_NAME =
+  "event-row-time tw:block tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:font-code tw:text-[10px] tw:leading-[1.35] tw:text-ink-muted tw:opacity-90";
 
 const EVENT_ROW_ACTIONS_CLASS_NAME =
   "event-row-actions tw:mt-1.5 tw:flex tw:flex-wrap tw:items-center tw:gap-1";
@@ -268,28 +276,43 @@ function openDebugChatRoute(href: string): void {
   window.open(href, "_blank", "noopener,noreferrer");
 }
 
-const EventRow: React.FC<{
+type DebugEventEntry = { event: AgentEvent; index: number };
+
+const EventRow = React.memo<{
   event: AgentEvent;
   index: number;
   fallbackAgentKey?: string;
   fallbackShareId?: string;
-  onClick: (e: React.MouseEvent<HTMLDivElement>) => void;
-}> = ({
+  onSelect: (event: AgentEvent, index: number, target: HTMLDivElement) => void;
+}>(({
   event,
   index,
   fallbackAgentKey = "",
   fallbackShareId = "",
-  onClick,
+  onSelect,
 }) => {
   const type = String(event.type || "");
   const ts = formatDebugTime(event.timestamp);
   const hasError = isErrorEventType(type);
   const id = getEventId(event);
-  const chatRouteTargets = buildDebugChatStartOpenTargets(
-    event,
-    readCurrentSearch(),
-    fallbackAgentKey,
-    fallbackShareId,
+  const fullTimeTitle = event.timestamp
+    ? new Date(event.timestamp).toLocaleString()
+    : undefined;
+  const chatRouteTargets = React.useMemo(
+    () =>
+      buildDebugChatStartOpenTargets(
+        event,
+        readCurrentSearch(),
+        fallbackAgentKey,
+        fallbackShareId,
+      ),
+    [event, fallbackAgentKey, fallbackShareId],
+  );
+  const handleRowClick = React.useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      onSelect(event, index, e.currentTarget);
+    },
+    [event, index, onSelect],
   );
   const handleRouteClick = React.useCallback(
     (e: React.MouseEvent<HTMLButtonElement>, href: string) => {
@@ -300,29 +323,21 @@ const EventRow: React.FC<{
   );
 
   return (
-    <Flex
-      className={resolveEventRowClassName(type, hasError)}
+    <div
+      className={`${resolveEventRowClassName(type, hasError)} tw:flex tw:items-center`}
       data-event-index={index}
-      align="center"
-      onClick={onClick}
+      onClick={handleRowClick}
     >
-      <Flex vertical className="tw:flex-1 tw:overflow-hidden">
-        <Flex justify="space-between">
-          <strong>{type}</strong>
-          <Tooltip
-            title={
-              event.timestamp && new Date(event.timestamp).toLocaleString()
-            }
-          >
-            <span className={EVENT_ROW_TIME_CLASS_NAME}>{ts}</span>
-          </Tooltip>
-        </Flex>
-        <Typography.Text
-          className={[libraryPresentation.typography, EVENT_ROW_TIME_CLASS_NAME].filter(Boolean).join(" ")}
-          ellipsis={{ tooltip: id }}
-        >
+      <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:overflow-hidden">
+        <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+          <strong className="tw:min-w-0 tw:truncate">{type}</strong>
+          <span className={EVENT_ROW_TIME_CLASS_NAME} title={fullTimeTitle}>
+            {ts}
+          </span>
+        </div>
+        <div className={EVENT_ROW_ID_CLASS_NAME} title={id || undefined}>
           {id}
-        </Typography.Text>
+        </div>
         {chatRouteTargets.length > 0 ? (
           <div className={EVENT_ROW_ACTIONS_CLASS_NAME}>
             {chatRouteTargets.map((target) => {
@@ -345,10 +360,117 @@ const EventRow: React.FC<{
             })}
           </div>
         ) : null}
-      </Flex>
-    </Flex>
+      </div>
+    </div>
   );
-};
+});
+EventRow.displayName = "EventRow";
+
+const computeDebugEventKey = (idx: number, entry?: DebugEventEntry): string =>
+  entry ? `${entry.index}-${String(entry.event.type || "")}` : `empty-${idx}`;
+
+const DebugEventListView = React.memo<{
+  visibleEvents: AgentEvent[];
+  fallbackAgentKey: string;
+  chatAgentKeyById: ReadonlyMap<string, string>;
+  chatShareIdById: ReadonlyMap<string, string>;
+  onSelectEvent: (event: AgentEvent, index: number, target: HTMLDivElement) => void;
+}>(({
+  visibleEvents,
+  fallbackAgentKey,
+  chatAgentKeyById,
+  chatShareIdById,
+  onSelectEvent,
+}) => {
+  const [activeTab, setActiveTab] = React.useState<DebugTabKey>("all");
+  const eventsByTab = React.useMemo(
+    () => buildDebugEventGroups(visibleEvents),
+    [visibleEvents],
+  );
+  const visibleTabs = React.useMemo(
+    () =>
+      DEBUG_EVENT_TABS.flatMap((tab) => {
+        const entries = eventsByTab.get(tab.key) || [];
+        if (tab.key !== "all" && entries.length === 0) {
+          return [];
+        }
+        return [
+          {
+            key: tab.key,
+            label: t("rightSidebar.debug.tabs.labelWithCount", {
+              label: t(tab.labelKey),
+              count: entries.length,
+            }),
+            color: tab.color,
+            entries,
+          },
+        ];
+      }),
+    [eventsByTab],
+  );
+  const effectiveTab: DebugTabKey = visibleTabs.some(
+    (tab) => tab.key === activeTab,
+  )
+    ? activeTab
+    : "all";
+  const activeEntries = React.useMemo(
+    () =>
+      visibleTabs.find((tab) => tab.key === effectiveTab)?.entries ||
+      eventsByTab.get("all") ||
+      [],
+    [effectiveTab, eventsByTab, visibleTabs],
+  );
+  const renderEventItem = React.useCallback(
+    (_idx: number, entry: DebugEventEntry) => {
+      const eventChatId = readText(entry.event.chatId);
+      return (
+        <div className={EVENT_ROW_WRAPPER_CLASS_NAME}>
+          <EventRow
+            event={entry.event}
+            index={entry.index}
+            fallbackAgentKey={
+              chatAgentKeyById.get(eventChatId) || fallbackAgentKey
+            }
+            fallbackShareId={chatShareIdById.get(eventChatId)}
+            onSelect={onSelectEvent}
+          />
+        </div>
+      );
+    },
+    [chatAgentKeyById, chatShareIdById, fallbackAgentKey, onSelectEvent],
+  );
+
+  return (
+    <>
+      <div className={DEBUG_FILTER_BAR_CLASS_NAME} role="tablist">
+        {visibleTabs.map((item) => (
+          <Tag
+            key={item.key}
+            role="tab"
+            aria-selected={effectiveTab === item.key}
+            style={{ cursor: "pointer", borderRadius: 12 }}
+            color={effectiveTab === item.key ? item.color : undefined}
+            onClick={() => setActiveTab(item.key)}
+          >
+            {item.label}
+          </Tag>
+        ))}
+      </div>
+      <div className="tw:min-h-0 tw:flex-1">
+        <Virtuoso
+          key={effectiveTab}
+          className={DEBUG_EVENTS_TAB_CLASS_NAME}
+          data={activeEntries}
+          initialItemCount={Math.min(activeEntries.length, 30)}
+          increaseViewportBy={300}
+          computeItemKey={computeDebugEventKey}
+          itemContent={renderEventItem}
+        />
+      </div>
+    </>
+  );
+});
+DebugEventListView.displayName = "DebugEventListView";
 
 export const DebugPanelContent: React.FC<{
   independentDetails?: boolean;
@@ -370,6 +492,14 @@ export const DebugPanelContent: React.FC<{
     index: number;
     anchor: { x: number; y: number };
   } | null>(null);
+  const globalPopoverRef = React.useRef({
+    index: state.eventPopoverIndex,
+    event: state.eventPopoverEventRef,
+  });
+  globalPopoverRef.current = {
+    index: state.eventPopoverIndex,
+    event: state.eventPopoverEventRef,
+  };
   const visibleEvents = events ?? state.debugEvents;
 
   const openEventPopover = React.useCallback(
@@ -377,7 +507,22 @@ export const DebugPanelContent: React.FC<{
       const rect = target.getBoundingClientRect();
       const anchor = { x: rect.left, y: rect.bottom };
       if (independentDetails) {
-        setSelectedEvent({ event, index: idx, anchor });
+        setSelectedEvent((current) =>
+          current && current.event === event ? null : { event, index: idx, anchor },
+        );
+        return;
+      }
+      const current = globalPopoverRef.current;
+      if (
+        current.index >= 0 &&
+        (current.event ? current.event === event : current.index === idx)
+      ) {
+        dispatch({
+          type: "SET_EVENT_POPOVER",
+          index: -1,
+          event: null,
+          anchor: null,
+        });
         return;
       }
       dispatch({
@@ -389,11 +534,10 @@ export const DebugPanelContent: React.FC<{
     },
     [dispatch, independentDetails],
   );
+  const handleCloseSelectedEvent = React.useCallback(() => {
+    setSelectedEvent(null);
+  }, []);
 
-  const eventsByTab = React.useMemo(
-    () => buildDebugEventGroups(visibleEvents),
-    [visibleEvents],
-  );
   const chatAgentKeyById = React.useMemo(() => {
     if (events !== undefined) {
       return new Map(injectedChatAgentKeyById || []);
@@ -446,80 +590,18 @@ export const DebugPanelContent: React.FC<{
     return next;
   }, [events, injectedChatShareIdById, state.chats]);
 
-  const tabItems = React.useMemo(
-    () =>
-      DEBUG_EVENT_TABS.flatMap((tab) => {
-        const entries = eventsByTab.get(tab.key) || [];
-        if (tab.key !== "all" && entries.length === 0) {
-          return [];
-        }
-        return [
-          {
-            key: tab.key,
-            label: t("rightSidebar.debug.tabs.labelWithCount", {
-              label: t(tab.labelKey),
-              count: entries.length,
-            }),
-            color: tab.color,
-            children: (
-              <div className={DEBUG_EVENTS_TAB_CLASS_NAME}>
-                {entries.map(({ event, index }) => (
-                  <EventRow
-                    key={`${index}-${String(event.type || "")}`}
-                    event={event}
-                    index={index}
-                    fallbackAgentKey={chatAgentKeyById.get(
-                      readText(event.chatId),
-                    ) || fallbackAgentKey}
-                    fallbackShareId={chatShareIdById.get(
-                      readText(event.chatId),
-                    )}
-                    onClick={(e) =>
-                      openEventPopover(event, index, e.currentTarget)
-                    }
-                  />
-                ))}
-              </div>
-            ),
-          },
-        ];
-      }),
-    [
-      chatAgentKeyById,
-      chatShareIdById,
-      eventsByTab,
-      fallbackAgentKey,
-      openEventPopover,
-    ],
-  );
-
   return (
     <div className={DEBUG_PANEL_CLASS_NAME}>
       <div className={DEBUG_EVENT_LIST_CLASS_NAME} id="events-list">
         {visibleEvents.length === 0 ? (
           <div className={presentationClasses("status-line")}>{t("rightSidebar.debug.empty")}</div>
         ) : (
-          <Tabs
-            size="small"
-            renderTabBar={(props) => {
-              return (
-                <Flex wrap gap={6}>
-                  {tabItems.map((item) => (
-                    <Tag
-                      key={item.key}
-                      style={{ cursor: "pointer", borderRadius: 12 }}
-                      color={
-                        props.activeKey === item.key ? item.color : undefined
-                      }
-                      onClick={(e) => props.onTabClick(item.key, e)}
-                    >
-                      {item.label}
-                    </Tag>
-                  ))}
-                </Flex>
-              );
-            }}
-            items={tabItems}
+          <DebugEventListView
+            visibleEvents={visibleEvents}
+            fallbackAgentKey={fallbackAgentKey}
+            chatAgentKeyById={chatAgentKeyById}
+            chatShareIdById={chatShareIdById}
+            onSelectEvent={openEventPopover}
           />
         )}
       </div>
@@ -529,7 +611,7 @@ export const DebugPanelContent: React.FC<{
           events={visibleEvents}
           index={selectedEvent.index}
           anchor={selectedEvent.anchor}
-          onClose={() => setSelectedEvent(null)}
+          onClose={handleCloseSelectedEvent}
         />
       ) : null}
     </div>

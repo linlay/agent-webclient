@@ -13,4 +13,5 @@ export type {
 } from "@/features/debug/components/DebugPanel";
 
 /** Adapts the active application conversation to the reusable debug panel. */
-export const DebugTab: React.FC = () => <DebugPanelContent />;
+export const DebugTab: React.FC = React.memo(() => <DebugPanelContent />);
+DebugTab.displayName = "DebugTab";

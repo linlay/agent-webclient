@@ -116,3 +116,41 @@ test("closes through the host callback", async () => {
 		unmount();
 	}
 });
+
+test("truncates large payload preview initially while copying and expanding the full JSON", async () => {
+	const largeEvent = {
+		type: "tool.result",
+		toolId: "tool_large",
+		result: "x".repeat(20_000),
+	} as AgentEvent;
+	const fullJson = JSON.stringify(largeEvent, null, 2);
+	const { host, unmount } = renderInspector({
+		event: largeEvent,
+		events: [largeEvent],
+		index: 0,
+		onClose: jest.fn(),
+	});
+	try {
+		const pre = host.querySelector(".event-popover-body")!;
+		expect(pre.textContent!.length).toBeLessThan(fullJson.length);
+		expect(pre.textContent!.length).toBe(16_002);
+
+		const expandBtn = host.querySelector('[data-testid="event-popover-expand"]') as HTMLButtonElement;
+		expect(expandBtn).not.toBeNull();
+
+		await act(async () => {
+			host.querySelector("#event-popover")!.dispatchEvent(
+				new MouseEvent("dblclick", { bubbles: true }),
+			);
+		});
+		expect(copyText).toHaveBeenCalledWith(fullJson);
+
+		await act(async () => {
+			expandBtn.click();
+		});
+		expect(host.querySelector(".event-popover-body")!.textContent).toBe(fullJson);
+		expect(host.querySelector('[data-testid="event-popover-expand"]')).toBeNull();
+	} finally {
+		unmount();
+	}
+});

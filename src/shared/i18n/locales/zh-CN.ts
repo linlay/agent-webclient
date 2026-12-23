@@ -2064,6 +2064,7 @@ export const zhCNMessages = {
     "由于浏览器限制，需要输入项目的绝对路径",
   "eventPopover.action.collectSnapshot": "收集事件快照",
   "eventPopover.action.copyRawJsonl": "复制聊天 JSONL",
+  "eventPopover.action.expandFullPayload": "内容较长，仅展示前 {shown} / {total} 字符 — 展开全部",
   "eventPopover.label.rawJsonl": "原始 JSONL",
   "eventPopover.action.systemPrompt": "系统提示词（System Prompt）",
   "eventPopover.close": "关闭事件详情",

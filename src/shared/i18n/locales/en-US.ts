@@ -1967,6 +1967,7 @@ export const enUSMessages = {
   "desktopFileSystem.browserPathPrompt": "Browser restrictions require the project's absolute path",
   "eventPopover.action.collectSnapshot": "Collect event snapshot",
   "eventPopover.action.copyRawJsonl": 'Copy chat JSONL',
+  "eventPopover.action.expandFullPayload": "Showing first {shown} of {total} chars — Show all",
   "eventPopover.label.rawJsonl": 'raw JSONL',
   "eventPopover.action.systemPrompt": "System Prompt",
   "eventPopover.close": "Close event details",
