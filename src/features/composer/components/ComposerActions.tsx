@@ -1,3 +1,4 @@
+import { SEND_BUTTON_CLASS } from "./composerClasses";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import timelinePresentation from "@/features/timeline/components/TimelinePresentation.module.css";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
@@ -59,9 +60,6 @@ const VOICE_BUTTON_BASE_CLASS =
 // 激活态（录音中与起停过渡）统一实心黑白、无边框，hover 也不再描边。
 const VOICE_BUTTON_ACTIVE_CLASS =
   "tw:!border-0 tw:!border-transparent tw:hover:!border-0 tw:hover:!border-transparent tw:!bg-[var(--ink)] tw:!text-[var(--bg-base)]";
-const SEND_BUTTON_CLASS = presentationClasses(
-  "send-btn tw:!grid tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:!flex-none tw:!place-items-center tw:self-center tw:!rounded-lg tw:!border-0 tw:!bg-accent-electric tw:!p-0 tw:!text-base tw:!font-bold tw:!text-[var(--accent-on)] tw:!shadow-[0_6px_16px_color-mix(in_srgb,var(--accent)_22%,transparent)] tw:!transition-[transform,box-shadow] tw:duration-[180ms] tw:ease-in-out tw:hover:!scale-[1.03] tw:hover:!bg-[var(--control-primary-hover)] tw:hover:!shadow-[0_6px_12px_color-mix(in_srgb,var(--accent)_28%,transparent)] tw:active:!scale-[0.97] tw:[&_.material-icon]:text-[17px]",
-);
 const INTERRUPT_BUTTON_CLASS =
   "interrupt-btn tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:!flex-none tw:self-center tw:!rounded-lg tw:!border-0 tw:!p-0 tw:!text-[11px] tw:!font-bold tw:hover:!bg-[color-mix(in_srgb,var(--accent-danger)_10%,transparent)] tw:disabled:opacity-60";
 // 已选连接器堆叠最多显示的图标数量

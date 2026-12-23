@@ -5,6 +5,7 @@ import { useAppDispatch, useAppState } from "@/app/state/AppContext";
 import { useI18n } from "@/shared/i18n";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./sidebar/right/RightSidebar";
+import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
 import { TopNav } from "./TopNav";
 import { MobileSwipeDrawer, type MobileSwipeDrawerHandle } from "@/shared/ui/MobileSwipeDrawer";
 import styles from "./MobileLayout.module.css";
@@ -24,6 +25,7 @@ export function MobileLayout({ children, conversationSearch, overlays }: { child
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
+  const group = useActiveGroup();
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [settingsMenuReopenToken, setSettingsMenuReopenToken] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -111,8 +113,8 @@ export function MobileLayout({ children, conversationSearch, overlays }: { child
     setNavigationOpen(true);
   }, [overlayOpen, location.pathname, location.search]);
   return <div ref={root} id="app" className={`${styles.root} layout-mobile`}>
-    <div ref={conversation} className={styles.conversation} data-new-chat={!state.chatId || undefined}>
-      <TopNav mobile onOpenNavigation={openNavigation} />
+    <div ref={conversation} className={styles.conversation} data-new-chat={!group && !state.chatId || undefined}>
+      {!group && <TopNav mobile onOpenNavigation={openNavigation} />}
       {children}
     </div>
     <MobileSwipeDrawer ref={navigationDrawer} side="left" open={navigationOpen}

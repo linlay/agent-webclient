@@ -2,6 +2,7 @@ import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown, Tooltip } from "antd";
+import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
 import { useAppContext } from "@/app/state/AppContext";
 import { AgentIcon } from "@/shared/icons/agent";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
@@ -44,6 +45,7 @@ export function SidebarAgentNavigation(props: {
   excludeAgentKeys?: ReadonlySet<string>;
 }) {
   const { state } = useAppContext();
+  const inGroup = Boolean(useActiveGroup());
   const { t } = useI18n();
   const [timeSortAscending, setTimeSortAscending] = useState(false);
   const generalOrder = useSidebarOrder("chats");
@@ -93,7 +95,7 @@ export function SidebarAgentNavigation(props: {
   const chatRow = (chat: WorkerConversationRow, showOwner: boolean, drag?: SidebarDragProps) => {
     const agent = state.agents.find(item => item.key === chat.agentKey);
     return <WorkerChatPreviewItem key={chat.chatId} chat={chat}
-      isActive={state.chatId === chat.chatId} loading={props.getChatLoading(chat.chatId)}
+      isActive={!inGroup && state.chatId === chat.chatId} loading={props.getChatLoading(chat.chatId)}
       onClick={() => props.onSelectChat(chat.chatId)}
       ownerLabel={showOwner ? agentDisplayName(agent?.name || chat.agentKey || "", agent) : undefined}
       ownerType={showOwner && agent ? "agent" : undefined} ownerIcon={agent?.icon}

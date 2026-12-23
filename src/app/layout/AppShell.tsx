@@ -6,6 +6,10 @@ import { TimelineTextSearchProvider } from "@/features/timeline/components/Timel
 import React, { useMemo } from "react";
 import { useAppState } from "@/app/state/AppContext";
 import { TopNav } from "@/app/layout/TopNav";
+import { GroupChatProvider } from "@/features/chats/components/GroupChats";
+import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
+import { GroupConversation } from "@/features/chats/components/GroupConversation";
+import { GroupComposer } from "@/features/composer/components/GroupComposer";
 import { BottomDock } from "@/app/layout/BottomDock";
 import { LeftSidebar } from "@/app/layout/LeftSidebar";
 import { RightSidebar } from "@/app/layout/sidebar/right/RightSidebar";
@@ -49,7 +53,9 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = (props) => (
   <ConversationSurfaceProvider expectedChatId={props.targetChatId}>
     <TimelineTextSearchProvider>
-      <ConversationFileDropProvider><AppShellContent {...props} /></ConversationFileDropProvider>
+      <ConversationFileDropProvider>
+        <GroupChatProvider targetChatId={props.targetChatId}><AppShellContent {...props} /></GroupChatProvider>
+      </ConversationFileDropProvider>
     </TimelineTextSearchProvider>
   </ConversationSurfaceProvider>
 );
@@ -57,6 +63,7 @@ export const AppShell: React.FC<AppShellProps> = (props) => (
 const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", targetChatId, conversationSearch = "" }) => {
   const mobile = presentation === "mobile";
   const state = useAppState();
+  const group = useActiveGroup();
   // The composer owns the drop receiver; the whole center column accepts the
   // drop so the hint drawn over it never lands on a navigation target.
   const conversationFileDrop = useConversationFileDropTarget();
@@ -70,10 +77,10 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
     () => resolveCurrentWorkerSummary(state),
     [state],
   );
-  const effectiveTerminalDockOpen = state.terminalDockOpen && workerShowsTerminal(currentWorker);
-  const desktopRightSidebarVisible = state.rightSidebarOpen;
+  const effectiveTerminalDockOpen = !group && state.terminalDockOpen && workerShowsTerminal(currentWorker);
+  const desktopRightSidebarVisible = !group && state.rightSidebarOpen;
 
-  const emptyLayoutClass = !state.chatId ? "timeline-empty-layout" : "";
+  const emptyLayoutClass = !group && !state.chatId ? "timeline-empty-layout" : "";
   const columnClass = desktopRightSidebarVisible
     ? state.leftDrawerOpen
       ? APP_SHELL_COLUMN_CLASS_BY_STATE.openDebug
@@ -82,7 +89,10 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
       ? APP_SHELL_COLUMN_CLASS_BY_STATE.openNoDebug
       : APP_SHELL_COLUMN_CLASS_BY_STATE.closedNoDebug;
 
-  const conversation = <>
+  const conversation = group ? (
+    <GroupConversation key={group.chatId} room={group}
+      renderComposer={props => <BottomDock><GroupComposer {...props} /></BottomDock>} />
+  ) : <>
     <ConnectedConversationStage surfaceMode="main" deriveChatAction={deriveChatAction} onFeedback={onFeedback} />
     <BottomDock />
     {effectiveTerminalDockOpen && currentWorker ? (
@@ -112,11 +122,11 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
             id="app"
           >
             <LeftSidebar />
-            <div data-agent-pointer-surface={!state.chatId ? "" : undefined} className={APP_SHELL_CENTER_CLASS} {...conversationFileDrop.handlers}>
-              <TopNav />
+            <div data-agent-pointer-surface={!group && !state.chatId ? "" : undefined} className={APP_SHELL_CENTER_CLASS} {...(group ? {} : conversationFileDrop.handlers)}>
+              {!group && <TopNav />}
               {conversation}
             </div>
-            <RightSidebar />
+            {!group && <RightSidebar />}
             <ShellOverlays />
           </div>}
         </GlobalSearchOverlayProvider>

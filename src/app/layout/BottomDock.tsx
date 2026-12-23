@@ -14,6 +14,7 @@ const presentationClasses = bindCssModuleClasses({ ...appPresentation });
 
 
 interface BottomDockProps {
+	children?: React.ReactNode;
 	mode?: "desktop" | "copilot";
 }
 
@@ -31,7 +32,7 @@ const BOTTOM_DOCK_STACK_CLASS_BY_MODE = {
 	copilot: presentationClasses("bottom-dock-stack tw:gap-2"),
 } as const;
 
-export const BottomDock: React.FC<BottomDockProps> = ({ mode = "desktop" }) => {
+export const BottomDock: React.FC<BottomDockProps> = ({ mode = "desktop", children }) => {
 	const state = useAppState();
 	const isCopilot = mode === "copilot";
 	const presentation = useConversationSurface();
@@ -41,6 +42,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({ mode = "desktop" }) => {
 		<div className={BOTTOM_DOCK_CLASS_BY_MODE[mode]}>
 			<div className={BOTTOM_DOCK_INNER_CLASS_BY_MODE[mode]}>
 				<div className={BOTTOM_DOCK_STACK_CLASS_BY_MODE[mode]}>
+					{children ?? <>
 					{transitionBlocking && !presentation?.error && (
 						<ConversationRegionSkeleton region="plan-tasks" phase={presentation?.phase} />
 					)}
@@ -70,6 +72,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({ mode = "desktop" }) => {
 							showWonders={!isCopilot}
 						/>
 					</fieldset>
+					</>}
 				</div>
 			</div>
 		</div>

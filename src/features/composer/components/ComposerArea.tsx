@@ -3,8 +3,6 @@ import { EngineSessionControls } from "@/features/composer/components/EngineSess
 import { hasUrlReference } from "@/shared/contracts/references";
 import { usesMailboxSend } from "@/features/composer/lib/messageEntry";
 import { locateSelectedTextReference } from "@/shared/data/desktop/selectedTextLocate";
-import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
-import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
 import { FailedSubmissions } from "./FailedSubmissions";
 import { readComposerModel } from "../lib/composerModelSelection";
 import { mergeRunAccessLevel, resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
@@ -103,7 +101,10 @@ import { mergeSelectedTextFragments, mergeSelectionItems, selectedTextFragmentFr
 
 import { FileDropOverlay, useFileDropTarget, useConversationFileDropReceiver, useFileDropSurfaceHost } from "@/shared/ui/ConversationFileDrop";
 import { useAgentAvailability } from "@/features/composer/hooks/useAgentAvailability";
-const presentationClasses = bindCssModuleClasses({ ...composerPresentation });
+import {
+  COMPOSER_AREA_CLASS, COMPOSER_AREA_FRONTEND_CLASS, COMPOSER_LAYOUT_CLASS,
+  COMPOSER_STACK_CLASS, COMPOSER_PILL_CLASS,
+} from "./composerClasses";
 
 
 interface ComposerAreaProps {
@@ -113,14 +114,6 @@ interface ComposerAreaProps {
   showWonders?: boolean;
 }
 
-const COMPOSER_AREA_CLASS = "composer-area tw:relative tw:h-full";
-const COMPOSER_AREA_FRONTEND_CLASS = "is-frontend-active";
-const COMPOSER_LAYOUT_CLASS =
-  "composer-layout tw:flex tw:items-stretch tw:gap-3.5 tw:h-full";
-const COMPOSER_STACK_CLASS =
-  "composer-stack tw:flex tw:min-w-0 tw:flex-1 tw:flex-col";
-const COMPOSER_PILL_CLASS =
-  presentationClasses("composer-pill tw:bg-[var(--control-input-bg)] tw:rounded-[var(--control-radius-lg)] tw:[--composer-main-min-height:84px] tw:relative tw:flex tw:gap-[2px] tw:min-w-0 tw:flex-1 tw:flex-col tw:items-start tw:border tw:border-border tw:p-1.5 tw:backdrop-blur-[10px] tw:duration-[220ms] tw:ease-in-out tw:[&_textarea]:flex-1 tw:[&_textarea]:resize-none tw:[&_textarea]:rounded-none tw:[&_textarea]:border-0 tw:[&_textarea]:bg-transparent tw:[&_textarea]:p-1.5 tw:[&_textarea]:leading-[1.45] tw:[&_textarea]:outline-none tw:mb-[10px]");
 const COMPOSER_PILL_FRONTEND_CLASS = "tw:hidden";
 const COMPOSER_PILL_VOICE_CLASS =
   "tw:!border-[color-mix(in_srgb,var(--accent-electric)_16%,var(--line-soft))] tw:!bg-[radial-gradient(circle_at_0%_0%,rgba(94,165,255,0.1),transparent_32%),radial-gradient(circle_at_100%_100%,rgba(13,191,143,0.08),transparent_36%),color-mix(in_srgb,var(--bg-elev-2)_97%,transparent)] tw:!py-1.5 tw:!pr-1.5 tw:!pl-3";

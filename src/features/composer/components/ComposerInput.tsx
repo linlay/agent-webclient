@@ -18,6 +18,7 @@ interface ComposerInputProps {
   isTimelineEmpty: boolean;
   inputValue: string;
   draftScopeKey?: string;
+  plainTextPaste?: boolean;
   renderAttachments?: (pastedTexts: React.ReactNode, pastedTextCount: number) => React.ReactNode;
   placeholder?: string;
   currentWorkerName: string;
@@ -69,6 +70,7 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
   isTimelineEmpty,
   inputValue,
   draftScopeKey = "",
+  plainTextPaste = false,
   renderAttachments,
   placeholder,
   currentWorkerName,
@@ -291,7 +293,7 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
                 }
                 onKeyDown(e);
               }}
-              onPaste={disabled ? undefined : pastedText.handlePaste}
+              onPaste={disabled ? undefined : plainTextPaste ? onPaste : pastedText.handlePaste}
               onCompositionStart={onCompositionStart}
               onCompositionEnd={onCompositionEnd}
             />

@@ -764,7 +764,7 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
         )}
 
         <div className={CHAT_LIST_CLASS} id="chat-list">
-          {expanded && <GroupChats />}
+          {expanded && <GroupChats onNavigate={mobile ? onClose : undefined} />}
           {expanded && quickActionsEnabled && (
             <WorkerQuickActions onOpenCommand={onOpenCommand} onOpenMemory={onOpenMemory}
               hideNewChat={state.primaryNavigation && generalWorkers.length === 0}

@@ -9,7 +9,22 @@ import { I18nProvider } from "@/shared/i18n";
 import { groupChats } from "@/shared/data/api/requests/groupChats";
 import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { usePushSignal } from "@/features/transport/hooks/useRefreshSignals";
-import { GroupChats } from "./GroupChats";
+import { GroupChatProvider, GroupChats } from "./GroupChats";
+import { useActiveGroup } from "./GroupChatContext";
+import { GroupConversation } from "./GroupConversation";
+import { GroupComposer } from "@/features/composer/components/GroupComposer";
+
+function Main() {
+  const room = useActiveGroup();
+  return room
+    ? <GroupConversation key={room.chatId} room={room} renderComposer={props => <GroupComposer {...props} />} />
+    : <div>Personal chat</div>;
+}
+function Shell() {
+  return <I18nProvider locale="en-US" persistLocale={false}>
+    <GroupChatProvider><GroupChats /><Main /></GroupChatProvider>
+  </I18nProvider>;
+}
 
 jest.mock("@/shared/config/backendMode", () => ({ isGatewayBackendMode: jest.fn() }));
 jest.mock("@/shared/data/auth/gatewaySession", () => ({
@@ -27,6 +42,9 @@ jest.mock("@/shared/data/api/requests/groupChats", () => ({
     send: jest.fn(),
   },
 }));
+
+// jsdom provides no layout metrics to the TextArea autosize mirror.
+jest.mock("rc-textarea/lib/calculateNodeHeight", () => () => ({ height: 32 }));
 
 it.each([false, true])("enrolls a local agent and mentions the member (gateway mode %s)", async (gateway) => {
   jest.clearAllMocks();
@@ -47,10 +65,12 @@ it.each([false, true])("enrolls a local agent and mentions the member (gateway m
     await act(async () => { target!.click(); });
   }
   try {
-    await act(async () => root.render(<I18nProvider locale="en-US" persistLocale={false}><GroupChats /></I18nProvider>));
+    await act(async () => root.render(<Shell />));
     expect(groupChats.session).toHaveBeenCalledTimes(gateway ? 0 : 1);
-    await click("Group chats");
+    expect(host.textContent).toContain("Personal chat");
     await click("Project");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.textContent).not.toContain("Personal chat");
     await click("Members");
     await click("Add agent");
     await click("Lumi");
@@ -63,9 +83,11 @@ it.each([false, true])("enrolls a local agent and mentions the member (gateway m
       });
     }
     await type("@");
+    const choice = document.querySelector('[role="option"]')!;
+    await act(async () => { choice.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true })); });
     await click("@Lumi");
     await type("hello");
-    await click("Send");
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
     expect(groupChats.send).toHaveBeenCalledWith("g1", "req", "hello", { memberId: "agent:1", key: "lumi", name: "Lumi" });
   } finally {
     await act(async () => root.unmount());
@@ -83,7 +105,7 @@ it("shows an offline entry without fetching rooms and restores groups when Link 
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<I18nProvider locale="en-US" persistLocale={false}><GroupChats /></I18nProvider>));
+    await act(async () => root.render(<Shell />));
     expect(host.textContent).toContain("Group chats");
     expect(host.textContent).toContain("Offline");
     await act(async () => host.querySelector("button")!.click());
@@ -98,5 +120,88 @@ it("shows an offline entry without fetching rooms and restores groups when Link 
   } finally {
     await act(async () => root.unmount());
     host.remove();
+  }
+});
+
+it("keeps mentions and text scoped to the room and sends only an explicitly selected agent", async () => {
+  jest.clearAllMocks();
+  jest.mocked(isGatewayBackendMode).mockReturnValue(false);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, TextEncoder });
+  window.matchMedia = jest.fn().mockReturnValue({ matches: false, addListener() {}, removeListener() {} });
+  const originalStyle = window.getComputedStyle;
+  window.getComputedStyle = element => originalStyle(element);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const members = [
+    { id: "alice", name: "Alice" }, { id: "bob", name: "Bob" }, { id: "chen", name: "Chen" },
+    { id: "bot:1", name: "Lumi", agentKey: "lumi" }, { id: "bot:2", name: "Kai", agentKey: "kai" },
+  ];
+  (groupChats.list as jest.Mock).mockResolvedValue({ data: [
+    { chatId: "g1", title: "Design", ownerId: "bob", unread: false },
+    { chatId: "g2", title: "Launch", ownerId: "bob", unread: false },
+  ] });
+  (groupChats.history as jest.Mock).mockResolvedValue({ data: { messages: [], more: false, members } });
+  const input = () => host.querySelector<HTMLTextAreaElement>("#message-input")!;
+  async function click(label: string) {
+    const button = [...host.querySelectorAll("button")].find(b => b.textContent === label || b.getAttribute("aria-label") === label);
+    expect(button).toBeDefined();
+    await act(async () => { button!.click(); });
+  }
+  async function edit(value: string, caret = value.length) {
+    await act(async () => {
+      const node = input();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(node, value);
+      node.setSelectionRange(caret, caret);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  async function key(key: string, extra: KeyboardEventInit = {}) {
+    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra })); });
+  }
+  try {
+    await act(async () => root.render(<Shell />));
+    await click("Design");
+    await edit("before @bo after", 10);
+    await key("Enter");
+    expect(input().value).toBe("before  after");
+    await edit("@ch");
+    await key("Enter");
+    await edit("@lu");
+    await key("Enter");
+    await edit("@kai");
+    expect(document.querySelector('[role="option"]')).toBeNull();
+    await key("Escape");
+    await edit("release");
+    await click("Group chats");
+    expect(input().value).toBe("release");
+    await click("Group chats");
+    await click("Launch");
+    expect(input().value).toBe("");
+    await edit("separate draft");
+    await act(async () => { window.dispatchEvent(new CustomEvent("agent:load-chat")); });
+    expect(host.textContent).toContain("Personal chat");
+    await click("Design");
+    expect(input().value).toBe("release");
+    await key("Enter", { isComposing: true });
+    await key("Enter", { shiftKey: true });
+    expect(groupChats.send).not.toHaveBeenCalled();
+    await key("Enter");
+    expect(groupChats.send).toHaveBeenCalledWith("g1", "req", "@Bob @Chen release", { memberId: "bot:1", key: "lumi", name: "Lumi" });
+    await edit("@lu");
+    await key("Enter");
+    await key("Backspace");
+    await edit("@bo");
+    await key("Enter");
+    await edit("hello");
+    await click("Send");
+    expect(groupChats.send).toHaveBeenLastCalledWith("g1", "req", "@Bob hello", undefined);
+    await act(async () => { input().dispatchEvent(new Event("paste", { bubbles: true })); });
+    await edit("@Lumi");
+    await key("Enter");
+    expect(groupChats.send).toHaveBeenLastCalledWith("g1", "req", "@Lumi", undefined);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.getComputedStyle = originalStyle;
   }
 });
