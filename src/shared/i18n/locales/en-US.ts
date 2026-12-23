@@ -1626,7 +1626,7 @@ export const enUSMessages = {
   "contentViewer.pdf.next": "Next",
   "contentViewer.pdf.search": "Search PDF",
   "contentViewer.pdf.searchAction": "Find",
-  "contentViewer.pdf.found": "Found on page {{page}}",
+  "contentViewer.pdf.found": "Found on page {page}",
   "contentViewer.pdf.notFound": "No match found",
   "contentViewer.annotation.add": "Annotate selection",
   "contentViewer.annotation.remove": "Remove",

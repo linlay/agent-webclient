@@ -771,3 +771,11 @@ select {
     background: var(--ui-btn-tone-soft);
     color: var(--ui-btn-tone-text);
 }
+
+/* Ant Design Space.Compact elevates focused plain inputs to z-index: 3, but
+   leaves affix-wrapped inputs (e.g. allowClear) at z-index: 1–2 so the
+   trailing compact button covers the focused input's right border. */
+.ant-input-affix-wrapper.ant-input-compact-item:focus-within,
+.ant-input-affix-wrapper.ant-input-compact-item.ant-input-affix-wrapper-focused {
+    z-index: 3;
+}

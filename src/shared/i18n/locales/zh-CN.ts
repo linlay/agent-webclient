@@ -1719,7 +1719,7 @@ export const zhCNMessages = {
   "contentViewer.pdf.next": "下一页",
   "contentViewer.pdf.search": "搜索 PDF",
   "contentViewer.pdf.searchAction": "查找",
-  "contentViewer.pdf.found": "已在第 {{page}} 页找到",
+  "contentViewer.pdf.found": "已在第 {page} 页找到",
   "contentViewer.pdf.notFound": "没有找到匹配内容",
   "contentViewer.annotation.add": "批注选区",
   "contentViewer.annotation.remove": "移除",
