@@ -1,0 +1,27 @@
+.editor { position: relative; width: 100%; min-width: 0; }
+.anchor { position: absolute; width: 1px; height: 1px; pointer-events: none; }
+.actions { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.actions > button:first-child { color: var(--control-icon-color); font-size: 18px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; max-width: 100%; max-height: 88px; overflow: auto; padding: 4px 6px; }
+.chips button, .menu button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+}
+.chips button { padding: 3px 8px; max-width: 100%; border-radius: var(--control-radius); background: var(--bg-elev-1); font-size: 13px; line-height: 18px; }
+.chips button[data-agent="true"] { background: var(--accent-soft); color: var(--accent-strong); }
+.chips button span, .menu button span, .menu button small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu { width: min(300px, 72vw); max-height: min(300px, 42dvh); overflow-y: auto; }
+.menu button { justify-content: flex-start; gap: 10px; padding: 8px 10px; width: 100%; border-radius: var(--control-radius); }
+.optionName { flex: 1; text-align: left; }
+.menu button small { max-width: 40%; }
+.menu button[aria-selected="true"], .menu button:hover, .chips button:hover { background: var(--bg-hover); }
+.chips :global(.material-icon), .menu :global(.material-icon) { font-size: 14px; flex: none; }
+.menu small, .label { display: block; color: var(--text-muted); font-size: 12px; }
+.menu > small, .label { padding: 5px 7px; line-height: 1.5; }
