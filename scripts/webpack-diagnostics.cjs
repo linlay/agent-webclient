@@ -59,8 +59,6 @@ function rotateLocalBuilds(root, build) {
 
 // Use final hashed filenames for both the host's allowlist and the page's local filter.
 function emitDesktopInventory(compilation, buildId) {
-  const html = compilation.getAsset('index.html');
-  if (!html) return;
   const files = compilation.getAssets().map(asset => asset.name)
     .filter(name => name.startsWith('js/') && name.endsWith('.js')).sort();
   if (!files.length || files.length > 4096 ||
@@ -77,10 +75,6 @@ function emitDesktopInventory(compilation, buildId) {
     compilation.updateAsset(map.name, new webpack.sources.RawSource(JSON.stringify(data)));
   }
   const inventory = JSON.stringify({ buildId, files });
-  const input = html.source.source().toString();
-  if (!input.includes('</head>')) throw new Error('Cannot embed Desktop script inventory');
-  const tag = '<script type="application/json" id="desktop-error-build">' + inventory + '</script>';
-  compilation.updateAsset('index.html', new webpack.sources.RawSource(input.replace('</head>', tag + '</head>')));
   compilation.emitAsset('desktop-error-build.json', new webpack.sources.RawSource(inventory));
 }
 
