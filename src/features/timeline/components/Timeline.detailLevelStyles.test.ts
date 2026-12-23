@@ -40,3 +40,10 @@ describe("wait rows center the marker on the taller card", () => {
     expect(styles).toContain(":global(.timeline-inline-row.timeline-inline-row-center) { align-items: center; }");
   });
 });
+
+describe("activity slot keeps a fixed height while toggling visibility", () => {
+  it("reserves 28px and hides inactive slots without collapsing layout", () => {
+    expect(styles).toContain(":global(.timeline-activity-slot) { height: 28px;");
+    expect(styles).toContain(':global(.timeline-activity-slot)[data-activity-visible="false"] { opacity: 0; pointer-events: none; }');
+  });
+});

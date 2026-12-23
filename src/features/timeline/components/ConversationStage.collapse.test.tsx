@@ -134,3 +134,57 @@ it("keeps delegated approvals and parent steers visible outside a completed Run'
     }
   } finally { act(() => root.unmount()); container.remove(); }
 });
+
+it("reserves a fixed-height activity slot for active runs and removes it on completion or document mode", () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const thinkingNode: TimelineNode = { id: "thinking-active", kind: "thinking", text: "Thinking", status: "done" };
+  const activityNode: TimelineNode = {
+    id: "run_activity_current",
+    kind: "message",
+    role: "system",
+    systemMessageLevel: "activity",
+    text: "正在思考…",
+  };
+  const makeItems = (nodes: TimelineNode[], completedAt?: number) => [{
+    kind: "run",
+    key: "run-active",
+    item: {
+      kind: "run",
+      key: "run-active",
+      runId: "run-active",
+      completedAt,
+      nodes,
+      renderEntries: nodes.map(node => ({ kind: "node", key: `node_${node.id}`, node })),
+    },
+  }] as unknown as ConversationListItem[];
+  try {
+    act(() => root.render(<ConversationStage items={makeItems([thinkingNode, activityNode])} agents={[]}
+      expandedRuns={{}} onToggleRun={() => undefined} expandedTasks={{}} onToggleTask={() => undefined} />));
+    const slotWithActivity = container.querySelector(".timeline-activity-slot");
+    expect(slotWithActivity).not.toBeNull();
+    expect(slotWithActivity!.getAttribute("data-activity-visible")).toBe("true");
+    expect(slotWithActivity!.getAttribute("aria-hidden")).toBeNull();
+    expect(slotWithActivity!.querySelector('[data-node-id="run_activity_current"]')).not.toBeNull();
+
+    act(() => root.render(<ConversationStage items={makeItems([thinkingNode])} agents={[]}
+      expandedRuns={{}} onToggleRun={() => undefined} expandedTasks={{}} onToggleTask={() => undefined} />));
+    const emptySlot = container.querySelector(".timeline-activity-slot");
+    expect(emptySlot).not.toBeNull();
+    expect(emptySlot!.getAttribute("data-activity-visible")).toBe("false");
+    expect(emptySlot!.getAttribute("aria-hidden")).toBe("true");
+
+    act(() => root.render(<ConversationStage items={makeItems([thinkingNode], 2000)} agents={[]}
+      expandedRuns={{}} onToggleRun={() => undefined} expandedTasks={{}} onToggleTask={() => undefined} />));
+    expect(container.querySelector(".timeline-activity-slot")).toBeNull();
+
+    act(() => root.render(<ConversationStage items={makeItems([thinkingNode, activityNode])} agents={[]}
+      viewport={{ mode: "document" }}
+      expandedRuns={{}} onToggleRun={() => undefined} expandedTasks={{}} onToggleTask={() => undefined} />));
+    expect(container.querySelector(".timeline-activity-slot")).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});

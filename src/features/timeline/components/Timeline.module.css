@@ -431,6 +431,32 @@
     gap: 16px;
 }
 
+/* 活跃 Run 底部的活动进度定高槽位：显隐只切透明度，不改变文档流高度，避免上方内容反复上下抖动。
+   不能设 overflow: hidden，否则会裁切超出 20px 行内槽的 32px 活动头像。 */
+:global(.timeline-activity-slot) {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    transition: opacity 150ms ease;
+}
+
+:global(.timeline-activity-slot) > :global(.timeline-row-flow) {
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+:global(.timeline-activity-slot)[data-activity-visible="false"] {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :global(.timeline-activity-slot) {
+        transition: none;
+    }
+}
+
 /* wait 卡片比图标高：图标随卡片中线居中，而不是贴着卡片首行。 */
 :global(.timeline-inline-row.timeline-inline-row-center) {
     align-items: center;

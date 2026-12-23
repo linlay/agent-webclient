@@ -3,6 +3,12 @@
    is derived from the measured text width. Reduced motion keeps only the solid colour. */
 .activityText {
   display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+  vertical-align: middle;
   color: transparent;
   -webkit-text-fill-color: transparent;
   background-color: transparent;
