@@ -13,8 +13,16 @@ describe("Gateway group chat", () => {
       expect(JSON.parse(String(options.body))).toEqual({ requestId: "r1", message: "@agent" });
     }
   });
-  it("only sends a structured mention for a selected Cloud agent", async () => {
-    const mention = { key: "lumi", name: "露米" };
+  it("adds a member without sending display-only device data or private chat IDs", async () => {
+    await groupChats.agentOptions("c");
+    await groupChats.addAgent("c", { key: "lumi", name: "露米", deviceId: "device-a", deviceName: "Mac" });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/group-chats/c/agent-options");
+    const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("/api/group-chats/c/agents");
+    expect(JSON.parse(String(options.body))).toEqual({ agent: { key: "lumi", name: "露米" }, deviceId: "device-a" });
+  });
+  it("sends the enrolled member ID for the selected agent", async () => {
+    const mention = { memberId: "agent:a", key: "lumi", name: "露米" };
     await groupChats.agents("c");
     await groupChats.send("c", "r2", "何时上线？", mention);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/group-chats/c/agents");

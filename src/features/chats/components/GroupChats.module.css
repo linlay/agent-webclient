@@ -18,8 +18,12 @@
   width: calc(100% - 20px);
 }
 .launch:hover,
-.row:hover {
+.row:hover:not(:disabled) {
   background: var(--accent-soft);
+}
+.row:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .top,
 .actions {

@@ -5,6 +5,7 @@ import { createRequestId } from "@/shared/data/api/http";
 import {
   groupChats,
   type GroupAgent,
+  type GroupAgentOption,
   type GroupRoom,
   type GroupHistory,
   type GroupPost,
@@ -243,18 +244,38 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
   const input = useRef<ComponentRef<typeof Input.TextArea>>(null);
   const [mention, setMention] = useState<GroupAgent>();
   const [picking, setPicking] = useState(false);
-  const [agents, setAgents] = useState<GroupAgent[]>();
-  const isRetry = retry?.text === draft.trim() && retry.agent === mention?.key;
-  useEffect(() => {
-    if (!picking) return;
-    let active = true;
-    setAgents(undefined);
-    void groupChats.agents(id).then(
-      ({ data }) => { if (active) setAgents(data); },
-      () => { if (active) setAgents([]); },
-    );
-    return () => { active = false; };
-  }, [id, picking]);
+  const [options, setOptions] = useState<GroupAgentOption[]>();
+  const [adding, setAdding] = useState(false);
+  const agents = members.flatMap((m) =>
+    m.agentKey ? [{ memberId: m.id, name: m.name, key: m.agentKey }] : [],
+  );
+  const isRetry = retry?.text === draft.trim() && retry.agent === mention?.memberId;
+  async function showOptions() {
+    if (options) {
+      setOptions(undefined);
+      return;
+    }
+    setAdding(true);
+    try {
+      setOptions((await groupChats.agentOptions(id)).data);
+    } catch {
+      toast.error(t("groupChats.failure"));
+    } finally {
+      setAdding(false);
+    }
+  }
+  async function addAgent(option: GroupAgentOption) {
+    setAdding(true);
+    try {
+      await groupChats.addAgent(id, option);
+      setOptions(undefined);
+      refreshGroups();
+    } catch {
+      toast.warning(t("groupChats.agentUnavailable"));
+    } finally {
+      setAdding(false);
+    }
+  }
   useEffect(() => {
     const onFailure = (event: Event) => {
       if ((event as CustomEvent).detail?.groupId === id) toast.warning(t("groupChats.replyFailure"));
@@ -354,7 +375,7 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
       refreshGroups();
     } catch (err) {
       if (mention && (err as { status?: number }).status === 409) toast.warning(t("groupChats.agentUnavailable"));
-      setRetry({ requestId, text, agent: mention?.key });
+      setRetry({ requestId, text, agent: mention?.memberId });
     } finally {
       setSending(false);
     }
@@ -366,15 +387,18 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
     <div className={styles.members}>
       {members.map((m) => (
         <div className={styles.actions} key={m.id}>
-          <Typography.Text ellipsis>{m.name}</Typography.Text>
-          {m.id !== room.ownerId && (owner || m.id === user) && (
+          <Typography.Text ellipsis>
+            {m.agentKey && <strong className={styles.agent}>{t("groupChats.agent")} </strong>}
+            {m.name}
+          </Typography.Text>
+          {m.id !== room.ownerId && (owner || m.id === user || m.providerId === user) && (
             <Popconfirm
-              title={t(owner ? "groupChats.confirm" : "groupChats.confirmLeave")}
+              title={t(owner || m.agentKey ? "groupChats.confirm" : "groupChats.confirmLeave")}
               onConfirm={async () => {
                 try {
                   await groupChats.remove(id, m.id);
                   setInvite("");
-                  if (!owner) onExit();
+                  if (m.id === user) onExit();
                   else refreshGroups();
                 } catch {
                   toast.error(t("groupChats.failure"));
@@ -382,12 +406,34 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
               }}
             >
               <Button size="small" type="text" danger>
-                {t(owner ? "groupChats.remove" : "groupChats.leave")}
+                {t(owner || m.agentKey ? "groupChats.remove" : "groupChats.leave")}
               </Button>
             </Popconfirm>
           )}
         </div>
       ))}
+      {canMention && (
+        <Button size="small" loading={adding} onClick={showOptions}>
+          {t(options ? "groupChats.cancelAddAgent" : "groupChats.addAgent")}
+        </Button>
+      )}
+      {options && (
+        <>
+          <small>{t(options.length ? "groupChats.addInfo" : "groupChats.noOptions")}</small>
+          {options.map((option) => (
+            <button
+              className={styles.row}
+              key={JSON.stringify([option.deviceId, option.key])}
+              disabled={adding || agents.some((agent) => agent.key === option.key)}
+              type="button"
+              onClick={() => void addAgent(option)}
+            >
+              <Typography.Text ellipsis>{option.name}</Typography.Text>
+              <small>{option.deviceName || option.deviceId || t("groupChats.cloudBot")}</small>
+            </button>
+          ))}
+        </>
+      )}
     </div>
   );
   return (
@@ -481,8 +527,8 @@ function Room({ room, user, onExit }: { room: GroupRoom; user: string; onExit: (
             content={
               <div className={styles.members}>
                 <small>{t("groupChats.agentsInfo")}</small>
-                {!agents ? <Spin /> : !agents.length ? <small>{t("groupChats.noAgents")}</small> : agents.map((agent) => (
-                  <button key={agent.key} className={styles.row} type="button" onClick={() => {
+                {!loaded ? <Spin /> : !agents.length ? <small>{t("groupChats.noAgents")}</small> : agents.map((agent) => (
+                  <button key={agent.memberId} className={styles.row} type="button" onClick={() => {
                     setMention(agent);
                     setPicking(false);
                     if (draft === "@") setDraft("");
