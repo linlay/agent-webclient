@@ -13,7 +13,7 @@ const inventory = { buildId: webclientBuildId, files: [main, chunk] };
 const origin = window.location.origin;
 const ready = jest.fn();
 const received = jest.fn();
-const collection = (detail: unknown) => window.dispatchEvent(new CustomEvent("zenmind:desktop-error-collection", { detail }));
+const collection = (detail: unknown) => window.dispatchEvent(new CustomEvent("desktop:agent-webclient:error:collection", { detail }));
 const rejection = (reason: unknown) => window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
 const host = window as Window & { __DESKTOP_WEBVIEW_BRIDGE__?: boolean };
 let stop: (() => void) | undefined;
@@ -33,14 +33,14 @@ beforeEach(() => {
     __AGENT_WEBCLIENT_RUNTIME_CONFIG__: { DESKTOP_APP: true },
   });
   host.__DESKTOP_WEBVIEW_BRIDGE__ = true;
-  window.addEventListener("zenmind:desktop-error-ready", ready);
-  window.addEventListener("zenmind:desktop-error", received);
+  window.addEventListener("desktop:agent-webclient:error:ready", ready);
+  window.addEventListener("desktop:agent-webclient:error:report", received);
 });
 
 afterEach(() => {
   stop?.();
-  window.removeEventListener("zenmind:desktop-error-ready", ready);
-  window.removeEventListener("zenmind:desktop-error", received);
+  window.removeEventListener("desktop:agent-webclient:error:ready", ready);
+  window.removeEventListener("desktop:agent-webclient:error:report", received);
   delete host.__DESKTOP_WEBVIEW_BRIDGE__;
   Reflect.deleteProperty(globalThis, "__WEBCLIENT_BUILD__");
   Reflect.deleteProperty(globalThis, "__AGENT_WEBCLIENT_RUNTIME_CONFIG__");

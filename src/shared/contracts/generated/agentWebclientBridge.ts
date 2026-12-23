@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:0eccafef553cf55bf78218219c533e6c4ced0b039a88b7ef7d702db32b837d37
+// sha256:a97db5d4082c3da3049dfa0f8c0cc3ac3a8b80bd3c69cb8d972671bb1f729aff
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -16,9 +16,9 @@ export const AGENT_WEBCLIENT_PLATFORM_FRAME_PORT_GLOBAL =
 export const AGENT_WEBCLIENT_WORKPANEL_BRIDGE_GLOBAL =
   "__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__" as const;
 // DOM events carry only readiness, the public inventory (null disables collection) and a JSON-encoded report.
-export const AGENT_WEBCLIENT_ERROR_READY_EVENT = "zenmind:desktop-error-ready";
-export const AGENT_WEBCLIENT_ERROR_COLLECTION_EVENT = "zenmind:desktop-error-collection";
-export const AGENT_WEBCLIENT_ERROR_EVENT = "zenmind:desktop-error";
+export const AGENT_WEBCLIENT_ERROR_READY_EVENT = "desktop:agent-webclient:error:ready";
+export const AGENT_WEBCLIENT_ERROR_COLLECTION_EVENT = "desktop:agent-webclient:error:collection";
+export const AGENT_WEBCLIENT_ERROR_EVENT = "desktop:agent-webclient:error:report";
 export const AGENT_WEBCLIENT_ERROR_ACTIONS = ["navigate", "render", "send-message", "request"] as const;
 export const AGENT_WEBCLIENT_ERROR_MAX_ITEMS = 20;
 export type AgentWebclientErrorCollection = { buildId: string; files: string[] } | null;
