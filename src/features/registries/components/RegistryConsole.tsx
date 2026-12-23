@@ -1,6 +1,6 @@
 import { useResourceAssistant } from "@/features/resource-assistant/hooks/useResourceAssistant";
 import React, { useEffect, useRef, useState } from "react";
-import { Modal } from "antd";
+import { Input, Modal } from "antd";
 import { useOptionalAppContext } from "@/app/state/AppContext";
 import { RegistryDetailPane } from "@/features/registries/components/RegistryDetailPane";
 import {
@@ -9,9 +9,12 @@ import {
 } from "@/features/registries/components/RegistryListPane";
 import { useRegistryConsoleRuntime } from "@/features/registries/hooks/useRegistryConsoleRuntime";
 import {
+  REGISTRY_FILE_EXTENSION,
+  normalizeRegistryFileStem,
   registryItemIcon,
   registryItemKey,
   registryListTitle,
+  resolveRegistryFileName,
   translateWithFallback,
   type RegistryEditableCategory,
 } from "@/features/registries/lib/registryConsole";
@@ -138,6 +141,92 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
     });
   };
 
+  // ---- 新建草稿保存：先由用户确认文件名，再落盘 ----
+  const nameBusyRef = useRef(false);
+  const [nameDialogOpen, setNameDialogOpen] = useState(false);
+  const [nameStem, setNameStem] = useState("");
+  const [nameError, setNameError] = useState<"" | "empty" | "invalid">("");
+  const [nameConflict, setNameConflict] = useState("");
+  const [nameSaveError, setNameSaveError] = useState("");
+  const [nameBusy, setNameBusy] = useState(false);
+
+  const closeNameDialog = () => {
+    if (nameBusy) return;
+    setNameDialogOpen(false);
+    setNameError("");
+    setNameConflict("");
+    setNameSaveError("");
+  };
+
+  const handleSaveRequest = () => {
+    if (!runtime.detail || !runtime.dirty || runtime.saving) return;
+    // 已存在的条目走原有保存路径（带 baseSha256 冲突保护），只有新建草稿才需要命名。
+    if (!runtime.newDraft) {
+      void runtime.saveDraft();
+      return;
+    }
+    setNameStem(runtime.defaultFileNameStem);
+    setNameError("");
+    setNameConflict("");
+    setNameSaveError("");
+    setNameDialogOpen(true);
+  };
+
+  const handleNameStemChange = (value: string) => {
+    setNameStem(value);
+    setNameSaveError("");
+    // 改了名字，之前的重名结论就作废了。
+    setNameConflict("");
+    const normalized = normalizeRegistryFileStem(value);
+    setNameError(normalized.ok ? "" : normalized.reason);
+  };
+
+  const submitNameDialog = async (overwrite: boolean) => {
+    if (nameBusyRef.current) return;
+    const normalized = normalizeRegistryFileStem(nameStem);
+    if (!normalized.ok) {
+      setNameError(normalized.reason);
+      return;
+    }
+    setNameError("");
+    nameBusyRef.current = true;
+    setNameBusy(true);
+    try {
+      if (!overwrite) {
+        const conflict = await runtime.refreshFileNameConflict(normalized.stem);
+        if (conflict) {
+          // 重名不弹第二个 Modal：只在输入框下方内联警告，主按钮换成「覆盖保存」。
+          setNameConflict(conflict);
+          return;
+        }
+      }
+      const fileName = resolveRegistryFileName(
+        normalized.stem,
+        overwrite ? nameConflict : undefined,
+      );
+      const failure = await runtime.saveDraft(fileName);
+      if (failure) {
+        setNameSaveError(failure);
+        return;
+      }
+      setNameDialogOpen(false);
+      setNameError("");
+      setNameConflict("");
+      setNameSaveError("");
+    } finally {
+      nameBusyRef.current = false;
+      setNameBusy(false);
+    }
+  };
+
+  const nameCategory = runtime.detail?.category || runtime.activeCategory;
+  const namePreview = normalizeRegistryFileStem(nameStem);
+  const namePreviewStem = namePreview.ok ? namePreview.stem : nameStem.trim();
+  const namePreviewFile = resolveRegistryFileName(
+    namePreviewStem,
+    nameConflict || undefined,
+  );
+
   const categoryLabel = translateWithFallback(
     t,
     `registryConsole.category.${runtime.activeCategory}`,
@@ -258,7 +347,7 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
           aria-label={t("registryConsole.action.save")}
           loading={runtime.saving}
           disabled={runtime.saving || !runtime.dirty}
-          onClick={() => void runtime.saveDraft()}
+          onClick={handleSaveRequest}
         >
           <MaterialIcon name="save" />
         </UiButton>
@@ -300,7 +389,7 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
             size="sm"
             variant="primary"
             className="tw:ml-2"
-            onClick={() => void runtime.saveDraft()}
+            onClick={handleSaveRequest}
             disabled={runtime.saving || !runtime.dirty}
           >
             <MaterialIcon name="save" />
@@ -424,11 +513,98 @@ export function RegistryConsole({ mobile = false }: RegistryConsoleProps) {
             onEditConversation={handleEditConversation}
             onDraftChange={runtime.updateDraft}
             onRefresh={runtime.refreshCurrent}
-            onSave={() => void runtime.saveDraft()}
+            onSave={handleSaveRequest}
             onValidate={() => void runtime.validateDraft()}
           />
         </div>
       </div>
+      <Modal
+        open={nameDialogOpen}
+        title={t("registryConsole.nameDialog.title")}
+        onCancel={closeNameDialog}
+        footer={null}
+        width={460}
+        centered
+        destroyOnHidden
+      >
+        <div className={styles.nameDialog}>
+          <label className={styles.nameLabel} htmlFor="registry-file-name-input">
+            {t("registryConsole.nameDialog.label")}
+          </label>
+          <Input
+            id="registry-file-name-input"
+            value={nameStem}
+            autoFocus
+            disabled={nameBusy}
+            status={nameError || nameConflict ? "error" : undefined}
+            suffix={
+              <span className={styles.nameSuffix}>
+                {REGISTRY_FILE_EXTENSION}
+              </span>
+            }
+            onChange={(event) => handleNameStemChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              void submitNameDialog(Boolean(nameConflict));
+            }}
+          />
+          {namePreviewStem ? (
+            <div className={styles.nameHint}>
+              {t("registryConsole.nameDialog.hint", {
+                path: `${nameCategory}/${namePreviewFile}`,
+              })}
+            </div>
+          ) : null}
+          {nameError ? (
+            <div className={styles.nameError} role="alert">
+              {t(`registryConsole.nameDialog.error.${nameError}`)}
+            </div>
+          ) : null}
+          {nameConflict ? (
+            <div className={styles.nameConflict} role="alert">
+              {t("registryConsole.nameDialog.conflict", {
+                file: `${nameCategory}/${nameConflict}`,
+              })}
+            </div>
+          ) : null}
+          {nameSaveError ? (
+            <div className={styles.nameError} role="alert">
+              {nameSaveError}
+            </div>
+          ) : null}
+          <div className={styles.nameActions}>
+            <UiButton
+              size="sm"
+              variant="ghost"
+              disabled={nameBusy}
+              onClick={closeNameDialog}
+            >
+              {t("registryConsole.nameDialog.cancel")}
+            </UiButton>
+            {nameConflict ? (
+              <UiButton
+                size="sm"
+                variant="primary"
+                color="danger"
+                loading={nameBusy}
+                onClick={() => void submitNameDialog(true)}
+              >
+                {t("registryConsole.nameDialog.overwrite")}
+              </UiButton>
+            ) : (
+              <UiButton
+                size="sm"
+                variant="primary"
+                loading={nameBusy}
+                onClick={() => void submitNameDialog(false)}
+              >
+                {t("registryConsole.action.save")}
+              </UiButton>
+            )}
+          </div>
+        </div>
+      </Modal>
       {mobileListLayout ? (
         <MobileSwipeDrawer
           ref={listDrawerRef}

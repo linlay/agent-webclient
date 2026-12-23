@@ -1,7 +1,11 @@
 /** @jest-environment jsdom */
 import React, { act, useCallback, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MODEL_SWITCH_FEEDBACK_MS, QuerySettingsControls } from "./QuerySettingsControls";
+import {
+  MODEL_ROLL_DURATION_MS,
+  MODEL_SAVED_HOLD_MS,
+  QuerySettingsControls,
+} from "./QuerySettingsControls";
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
 import type { AppState } from "@/app/state/types";
@@ -29,11 +33,66 @@ jest.mock("@/shared/data", () => ({
   ], reasoningEfforts: [{ key: "LOW", label: "Low" }, { key: "HIGH", label: "High" }] } })),
   updateAgentModelConfig: jest.fn(),
 }));
+function findMenuItem(items: any[] | undefined, key: string): any {
+  for (const item of items || []) {
+    if (!item) continue;
+    if (String(item.key) === key) return item;
+    if (Array.isArray(item.children)) {
+      const found = findMenuItem(item.children, key);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
 jest.mock("antd", () => {
   const React = jest.requireActual("react");
-  return { ...jest.requireActual("antd"), Dropdown: ({ menu, disabled, open, children }: any) => { if (menu.selectedKeys) mockAccessMenu = menu; return React.createElement("div", { "data-dropdown-disabled": disabled ? "true" : "false", "data-dropdown-open": open ? "true" : "false" }, children,
-    !menu.selectedKeys && React.createElement("button", { "data-test": "model", onClick: (domEvent: React.MouseEvent) => menu.onClick({key:"model:new-model", domEvent}) }, React.createElement("span", {"data-model-name": true}, "select model")),
-    !menu.selectedKeys && React.createElement("button", { "data-test": "reasoning", onClick: () => menu.onClick({key:"reasoning:HIGH"}) }, "select reasoning")); } };
+  return {
+    ...jest.requireActual("antd"),
+    Dropdown: ({ menu, disabled, open, onOpenChange, children }: any) => {
+      if (menu.selectedKeys) mockAccessMenu = menu;
+      const modelItem = !menu.selectedKeys ? findMenuItem(menu.items, "model:new-model") : null;
+      const reasoningItem = !menu.selectedKeys ? findMenuItem(menu.items, "reasoning:HIGH") : null;
+      return React.createElement(
+        "div",
+        {
+          "data-dropdown-disabled": disabled ? "true" : "false",
+          "data-dropdown-open": open ? "true" : "false",
+        },
+        !menu.selectedKeys && React.createElement("button", {
+          "data-test": "open-model-menu",
+          type: "button",
+          onClick: () => onOpenChange?.(!open, { source: "trigger" }),
+        }, "toggle"),
+        children,
+        !menu.selectedKeys && React.createElement(
+          "button",
+          {
+            "data-test": "model",
+            "aria-busy": modelItem?.["aria-busy"],
+            className: modelItem?.className,
+            onClick: (domEvent: React.MouseEvent) => {
+              menu.onClick({ key: "model:new-model", domEvent });
+              onOpenChange?.(false, { source: "menu" });
+            },
+          },
+          modelItem?.label || React.createElement("span", { "data-model-name": true }, "select model"),
+        ),
+        !menu.selectedKeys && React.createElement(
+          "button",
+          {
+            "data-test": "reasoning",
+            "aria-busy": reasoningItem?.["aria-busy"],
+            className: reasoningItem?.className,
+            onClick: () => {
+              menu.onClick({ key: "reasoning:HIGH" });
+              onOpenChange?.(false, { source: "menu" });
+            },
+          },
+          reasoningItem?.label || "select reasoning",
+        ),
+      );
+    },
+  };
 });
 
 function Harness({ access = "ask_for_approval", defaultLevel = "ask_for_approval", mode = "GENERAL", compact = false, disabled = false }: { mode?: "GENERAL" | "CHANNEL"; access?: import("@/shared/data").QueryAccessLevel; defaultLevel?: import("@/shared/data").QueryAccessLevel; compact?: boolean; disabled?: boolean } = {}) {
@@ -60,13 +119,25 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.useRealTimers(); });
 async function click(name: string) { await act(async () => container.querySelector<HTMLButtonElement>(`[data-test="${name}"]`)!.click()); }
-async function finishSwitchCooldown() { await act(async () => { jest.advanceTimersByTime(MODEL_SWITCH_FEEDBACK_MS); }); }
+async function advance(ms: number) { await act(async () => { jest.advanceTimersByTime(ms); }); }
 const modelButton = () => container.querySelector<HTMLButtonElement>(".query-model-btn")!;
+const modelDropdown = () => modelButton().closest<HTMLElement>("[data-dropdown-open]")!;
+const modelLabelSlot = () => modelButton().querySelector<HTMLElement>(".query-model-label")!;
 async function loadOld() {
   await act(async () => mockContext.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
     ...createInitialState(), chatId: "old-chat", events: [{ type: "request.query", chatId: "old-chat", runId: "old-run", model: { key: "old-model", reasoningEffort: "LOW" } }],
   } }));
 }
+function deferredSave() {
+  let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  (updateAgentModelConfig as jest.Mock).mockImplementationOnce(() => promise);
+  return {
+    resolve: (data: object) => act(async () => resolve({ data: { agentKey: "agent", ...data } })),
+    reject: (message: string) => act(async () => reject(new Error(message))),
+  };
+}
+
 it("keeps the disabled model and effort readable in the WorkPanel input tooltip without opening a menu", async () => {
   await act(async () => root.render(<Harness compact disabled />));
   expect(modelButton().disabled).toBe(true);
@@ -82,10 +153,14 @@ it("keeps the disabled model and effort readable in the WorkPanel input tooltip 
 
 it("keeps old Chat model/effort after New Chat changes, and edits old Chat without changing Agent defaults", async () => {
   await act(async () => root.render(<Harness />));
+  await click("open-model-menu");
   await click("model");
-  await finishSwitchCooldown();
+  await advance(MODEL_SAVED_HOLD_MS);
+  await advance(MODEL_ROLL_DURATION_MS);
+  await click("open-model-menu");
   await click("reasoning");
-  await finishSwitchCooldown();
+  await advance(MODEL_SAVED_HOLD_MS);
+  await advance(MODEL_ROLL_DURATION_MS);
   expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
   await loadOld();
   expect(container.textContent).toContain("Old Model");
@@ -99,13 +174,16 @@ it("keeps old Chat model/effort after New Chat changes, and edits old Chat witho
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).toContain("composer.query.reasoning.HIGH");
 });
+
 it("a late New Chat save cannot overwrite the old Chat selected while it was pending", async () => {
-  let finish!: (value: unknown) => void;
-  (updateAgentModelConfig as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const save = deferredSave();
   await act(async () => root.render(<Harness />));
+  await click("open-model-menu");
   await click("model");
   await loadOld();
-  await act(async () => finish({ data: { agentKey: "agent", modelKey: "new-model", reasoningEffort: "HIGH" } }));
+  await save.resolve({ modelKey: "new-model", reasoningEffort: "HIGH" });
+  expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+  expect(modelLabelSlot().textContent).not.toContain("composer.query.model.savedAsDefault");
   expect(document.querySelector('[role="tooltip"]')?.textContent ?? "").not.toContain("composer.query.model.savedAsDefault");
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).toContain("composer.query.reasoning.LOW");
@@ -123,7 +201,7 @@ it("keeps the Chat preference while model capability is temporarily unavailable"
   expect(updateAgentModelConfig).not.toHaveBeenCalled();
 });
 
- it("shows only three concrete choices while resolving the invisible default from backend metadata", async () => {
+it("shows only three concrete choices while resolving the invisible default from backend metadata", async () => {
   await act(async () => root.render(<Harness access="default" defaultLevel="full_access" />));
   expect(mockAccessMenu.items.map((item: any) => item.key)).toEqual(["ask_for_approval", "auto_approve", "full_access"]);
   expect(mockAccessMenu.selectedKeys).toEqual(["full_access"]);
@@ -132,256 +210,125 @@ it("keeps the Chat preference while model capability is temporarily unavailable"
   expect(container.textContent).not.toContain("agent_default");
 });
 
-it("uses server-confirmed New Chat settings without writing a Composer model copy", async () => {
-  await act(async () => root.render(<Harness />));
-  expect(container.textContent).toContain("Old Model");
-  (updateAgentModelConfig as jest.Mock).mockResolvedValueOnce({ data: {
-    agentKey: "agent", modelKey: "new-model", reasoningEffort: "LOW", serviceTier: "FAST",
-  } });
-  await click("reasoning");
-  expect(updateAgentModelConfig).toHaveBeenCalledWith(expect.objectContaining({ agentKey: "agent", reasoningEffort: "HIGH" }));
-  expect(modelButton().disabled).toBe(false);
-  expect(modelButton().textContent).toContain("New Model");
-  expect(modelButton().textContent).toContain("composer.query.reasoning.LOW");
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-  await finishSwitchCooldown();
-  expect(modelButton().disabled).toBe(false);
-  expect(container.textContent).toContain("New Model");
-  expect(container.textContent).toContain("composer.query.reasoning.LOW");
-  expect(readComposerModel(mockContext.state, { scope: "", chatId: "", agentKey: "agent" })).toEqual({
-    key: "new-model", reasoningEffort: "LOW", serviceTier: "FAST",
-  });
-  expect(mockContext.state.modelByChatId).toEqual({});
-  expect(mockContext.state).not.toHaveProperty("newChatModelByAgentKey");
-});
-
-it("does not show a toast popup after a successful New Chat save", async () => {
-  await act(async () => root.render(<Harness />));
-  await click("model");
-  await finishSwitchCooldown();
-  await click("reasoning");
-  await finishSwitchCooldown();
-  expect(mockSuccess).not.toHaveBeenCalled();
-  await loadOld(); await click("reasoning");
-  expect(mockSuccess).not.toHaveBeenCalled();
-});
-
-it("clears switching feedback and does not show a success toast when saving fails", async () => {
-  (updateAgentModelConfig as jest.Mock).mockRejectedValueOnce(new Error("save failed"));
-  await act(async () => root.render(<Harness />));
-  await click("model");
-  expect(mockSuccess).not.toHaveBeenCalled();
-  expect(mockError).toHaveBeenCalledWith("save failed");
-  expect(modelButton().disabled).toBe(false);
-  expect(container.textContent).toContain("Old Model");
-  expect(container.textContent).not.toContain("composer.query.model.switching");
-  expect(container.textContent).not.toContain("composer.query.model.savedAsDefault");
-});
-
-
 it("selects a remote new Chat model without mutating local or remote Agent defaults", async () => {
   await act(async () => root.render(<Harness mode="CHANNEL" />));
-  await click("model"); await click("reasoning");
+  await click("open-model-menu");
+  await click("model");
+  expect(modelDropdown().dataset.dropdownOpen).toBe("false");
+  await click("reasoning");
   expect(updateAgentModelConfig).not.toHaveBeenCalled();
   expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
   expect(container.textContent).toContain("New Model");
-  expect(readComposerModel(mockContext.state, {scope:resolveComposerAccessScope(mockContext.state.accessToken), chatId:"", agentKey:"agent"})).toMatchObject({key:"new-model",reasoningEffort:"HIGH"});
+  expect(readComposerModel(mockContext.state, { scope: resolveComposerAccessScope(mockContext.state.accessToken), chatId: "", agentKey: "agent" })).toMatchObject({ key: "new-model", reasoningEffort: "HIGH" });
 });
 
-describe("New Chat selection takes effect before the Agent default is saved", () => {
-  const newChat = () => readComposerModel(mockContext.state, { scope: resolveComposerAccessScope(mockContext.state.accessToken), chatId: "", agentKey: "agent" });
-  function deferredSave() {
-    let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
-    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(() => promise);
-    return { resolve: (data: object) => act(async () => resolve({ data: { agentKey: "agent", ...data } })), reject: (message: string) => act(async () => reject(new Error(message))) };
-  }
-
-  it("locks selection for 1s while keeping the new model visible and shows saved tooltip after save", async () => {
-    await act(async () => root.render(<Harness />));
+describe("New Chat in-menu loading and saved-to-model vertical roll", () => {
+  it("keeps the menu open with item loading state until saved, then displays saved label and rolls into the model name without tooltip", async () => {
     const save = deferredSave();
-    await click("model");
-    expect(modelButton().disabled).toBe(true);
-    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
-    expect(modelButton().textContent).toContain("New Model");
-    expect(modelButton().textContent).toContain("composer.query.reasoning.LOW");
-    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
-    expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
-    // 1 秒内不能再次选择。
-    await click("reasoning");
-    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
-    expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
-
-    await act(async () => { jest.advanceTimersByTime(MODEL_SWITCH_FEEDBACK_MS - 1); });
-    expect(modelButton().disabled).toBe(true);
-    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
-
-    await act(async () => { jest.advanceTimersByTime(1); });
-    expect(modelButton().disabled).toBe(false);
-    expect(modelButton().textContent).toContain("New Model");
-    expect(modelButton().getAttribute("aria-label")).not.toContain("composer.query.model.switching");
-    expect(mockContext.state.currentAgent?.modelKey).toBe("old-model");
-    expect(mockSuccess).not.toHaveBeenCalled();
-
-    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
-    expect(mockContext.state.currentAgent?.modelKey).toBe("new-model");
-    expect(mockContext.state.pendingAgentModel).toBeNull();
-    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "LOW" });
-    expect(modelButton().textContent).toContain("New Model");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-    expect(modelButton().disabled).toBe(false);
-    await finishSwitchCooldown();
-    expect(modelButton().textContent).toContain("New Model");
-    expect(mockSuccess).not.toHaveBeenCalled();
-  });
-
-  it("shows save confirmation tooltip above the full button and restores its normal tooltip", async () => {
     await act(async () => root.render(<Harness />));
+    await click("open-model-menu");
+    expect(modelDropdown().dataset.dropdownOpen).toBe("true");
+
     await click("model");
-    expect(modelButton().textContent).toContain("New Model");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-    await finishSwitchCooldown();
-    expect(document.querySelector(".ant-tooltip:not(.ant-tooltip-hidden)")).toBeNull();
-    await act(async () => { modelButton().focus(); });
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.tooltip");
-  });
-
-  it("shows confirmation on the compact icon without requiring hover", async () => {
-    await act(async () => root.render(<Harness compact />));
-    const save = deferredSave();
-    await click("model");
-    expect(modelButton().disabled).toBe(true);
-    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
-    await finishSwitchCooldown();
-    expect(modelButton().disabled).toBe(false);
-    expect(modelButton().getAttribute("aria-label")).toContain("New Model");
-    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
-    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.savedAsDefault");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-    await finishSwitchCooldown();
-    expect(modelButton().getAttribute("aria-label")).toContain("New Model");
-  });
-
-  it("returns to the confirmed default when the save fails during or after the 1s feedback", async () => {
-    await act(async () => root.render(<Harness />));
-    const firstFail = deferredSave();
-    await click("model");
-    expect(newChat().key).toBe("new-model");
-    expect(modelButton().disabled).toBe(true);
-    await firstFail.reject("save failed");
-    expect(mockError).toHaveBeenCalledWith("save failed");
-    expect(modelButton().disabled).toBe(false);
-    expect(container.textContent).toContain("Old Model");
-    expect(mockContext.state.pendingAgentModel).toBeNull();
-    expect(newChat()).toEqual({ key: "old-model", reasoningEffort: "LOW" });
-
-    const lateFail = deferredSave();
-    await click("model");
-    await finishSwitchCooldown();
-    expect(container.textContent).toContain("New Model");
-    await lateFail.reject("late failure");
-    expect(mockError).toHaveBeenCalledWith("late failure");
-    expect(container.textContent).toContain("Old Model");
-    expect(newChat()).toEqual({ key: "old-model", reasoningEffort: "LOW" });
-  });
-
-  it("builds each further choice after cooldown on the previous one without success popups", async () => {
-    await act(async () => root.render(<Harness />));
-    const first = deferredSave();
-    const last = deferredSave();
-    await click("model");
-    await finishSwitchCooldown();
-    await click("reasoning");
-    expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
-    expect(newChat()).toEqual({ key: "new-model", reasoningEffort: "HIGH" });
-    await first.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
-    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.switching");
-    await last.resolve({ modelKey: "new-model", reasoningEffort: "HIGH" });
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-    expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
-    expect(updateAgentModelConfig).toHaveBeenLastCalledWith(expect.objectContaining({ modelKey: "new-model", reasoningEffort: "HIGH" }));
-    expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
-    expect(mockContext.state.pendingAgentModel).toBeNull();
-    await loadOld();
-    expect(document.querySelector(".ant-tooltip:not(.ant-tooltip-hidden)")).toBeNull();
-    expect(mockSuccess).not.toHaveBeenCalled();
-  });
-
-  it("keeps the newer choice and its switching feedback when an earlier save fails", async () => {
-    await act(async () => root.render(<Harness />));
-    const first = deferredSave();
-    await click("model");
-    await finishSwitchCooldown();
-    await click("reasoning");
-    expect(modelButton().disabled).toBe(true);
-    await first.reject("stale failure");
-    expect(mockError).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-    expect(mockContext.state.currentAgent).toMatchObject({ modelKey: "new-model", reasoningEffort: "HIGH" });
-    await finishSwitchCooldown();
-    expect(modelButton().disabled).toBe(false);
-    expect(mockSuccess).not.toHaveBeenCalled();
-  });
-});
-
-describe("New Chat model fly-in", () => {
-  const ghost = () => document.querySelector<HTMLElement>("[data-model-fly]");
-  const advance = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
-  const animate = jest.fn(() => ({ cancel: jest.fn(), onfinish: null as null | (() => void) }));
-  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
-  beforeEach(() => {
-    animate.mockClear();
-    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
-    jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 10, top: 20, width: 400, height: 20 } as DOMRect);
-  });
-  afterEach(() => {
-    jest.restoreAllMocks();
-    if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);
-    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
-  });
-
-  it("flies immediately to the new model slot without waiting and shows saved tooltip on landing", async () => {
-    await act(async () => root.render(<Harness />));
-    await click("model");
-    // 立即开始飞入：按钮已占位新模型名（同步设为 opacity: 0）并启动动画，不再干等 600ms。
-    expect(ghost()).toBeTruthy();
-    expect(animate).toHaveBeenCalledWith(
-      expect.objectContaining({ transform: expect.any(Array) }),
-      expect.objectContaining({ duration: 280 }),
-    );
-    expect(modelButton().querySelector<HTMLElement>(".query-model-label")?.style.opacity).toBe("0");
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-
-    // 落地时先同步恢复目标文本可见再清除浮层（无空白闪烁帧），再弹出“已保存为默认”轻提示。
-    await act(async () => { animate.mock.results[0].value.onfinish(); });
-    expect(ghost()).toBeNull();
-    expect(modelButton().querySelector<HTMLElement>(".query-model-label")?.style.opacity).toBe("");
-    expect(modelButton().textContent).toContain("New Model");
-    expect(modelButton().className).not.toContain("is-saved");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-  });
-
-  it("still completes fly-in smoothly even when saving takes over 500ms", async () => {
-    (updateAgentModelConfig as jest.Mock).mockImplementationOnce(input =>
-      new Promise(resolve => setTimeout(() => resolve({ data: { agentKey: "agent", ...input } }), 550)));
-    await act(async () => root.render(<Harness />));
-    await click("model");
-    expect(ghost()).toBeTruthy();
-    expect(animate).toHaveBeenCalledWith(expect.objectContaining({ transform: expect.any(Array) }), expect.anything());
-    await act(async () => { animate.mock.results[0].value.onfinish(); });
-    expect(ghost()).toBeNull();
-    await advance(550);
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("composer.query.model.savedAsDefault");
-  });
-
-  it.each([100, 260])("removes the overlay when switching chats after %i ms", async ms => {
-    await act(async () => root.render(<Harness />));
-    await click("model");
-    await advance(ms);
-    expect(ghost()).toBeTruthy();
-    await loadOld();
-    expect(ghost()).toBeNull();
-    await advance(1200);
+    // Menu stays open with loading indicator on the clicked model item
+    expect(modelDropdown().dataset.dropdownOpen).toBe("true");
+    const clickedModel = container.querySelector<HTMLButtonElement>('[data-test="model"]')!;
+    expect(clickedModel.getAttribute("aria-busy")).toBe("true");
+    expect(clickedModel.className).toContain("is-loading");
+    expect(clickedModel.querySelector("img")).toBeNull();
+    expect(clickedModel.querySelector('[data-material-icon="progress_activity"]')).not.toBeNull();
     expect(modelButton().textContent).toContain("Old Model");
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+
+    // Duplicate selections are ignored while saving
+    await click("reasoning");
+    expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
+
+    // Server confirms save: menu closes, no saved tooltip pops up, label shows green check + saved text
+    await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
+    expect(modelDropdown().dataset.dropdownOpen).toBe("false");
+    expect(clickedModel.getAttribute("aria-busy")).toBeNull();
+    expect(clickedModel.querySelector("img")).not.toBeNull();
+    expect(clickedModel.querySelector('[data-material-icon="progress_activity"]')).toBeNull();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("saved");
+    expect(modelLabelSlot().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(modelLabelSlot().querySelector('[data-material-icon="check"]')).not.toBeNull();
+    expect(mockSuccess).not.toHaveBeenCalled();
+
+    // After hold, rolls vertically from saved label into the new model name
+    await advance(MODEL_SAVED_HOLD_MS);
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("rolling");
+    expect(modelLabelSlot().textContent).toContain("composer.query.model.savedAsDefault");
+    expect(modelLabelSlot().textContent).toContain("New Model");
+
+    // After roll duration, settles cleanly on the new model name
+    await advance(MODEL_ROLL_DURATION_MS);
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+    expect(modelLabelSlot().textContent).toBe("New Model");
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it("keeps menu open, clears loading, and retains the confirmed model when save fails", async () => {
+    const save = deferredSave();
+    await act(async () => root.render(<Harness />));
+    await click("open-model-menu");
+    await click("model");
+    expect(modelDropdown().dataset.dropdownOpen).toBe("true");
+    expect(container.querySelector('[data-test="model"]')?.getAttribute("aria-busy")).toBe("true");
+
+    await save.reject("save failed");
+    expect(mockError).toHaveBeenCalledWith("save failed");
+    expect(mockSuccess).not.toHaveBeenCalled();
+    expect(modelDropdown().dataset.dropdownOpen).toBe("true");
+    expect(container.querySelector('[data-test="model"]')?.getAttribute("aria-busy")).toBeNull();
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+    expect(modelButton().textContent).toContain("Old Model");
+    expect(container.textContent).not.toContain("composer.query.model.savedAsDefault");
+  });
+
+  it("shows loading state on reasoning chip and closes menu once confirmed", async () => {
+    const save = deferredSave();
+    await act(async () => root.render(<Harness />));
+    await click("open-model-menu");
+    await click("reasoning");
+    expect(modelDropdown().dataset.dropdownOpen).toBe("true");
+    const reasoningBtn = container.querySelector<HTMLButtonElement>('[data-test="reasoning"]')!;
+    expect(reasoningBtn.getAttribute("aria-busy")).toBe("true");
+    expect(reasoningBtn.className).toContain("is-loading");
+
+    await save.resolve({ modelKey: "old-model", reasoningEffort: "HIGH" });
+    expect(modelDropdown().dataset.dropdownOpen).toBe("false");
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("saved");
+    await advance(MODEL_SAVED_HOLD_MS);
+  await advance(MODEL_ROLL_DURATION_MS);
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+    expect(modelButton().textContent).toContain("composer.query.reasoning.HIGH");
+  });
+
+  it("skips the rolling animation when prefers-reduced-motion is enabled", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn(() => ({ matches: true } as MediaQueryList));
+    try {
+      await act(async () => root.render(<Harness />));
+      await click("open-model-menu");
+      await click("model");
+      expect(modelLabelSlot().dataset.modelRollPhase).toBe("saved");
+      await advance(MODEL_SAVED_HOLD_MS);
+      expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+      expect(modelLabelSlot().textContent).toBe("New Model");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("cancels saved roll cleanly when switching to an old chat", async () => {
+    await act(async () => root.render(<Harness />));
+    await click("open-model-menu");
+    await click("model");
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("saved");
+    await loadOld();
+    expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
+    expect(modelLabelSlot().textContent).toBe("Old Model");
   });
 });

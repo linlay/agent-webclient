@@ -453,6 +453,72 @@
     }
 }
 
+.query-model-label-slot {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    overflow: hidden;
+}
+
+.query-model-label-saved {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent-lime);
+    white-space: nowrap;
+}
+
+.query-model-label-saved :global(.material-icon) {
+    font-size: 14px;
+    color: var(--accent-lime);
+}
+
+.query-model-label-roll-out {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    animation: query-model-label-roll-out 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+}
+
+.query-model-label-roll-in {
+    display: inline-block;
+    white-space: nowrap;
+    animation: query-model-label-roll-in 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+}
+
+@keyframes query-model-label-roll-out {
+    from {
+        transform: translateY(0%);
+        opacity: 1;
+    }
+    to {
+        transform: translateY(-100%);
+        opacity: 0;
+    }
+}
+
+@keyframes query-model-label-roll-in {
+    from {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0%);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .query-model-label-roll-out,
+    .query-model-label-roll-in {
+        animation: none;
+    }
+}
+
 .composer-popover-overlay :global(.ant-popover-inner) {
     padding: 0;
     border: 1px solid color-mix(in srgb, var(--line-soft) 88%, transparent);

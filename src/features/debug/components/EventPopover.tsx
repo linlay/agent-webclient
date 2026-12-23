@@ -12,6 +12,14 @@ import { EventInspector } from "@/features/debug/components/EventInspector";
 export const EventPopover: React.FC = () => {
 	const state = useAppState();
 	const dispatch = useAppDispatch();
+	const handleClose = React.useCallback(() => {
+		dispatch({
+			type: "SET_EVENT_POPOVER",
+			index: -1,
+			event: null,
+			anchor: null,
+		});
+	}, [dispatch]);
 	const event = state.eventPopoverEventRef;
 	if (state.eventPopoverIndex < 0 || !event) {
 		return null;
@@ -23,14 +31,7 @@ export const EventPopover: React.FC = () => {
 			events={state.debugEvents}
 			index={state.eventPopoverIndex}
 			anchor={state.eventPopoverAnchor}
-			onClose={() =>
-				dispatch({
-					type: "SET_EVENT_POPOVER",
-					index: -1,
-					event: null,
-					anchor: null,
-				})
-			}
+			onClose={handleClose}
 		/>
 	);
 };

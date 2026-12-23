@@ -5,6 +5,7 @@ import { RUN_ACTIVITY_NODE_ID } from "@/shared/ui/modelRetry";
 import type { TimelineNode } from "../lib/timelineState";
 
 const MIN_ACTIVITY_DWELL_MS = 1000;
+const ACTIVITY_HIDE_DEBOUNCE_MS = 280;
 const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
 interface ActivityDisplay {
@@ -48,7 +49,9 @@ export function useRunActivityTimeline(nodes: TimelineNode[], options: {
       if (display.node !== next) setDisplay({ ...display, node: next });
       return;
     }
-    const remaining = detailLevel === "detailed" ? 0 : MIN_ACTIVITY_DWELL_MS - (Date.now() - display.shownAt);
+    const dwellRemaining = MIN_ACTIVITY_DWELL_MS - (Date.now() - display.shownAt);
+    const hideDelay = next === null ? ACTIVITY_HIDE_DEBOUNCE_MS : 0;
+    const remaining = detailLevel === "detailed" ? 0 : Math.max(dwellRemaining, hideDelay);
     const applyLatest = () => setDisplay({ scopeKey, node: next, shownAt: Date.now() });
     if (remaining <= 0) {
       applyLatest();

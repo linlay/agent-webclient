@@ -40,3 +40,38 @@ describe("wait rows center the marker on the taller card", () => {
     expect(styles).toContain(":global(.timeline-inline-row.timeline-inline-row-center) { align-items: center; }");
   });
 });
+
+describe("activity slot keeps a fixed height while toggling visibility", () => {
+  it("reserves 28px and hides inactive slots without collapsing layout", () => {
+    expect(styles).toContain(":global(.timeline-activity-slot) { height: 28px;");
+    expect(styles).toContain(':global(.timeline-activity-slot)[data-activity-visible="false"] { opacity: 0; pointer-events: none; }');
+  });
+});
+
+describe("timeline marker connector alignment and termination", () => {
+  it("centers connectors and matches each container spacing", () => {
+    expect(styles).toContain("left: 50%; transform: translateX(-50%); width: 1px; top: 20px; bottom: var(--timeline-connector-bottom, -12px);");
+    expect(styles).toContain(":global(.timeline-run-group) { position: relative; display: flex; flex-direction: column; gap: 8px; --timeline-connector-bottom: -8px; }");
+    expect(styles).toContain(":global(.timeline-run-items) { --timeline-connector-bottom: -12px; }");
+    expect(styles).toContain(":global(.timeline-task-group-body) { --timeline-connector-bottom: -8px; }");
+  });
+
+  it("terminates connectors only on truly trailing rows and preserves connectors across collapses and run-meta", () => {
+    const collapsedTail = ':not([data-kind="content"]):not(:has(.ant-collapse-item-active))';
+    const expandedTail = ':is([data-kind="content"], :has(.ant-collapse-item-active))';
+    // 折叠过程区内的最后一行后面还有正文或 run-meta，不能无条件隐藏。
+    expect(styles).not.toContain(`:global(.timeline-run-items) > :global(.timeline-row-flow)${collapsedTail}:last-child`);
+    expect(styles).not.toContain(':global(.timeline-run-items) > :global(.timeline-row-flow):last-child');
+    expect(styles).toContain(":global(.timeline-activity-slot) > :global(.timeline-row-flow) > :global(.timeline-marker)::after");
+    expect(styles).toContain(`:global(.timeline-run-items) > :global(.timeline-row-flow${collapsedTail}:has(+ .timeline-activity-slot[data-activity-visible="false"])) > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-row-flow${collapsedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-run-items) > :global(.timeline-row-flow${collapsedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-items) > :global(.timeline-row-flow${collapsedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-task-group-body) > :global(.timeline-row-flow${collapsedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.conversation-stage-item) > :global(.timeline-row-flow${collapsedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-run-items) > :global(.timeline-row-flow${expandedTail}:has(+ .timeline-activity-slot[data-activity-visible="false"])) > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-run-block:not(:has(> .timeline-run-meta))) > :global(.timeline-run-group) > :global(.timeline-row-flow${expandedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain(`:global(.timeline-task-group-body) > :global(.timeline-row-flow${expandedTail}):last-child > :global(.timeline-marker)::after`);
+    expect(styles).toContain("{ bottom: 0; }");
+  });
+});

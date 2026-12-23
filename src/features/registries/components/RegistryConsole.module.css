@@ -508,6 +508,56 @@ html[data-theme="dark"] .registryIcon[data-monochrome="true"] {
     }
 }
 
+/* ---- 新建草稿命名框：输入框只收主干，.yml 作为固定后缀展示 ---- */
+.nameDialog {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+}
+
+.nameLabel {
+    color: var(--ink-1);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.nameSuffix {
+    color: var(--ink-muted);
+    font-size: 12px;
+    user-select: none;
+}
+
+.nameHint {
+    color: var(--ink-muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.nameError {
+    color: var(--accent-danger);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.nameConflict {
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--accent-danger) 28%, var(--line-soft));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--accent-danger) 5%, transparent);
+    color: var(--accent-danger);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.nameActions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
 /* ---- 移动端：左侧注册项列表抽屉，详情独占 body ---- */
 :global(.registry-console.is-mobile) {
     position: relative;

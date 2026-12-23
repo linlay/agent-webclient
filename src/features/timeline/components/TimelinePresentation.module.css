@@ -105,6 +105,12 @@ html[data-theme="dark"] .timeline-markdown a {
     white-space: pre-wrap;
 }
 
+/* 回答值可能是超长无空格串（英文长句、管道拼接的 key 列表）：pre-wrap 只在空白处换行，
+   没有兜底就会把整行横向撑出时间轴。anywhere 同时压低 min-content，祖先不会被顶宽。 */
+.awaiting-detail {
+    overflow-wrap: anywhere;
+}
+
 .thinking-detail {
     font-size: 12px;
     max-height: 50vh;

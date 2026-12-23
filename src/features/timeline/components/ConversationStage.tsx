@@ -11,6 +11,7 @@ import { TimelineRenderEntryView } from "./TimelineRenderEntryView";
 import { RunTerminalNotice } from "./RunTerminalNotice";
 import type { EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import { buildRunRenderEntries, type TimelineDisplayItem, type TimelineRenderEntry } from "../lib/timelineDisplay";
+import type { TimelineNode } from "../lib/timelineState";
 import { isImageGenerationTool } from "../lib/imageGenerationDisplay";
 import { buildDocumentRunSections } from "../lib/runPresentationSections";
 import "./Timeline.module.css";
@@ -78,6 +79,10 @@ const CONVERSATION_ITEM_CLASS_NAME = "conversation-stage-item";
 const ConversationItem = ({ item, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { item: ConversationListItem }) =>
   <div {...rest} className={CONVERSATION_ITEM_CLASS_NAME} data-conversation-item-key={item.key}>{children}</div>;
 
+function isActivityTimelineNode(node: TimelineNode): boolean {
+  return node.kind === "message" && node.role === "system" && node.systemMessageLevel === "activity";
+}
+
 export function ConversationStage({
   items, agents, skills, fallbackAgentKey, tasks, expandedRuns, onToggleRun,
   expandedTasks, onToggleTask, detailLevel, queryMeta, runMeta, runHeader, viewport,
@@ -126,6 +131,16 @@ export function ConversationStage({
           ? (collapse && expanded ? documentSections.slice(lastProcessSection + 1) : documentSections)
               .flatMap(section => collapse && !expanded ? section.collapsedEntries : section.entries)
           : collapse ? buildRunRenderEntries(persistent, tasks) : item.renderEntries;
+        const reserveActivitySlot = viewport?.mode !== "document" && !item.completedAt && !collapse;
+        const activityEntry = reserveActivitySlot
+          ? visibleEntries.find(
+              (entry): entry is Extract<TimelineRenderEntry, { kind: "node" }> =>
+                entry.kind === "node" && isActivityTimelineNode(entry.node),
+            )
+          : undefined;
+        const contentEntries = activityEntry
+          ? visibleEntries.filter((entry) => entry !== activityEntry)
+          : visibleEntries;
         return <Flex vertical gap={8} data-run-id={item.runId || undefined} className="timeline-run-block tw:mb-4">
           {runHeader?.(item)}
           {collapse && <Collapse ghost destroyOnHidden className="timeline-run-collapse"
@@ -142,7 +157,18 @@ export function ConversationStage({
             ? <div className="timeline-run-items tw:flex tw:flex-col tw:gap-[12px]">{visibleEntries.map(renderEntry)}</div>
             : <section className="timeline-run-group tw:relative tw:flex tw:flex-col tw:gap-2 tw:mt-[4px]">
               {collapse ? visibleEntries.map(renderEntry)
-                : <div className="timeline-run-items tw:flex tw:flex-col tw:gap-[12px]">{visibleEntries.map(renderEntry)}</div>}
+                : <div className="timeline-run-items tw:flex tw:flex-col tw:gap-[12px]">
+                    {contentEntries.map(renderEntry)}
+                    {reserveActivitySlot && (
+                      <div
+                        className="timeline-activity-slot"
+                        data-activity-visible={activityEntry ? "true" : "false"}
+                        aria-hidden={activityEntry ? undefined : true}
+                      >
+                        {activityEntry ? renderEntry(activityEntry) : null}
+                      </div>
+                    )}
+                  </div>}
             </section>}
           {(documentSections || !collapse) && <RunTerminalNotice terminalType={item.terminalType} duration={duration} />}
           {item.completedAt ? runMeta?.(item, duration) : null}

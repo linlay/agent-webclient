@@ -175,3 +175,21 @@ it("detailed displays server messages directly and clears immediately", () => {
   expect(progress()).toBeUndefined();
   expect(jest.getTimerCount()).toBe(0);
 });
+
+it("debounces hiding after the dwell expires and seamlessly replaces with a new sentence", () => {
+  render([activity("A")]);
+  advance(5000);
+  render([]);
+  advance(279);
+  expect(progress()).toBe("A");
+  advance(1);
+  expect(progress()).toBeUndefined();
+
+  render([activity("B")]);
+  advance(5000);
+  render([]);
+  advance(100);
+  render([activity("C")]);
+  expect(progress()).toBe("C");
+  expect(jest.getTimerCount()).toBe(0);
+});

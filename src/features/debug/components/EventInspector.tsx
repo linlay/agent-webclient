@@ -93,8 +93,13 @@ const EVENT_POPOVER_COPY_MENU_CLASS_NAME =
 const EVENT_POPOVER_COPY_MENU_ITEM_CLASS_NAME =
 	"event-popover-copy-menu-item tw:w-full tw:!justify-start tw:whitespace-nowrap tw:!text-[11px]";
 
+const EVENT_PREVIEW_MAX_CHARS = 16_000;
+
 const EVENT_POPOVER_BODY_CLASS_NAME =
 	"event-popover-body tw:m-0 tw:max-h-[50vh] tw:flex-1 tw:overflow-auto tw:whitespace-pre-wrap tw:break-all tw:px-3 tw:py-2.5 tw:font-code tw:text-[10px] tw:font-normal tw:leading-[1.48] tw:text-ink-2";
+
+const EVENT_POPOVER_EXPAND_BAR_CLASS_NAME =
+	"event-popover-expand-bar tw:shrink-0 tw:border-t tw:border-line-soft tw:px-2 tw:py-1";
 
 function resolveRawJsonlChatId(
 	event: AgentEvent | null,
@@ -176,7 +181,7 @@ export interface EventInspectorProps {
  * EventPopover) and the independent `/debug/:chatId` surface, so copy,
  * collect and system-prompt actions behave the same in every host.
  */
-export const EventInspector: React.FC<EventInspectorProps> = ({
+const EventInspectorInner: React.FC<EventInspectorProps> = ({
 	event,
 	events,
 	index,
@@ -189,6 +194,7 @@ export const EventInspector: React.FC<EventInspectorProps> = ({
 	const [popoverState, setPopoverState] = useState(() =>
 		resolveInitialPopoverState(event),
 	);
+	const [payloadExpanded, setPayloadExpanded] = useState(false);
 	const [copyStatus, setCopyStatus] = useState<Record<string, CopyFeedbackState>>({});
 	const [lastCopyItem, setLastCopyItem] = useState<CopyMenuItemState>(
 		() => buildDefaultCopyMenuItem(t),
@@ -276,8 +282,16 @@ export const EventInspector: React.FC<EventInspectorProps> = ({
 	const promptRunId = systemPromptCall?.runId;
 	const promptAgentKey = systemPromptCall?.agentKey;
 
+	const fullJson = popoverState.displayJsonStr;
+	const isPayloadTruncated =
+		!payloadExpanded && fullJson.length > EVENT_PREVIEW_MAX_CHARS;
+	const previewJson = isPayloadTruncated
+		? `${fullJson.slice(0, EVENT_PREVIEW_MAX_CHARS)}\n…`
+		: fullJson;
+
 	useEffect(() => {
 		setPopoverState(resolveInitialPopoverState(event));
+		setPayloadExpanded(false);
 		copyTimerRef.current.forEach((timer) => window.clearTimeout(timer));
 		copyTimerRef.current.clear();
 		setCopyStatus({});
@@ -375,7 +389,7 @@ export const EventInspector: React.FC<EventInspectorProps> = ({
 		updatePosition();
 		window.addEventListener("resize", updatePosition);
 		return () => window.removeEventListener("resize", updatePosition);
-	}, [anchor, popoverState.displayJsonStr, switcherSignature]);
+	}, [anchor, previewJson, switcherSignature]);
 
 	const showCollect = collectibleRelatedEvents.length > 1;
 	const copyIcon: MaterialIconName =
@@ -512,6 +526,7 @@ export const EventInspector: React.FC<EventInspectorProps> = ({
 							onClick={() => {
 								const payload = buildCollectedSnapshot(event, collectibleRelatedEvents);
 								const rawJsonStr = stringifyPopoverPayload(payload);
+								setPayloadExpanded(false);
 								setPopoverState({
 									payload,
 									rawJsonStr,
@@ -604,7 +619,23 @@ export const EventInspector: React.FC<EventInspectorProps> = ({
 					</UiButton>
 				</div>
 			</div>
-			<pre className={EVENT_POPOVER_BODY_CLASS_NAME}>{popoverState.displayJsonStr}</pre>
+			<pre className={EVENT_POPOVER_BODY_CLASS_NAME}>{previewJson}</pre>
+			{isPayloadTruncated ? (
+				<div className={EVENT_POPOVER_EXPAND_BAR_CLASS_NAME}>
+					<UiButton
+						variant="ghost"
+						size="sm"
+						className="tw:w-full tw:!text-[11px]"
+						data-testid="event-popover-expand"
+						onClick={() => setPayloadExpanded(true)}
+					>
+						{t("eventPopover.action.expandFullPayload", {
+							shown: EVENT_PREVIEW_MAX_CHARS.toLocaleString(),
+							total: fullJson.length.toLocaleString(),
+						})}
+					</UiButton>
+				</div>
+			) : null}
 			<SystemPromptModal
 				loadState={systemPromptLoadState}
 				open={systemPromptOpen}
@@ -613,6 +644,17 @@ export const EventInspector: React.FC<EventInspectorProps> = ({
 		</div>
 	);
 };
+
+export const EventInspector = React.memo(
+	EventInspectorInner,
+	(prev, next) =>
+		prev.event === next.event &&
+		prev.index === next.index &&
+		prev.anchor?.x === next.anchor?.x &&
+		prev.anchor?.y === next.anchor?.y &&
+		prev.onClose === next.onClose,
+);
+EventInspector.displayName = "EventInspector";
 
 export const __TEST_ONLY__ = {
 	canCollectEvent,

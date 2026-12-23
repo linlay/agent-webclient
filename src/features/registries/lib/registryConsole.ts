@@ -79,6 +79,121 @@ export function defaultRegistryFileName(
   }
 }
 
+/** 新建 registry 文件统一使用的扩展名；界面上作为固定后缀展示，用户不输入。 */
+export const REGISTRY_FILE_EXTENSION = ".yml";
+
+export type RegistryFileStemResult =
+  | { ok: true; stem: string }
+  | { ok: false; reason: "empty" | "invalid" };
+
+/** 去掉 .yml / .yaml 扩展名，只留主干。 */
+export function registryFileStem(file: string): string {
+  return String(file ?? "").replace(/\.ya?ml$/i, "");
+}
+
+function yamlScalarText(raw: string): string {
+  let value = raw.trim();
+  if (value === "") return "";
+  // 块标量、锚点、别名、流程集合都不是能直接当文件名用的标量。
+  if (/^[|>&*[{]/.test(value)) return "";
+  const quote = value[0];
+  if (quote === '"' || quote === "'") {
+    const end = value.indexOf(quote, 1);
+    return end > 0 ? value.slice(1, end) : "";
+  }
+  // 行尾注释：只有 # 前面是空白或位于行首时才截断。
+  const comment = value.search(/(^|\s)#/);
+  if (comment >= 0) value = value.slice(0, comment);
+  return value.trim();
+}
+
+/**
+ * 从草稿 YAML 里取顶层 `key:` 标量，作为新建文件的默认文件名。
+ * 这里只做轻量规则匹配（无 YAML 依赖）：跳过缩进行与空行，去引号与行尾注释；
+ * 解析不到或不是标量时返回空串，由调用方回退。
+ */
+export function readDraftKey(content: string): string {
+  if (typeof content !== "string") return "";
+  for (const line of content.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    // 只认顶层键：任何缩进行都跳过。
+    if (/^\s/.test(line)) continue;
+    const match = /^key\s*:\s*(.*)$/.exec(line);
+    if (!match) continue;
+    return yamlScalarText(match[1]);
+  }
+  return "";
+}
+
+/**
+ * 规整用户输入的文件名主干：trim、剥掉粘贴进来的 .yml / .yaml 后缀，并按后端
+ * `adminRegistryFilePath` 的约束拒绝非法名字（以 . 开头、含 .. 或路径分隔符等）。
+ */
+export function normalizeRegistryFileStem(
+  input: string,
+): RegistryFileStemResult {
+  const stem = registryFileStem(String(input ?? "").trim()).trim();
+  if (stem === "") return { ok: false, reason: "empty" };
+  if (stem.startsWith(".")) return { ok: false, reason: "invalid" };
+  if (stem.includes("..")) return { ok: false, reason: "invalid" };
+  if (/[/\\:*?"<>|]/.test(stem)) return { ok: false, reason: "invalid" };
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(stem)) return { ok: false, reason: "invalid" };
+  return { ok: true, stem };
+}
+
+/** 按主干、大小写不敏感地找同分类下已存在的文件；返回其真实文件名或空串。 */
+export function findRegistryFileConflict(
+  items: Pick<AdminRegistryListItem, "category" | "file">[],
+  category: string,
+  stem: string,
+): string {
+  const target = String(stem ?? "").trim().toLowerCase();
+  if (!target) return "";
+  const hit = items.find(
+    (item) =>
+      item.category === category &&
+      registryFileStem(item.file).toLowerCase() === target,
+  );
+  return hit ? hit.file : "";
+}
+
+/**
+ * 由主干拼出最终文件名。覆盖已有文件时沿用它自己的扩展名，
+ * 避免同一个 key 落成 `foo.yml` 与 `foo.yaml` 两个文件。
+ */
+export function resolveRegistryFileName(
+  stem: string,
+  existingFile?: string,
+): string {
+  if (existingFile) {
+    const extension = /\.ya?ml$/i.exec(existingFile);
+    if (extension) return `${stem}${extension[0]}`;
+  }
+  return `${stem}${REGISTRY_FILE_EXTENSION}`;
+}
+
+/**
+ * 新建草稿的默认文件名主干：优先取草稿里的 key，其次 detail.key，最后文件名主干；
+ * 每一级都过一遍合法性校验，非法就继续回退，全部不可用时返回空串。
+ */
+export function defaultRegistryFileStem(
+  content: string,
+  fallbackKey?: string,
+  fallbackFile?: string,
+): string {
+  const candidates = [
+    readDraftKey(content),
+    fallbackKey || "",
+    registryFileStem(fallbackFile || ""),
+  ];
+  for (const candidate of candidates) {
+    const normalized = normalizeRegistryFileStem(candidate);
+    if (normalized.ok) return normalized.stem;
+  }
+  return "";
+}
+
 export function registryTemplateForCategory(
   category: RegistryEditableCategory,
   file: string,

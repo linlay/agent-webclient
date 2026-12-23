@@ -339,16 +339,62 @@ export const RightSidebar: React.FC<{ mobile?: boolean }> = ({ mobile = false })
     return nextWidth;
   }, []);
 
+  const asideRef = React.useRef<HTMLElement | null>(null);
+  const resizeHandleRef = React.useRef<HTMLButtonElement | null>(null);
+  const resizeRafRef = React.useRef<number | null>(null);
+  const pendingDragWidthRef = React.useRef<{ width: number; maxWidth: number } | null>(null);
   const resizeStartWidthRef = React.useRef(sidebarWidth);
+  React.useEffect(() => {
+    return () => {
+      if (resizeRafRef.current !== null) {
+        window.cancelAnimationFrame(resizeRafRef.current);
+        resizeRafRef.current = null;
+      }
+    };
+  }, []);
+  const applySidebarDragWidth = React.useCallback((width: number, maxWidth: number) => {
+    document.documentElement.style.setProperty("--right-sidebar-width", `${width}px`);
+    const aside = asideRef.current;
+    if (aside) {
+      if (!mobile && desktopSidebarVisible && width >= maxWidth) {
+        aside.dataset.mainChatCollapsed = "true";
+      } else {
+        delete aside.dataset.mainChatCollapsed;
+      }
+    }
+    resizeHandleRef.current?.setAttribute("aria-valuenow", String(width));
+  }, [desktopSidebarVisible, mobile]);
   const { handlePointerDown: handleResizePointerDown } = usePanelResize({
     axis: "horizontal",
     invert: true,
     onResizeStart: () => {
       resizeStartWidthRef.current = sidebarWidth;
     },
-    onResize: (delta) =>
-      updateSidebarWidth(rightSidebarWidthFromDrag(resizeStartWidthRef.current, delta, getRightSidebarMaxWidth())),
+    onResize: (delta) => {
+      const nextMaxWidth = getRightSidebarMaxWidth();
+      const nextWidth = clampRightSidebarWidth(
+        rightSidebarWidthFromDrag(resizeStartWidthRef.current, delta, nextMaxWidth),
+        nextMaxWidth,
+      );
+      preferredSidebarWidthRef.current = nextWidth;
+      pendingDragWidthRef.current = { width: nextWidth, maxWidth: nextMaxWidth };
+      if (resizeRafRef.current === null) {
+        resizeRafRef.current = window.requestAnimationFrame(() => {
+          resizeRafRef.current = null;
+          const pending = pendingDragWidthRef.current;
+          pendingDragWidthRef.current = null;
+          if (pending) {
+            applySidebarDragWidth(pending.width, pending.maxWidth);
+          }
+        });
+      }
+    },
     onResizeEnd: (delta) => {
+      if (resizeRafRef.current !== null) {
+        window.cancelAnimationFrame(resizeRafRef.current);
+        resizeRafRef.current = null;
+      }
+      pendingDragWidthRef.current = null;
       persistRightSidebarWidth(
         updateSidebarWidth(rightSidebarWidthFromDrag(resizeStartWidthRef.current, delta, getRightSidebarMaxWidth())),
       );
@@ -974,11 +1020,13 @@ export const RightSidebar: React.FC<{ mobile?: boolean }> = ({ mobile = false })
 
   return (
     <aside
+      ref={asideRef}
       className={`sidebar right-sidebar ${desktopSidebarVisible ? "is-open" : ""}`}
       data-main-chat-collapsed={!mobile && desktopSidebarVisible && sidebarWidth >= sidebarMaxWidth ? "true" : undefined}
       onKeyDown={handleSidebarKeyDown}
     >
       {!mobile && <button
+        ref={resizeHandleRef}
         type="button"
         className="right-sidebar-resize-handle"
         aria-label={t("rightSidebar.resize.ariaLabel")}
