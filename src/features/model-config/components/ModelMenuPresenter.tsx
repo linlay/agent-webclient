@@ -48,13 +48,19 @@ function itemLabel(content: React.ReactNode): React.ReactElement {
 }
 
 /** 档位选项排在同一行的分段选择里，选中态由样式高亮表达，不再占用勾选图标。 */
-function chipClass(selected: boolean): string {
-  return presentationClasses(selected ? "query-model-chip is-selected" : "query-model-chip");
+function chipClass(selected: boolean, loading = false): string {
+  const classes = ["query-model-chip"];
+  if (selected) classes.push("is-selected");
+  if (loading) classes.push("is-loading");
+  return presentationClasses(classes.join(" "));
 }
 
 /** 当前模型改为左渐隐背景与细条呼吸标识，省去右侧勾选图标占用空间。 */
-function modelRowClass(selected: boolean): string {
-  return presentationClasses(selected ? "query-model-option is-current" : "query-model-option");
+function modelRowClass(selected: boolean, loading = false): string {
+  const classes = ["query-model-option"];
+  if (selected) classes.push("is-current");
+  if (loading) classes.push("is-loading");
+  return presentationClasses(classes.join(" "));
 }
 
 function modelGroupLabel(
@@ -105,6 +111,7 @@ export function buildModelMenuItems({
   selectedServiceTier,
   modelsLoading = false,
   status = "idle",
+  savingItemKey = null,
   modelListAction,
   t,
 }: {
@@ -117,6 +124,7 @@ export function buildModelMenuItems({
   selectedServiceTier?: QueryServiceTier;
   modelsLoading?: boolean;
   status?: ModelOptionsStatus;
+  savingItemKey?: string | null;
   modelListAction?: ModelListAction;
   t: (key: string) => string;
 }): MenuProps["items"] {
@@ -145,20 +153,31 @@ export function buildModelMenuItems({
     ...models.map((model) => {
       const key = toModelOptionText(model.key);
       const selected = activeModelKey === key;
+      const isSaving = savingItemKey === `model:${key}`;
       const presentation = resolveModelPresentation(model);
       const visionLabel = model.isVision === true ? t("composer.query.model.vision") : "";
       return {
         key: `model:${encodeURIComponent(key)}`,
-        className: modelRowClass(selected),
+        className: modelRowClass(selected, isSaving),
         ...(selected ? { "aria-current": "true" as const } : {}),
+        ...(isSaving ? { "aria-busy": "true" as const } : {}),
         label: (
           <span className={MODEL_MENU_ITEM_CLASS}>
-            <img
-              className={presentationClasses(`query-model-menu-icon${presentation.isMonochrome ? " is-monochrome" : ""}`)}
-              src={presentation.icon}
-              alt=""
-              aria-hidden
-            />
+            {isSaving ? (
+              <span
+                className={presentationClasses("query-model-menu-icon query-model-menu-saving")}
+                aria-hidden="true"
+              >
+                <MaterialIcon name="progress_activity" className="tw:animate-ui-spin" />
+              </span>
+            ) : (
+              <img
+                className={presentationClasses(`query-model-menu-icon${presentation.isMonochrome ? " is-monochrome" : ""}`)}
+                src={presentation.icon}
+                alt=""
+                aria-hidden
+              />
+            )}
             <span className={presentationClasses("query-model-menu-copy")}>
               <span className={presentationClasses("query-model-menu-title")}>
                 <span className={presentationClasses("query-model-menu-name")} data-model-name>
@@ -191,11 +210,23 @@ export function buildModelMenuItems({
     normalizeModelServiceTier(selectedServiceTier || modelOverride.serviceTier) || "STANDARD";
 
   const reasoningItems = reasoningEfforts.length > 0
-    ? reasoningEfforts.map((option) => ({
-        key: `reasoning:${option.key}`,
-        className: chipClass(toModelOptionText(option.key) === currentReasoningKey),
-        label: translatedModelOptionLabel("composer.query.reasoning", option, t),
-      }))
+    ? reasoningEfforts.map((option) => {
+        const isSaving = savingItemKey === `reasoning:${option.key}`;
+        const labelText = translatedModelOptionLabel("composer.query.reasoning", option, t);
+        return {
+          key: `reasoning:${option.key}`,
+          className: chipClass(toModelOptionText(option.key) === currentReasoningKey, isSaving),
+          ...(isSaving ? { "aria-busy": "true" as const } : {}),
+          label: isSaving ? (
+            <span className={presentationClasses("query-model-chip-loading")}>
+              <span className={presentationClasses("query-model-chip-loading-label")}>{labelText}</span>
+              <span className={presentationClasses("query-model-chip-loading-spinner")} aria-hidden="true">
+                <MaterialIcon name="progress_activity" className="tw:animate-ui-spin" />
+              </span>
+            </span>
+          ) : labelText,
+        };
+      })
     : [
         {
           key: "reasoning:empty",
@@ -204,13 +235,26 @@ export function buildModelMenuItems({
           label: t("composer.query.reasoning.empty"),
         },
       ];
-  const serviceTierItems = availableServiceTiers.map((option) => ({
-    key: `serviceTier:${option.key}`,
-    className: chipClass(
-      (normalizeModelServiceTier(option.key) || "STANDARD") === currentServiceTierKey,
-    ),
-    label: translatedModelOptionLabel("composer.query.serviceTier", option, t),
-  }));
+  const serviceTierItems = availableServiceTiers.map((option) => {
+    const isSaving = savingItemKey === `serviceTier:${option.key}`;
+    const labelText = translatedModelOptionLabel("composer.query.serviceTier", option, t);
+    return {
+      key: `serviceTier:${option.key}`,
+      className: chipClass(
+        (normalizeModelServiceTier(option.key) || "STANDARD") === currentServiceTierKey,
+        isSaving,
+      ),
+      ...(isSaving ? { "aria-busy": "true" as const } : {}),
+      label: isSaving ? (
+        <span className={presentationClasses("query-model-chip-loading")}>
+          <span className={presentationClasses("query-model-chip-loading-label")}>{labelText}</span>
+          <span className={presentationClasses("query-model-chip-loading-spinner")} aria-hidden="true">
+            <MaterialIcon name="progress_activity" className="tw:animate-ui-spin" />
+          </span>
+        </span>
+      ) : labelText,
+    };
+  });
 
   // 模型列表在上、速度与智能各占一行排在它下面：label 在左、分段选项靠右，
   // 档位行位于列表的滚动区外，所以列表滚动时档位行保持不动。整份菜单仍然只有一级。

@@ -189,6 +189,7 @@ html[data-theme="dark"] .query-settings-menu:global(.ant-dropdown-menu) :global(
     display: flex;
     align-items: center;
     gap: 9px;
+    width: 100%;
     min-width: 0;
 }
 
@@ -205,9 +206,57 @@ html[data-theme="dark"] .query-model-menu-icon:global(.is-monochrome) {
 
 .query-model-menu-copy {
     display: flex;
+    flex: 1 1 auto;
     align-items: baseline;
     gap: 6px;
     min-width: 0;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-option:global(.is-loading) {
+    background: var(--colorFillSecondary);
+}
+
+.query-model-menu-saving {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    color: var(--accent);
+}
+
+.query-model-menu-saving :global(.material-icon) {
+    font-size: 16px;
+    line-height: 1;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item).query-model-chip:global(.is-loading) {
+    color: var(--accent);
+}
+
+.query-model-chip-loading {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.query-model-chip-loading-label {
+    visibility: hidden;
+}
+
+.query-model-chip-loading-spinner {
+    position: absolute;
+    inset: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.query-model-chip-loading-spinner :global(.material-icon) {
+    font-size: 12px;
+    line-height: 1;
 }
 
 .query-model-menu-title {

@@ -1,7 +1,7 @@
-import { captureModelName, MODEL_FLY_DURATION_MS } from "../lib/modelFly";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import modelPresentation from "@/features/model-config/components/ModelMenu.module.css";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MenuProps } from "antd";
 import { Dropdown } from "antd";
 import { ComposerTooltip } from "@/features/composer/components/ComposerTooltip";
@@ -44,7 +44,7 @@ import {
   serviceTierSupportedByModel,
 } from "@/features/model-config/lib/modelOptions";
 import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
-const presentationClasses = bindCssModuleClasses({ ...modelPresentation });
+const presentationClasses = bindCssModuleClasses({ ...modelPresentation, ...composerPresentation });
 
 
 interface QuerySettingsControlsProps {
@@ -94,7 +94,6 @@ const QUERY_SETTINGS_CONTROLS_CLASS =
 const QUERY_SETTINGS_BUTTON_CLASS =
   "query-settings-btn tw:!min-h-8 tw:!rounded-lg tw:!px-2 tw:!text-[13px] tw:text-text-muted tw:[&_.material-icon]:flex-none tw:[&_.material-icon]:text-sm tw:[&_.ui-btn-label]:inline-flex tw:[&_.ui-btn-label]:min-w-0 tw:[&_.ui-btn-label]:items-center tw:[&_.ui-btn-label]:gap-1 tw:[&_.ui-btn-label>span:not(.material-icon)]:min-w-0 tw:[&_.ui-btn-label>span:not(.material-icon)]:overflow-hidden tw:[&_.ui-btn-label>span:not(.material-icon)]:text-ellipsis tw:[&_.ui-btn-label>span:not(.material-icon)]:whitespace-nowrap";
 const QUERY_MODEL_BUTTON_CLASS = "query-model-btn tw:overflow-hidden";
-const QUERY_MODEL_SWITCHING_CLASS = "tw:disabled:!opacity-100";
 const QUERY_SETTINGS_ICON_BUTTON_CLASS =
   "query-settings-btn tw:!h-8 tw:!min-h-8 tw:!w-8 tw:!min-w-8 tw:flex-none tw:!rounded-lg tw:!p-0 tw:text-text-muted tw:[&_.material-icon]:text-xl";
 const QUERY_MODEL_BUTTON_STATE_CLASS = {
@@ -109,7 +108,9 @@ const QUERY_MODEL_ERROR_CLASS =
   "query-model-error tw:max-w-[220px] tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:text-xs tw:text-danger";
 const QUERY_SETTINGS_MENU_ITEM_CLASS =
   "query-settings-menu-item tw:inline-flex tw:items-center tw:justify-between tw:gap-1.5 tw:text-[13px] tw:[&_.material-icon]:text-sm";
-export const MODEL_SWITCH_FEEDBACK_MS = 1000;
+export const MODEL_SAVED_HOLD_MS = 1500;
+export const MODEL_ROLL_DURATION_MS = 300;
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 type ModelOptionsStatus = "idle" | "loaded" | "empty" | "failed";
 
@@ -304,83 +305,88 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     : (modelsLoading || !currentCatalog ? "idle" : "failed");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const refreshAgentKeyRef = useRef<string | null>(null);
-  const [modelSaveFeedback, setModelSaveFeedback] = useState<"switching" | "pending" | "saved" | null>(null);
+  const [savingItemKey, setSavingItemKey] = useState<string | null>(null);
+  const savingItemKeyRef = useRef<string | null>(null);
+  const [savedRollPhase, setSavedRollPhase] = useState<"idle" | "saved" | "rolling">("idle");
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [modelFlySeq, setModelFlySeq] = useState(0);
-  const [isModelFlying, setIsModelFlying] = useState(false);
   // Agent 默认模型的保存逐个串行；连续选择时只提交最后一次。
   const modelSaveSeqRef = useRef(0);
   const modelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
-  const modelFlyGhostRef = useRef<ReturnType<typeof captureModelName>>(null);
-  const modelFlyStopRef = useRef<(() => void) | null>(null);
-  const modelFlyLabelRef = useRef<HTMLSpanElement>(null);
+  const modelLabelSlotRef = useRef<HTMLSpanElement>(null);
+  const modelLabelEnteringRef = useRef<HTMLSpanElement>(null);
+  const savedLabelWidthRef = useRef<number | null>(null);
+  const savedRollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const resetSavedRoll = useCallback(() => {
+    if (savedRollTimerRef.current !== null) {
+      clearTimeout(savedRollTimerRef.current);
+      savedRollTimerRef.current = null;
+    }
+    savedLabelWidthRef.current = null;
+    const slot = modelLabelSlotRef.current;
+    if (slot) {
+      slot.style.width = "";
+      slot.style.transition = "";
+    }
+    setSavedRollPhase("idle");
+  }, []);
 
   useEffect(() => () => {
-    modelFlyStopRef.current?.();
-    modelFlyStopRef.current = null;
-    modelFlyGhostRef.current?.remove();
-    modelFlyGhostRef.current = null;
+    if (savedRollTimerRef.current !== null) {
+      clearTimeout(savedRollTimerRef.current);
+      savedRollTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
-    if (!modelFlySeq) return;
-    const ghost = modelFlyGhostRef.current;
-    modelFlyGhostRef.current = null;
-    if (!ghost) {
-      setIsModelFlying(false);
-      return;
-    }
-    let active = true;
-    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-    const finishFly = () => {
-      if (!active) return;
-      active = false;
-      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-      modelFlyStopRef.current = null;
-      setIsModelFlying(false);
-    };
-    const stop = modelFlyLabelRef.current ? ghost.fly(modelFlyLabelRef.current, finishFly) : null;
-    if (!stop) {
-      ghost.remove();
-      setIsModelFlying(false);
-      return;
-    }
-    modelFlyStopRef.current = () => {
-      active = false;
-      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-      stop();
-    };
-    // 浏览器未派发动画结束事件时也能恢复目标文本可见。
-    fallbackTimer = setTimeout(() => {
-      stop();
-      finishFly();
-    }, MODEL_FLY_DURATION_MS + 60);
+    if (savedRollPhase !== "saved") return;
+    const timer = setTimeout(() => {
+      if (savedRollTimerRef.current === timer) savedRollTimerRef.current = null;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        resetSavedRoll();
+        return;
+      }
+      savedLabelWidthRef.current = modelLabelSlotRef.current?.getBoundingClientRect().width ?? null;
+      setSavedRollPhase("rolling");
+    }, MODEL_SAVED_HOLD_MS);
+    savedRollTimerRef.current = timer;
     return () => {
-      active = false;
-      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-      modelFlyStopRef.current = null;
-      stop();
+      clearTimeout(timer);
+      if (savedRollTimerRef.current === timer) savedRollTimerRef.current = null;
     };
-  }, [modelFlySeq]);
+  }, [savedRollPhase, resetSavedRoll]);
 
-  useEffect(() => {
-    if (modelSaveFeedback === "switching") {
-      // 慢请求先解锁，保留 pending 以便回执到达时提示。
-      const timer = setTimeout(() => setModelSaveFeedback("pending"), MODEL_SWITCH_FEEDBACK_MS);
-      return () => clearTimeout(timer);
+  useIsomorphicLayoutEffect(() => {
+    if (savedRollPhase !== "rolling") return;
+    const slot = modelLabelSlotRef.current;
+    const entering = modelLabelEnteringRef.current;
+    const fromWidth = savedLabelWidthRef.current;
+    const toWidth = entering?.getBoundingClientRect().width ?? 0;
+    if (slot && fromWidth && fromWidth > 0 && toWidth > 0) {
+      slot.style.transition = "none";
+      slot.style.width = `${Math.ceil(fromWidth)}px`;
+      void slot.offsetWidth;
+      slot.style.transition = `width ${MODEL_ROLL_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      slot.style.width = `${Math.ceil(toWidth)}px`;
     }
-    if (modelSaveFeedback !== "saved" || isModelFlying) return;
-    const timer = setTimeout(() => setModelSaveFeedback(null), MODEL_SWITCH_FEEDBACK_MS);
-    return () => clearTimeout(timer);
-  }, [isModelFlying, modelSaveFeedback]);
+    const timer = setTimeout(() => {
+      if (savedRollTimerRef.current === timer) savedRollTimerRef.current = null;
+      resetSavedRoll();
+    }, MODEL_ROLL_DURATION_MS);
+    savedRollTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (savedRollTimerRef.current === timer) savedRollTimerRef.current = null;
+    };
+  }, [savedRollPhase, resetSavedRoll]);
 
   useEffect(() => {
     const force = refreshAgentKeyRef.current === agentKey;
     refreshAgentKeyRef.current = null;
     if (!shouldShowModelControls || !agentKey) {
       setCatalog(null);
-      setModelSaveFeedback(null);
+      resetSavedRoll();
       return;
     }
 
@@ -432,15 +438,13 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   }, [accessMenuOpen, modelMenuOpen]);
   // 权限与模型都按原 chat/agent 的状态展示，切换后旧菜单没有意义。
   useEffect(() => {
+    modelSaveSeqRef.current += 1;
+    savingItemKeyRef.current = null;
+    setSavingItemKey(null);
     setAccessMenuOpen(false);
     setModelMenuOpen(false);
-    modelFlyStopRef.current?.();
-    modelFlyStopRef.current = null;
-    modelFlyGhostRef.current?.remove();
-    modelFlyGhostRef.current = null;
-    setIsModelFlying(false);
-    setModelSaveFeedback(null);
-  }, [agentKey, state.chatId]);
+    resetSavedRoll();
+  }, [agentKey, state.chatId, resetSavedRoll]);
 
   const mobile = isMobilePath(typeof window === "undefined" ? undefined : window.location?.pathname);
   const accessLabel = t(`composer.query.access.${accessLevel}`);
@@ -509,29 +513,22 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   const modelRefreshFailedText = currentCatalog?.refreshFailed
     ? t("composer.query.model.refreshFailed")
     : "";
-  const modelFeedbackText = modelSaveFeedback === "saved"
-    ? t("composer.query.model.savedAsDefault")
-    : modelSaveFeedback === "switching" ? t("composer.query.model.switching") : "";
   const modelErrorText = modelRefreshFailedText || modelUnavailableText;
   // 非紧凑模式把不可用提示放在模型名位置；紧凑模式只有图标，仍用外部提示兜底。
   const showDetachedModelError = Boolean(
     shouldShowModelControls &&
-      !modelFeedbackText &&
       (modelRefreshFailedText || (compact && modelUnavailableText)),
   );
   const modelButtonTitle = compact
     ? [
         t("composer.query.model.title"),
-        modelFeedbackText || selectedModelLabel,
-        modelFeedbackText ? "" : selectedReasoningLabel,
-        modelFeedbackText ? "" : modelErrorText,
+        selectedModelLabel,
+        selectedReasoningLabel,
+        modelErrorText,
       ].filter(Boolean).join(" · ")
-    : modelFeedbackText || modelErrorText || t("composer.query.model.title");
-  const modelButtonDisabled = disabled || modelSaveFeedback === "switching";
-  const showSavedTooltip = !modelMenuOpen && !isModelFlying && modelSaveFeedback === "saved";
-  const modelTooltip = showSavedTooltip ? (
-    <div>{modelFeedbackText}</div>
-  ) : !modelMenuOpen && !mobile ? (
+    : modelErrorText || t("composer.query.model.title");
+  const modelButtonDisabled = disabled;
+  const modelTooltip = !modelMenuOpen && !mobile ? (
     <div className={compact ? "query-model-tooltip" : undefined}>
       <div>{t("composer.query.model.tooltip")}</div>
       {modelErrorText ? <div className="query-model-tooltip-error">{modelErrorText}</div> : null}
@@ -552,12 +549,12 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   ) : undefined;
 
   const handleRefreshModels = useCallback(() => {
-    if (!agentKey || modelsLoading || modelButtonDisabled) return;
+    if (!agentKey || modelsLoading || modelButtonDisabled || savingItemKeyRef.current) return;
     refreshAgentKeyRef.current = agentKey;
     setLoadAttempt((attempt) => attempt + 1);
   }, [agentKey, modelButtonDisabled, modelsLoading]);
 
-  const persistModelConfig = async (nextOverride: QueryModelOverride, row?: HTMLElement) => {
+  const persistModelConfig = async (nextOverride: QueryModelOverride, savingKey?: string) => {
     const nextModelKey = String(nextOverride.key || "").trim();
     if (!agentKey || !nextModelKey) return;
     const nextReasoningEffort = nextOverride.reasoningEffort || "MEDIUM";
@@ -570,22 +567,18 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     const remoteModel = ["PROXY", "CHANNEL"].includes(String(currentWorker?.raw?.mode || "").toUpperCase());
     if (state.chatId || remoteModel) {
       onModelOverrideChange(persistedOverride);
+      setModelMenuOpen(false);
       return;
     }
-    modelFlyStopRef.current?.();
-    modelFlyStopRef.current = null;
-    modelFlyGhostRef.current?.remove();
-    const capturedGhost = compact ? null : captureModelName(row);
-    modelFlyGhostRef.current = capturedGhost;
-    setIsModelFlying(Boolean(capturedGhost));
-    if (capturedGhost) setModelFlySeq((value) => value + 1);
-    // 选择立即生效，后台异步保存默认配置，currentAgent 仍只由服务端确认的结果更新。
+    if (savingItemKeyRef.current !== null) return;
+    resetSavedRoll();
+    const activeSavingKey = savingKey || `model:${nextModelKey}`;
+    savingItemKeyRef.current = activeSavingKey;
+    setSavingItemKey(activeSavingKey);
+    // 等待服务端保存成功后再关闭面板并展示“已保存为默认”，避免未确认前提前关闭或误导。
     const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey };
     const currentAgent = state.currentAgent || undefined;
     const seq = ++modelSaveSeqRef.current;
-    dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: persistedOverride });
-    setModelMenuOpen(false);
-    setModelSaveFeedback("switching");
     const save = async () => {
       if (seq !== modelSaveSeqRef.current) return;
       try {
@@ -602,17 +595,16 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         } });
         if (seq !== modelSaveSeqRef.current) return;
         dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
-        // 切换会话或智能体会清空反馈，迟到的回执不能在新位置显示。
-        setModelSaveFeedback(previous => previous ? "saved" : null);
+        savingItemKeyRef.current = null;
+        setSavingItemKey(null);
+        setModelMenuOpen(false);
+        if (!compact) {
+          setSavedRollPhase("saved");
+        }
       } catch (error) {
         if (seq !== modelSaveSeqRef.current) return;
-        modelFlyStopRef.current?.();
-        modelFlyStopRef.current = null;
-        modelFlyGhostRef.current?.remove();
-        modelFlyGhostRef.current = null;
-        setIsModelFlying(false);
-        setModelSaveFeedback(null);
-        dispatch({ type: "SET_PENDING_AGENT_MODEL", target: pendingTarget, value: null });
+        savingItemKeyRef.current = null;
+        setSavingItemKey(null);
         void messageApi.error((error as Error).message);
       }
     };
@@ -632,12 +624,13 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         selectedServiceTier: serviceTier,
         modelsLoading,
         status: modelOptionsStatus,
+        savingItemKey,
         modelListAction:
           shouldShowModelControls && agentKey
             ? {
                 label: t("composer.query.model.refresh"),
                 busy: modelsLoading,
-                disabled: modelButtonDisabled,
+                disabled: Boolean(modelButtonDisabled || savingItemKey),
                 onTrigger: handleRefreshModels,
               }
             : undefined,
@@ -654,6 +647,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       reasoningEfforts,
       modelKey,
       reasoningEffort,
+      savingItemKey,
       serviceTier,
       serviceTiers,
       shouldShowModelControls,
@@ -661,8 +655,8 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     ],
   );
 
-  const onModelMenuClick: MenuProps["onClick"] = ({ key, domEvent }) => {
-    if (modelButtonDisabled) return;
+  const onModelMenuClick: MenuProps["onClick"] = ({ key }) => {
+    if (modelButtonDisabled || savingItemKeyRef.current !== null) return;
     const textKey = String(key);
     if (textKey.startsWith("model:")) {
       const encoded = textKey.slice("model:".length);
@@ -691,7 +685,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               resolvedDefaultOverride.serviceTier,
           },
         }),
-      }, domEvent?.currentTarget as HTMLElement | undefined);
+      }, `model:${nextModelKey}`);
       return;
     }
     if (textKey.startsWith("reasoning:")) {
@@ -712,21 +706,21 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               resolvedDefaultOverride.serviceTier,
           },
         }),
-      });
+      }, `reasoning:${effort}`);
       return;
     }
     if (textKey.startsWith("serviceTier:")) {
-      const serviceTier = normalizeModelServiceTier(
+      const nextServiceTier = normalizeModelServiceTier(
         textKey.slice("serviceTier:".length),
       );
-      if (!serviceTier) return;
+      if (!nextServiceTier) return;
       void persistModelConfig({
         ...buildPersistedModelConfigOverride({
           current: modelOverride,
           patch: {
-            ...(serviceTier === "STANDARD"
+            ...(nextServiceTier === "STANDARD"
               ? { serviceTier: undefined }
-              : { serviceTier }),
+              : { serviceTier: nextServiceTier }),
           },
           defaults: {
             defaultModelKey:
@@ -737,7 +731,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               resolvedDefaultOverride.serviceTier,
           },
         }),
-      });
+      }, `serviceTier:${nextServiceTier}`);
     }
   };
 
@@ -788,7 +782,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         </ComposerTooltip>
       ))}
       {shouldShowModelControls ? (
-        <ComposerTooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} suppressed={modelMenuOpen} open={!modelTooltip ? false : showSavedTooltip || undefined}>
+        <ComposerTooltip title={modelTooltip} placement="top" trigger={["hover", "focus"]} suppressed={modelMenuOpen}>
           <span
             className="tw:inline-flex tw:flex-none"
             tabIndex={compact && modelButtonDisabled ? 0 : undefined}
@@ -797,17 +791,20 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
             <ModelOptionsDropdown
               key={agentKey}
               open={modelMenuOpen && !modelButtonDisabled}
-              onOpenChange={(nextOpen) => {
+              onOpenChange={(nextOpen, info) => {
                 if (modelButtonDisabled) {
                   setModelMenuOpen(false);
                   return;
                 }
+                if (!nextOpen && savingItemKeyRef.current !== null && info?.source === "menu") {
+                  return;
+                }
                 setModelMenuOpen(nextOpen);
                 if (nextOpen) {
-                  setModelSaveFeedback(current => current === "saved" ? null : current);
-                }
-                if (nextOpen && modelOptionsStatus === "failed") {
-                  setLoadAttempt(attempt => attempt + 1);
+                  resetSavedRoll();
+                  if (modelOptionsStatus === "failed") {
+                    setLoadAttempt(attempt => attempt + 1);
+                  }
                 }
               }}
               disabled={modelButtonDisabled}
@@ -820,7 +817,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
               trigger={["click"]}
             >
               <UiButton
-                className={`${compact ? QUERY_SETTINGS_ICON_BUTTON_CLASS : QUERY_SETTINGS_BUTTON_CLASS} ${QUERY_MODEL_BUTTON_CLASS} ${queryModelButtonStateClass} ${!disabled && modelSaveFeedback === "switching" ? QUERY_MODEL_SWITCHING_CLASS : ""}`.trim()}
+                className={`${compact ? QUERY_SETTINGS_ICON_BUTTON_CLASS : QUERY_SETTINGS_BUTTON_CLASS} ${QUERY_MODEL_BUTTON_CLASS} ${queryModelButtonStateClass}`.trim()}
                 variant="ghost"
                 size="sm"
                 iconOnly={compact}
@@ -835,14 +832,41 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                   <>
                     {showFastBadge ? <MaterialIcon name="bolt" /> : null}
                     <span
-                      ref={modelFlyLabelRef}
-                      className={
+                      ref={modelLabelSlotRef}
+                      data-model-roll-phase={savedRollPhase}
+                      className={[
                         modelUnavailable
                           ? QUERY_MODEL_LABEL_UNAVAILABLE_CLASS
-                          : QUERY_MODEL_LABEL_CLASS
-                      }
+                          : QUERY_MODEL_LABEL_CLASS,
+                        savedRollPhase !== "idle"
+                          ? presentationClasses("query-model-label-slot")
+                          : "",
+                      ].filter(Boolean).join(" ")}
                     >
-                      {modelUnavailable ? modelUnavailableText : selectedModelLabel}
+                      {savedRollPhase === "saved" ? (
+                        <span className={presentationClasses("query-model-label-saved")}>
+                          <MaterialIcon name="check" />
+                          <span>{t("composer.query.model.savedAsDefault")}</span>
+                        </span>
+                      ) : savedRollPhase === "rolling" ? (
+                        <>
+                          <span
+                            className={presentationClasses("query-model-label-saved query-model-label-roll-out")}
+                            aria-hidden="true"
+                          >
+                            <MaterialIcon name="check" />
+                            <span>{t("composer.query.model.savedAsDefault")}</span>
+                          </span>
+                          <span
+                            ref={modelLabelEnteringRef}
+                            className={presentationClasses("query-model-label-roll-in")}
+                          >
+                            {modelUnavailable ? modelUnavailableText : selectedModelLabel}
+                          </span>
+                        </>
+                      ) : (
+                        modelUnavailable ? modelUnavailableText : selectedModelLabel
+                      )}
                     </span>
                     {modelUnavailable ? null : (
                       <span>{selectedReasoningLabel}</span>
