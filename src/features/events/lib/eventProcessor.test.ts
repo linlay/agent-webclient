@@ -1,6 +1,6 @@
 import { setModelRetryTimeline, setRunActivityTimeline } from "@/features/timeline/lib/timelineState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
-import type { FileChangeSummary } from "@/features/overview/lib/overviewState";
+import { upsertFileChange, type FileChangeSummary } from "@/features/overview/lib/overviewState";
 import type { Plan, PlanRuntime } from "@/features/plan/lib/planState";
 import type { TaskItemMeta } from "@/features/tasks/lib/tasksState";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
@@ -134,25 +134,7 @@ function applyCommands(state: TestState, commands: EventCommand[]): void {
         break;
       }
       case 'UPSERT_FILE_CHANGE': {
-        const index = state.fileChanges.findIndex(
-          (item) =>
-            item.runId === command.fileChange.runId &&
-            item.filePath === command.fileChange.filePath,
-        );
-        if (index < 0) {
-          state.fileChanges.push(command.fileChange);
-        } else {
-          const current = state.fileChanges[index];
-          state.fileChanges[index] = {
-            runId: current.runId,
-            filePath: current.filePath,
-            addedLines: current.addedLines + command.fileChange.addedLines,
-            deletedLines: current.deletedLines + command.fileChange.deletedLines,
-            editedLines: current.editedLines + command.fileChange.editedLines,
-            operationCount: current.operationCount + command.fileChange.operationCount,
-            lastUpdatedAt: Math.max(current.lastUpdatedAt, command.fileChange.lastUpdatedAt),
-          };
-        }
+        state.fileChanges = upsertFileChange(state.fileChanges, command.fileChange);
         break;
       }
       case 'SET_PLAN':
@@ -1428,6 +1410,180 @@ describe('processStreamEvent', () => {
     }, 'live', true);
 
     expect(state.fileChanges).toEqual([]);
+  });
+
+  it('records recoverable, permanent, and directory file_delete results', () => {
+    const state = createState();
+
+    processAndApply(state, {
+      type: 'tool.start',
+      toolId: 'tool_del_trash',
+      toolName: 'file_delete',
+      runId: 'run_1',
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.result',
+      toolId: 'tool_del_trash',
+      result: {
+        status: 'deleted',
+        filePath: '/workspace/src/old.ts',
+        deleteMode: 'trash',
+        directory: false,
+        lineStats: { addedLines: 0, deletedLines: 14, editedLines: 0 },
+      },
+      timestamp: 100,
+    }, 'live', true);
+
+    processAndApply(state, {
+      type: 'tool.start',
+      toolId: 'tool_del_perm',
+      toolName: 'file_delete',
+      runId: 'run_1',
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.result',
+      toolId: 'tool_del_perm',
+      result: {
+        status: 'deleted',
+        filePath: '/workspace/src/secret.bin',
+        deleteMode: 'permanent',
+        directory: false,
+      },
+      timestamp: 110,
+    }, 'live', true);
+
+    processAndApply(state, {
+      type: 'tool.start',
+      toolId: 'tool_del_dir',
+      toolName: 'file_delete',
+      runId: 'run_1',
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.result',
+      toolId: 'tool_del_dir',
+      result: {
+        status: 'deleted',
+        filePath: '/workspace/tmp',
+        deleteMode: 'trash',
+        directory: true,
+      },
+      timestamp: 120,
+    }, 'live', true);
+
+    expect(state.fileChanges).toEqual([
+      {
+        runId: 'run_1',
+        filePath: '/workspace/src/old.ts',
+        addedLines: 0,
+        deletedLines: 14,
+        editedLines: 0,
+        operationCount: 1,
+        lastUpdatedAt: 100,
+        operation: 'delete',
+        deleteMode: 'trash',
+      },
+      {
+        runId: 'run_1',
+        filePath: '/workspace/src/secret.bin',
+        addedLines: 0,
+        deletedLines: 0,
+        editedLines: 0,
+        operationCount: 1,
+        lastUpdatedAt: 110,
+        operation: 'delete',
+        deleteMode: 'permanent',
+      },
+      {
+        runId: 'run_1',
+        filePath: '/workspace/tmp',
+        addedLines: 0,
+        deletedLines: 0,
+        editedLines: 0,
+        operationCount: 1,
+        lastUpdatedAt: 120,
+        operation: 'delete',
+        isDirectory: true,
+        deleteMode: 'trash',
+      },
+    ]);
+  });
+
+  it('tracks write-to-delete and delete-to-write transitions within the same run', () => {
+    const state = createState();
+
+    processAndApply(state, {
+      type: 'tool.start',
+      toolId: 'w1',
+      toolName: 'file_write',
+      runId: 'run_1',
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.result',
+      toolId: 'w1',
+      result: {
+        filePath: '/workspace/a.ts',
+        lineStats: { addedLines: 5, deletedLines: 0, editedLines: 0 },
+      },
+      timestamp: 100,
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.start',
+      toolId: 'd1',
+      toolName: 'file_delete',
+      runId: 'run_1',
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.result',
+      toolId: 'd1',
+      result: {
+        filePath: '/workspace/a.ts',
+        deleteMode: 'trash',
+        lineStats: { addedLines: 0, deletedLines: 5, editedLines: 0 },
+      },
+      timestamp: 120,
+    }, 'live', true);
+
+    expect(state.fileChanges).toEqual([
+      {
+        runId: 'run_1',
+        filePath: '/workspace/a.ts',
+        addedLines: 5,
+        deletedLines: 5,
+        editedLines: 0,
+        operationCount: 2,
+        lastUpdatedAt: 120,
+        operation: 'delete',
+        deleteMode: 'trash',
+      },
+    ]);
+
+    processAndApply(state, {
+      type: 'tool.start',
+      toolId: 'w2',
+      toolName: 'file_write',
+      runId: 'run_1',
+    }, 'live', true);
+    processAndApply(state, {
+      type: 'tool.result',
+      toolId: 'w2',
+      result: {
+        filePath: '/workspace/a.ts',
+        lineStats: { addedLines: 3, deletedLines: 0, editedLines: 0 },
+      },
+      timestamp: 150,
+    }, 'live', true);
+
+    expect(state.fileChanges).toEqual([
+      {
+        runId: 'run_1',
+        filePath: '/workspace/a.ts',
+        addedLines: 8,
+        deletedLines: 5,
+        editedLines: 0,
+        operationCount: 3,
+        lastUpdatedAt: 150,
+      },
+    ]);
   });
 
   it('marks tool.result as failed when object result has non-zero camelCase exitCode', () => {

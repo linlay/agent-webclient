@@ -153,6 +153,28 @@ describe('domain migration behavior contracts', () => {
     }
     const collision = { ...state, fileChanges: [change({ runId: 'a:b', filePath: 'c' })] };
     expect(appReducer(collision, { type: 'UPSERT_FILE_CHANGE', fileChange: change({ runId: 'a', filePath: 'b:c' }) }).fileChanges).toHaveLength(2);
+
+    const deleted = appReducer(state, {
+      type: 'UPSERT_FILE_CHANGE',
+      fileChange: change({ lastUpdatedAt: 20, addedLines: 0, deletedLines: 2, editedLines: 0, operation: 'delete', deleteMode: ' trash ' }),
+    });
+    expect(deleted.fileChanges[0]).toEqual(change({
+      addedLines: 2, deletedLines: 3, editedLines: 3, operationCount: 2, lastUpdatedAt: 20,
+      operation: 'delete', deleteMode: 'trash',
+    }));
+    const olderWrite = appReducer(deleted, {
+      type: 'UPSERT_FILE_CHANGE',
+      fileChange: change({ lastUpdatedAt: 15, addedLines: 1, deletedLines: 0, editedLines: 0 }),
+    });
+    expect(olderWrite.fileChanges[0]).toMatchObject({ operation: 'delete', deleteMode: 'trash', lastUpdatedAt: 20 });
+    const rewritten = appReducer(deleted, {
+      type: 'UPSERT_FILE_CHANGE',
+      fileChange: change({ lastUpdatedAt: 30, addedLines: 4, deletedLines: 0, editedLines: 0 }),
+    });
+    expect(rewritten.fileChanges[0]).toEqual(change({
+      addedLines: 6, deletedLines: 3, editedLines: 3, operationCount: 3, lastUpdatedAt: 30,
+    }));
+    expect('operation' in rewritten.fileChanges[0]).toBe(false);
   });
 
   it('preserves Plan actions through their existing priority', () => {

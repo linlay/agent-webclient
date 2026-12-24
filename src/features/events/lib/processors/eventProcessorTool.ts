@@ -82,7 +82,11 @@ function readLineStat(value: unknown): number {
 
 function isFileMutationToolName(toolName: string): boolean {
   const normalized = toolName.trim().toLowerCase();
-  return normalized === "file_write" || normalized === "file_edit";
+  return (
+    normalized === "file_write" ||
+    normalized === "file_edit" ||
+    normalized === "file_delete"
+  );
 }
 
 function normalizeFileChangeSummary(input: {
@@ -111,7 +115,27 @@ function normalizeFileChangeSummary(input: {
 
   const filePath = toText(record.filePath);
   const lineStats = record.lineStats;
-  if (!filePath || !isObjectRecord(lineStats)) {
+  const isDelete = input.toolName.trim().toLowerCase() === "file_delete";
+  if (!filePath) {
+    return null;
+  }
+  if (isDelete) {
+    const isDirectory = record.directory === true;
+    const deleteMode = toText(record.deleteMode);
+    return {
+      runId,
+      filePath,
+      addedLines: isObjectRecord(lineStats) ? readLineStat(lineStats.addedLines) : 0,
+      deletedLines: isObjectRecord(lineStats) ? readLineStat(lineStats.deletedLines) : 0,
+      editedLines: isObjectRecord(lineStats) ? readLineStat(lineStats.editedLines) : 0,
+      operationCount: 1,
+      lastUpdatedAt: input.timestamp,
+      operation: "delete",
+      ...(isDirectory ? { isDirectory: true } : {}),
+      ...(deleteMode ? { deleteMode } : {}),
+    };
+  }
+  if (!isObjectRecord(lineStats)) {
     return null;
   }
 

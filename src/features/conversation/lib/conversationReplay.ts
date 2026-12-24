@@ -1,7 +1,7 @@
 import { setModelRetryTimeline, setRunActivityTimeline } from "@/features/timeline/lib/timelineState";
 import type { ActiveAwaiting, ToolState } from "@/features/tools/lib/toolsState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
-import type { FileChangeSummary } from "@/features/overview/lib/overviewState";
+import { upsertFileChange, type FileChangeSummary } from "@/features/overview/lib/overviewState";
 import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import type { Plan, PlanRuntime } from "@/features/plan/lib/planState";
@@ -173,45 +173,14 @@ function upsertReplayFileChange(
   fileChanges: FileChangeSummary[],
   fileChange: FileChangeSummary,
 ): FileChangeSummary[] {
-  const runId = String(fileChange.runId || '').trim();
-  const filePath = String(fileChange.filePath || '').trim();
-  if (!runId || !filePath) {
-    return fileChanges;
-  }
   const lastUpdatedAt = readEpochMillis(fileChange.lastUpdatedAt);
   if (lastUpdatedAt === undefined) {
     return fileChanges;
   }
-
-  const normalized: FileChangeSummary = {
-    runId,
-    filePath,
-    addedLines: Math.max(0, Number(fileChange.addedLines) || 0),
-    deletedLines: Math.max(0, Number(fileChange.deletedLines) || 0),
-    editedLines: Math.max(0, Number(fileChange.editedLines) || 0),
-    operationCount: Math.max(1, Number(fileChange.operationCount) || 1),
+  return upsertFileChange(fileChanges, {
+    ...fileChange,
     lastUpdatedAt,
-  };
-
-  const index = fileChanges.findIndex(
-    (item) => item.runId === runId && item.filePath === filePath,
-  );
-  if (index < 0) {
-    return [...fileChanges, normalized];
-  }
-
-  const current = fileChanges[index];
-  const next = fileChanges.slice();
-  next[index] = {
-    runId,
-    filePath,
-    addedLines: current.addedLines + normalized.addedLines,
-    deletedLines: current.deletedLines + normalized.deletedLines,
-    editedLines: current.editedLines + normalized.editedLines,
-    operationCount: current.operationCount + normalized.operationCount,
-    lastUpdatedAt: Math.max(current.lastUpdatedAt, normalized.lastUpdatedAt),
-  };
-  return next;
+  });
 }
 
 export function setReplayPlan(

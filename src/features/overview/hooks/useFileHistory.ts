@@ -8,6 +8,7 @@ import {
 export type FileHistoryCacheEntry =
   | { status: "loading" }
   | { status: "loaded"; original: string; current: string }
+  | { status: "unavailable" }
   | { status: "error" };
 
 export type FileHistoryCache = Record<string, FileHistoryCacheEntry>;
@@ -16,13 +17,25 @@ type FileHistoryCacheUpdater = (
 ) => void;
 type FileHistoryFetcher = typeof getFileHistory;
 
+export function isFileHistoryDiffUnavailable(
+  item: Pick<OverviewFileChangeItem, "operation" | "isDirectory" | "deleteMode">,
+): boolean {
+  return (
+    item.operation === "delete" &&
+    Boolean(item.isDirectory || item.deleteMode === "permanent")
+  );
+}
+
 export async function loadFileHistoryForCache(params: {
   chatId: string;
-  item: Pick<OverviewFileChangeItem, "runId" | "filePath">;
+  item: Pick<
+    OverviewFileChangeItem,
+    "runId" | "filePath" | "operation" | "isDirectory" | "deleteMode"
+  >;
   cache: FileHistoryCache;
   updateCache: FileHistoryCacheUpdater;
   fetchHistory?: FileHistoryFetcher;
-}): Promise<"loaded" | "error" | "skipped"> {
+}): Promise<"loaded" | "unavailable" | "error" | "skipped"> {
   const { chatId, item, cache, updateCache, fetchHistory = getFileHistory } = params;
   const cacheKey = buildFileHistoryCacheKey(chatId, item);
   if (!chatId || !item.runId || !item.filePath) {
@@ -31,6 +44,13 @@ export async function loadFileHistoryForCache(params: {
   }
   const existing = cache[cacheKey];
   if (existing && existing.status !== "error") return "skipped";
+  if (isFileHistoryDiffUnavailable(item)) {
+    updateCache((current) => ({
+      ...current,
+      [cacheKey]: { status: "unavailable" },
+    }));
+    return "unavailable";
+  }
   updateCache((current) => ({ ...current, [cacheKey]: { status: "loading" } }));
   try {
     const [original, current] = await Promise.all([
@@ -46,7 +66,15 @@ export async function loadFileHistoryForCache(params: {
       },
     }));
     return "loaded";
-  } catch {
+  } catch (error) {
+    const status = (error as { status?: number | null } | null)?.status;
+    if (item.operation === "delete" && status === 404) {
+      updateCache((current) => ({
+        ...current,
+        [cacheKey]: { status: "unavailable" },
+      }));
+      return "unavailable";
+    }
     updateCache((current) => ({ ...current, [cacheKey]: { status: "error" } }));
     return "error";
   }

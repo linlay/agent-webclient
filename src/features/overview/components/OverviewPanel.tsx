@@ -1,4 +1,5 @@
 import libraryPresentation from "@/shared/ui/Presentation.module.css";
+import styles from "./OverviewPanel.module.css";
 import React from "react";
 import { OverviewArtifactRow } from "./OverviewArtifactRow";
 import { useOpenTarget } from "@/features/surfaces/hooks/useOpenTarget";
@@ -10,7 +11,7 @@ import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { useI18n } from "@/shared/i18n";
 import { resolveCurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
 import { buildPlanSummaryView } from "@/features/plan/lib/planSummary";
-import { Collapse, Flex, Tooltip, Typography } from "antd";
+import { Collapse, Flex, Segmented, Tooltip, Typography } from "antd";
 import { FileIcon } from "@/shared/components/file-icon";
 import { TextCountUp } from "@/shared/components/text-count-up";
 import { useCompactHistory } from "@/features/usage/components/CompactHistory";
@@ -25,10 +26,15 @@ import {
   buildFileHistoryCacheKey,
   buildOverviewArtifactItems,
   buildOverviewFileChangeItems,
+  buildOverviewFileChangeRunGroups,
   resolveAnimatedFileChangePaths,
+  resolveDefaultExpandedFileChangeRunIds,
   toggleExpandedFileChangeKey,
+  toggleExpandedFileChangeRunId,
   type OverviewArtifactItem,
   type OverviewFileChangeItem,
+  type OverviewFileChangeRunGroup,
+  type OverviewFileChangeScope,
 } from "@/features/overview/lib/overviewViewModel";
 import {
   useFileHistory,
@@ -77,8 +83,32 @@ const RIGHT_SIDEBAR_EMPTY_CLASS_NAME =
 const FILE_CHANGE_PATH_CLASS_NAME =
   "right-sidebar-file-change-path tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:leading-[1.35] tw:text-ink-1";
 
-const FILE_CHANGE_RUN_CLASS_NAME =
-  "right-sidebar-file-change-run tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:font-code tw:text-[12px] tw:leading-[1.25] tw:text-ink-muted";
+const FILE_CHANGE_PATH_DELETED_CLASS_NAME =
+  "right-sidebar-file-change-path is-deleted tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:leading-[1.35] tw:text-ink-muted tw:line-through";
+
+const FILE_CHANGE_DELETED_BADGE_CLASS_NAME =
+  "right-sidebar-file-change-deleted-badge tw:inline-flex tw:flex-none tw:items-center tw:rounded tw:bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] tw:px-1 tw:py-[1px] tw:text-[10px] tw:font-medium tw:leading-[1.2] tw:text-danger";
+
+const FILE_CHANGE_RUN_LIST_CLASS_NAME =
+  "right-sidebar-file-change-runs tw:flex tw:flex-col";
+
+const FILE_CHANGE_RUN_GROUP_CLASS_NAME =
+  "right-sidebar-file-change-run-group tw:flex tw:min-w-0 tw:flex-col";
+
+const FILE_CHANGE_RUN_GROUP_HEAD_CLASS_NAME =
+  "right-sidebar-file-change-run-head tw:rounded-none tw:flex tw:w-full tw:min-w-0 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-left tw:text-[11px] tw:leading-[1.35] tw:text-ink-muted tw:hover:bg-bg-hover tw:focus-visible:outline tw:focus-visible:outline-2 tw:focus-visible:outline-offset-[-2px] tw:focus-visible:outline-accent";
+
+const FILE_CHANGE_RUN_GROUP_TITLE_CLASS_NAME =
+  "tw:flex-none tw:whitespace-nowrap tw:font-medium tw:text-ink-muted";
+
+const FILE_CHANGE_RUN_CURRENT_BADGE_CLASS_NAME =
+  "tw:flex-none tw:rounded tw:bg-accent-soft tw:px-1 tw:py-[1px] tw:text-[10px] tw:font-medium tw:leading-[1.2] tw:text-accent-electric-strong";
+
+const FILE_CHANGE_RUN_PROMPT_CLASS_NAME =
+  "tw:min-w-0 tw:flex-1 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:text-[11px] tw:text-ink-muted";
+
+const FILE_CHANGE_CURRENT_EMPTY_CLASS_NAME =
+  "right-sidebar-empty tw:mx-[10px] tw:flex tw:flex-col tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-dashed tw:border-line-soft tw:px-3 tw:py-3.5 tw:text-center tw:text-xs tw:text-ink-muted";
 
 const FILE_CHANGE_STATS_CLASS_NAME =
   "right-sidebar-file-change-stats tw:inline-flex tw:flex-none tw:items-center tw:gap-1 tw:whitespace-nowrap tw:font-code tw:text-[11px] tw:font-bold tw:leading-[1.2]";
@@ -203,10 +233,21 @@ function renderFileChangeStats(
 }
 
 function renderFileHistoryPanel(
-  filePath: string,
+  item: OverviewFileChangeItem,
   entry: FileHistoryCacheEntry | undefined,
   t: (key: string) => string,
 ) {
+  if (entry?.status === "unavailable") {
+    return (
+      <div className={FILE_DIFF_STATUS_CLASS_NAME}>
+        {t(
+          item.isDirectory
+            ? "rightSidebar.overview.fileChanges.deletedDirectoryDiffUnavailable"
+            : "rightSidebar.overview.fileChanges.deletedDiffUnavailable",
+        )}
+      </div>
+    );
+  }
   if (!entry || entry.status === "loading") {
     return (
       <div className={FILE_DIFF_STATUS_CLASS_NAME}>
@@ -224,7 +265,7 @@ function renderFileHistoryPanel(
   }
   return (
     <FileDiffView
-      filePath={filePath}
+      filePath={item.filePath}
       original={entry.original}
       current={entry.current}
     />
@@ -283,13 +324,16 @@ const OverviewSection: React.FC<{
                 RIGHT_SIDEBAR_OVERVIEW_SECTION_COLLAPSIBLE_ACTION_CLASS_NAME
               }
               onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
             >
               {action}
             </span>
           ) : null}
-          <div className={RIGHT_SIDEBAR_OVERVIEW_SECTION_COUNT_CLASS_NAME}>
-            {count}
-          </div>
+          {count !== null && count !== undefined && count !== false ? (
+            <div className={RIGHT_SIDEBAR_OVERVIEW_SECTION_COUNT_CLASS_NAME}>
+              {count}
+            </div>
+          ) : null}
         </div>
         <div id={detailsId} hidden={collapsed} className="tw:py-[10px]">
           {children}
@@ -349,15 +393,18 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
   const [fileChangeAnimation, setFileChangeAnimation] = React.useState<{
     version: number;
     paths: Set<string>;
-    total: boolean;
   }>({
     version: 0,
     paths: new Set(),
-    total: false,
   });
   const [expandedFileChangeKeys, setExpandedFileChangeKeys] = React.useState<
     Set<string>
   >(new Set());
+  const [fileChangeScope, setFileChangeScope] =
+    React.useState<OverviewFileChangeScope>("all");
+  const [expandedRunIds, setExpandedRunIds] = React.useState<Set<string>>(
+    new Set(),
+  );
   const [fileChangesCollapsed, setFileChangesCollapsed] = React.useState(false);
   const [planningCollapsed, setPlanningCollapsed] = React.useState(false);
   const [tasksCollapsed, setTasksCollapsed] = React.useState(false);
@@ -369,6 +416,8 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
     string,
     string
   > | null>(null);
+  const fileChangeRunChatIdRef = React.useRef<string>("");
+  const seenFileChangeRunIdsRef = React.useRef<Set<string>>(new Set());
   const artifacts = React.useMemo(
     () => buildOverviewArtifactItems(state.artifacts),
     [state.artifacts],
@@ -385,17 +434,60 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
     () => buildOverviewFileChangeItems(state.fileChanges),
     [state.fileChanges],
   );
-  const fileChangeTotals = React.useMemo(
+  const runGroups = React.useMemo(
     () =>
-      fileChanges.reduce(
-        (totals, item) => ({
-          addedLines: totals.addedLines + item.addedLines,
-          deletedLines: totals.deletedLines + item.deletedLines,
-        }),
-        { addedLines: 0, deletedLines: 0 },
-      ),
-    [fileChanges],
+      buildOverviewFileChangeRunGroups({
+        chatId: state.chatId,
+        currentRunId: runInfo.runId,
+        events: state.events,
+        fileChanges: state.fileChanges,
+      }),
+    [state.chatId, runInfo.runId, state.events, state.fileChanges],
   );
+  const hasMultipleRuns = runGroups.length > 1;
+  const effectiveFileChangeScope: OverviewFileChangeScope = hasMultipleRuns
+    ? fileChangeScope
+    : "all";
+  const currentRunGroup = React.useMemo(
+    () =>
+      runInfo.runId
+        ? runGroups.find((group) => group.runId === runInfo.runId) ?? null
+        : null,
+    [runGroups, runInfo.runId],
+  );
+
+  React.useEffect(() => {
+    const nextRunIds = new Set(runGroups.map((group) => group.runId));
+    if (fileChangeRunChatIdRef.current !== state.chatId) {
+      fileChangeRunChatIdRef.current = state.chatId;
+      seenFileChangeRunIdsRef.current = nextRunIds;
+      setFileChangeScope("all");
+      setExpandedFileChangeKeys(new Set());
+      setExpandedRunIds(resolveDefaultExpandedFileChangeRunIds(runGroups));
+      return;
+    }
+
+    const previousRunIds = seenFileChangeRunIdsRef.current;
+    const newRunGroups = runGroups.filter(
+      (group) => !previousRunIds.has(group.runId),
+    );
+    seenFileChangeRunIdsRef.current = nextRunIds;
+
+    if (newRunGroups.length === 0) return;
+
+    setExpandedRunIds((current) => {
+      if (current.size === 0) {
+        return resolveDefaultExpandedFileChangeRunIds(runGroups);
+      }
+      const additions = newRunGroups.filter((group) => group.isCurrent);
+      if (additions.length === 0) return current;
+      const next = new Set(current);
+      for (const group of additions) {
+        next.add(group.runId);
+      }
+      return next;
+    });
+  }, [runGroups, state.chatId]);
   const [now, setNow] = React.useState(() => Date.now());
 
   const isConversationActive =
@@ -534,14 +626,12 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
     setFileChangeAnimation((current) => ({
       version: current.version + 1,
       paths: new Set(changedPaths),
-      total: true,
     }));
 
     const timer = window.setTimeout(() => {
       setFileChangeAnimation((current) => ({
         ...current,
         paths: new Set(),
-        total: false,
       }));
     }, FILE_CHANGE_JUMP_DURATION_MS);
 
@@ -563,6 +653,117 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
     [expandedFileChangeKeys, loadFileHistory],
   );
 
+  const renderFileChangeCollapse = (items: OverviewFileChangeItem[]) => (
+    <Collapse
+      ghost
+      activeKey={Array.from(expandedFileChangeKeys)}
+      className="right-sidebar-file-change-collapse"
+      expandIconPosition="end"
+      items={items.map((item) => {
+        const itemKey = buildFileChangeKey(item.runId, item.filePath);
+        const cacheKey = buildFileHistoryCacheKey(state.chatId, item);
+        const isDeleted = item.operation === "delete";
+        const statsNode = renderFileChangeStats(
+          item.addedLines,
+          item.deletedLines,
+          {
+            animated: fileChangeAnimation.paths.has(itemKey),
+            animationKey: `${itemKey}-${fileChangeAnimation.version}`,
+          },
+        );
+        return {
+          key: itemKey,
+          onClick: () => toggleFileChange(item),
+          showArrow: false,
+          label: (
+            <Flex align="center" gap={6}>
+              {item.isDirectory ? (
+                <MaterialIcon
+                  name="folder"
+                  className="tw:flex-none tw:text-[16px] tw:text-ink-muted"
+                  aria-hidden="true"
+                />
+              ) : (
+                <FileIcon filename={item.filePath} size={16} />
+              )}
+              <span
+                className={
+                  isDeleted
+                    ? FILE_CHANGE_PATH_DELETED_CLASS_NAME
+                    : FILE_CHANGE_PATH_CLASS_NAME
+                }
+                title={item.filePath}
+              >
+                {displayFileName(item.filePath)}
+              </span>
+            </Flex>
+          ),
+          extra: isDeleted ? (
+            <span className="tw:inline-flex tw:flex-none tw:items-center tw:gap-1.5">
+              {statsNode}
+              <span className={FILE_CHANGE_DELETED_BADGE_CLASS_NAME}>
+                {t("rightSidebar.overview.fileChanges.deletedBadge")}
+              </span>
+            </span>
+          ) : (
+            statsNode
+          ),
+          children: (
+            <div onClick={(e) => e.stopPropagation()}>
+              {renderFileHistoryPanel(item, fileHistoryCache[cacheKey], t)}
+            </div>
+          ),
+        };
+      })}
+    />
+  );
+
+  const renderFileChangeRunGroup = (group: OverviewFileChangeRunGroup) => {
+    const isExpanded = expandedRunIds.has(group.runId);
+    const turnTitle =
+      group.turnIndex !== null
+        ? t("rightSidebar.overview.fileChanges.turnLabel", {
+            index: group.turnIndex,
+          })
+        : group.runId;
+    return (
+      <div
+        key={group.runId}
+        className={FILE_CHANGE_RUN_GROUP_CLASS_NAME}
+        data-run-id={group.runId}
+      >
+        <button
+          type="button"
+          className={FILE_CHANGE_RUN_GROUP_HEAD_CLASS_NAME}
+          aria-expanded={isExpanded}
+          onClick={() =>
+            setExpandedRunIds((current) =>
+              toggleExpandedFileChangeRunId(current, group.runId),
+            )
+          }
+        >
+          <span className={FILE_CHANGE_RUN_GROUP_TITLE_CLASS_NAME}>
+            {turnTitle}
+          </span>
+          {group.isCurrent ? (
+            <span className={FILE_CHANGE_RUN_CURRENT_BADGE_CLASS_NAME}>
+              {t("rightSidebar.overview.fileChanges.currentTurnBadge")}
+            </span>
+          ) : null}
+          {group.promptPreview ? (
+            <span
+              className={FILE_CHANGE_RUN_PROMPT_CLASS_NAME}
+              title={group.promptPreview}
+            >
+              {group.promptPreview}
+            </span>
+          ) : null}
+        </button>
+        {isExpanded ? renderFileChangeCollapse(group.items) : null}
+      </div>
+    );
+  };
+
   const overviewSections: {
     key: string;
     hasData: boolean;
@@ -581,14 +782,34 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
               ? t("rightSidebar.overview.fileChanges.titleCoder")
               : t("rightSidebar.overview.fileChanges.title")
           }
-          count={renderFileChangeStats(
-            fileChangeTotals.addedLines,
-            fileChangeTotals.deletedLines,
-            {
-              animated: fileChangeAnimation.total,
-              animationKey: `total-${fileChangeAnimation.version}`,
-            },
-          )}
+          action={
+            hasMultipleRuns ? (
+              <Segmented<OverviewFileChangeScope>
+                size="small"
+                className={["right-sidebar-file-change-scope", styles.fileChangeScope]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-label={
+                  isCoder
+                    ? t("rightSidebar.overview.fileChanges.titleCoder")
+                    : t("rightSidebar.overview.fileChanges.title")
+                }
+                value={effectiveFileChangeScope}
+                options={[
+                  {
+                    label: t("rightSidebar.overview.fileChanges.scopeAll"),
+                    value: "all",
+                  },
+                  {
+                    label: t("rightSidebar.overview.fileChanges.scopeCurrent"),
+                    value: "current",
+                  },
+                ]}
+                onChange={(value) => setFileChangeScope(value)}
+              />
+            ) : null
+          }
+          count={null}
         >
           {fileChanges.length === 0 ? (
             <div className={RIGHT_SIDEBAR_EMPTY_CLASS_NAME}>
@@ -598,50 +819,33 @@ export const OverviewContentView: React.FC<OverviewContentViewProps> = ({
                   : "rightSidebar.overview.fileChanges.empty",
               )}
             </div>
+          ) : !hasMultipleRuns ? (
+            renderFileChangeCollapse(runGroups[0]?.items ?? fileChanges)
+          ) : effectiveFileChangeScope === "current" ? (
+            currentRunGroup && currentRunGroup.items.length > 0 ? (
+              renderFileChangeCollapse(currentRunGroup.items)
+            ) : (
+              <div className={FILE_CHANGE_CURRENT_EMPTY_CLASS_NAME}>
+                <span>
+                  {t(
+                    isCoder
+                      ? "rightSidebar.overview.fileChanges.emptyCurrentRunCoder"
+                      : "rightSidebar.overview.fileChanges.emptyCurrentRun",
+                  )}
+                </span>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setFileChangeScope("all")}
+                >
+                  {t("rightSidebar.overview.fileChanges.viewAllRuns")}
+                </UiButton>
+              </div>
+            )
           ) : (
-            <Collapse
-              ghost
-              activeKey={Array.from(expandedFileChangeKeys)}
-              className="right-sidebar-file-change-collapse"
-              expandIconPosition="end"
-              items={fileChanges.map((item) => {
-                const itemKey = buildFileChangeKey(item.runId, item.filePath);
-                const cacheKey = buildFileHistoryCacheKey(state.chatId, item);
-                return {
-                  key: itemKey,
-                  onClick: () => toggleFileChange(item),
-                  showArrow: false,
-                  label: (
-                    <Flex align="center" gap={6}>
-                      <FileIcon filename={item.filePath} size={16} />
-                      <span className={FILE_CHANGE_PATH_CLASS_NAME}>
-                        {displayFileName(item.filePath)}
-                      </span>
-                      <span className={FILE_CHANGE_RUN_CLASS_NAME}>
-                        {item.runId}
-                      </span>
-                    </Flex>
-                  ),
-                  extra: renderFileChangeStats(
-                    item.addedLines,
-                    item.deletedLines,
-                    {
-                      animated: fileChangeAnimation.paths.has(itemKey),
-                      animationKey: `${itemKey}-${fileChangeAnimation.version}`,
-                    },
-                  ),
-                  children: (
-                    <div onClick={(e) => e.stopPropagation()}>
-                      {renderFileHistoryPanel(
-                        item.filePath,
-                        fileHistoryCache[cacheKey],
-                        t,
-                      )}
-                    </div>
-                  ),
-                };
-              })}
-            />
+            <div className={FILE_CHANGE_RUN_LIST_CLASS_NAME}>
+              {runGroups.map(renderFileChangeRunGroup)}
+            </div>
           )}
         </OverviewSection>
       ),

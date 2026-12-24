@@ -6,6 +6,9 @@ export interface FileChangeSummary {
   editedLines: number;
   operationCount: number;
   lastUpdatedAt: number;
+  operation?: "delete";
+  isDirectory?: boolean;
+  deleteMode?: string;
 }
 
 export interface OverviewState {
@@ -23,6 +26,18 @@ export function reduceOverviewState<S extends OverviewState>(state: S, input: { 
       return { ...state, fileChanges: upsertFileChange(state.fileChanges, action.fileChange) };
     default: return null;
   }
+}
+
+function pickDeleteMetadata(fileChange: FileChangeSummary): Partial<Pick<FileChangeSummary, "operation" | "isDirectory" | "deleteMode">> {
+  if (fileChange.operation !== "delete") {
+    return {};
+  }
+  const deleteMode = typeof fileChange.deleteMode === "string" ? fileChange.deleteMode.trim() : "";
+  return {
+    operation: "delete",
+    ...(fileChange.isDirectory === true ? { isDirectory: true } : {}),
+    ...(deleteMode ? { deleteMode } : {}),
+  };
 }
 
 export function upsertFileChange(
@@ -45,6 +60,7 @@ export function upsertFileChange(
     editedLines: Math.max(0, Number(fileChange.editedLines) || 0),
     operationCount: Math.max(1, Number(fileChange.operationCount) || 1),
     lastUpdatedAt: fileChange.lastUpdatedAt,
+    ...pickDeleteMetadata(fileChange),
   };
 
   const index = fileChanges.findIndex(
@@ -55,6 +71,10 @@ export function upsertFileChange(
   }
 
   const current = fileChanges[index];
+  const latestMeta =
+    normalizedChange.lastUpdatedAt >= current.lastUpdatedAt
+      ? pickDeleteMetadata(normalizedChange)
+      : pickDeleteMetadata(current);
   const next = fileChanges.slice();
   next[index] = {
     runId,
@@ -64,6 +84,7 @@ export function upsertFileChange(
     editedLines: current.editedLines + normalizedChange.editedLines,
     operationCount: current.operationCount + normalizedChange.operationCount,
     lastUpdatedAt: Math.max(current.lastUpdatedAt, normalizedChange.lastUpdatedAt),
+    ...latestMeta,
   };
   return next;
 }

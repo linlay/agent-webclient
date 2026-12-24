@@ -6,9 +6,11 @@ import {
 	buildFileHistoryCacheKey,
 	buildOverviewArtifactItems,
 	buildOverviewFileChangeItems,
+	buildOverviewFileChangeRunGroups,
 	getFileIcon,
 	loadFileHistoryForCache,
 	resolveAnimatedFileChangePaths,
+	resolveDefaultExpandedFileChangeRunIds,
 	toggleExpandedFileChangeKey,
 	type FileHistoryCacheEntry,
 } from "@/features/overview/components/OverviewTab";
@@ -112,6 +114,104 @@ describe("right sidebar overview builders", () => {
 				filePath: "/workspace/app.ts",
 			}),
 		).toBe("chat_1\u0000run_1\u0000/workspace/app.ts");
+	});
+
+	it("groups file changes by run newest first with turn labels and prompt previews", () => {
+		const groups = buildOverviewFileChangeRunGroups({
+			chatId: "chat_1",
+			currentRunId: "run_3",
+			events: [
+				{
+					type: "request.query",
+					chatId: "chat_1",
+					runId: "run_1",
+					message: "  First   turn   prompt  ",
+					timestamp: 100,
+				},
+				{
+					type: "request.query",
+					chatId: "chat_1",
+					runId: "run_btw",
+					lane: "btw",
+					message: "Side chat ignored",
+					timestamp: 120,
+				},
+				{
+					type: "request.query",
+					chatId: "chat_1",
+					runId: "run_2",
+					message: "No file edits in this turn",
+					timestamp: 150,
+				},
+				{
+					type: "run.start",
+					chatId: "chat_1",
+					runId: "run_sub",
+					subAgentKey: "worker",
+					timestamp: 160,
+				},
+				{
+					type: "request.query",
+					chatId: "chat_1",
+					runId: "run_3",
+					message: "Third turn prompt",
+					timestamp: 200,
+				},
+			],
+			fileChanges: [
+				createFileChange("/workspace/a.ts", 2, 1, 110, 1, "run_1"),
+				createFileChange("/workspace/b.ts", 5, 0, 220, 1, "run_3"),
+				createFileChange("/workspace/c.ts", 1, 3, 210, 1, "run_3"),
+			],
+		});
+
+		expect(groups).toHaveLength(2);
+		expect(groups[0]).toMatchObject({
+			runId: "run_3",
+			turnIndex: 3,
+			promptPreview: "Third turn prompt",
+			isCurrent: true,
+			addedLines: 6,
+			deletedLines: 3,
+			fileCount: 2,
+		});
+		expect(groups[0].items.map((item) => item.filePath)).toEqual([
+			"/workspace/b.ts",
+			"/workspace/c.ts",
+		]);
+		expect(groups[1]).toMatchObject({
+			runId: "run_1",
+			turnIndex: 1,
+			promptPreview: "First turn prompt",
+			isCurrent: false,
+			addedLines: 2,
+			deletedLines: 1,
+			fileCount: 1,
+		});
+		expect([...resolveDefaultExpandedFileChangeRunIds(groups)]).toEqual([
+			"run_3",
+		]);
+	});
+
+	it("falls back to latest changed run when current run has no edits or events are absent", () => {
+		const groups = buildOverviewFileChangeRunGroups({
+			chatId: "chat_1",
+			currentRunId: "run_empty",
+			events: [],
+			fileChanges: [
+				createFileChange("/workspace/a.ts", 1, 0, 100, 1, "run_old"),
+				createFileChange("/workspace/b.ts", 2, 0, 200, 1, "run_new"),
+			],
+		});
+
+		expect(groups.map((group) => group.runId)).toEqual([
+			"run_new",
+			"run_old",
+		]);
+		expect(groups[0].turnIndex).toBeNull();
+		expect([...resolveDefaultExpandedFileChangeRunIds(groups)]).toEqual([
+			"run_new",
+		]);
 	});
 });
 
@@ -237,6 +337,67 @@ describe("right sidebar overview file history loading", () => {
 			original: "old\n",
 			current: "new\n",
 		});
+	});
+
+	it("marks permanent and directory deletes unavailable without fetching history", async () => {
+		for (const item of [
+			{
+				runId: "run_7",
+				filePath: "/workspace/secret.bin",
+				operation: "delete" as const,
+				deleteMode: "permanent",
+			},
+			{
+				runId: "run_7",
+				filePath: "/workspace/tmp",
+				operation: "delete" as const,
+				isDirectory: true,
+			},
+		]) {
+			const cacheKey = buildFileHistoryCacheKey("chat_1", item);
+			let cache: Record<string, FileHistoryCacheEntry> = {};
+			const fetchHistory = jest.fn();
+			const result = await loadFileHistoryForCache({
+				chatId: "chat_1",
+				item,
+				cache,
+				updateCache: (update) => {
+					cache = update(cache);
+				},
+				fetchHistory,
+			});
+
+			expect(result).toBe("unavailable");
+			expect(fetchHistory).not.toHaveBeenCalled();
+			expect(cache[cacheKey]).toEqual({ status: "unavailable" });
+		}
+	});
+
+	it("marks deleted file history 404 as unavailable instead of error", async () => {
+		const item = {
+			runId: "run_7",
+			filePath: "/workspace/image.png",
+			operation: "delete" as const,
+			deleteMode: "trash",
+		};
+		const cacheKey = buildFileHistoryCacheKey("chat_1", item);
+		let cache: Record<string, FileHistoryCacheEntry> = {};
+		const fetchHistory = jest
+			.fn()
+			.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
+
+		const result = await loadFileHistoryForCache({
+			chatId: "chat_1",
+			item,
+			cache,
+			updateCache: (update) => {
+				cache = update(cache);
+			},
+			fetchHistory,
+		});
+
+		expect(result).toBe("unavailable");
+		expect(cache[cacheKey]).toEqual({ status: "unavailable" });
 	});
 });
 
