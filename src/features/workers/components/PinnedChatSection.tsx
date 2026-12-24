@@ -3,6 +3,7 @@ import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
 import libraryPresentation from "@/shared/ui/Presentation.module.css";
 import React, { useMemo, useState } from "react";
 import { Badge, Popover } from "antd";
+import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
 import { useAppContext } from "@/app/state/AppContext";
 import { useI18n } from "@/shared/i18n";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
@@ -31,6 +32,7 @@ export function PinnedChatSection({
   botActions?: Pick<PrimaryChatNavigationProps, "onStartPrimary" | "onOpenHistory" | "onClearPrimary" | "onEditAgent">;
 }) {
   const { state } = useAppContext();
+  const inGroup = Boolean(useActiveGroup());
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(true);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -66,7 +68,7 @@ export function PinnedChatSection({
           ownerType={ownerType}
           ownerIcon={ownerIcon}
           pinnedLayout
-          isActive={state.chatId === chat.chatId}
+          isActive={!inGroup && state.chatId === chat.chatId}
           loading={getChatLoading(chat.chatId)}
           onClick={() => {
             setPopoverOpen(false);

@@ -1,6 +1,7 @@
 import { agentDisplayName } from "@/shared/utils/agentDisplayName";
 import React, { useMemo, useState } from "react";
 import { Dropdown } from "antd";
+import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
 import { useAppContext } from "@/app/state/AppContext";
 import { AgentIcon } from "@/shared/icons/agent";
 import { effectiveAgentIcon } from "@/shared/icons/agentAppearance";
@@ -30,6 +31,7 @@ export interface PrimaryChatNavigationProps {
 
 export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
   const { state } = useAppContext();
+  const inGroup = Boolean(useActiveGroup());
   const { t } = useI18n();
   const { canMarkUnread, markUnread } = useChatUnreadAction(t);
   const [menu, setMenu] = useState<{ agentKey: string; chatId?: string }>();
@@ -48,7 +50,7 @@ export function PrimaryChatNavigation(props: PrimaryChatNavigationProps) {
     </div>}
     {(props.collapsed || props.pinnedOnly || expanded) && <SidebarSortableList items={rowOrder.sort(rows, row => row.agent.key)} getId={row => row.agent.key} onMove={rowOrder.move} renderItem={({ agent, chat }, drag) => {
       const displayName = agentDisplayName(agent.name, agent);
-      const active = Boolean(chat && state.chatId === chat.chatId);
+      const active = Boolean(chat && !inGroup && state.chatId === chat.chatId);
       const awaiting = chat?.hasPendingAwaiting === true;
       const running = isChatActiveRun(chat);
       const loading = Boolean(chat && props.getChatLoading(chat.chatId));

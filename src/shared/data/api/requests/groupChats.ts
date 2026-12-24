@@ -42,6 +42,7 @@ const base = "/api/group-chats";
 const room = (id: string) => base + "/" + encodeURIComponent(id);
 
 export const groupChats = {
+  session: () => requestJson<{ userId: string }>(base + "/session"),
   list: () => requestJson<GroupRoom[]>(base),
   create: (title: string) => postJson<{ chatId: string }>(base, { title }),
   join: (invite: string) => postJson<{ chatId: string }>(base + "/join", { invite }),
