@@ -65,6 +65,30 @@ describe("buildChatReplayProjection", () => {
     }
   });
 
+  it("keeps deletion metadata and line totals when replaying changes to the same file", () => {
+    const filePath = "/workspace/notes.txt";
+    const runId = "run_1";
+    const { state } = buildChatReplayProjection("chat_1", {
+      events: [
+        { type: "tool.snapshot", runId, toolId: "write", toolName: "file_write", timestamp: EPOCH },
+        {
+          type: "tool.result", runId, toolId: "write", timestamp: EPOCH + 1,
+          result: { filePath, lineStats: { addedLines: 3 } },
+        },
+        { type: "tool.snapshot", runId, toolId: "delete", toolName: "file_delete", timestamp: EPOCH + 2 },
+        {
+          type: "tool.result", runId, toolId: "delete", timestamp: EPOCH + 3,
+          result: { filePath, status: "deleted", deleteMode: "trash", lineStats: { deletedLines: 3 } },
+        },
+      ],
+    });
+
+    expect(state.fileChanges).toEqual([{
+      runId, filePath, addedLines: 3, deletedLines: 3, editedLines: 0, operationCount: 2,
+      lastUpdatedAt: EPOCH + 3, operation: "delete", deleteMode: "trash",
+    }]);
+  });
+
   it("builds the standalone surface projection from the canonical chat replay", () => {
     const replay = buildChatReplayProjection("chat_1", {
       events: [

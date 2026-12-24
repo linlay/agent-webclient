@@ -1,7 +1,7 @@
 import { setModelRetryTimeline, setRunActivityTimeline } from "@/features/timeline/lib/timelineState";
 import type { ActiveAwaiting, ToolState } from "@/features/tools/lib/toolsState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
-import { upsertFileChange, type FileChangeSummary } from "@/features/overview/lib/overviewState";
+import { upsertFileChange, type FileChangeSummary } from "@/shared/utils/fileChangeSummary";
 import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import type { Plan, PlanRuntime } from "@/features/plan/lib/planState";
