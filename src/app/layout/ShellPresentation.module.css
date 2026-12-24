@@ -172,6 +172,13 @@
     z-index: 2;
 }
 
+/* Expose the 96px particle layer without letting the dock overflow sideways. */
+.bottom-dock-inner:has([data-composer-season]),
+.bottom-dock-composer-rail:has([data-composer-season]) {
+    overflow: visible;
+    clip-path: inset(-96px 0 0);
+}
+
 /* In WorkPanel the host supplies the title bar. Keep the existing timeline and
    composer mounted, including the editor's IME state and attachment drafts. */
 .top-nav[data-floating-chat] {

@@ -2,7 +2,9 @@ import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import appPresentation from "@/app/layout/ShellPresentation.module.css";
 import React from "react";
 import { useAppState } from "@/app/state/AppContext";
+import { useAppearance } from "@/features/appearance/components/AppearanceProvider";
 import { ComposerArea } from "@/features/composer/components/ComposerArea";
+import { seasonForDesktopSkin } from "@/features/composer/lib/seasonalArtwork";
 import { PlanPanel } from "@/features/plan/components/PlanPanel";
 import { FrontendToolContainer } from "@/features/tools/components/FrontendToolContainer";
 import { ArtifactPanel } from "@/features/artifacts/components/ArtifactPanel";
@@ -35,6 +37,8 @@ const BOTTOM_DOCK_STACK_CLASS_BY_MODE = {
 export const BottomDock: React.FC<BottomDockProps> = ({ mode = "desktop", children }) => {
 	const state = useAppState();
 	const isCopilot = mode === "copilot";
+	const { desktop, hostReady, skin } = useAppearance();
+	const season = desktop && hostReady && !isCopilot ? seasonForDesktopSkin(skin.id) : undefined;
 	const presentation = useConversationSurface();
 	const transitionBlocking = presentation?.blocked ?? areConversationInteractionsBlocked(state);
 
@@ -66,6 +70,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({ mode = "desktop", childr
 						aria-disabled={transitionBlocking} {...(transitionBlocking ? { inert: "" } : {})}
 						style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
 						<ComposerArea
+							season={season}
 							enableNewChatContext={!isCopilot}
 							emptyInputMinRows={isCopilot ? 3 : undefined}
 							inputMaxRows={isCopilot ? 6 : undefined}

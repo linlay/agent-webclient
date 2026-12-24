@@ -45,6 +45,9 @@ jest.mock("@/app/layout/hooks/useAppRuntimes", () => ({
   },
 }));
 jest.mock("@/app/layout/ShellOverlays", () => ({ ShellOverlays: () => null }));
+jest.mock("@/features/appearance/components/AppearanceProvider", () => ({
+  useAppearance: () => ({ desktop: false, hostReady: false, skin: { id: "default" } }),
+}));
 jest.mock("@/features/composer/components/ComposerArea", () => ({
   ComposerArea: () => React.createElement("input", { "data-testid": "composer", defaultValue: "preserved draft" }),
 }));

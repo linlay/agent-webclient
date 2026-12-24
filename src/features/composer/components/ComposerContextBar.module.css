@@ -21,6 +21,10 @@
   line-height: 20px;
 }
 
+.bar:has(+ :global(.composer-pill) [data-composer-season]) {
+  z-index: 1;
+}
+
 .agent,
 .branch {
   display: inline-flex;

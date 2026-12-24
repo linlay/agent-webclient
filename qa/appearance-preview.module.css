@@ -15,7 +15,7 @@
 .reading pre { overflow: auto; padding: 16px; border-radius: var(--control-radius); background: var(--control-input-bg); font-size: 12px; }
 .eyebrow { color: var(--accent); font-size: 10px; letter-spacing: 2px; font-weight: 700; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.composer { width: min(770px,calc(100% - 48px)); justify-self: center; border: 1px solid var(--control-border); background: var(--control-input-bg); border-radius: var(--control-radius-lg); padding: 12px; margin: 0 0 20px; }
+.composer { position: relative; isolation: isolate; width: min(770px,calc(100% - 48px)); justify-self: center; border: 1px solid var(--control-border); background: var(--control-input-bg); border-radius: var(--control-radius-lg); padding: 12px; margin: 0 0 20px; }
 .composer .actions { margin-top: 8px; justify-content: space-between; }
 .composer [data-testid="status"], .attachment { font-size: 12px; color: var(--ink-soft); }
 .attachment { display: inline-block; background: var(--surface-soft); padding: 4px 8px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: var(--control-radius-sm); }

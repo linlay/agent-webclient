@@ -11,6 +11,8 @@ import { I18nProvider } from "@/shared/i18n";
 import { UiButton } from "@/shared/ui/UiButton";
 import { UserBubble } from "@/features/timeline/components/UserBubble";
 import { ComposerInput } from "@/features/composer/components/ComposerInput";
+import { ComposerSeason } from "@/features/composer/components/ComposerSeason";
+import { seasonForDesktopSkin } from "@/features/composer/lib/seasonalArtwork";
 import { IndependentSurfaceFrame } from "@/features/surfaces/components/IndependentSurfaceFrame";
 import { applyBootAppearance } from "@/shared/styles/appearance/bootstrap";
 import "@/shared/styles/globals.css";
@@ -25,8 +27,11 @@ applyBootAppearance();
 let hostSnapshot: AgentWebclientAppearanceSnapshot | null = null;
 let revision = 0;
 const listeners = new Set<(value: AgentWebclientAppearanceSnapshot | null) => void>();
+const desktopSkins = ["default", "mist", "ocean", "violet"];
 function host(mode: "light" | "dark", skinId = "mist", transparent = true) {
-  const skin = DESKTOP_SKINS.find((entry) => entry.id === skinId)!;
+  // The standalone fixture uses different names for the blue and purple palettes.
+  const paletteId = skinId === "ocean" ? "blue" : skinId === "violet" ? "purple" : skinId;
+  const skin = DESKTOP_SKINS.find((entry) => entry.id === paletteId) ?? DESKTOP_SKINS[0];
   const tokens = Object.fromEntries(Object.entries(skin.tokens[mode]).filter(([key]) => (AGENT_WEBCLIENT_APPEARANCE_COLOR_TOKENS as readonly string[]).includes(key)));
   hostSnapshot = { schemaVersion: "1.1", revision: ++revision, resolvedTheme: mode, skinId, tokens, background: { mode: transparent ? "host" : "opaque" } };
   listeners.forEach((listener) => listener(hostSnapshot));
@@ -40,6 +45,7 @@ if (desktop && !params.has("oldHost") && !(window as any).__AGENT_WEBCLIENT_APPE
 
 function Preview() {
   const appearance = useAppearance();
+  const season = surface === "main" && appearance.hostReady ? seasonForDesktopSkin(appearance.skin.id) : undefined;
   const [settings, setSettings] = useState(false);
   const [draft, setDraft] = useState("请检查皮肤切换后，这份草稿、附件和审批是否还在。");
   const [modalOpen, setModalOpen] = useState(false);
@@ -62,7 +68,7 @@ function Preview() {
       <div className={styles.actions}>
         {desktop ? <>
           <Button onClick={() => host(appearance.resolvedTheme === "light" ? "dark" : "light", appearance.skin.id, surface === "main")}>宿主明暗</Button>
-          <Button onClick={() => host(appearance.resolvedTheme, appearance.skin.id === "mist" ? "default" : "mist", surface === "main")}>宿主皮肤</Button>
+          <Button onClick={() => host(appearance.resolvedTheme, desktopSkins[(desktopSkins.indexOf(appearance.skin.id) + 1) % desktopSkins.length], surface === "main")}>宿主皮肤</Button>
           <Button onClick={() => (window as any).__appearanceQA.revoke()}>能力失效</Button>
         </> : <Button onClick={() => setSettings(true)}>外观设置</Button>}
         <Tooltip title="浮层使用独立阅读表面"><Button onClick={() => setModalOpen(true)}>审批弹窗</Button></Tooltip>
@@ -94,6 +100,7 @@ function Preview() {
       </div>
     </main>
     <footer className={styles.composer}>
+      {season && <ComposerSeason season={season} length={draft.length} dark={appearance.resolvedTheme === "dark"} newChat={false} />}
       <div className={styles.attachment} data-testid="attachment">reference.png · 演示附件</div>
       <ComposerInput isVoiceMode={false} isFrontendActive={false} isTimelineEmpty={false} inputValue={draft} onInputChange={setDraft}
         currentWorkerName="演示 Agent" voiceStatus="idle" voiceError="" partialUserText="" partialAssistantText=""

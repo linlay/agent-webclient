@@ -496,6 +496,18 @@ describe("ComposerArea", () => {
   it("does not opt other composer surfaces into the context bar by default", () => {
     const html = renderToStaticMarkup(React.createElement(ComposerArea));
     expect(html).not.toContain('aria-label="composer.context.label"');
+    expect(html).not.toContain("data-composer-season");
+  });
+
+  it.each(["", "existing-chat"])("adds decorative canvases to the text editor for chat %j", chatId => {
+    const state = { ...createInitialState(), chatId };
+    useAppState.mockReturnValue(state);
+    useAppContext.mockReturnValue({ stateRef: { current: state } });
+    const html = renderToStaticMarkup(React.createElement(ComposerArea, { season: "winter" }));
+    expect(html).toContain('aria-hidden="true" data-composer-season="winter"');
+    expect(html).toContain(`data-new-chat="${!chatId}"`);
+    expect(html.match(/<canvas/g)).toHaveLength(2);
+    expect(html).toContain('class="composer-input"');
   });
 
   it("disables the composer and hides stale awaiting UI during a chat transition", () => {
@@ -518,8 +530,9 @@ describe("ComposerArea", () => {
     useAppState.mockReturnValue(state);
     useAppContext.mockReturnValue({ stateRef: { current: state } });
 
-    const html = renderToStaticMarkup(React.createElement(ComposerArea));
+    const html = renderToStaticMarkup(React.createElement(ComposerArea, { season: "spring" }));
 
+    expect(html).not.toContain("data-composer-season");
     expect(html).not.toContain("awaiting-shell");
     expect(mockComposerInputProps[0].disabled).toBe(true);
     expect(mockComposerActionsProps[0].interactionDisabled).toBe(true);
@@ -542,8 +555,9 @@ describe("ComposerArea", () => {
       },
     });
 
-    const html = renderToStaticMarkup(React.createElement(ComposerArea));
+    const html = renderToStaticMarkup(React.createElement(ComposerArea, { season: "summer" }));
 
+    expect(html).not.toContain("data-composer-season");
     expect(html).toContain("approval");
     expect(mockUseRuntimeAccessLevel).toHaveBeenCalledWith(
       expect.objectContaining({
