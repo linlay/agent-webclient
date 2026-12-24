@@ -7,7 +7,7 @@ import type {
   ImportConnectorArchiveRequest, ImportConnectorArchiveResponse, ImportConnectorMCPRequest,
   ConnectorSkillListResponse, ConnectorSkillDetail,
   ConnectorAuthSession, ConnectorAuthActionResult, ConnectorConnection,
-  ConnectorPreparation,
+  ConnectorPreparation, AdminConnectorCheckResponse,
   AgentConnectorsResponse, AdminAgentConnectorsResponse, SetAgentConnectorRequest, ConnectorOptionsResponse,
 } from "@/shared/data/api/dto/connectors";
 import { dataEndpoints } from "@/shared/data/api/endpoints";
@@ -151,10 +151,17 @@ export function connectConnector(id: string, signal?: AbortSignal): Promise<ApiR
   return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, id)), { method: endpoint.method, cache: "no-store", signal, retryUnauthorized: false });
 }
 
-export function checkConnectorConnection(id: string, signal?: AbortSignal, component?: string): Promise<ApiResponse<ConnectorAuthSession>> {
+export function checkConnectorConnection(id: string, signal?: AbortSignal): Promise<ApiResponse<ConnectorAuthSession>> {
   const endpoint = dataEndpoints.connectorCheck;
-  return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, { id, ...(component ? { component } : {}) })), {
+  return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, id)), {
     method: endpoint.method, cache: "no-store", signal, retryUnauthorized: false, suppressAuthRedirect: true,
+  });
+}
+
+export function checkAdminConnector(id: string, signal: AbortSignal): Promise<ApiResponse<AdminConnectorCheckResponse>> {
+  const endpoint = dataEndpoints.adminConnectorCheck;
+  return requestJson(withQuery(endpoint.path, endpointQuery(endpoint, id)), {
+    method: endpoint.method, cache: "no-store", signal, redirect: "error", retryUnauthorized: false, suppressAuthRedirect: true,
   });
 }
 

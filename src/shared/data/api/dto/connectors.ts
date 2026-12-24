@@ -55,6 +55,23 @@ export interface ConnectorListResponse {
   connectors: ConnectorSummary[];
 }
 
+export interface AdminConnectorCheck {
+  kind: "cli" | "mcp" | "native" | "view" | "package";
+  component?: string;
+  transport?: "http" | "stdio";
+  status: "passed" | "failed" | "untested";
+  code: string;
+  stage?: "connection" | "authorization" | "initialize" | "tools/list";
+  httpStatus?: number;
+  count?: number;
+}
+
+export interface AdminConnectorCheckResponse {
+  connectorId: string;
+  authMode: ConnectorAuthMode;
+  checks: AdminConnectorCheck[];
+}
+
 export type ConnectorAvailability =
   | { state: "ready" }
   | { state: "pending"; reason: "authorization_pending" | "verification_pending" | "preparing" | "syncing" }
@@ -183,7 +200,6 @@ export interface ConnectorAuthSession {
   authBrowser?: "system" | "embedded";
   message?: string;
   /** Returned by an explicit MCP authorization discovery check. */
-  discovery?: { componentId?: string; status: "passed" | "failed"; code?: string };
   /** Candidate credentials are being checked; existing active credentials may remain usable. */
   pendingVerification?: boolean;
   expiresAt?: number;

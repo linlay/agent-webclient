@@ -391,9 +391,10 @@ export const dataEndpoints = createEndpointRegistry({
   }),
   connectorConnection: defineEndpoint({ key: "connectorConnection", path: "/api/connectors/connection", method: "GET", transport: "http", payload: (id: string) => ({ id }) }),
   adminConnectorPrepare: defineEndpoint({ key: "admin.connectors.prepare", path: "/api/admin/connectors/prepare", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
+  adminConnectorCheck: defineEndpoint({ key: "admin.connectors.check", path: "/api/admin/connectors/check", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
   adminConnectorCredentials: defineEndpoint({ key: "admin.connectors.credentials", path: "/api/admin/connectors/auth", method: "PUT", transport: "http", payload: (id: string) => ({ id }) }),
   connectorConnect: defineEndpoint({ key: "connectorConnect", path: "/api/connectors/connect", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
-  connectorCheck: defineEndpoint({ key: "connectorCheck", path: "/api/connectors/check", method: "POST", transport: "http", payload: (target: { id: string; component?: string }) => target }),
+  connectorCheck: defineEndpoint({ key: "connectorCheck", path: "/api/connectors/check", method: "POST", transport: "http", payload: (id: string) => ({ id }) }),
   adminConnectorAuthStatus: defineEndpoint({
     key: "admin.connectors.auth.status",
     path: "/api/admin/connectors/auth",
