@@ -41,19 +41,20 @@ const TimelineTextSearchContext =
   createContext<TimelineTextSearchContextValue | null>(null);
 
 export interface TimelineTextSearchProviderProps {
+  enabled?: boolean;
   children?: React.ReactNode;
 }
 
 export const TimelineTextSearchProvider: React.FC<
   TimelineTextSearchProviderProps
-> = ({ children }) => {
+> = ({ children, enabled = true }) => {
   const state = useAppState();
   const nodes = useMemo<TimelineNode[]>(
     () =>
-      state.timelineOrder
+      !enabled ? [] : state.timelineOrder
         .map((id) => state.timelineNodes.get(id))
         .filter((node): node is NonNullable<typeof node> => Boolean(node)),
-    [state.timelineOrder, state.timelineNodes],
+    [enabled, state.timelineOrder, state.timelineNodes],
   );
 
   const [open, setOpen] = useState(false);
@@ -139,7 +140,7 @@ export const TimelineTextSearchProvider: React.FC<
   }, [closeSearch, open, searchableNodeIds]);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (!enabled || typeof document === "undefined") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
 
@@ -171,7 +172,7 @@ export const TimelineTextSearchProvider: React.FC<
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [closeSearch, isMac, open, openSearch]);
+  }, [closeSearch, enabled, isMac, open, openSearch]);
 
   useEffect(() => {
     return () => clearHighlights();

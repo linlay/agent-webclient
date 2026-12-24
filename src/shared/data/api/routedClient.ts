@@ -616,7 +616,7 @@ export function searchGlobal(
 export function compactChat(params: {
 	requestId: string;
 	chatId: string;
-	level?: CompactLevel;
+	level?: CompactLevel | "reset";
 }): Promise<ApiResponse<CompactChatResponse>> {
 	return routeEndpoint(dataEndpoints.compact, params, () => compactChatHttp(params)).then((response) => {
 		invalidateRouteEndpoints(dataEndpoints.chats);

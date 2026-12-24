@@ -246,6 +246,30 @@ describe("ConversationStage", () => {
     delete globalWithStorage.localStorage;
   });
 
+  it("shares the main message list with rooms without rendering a private timeline or run controls", () => {
+    const query: TimelineNode = { id: "private", kind: "message", role: "user", text: "private draft", ts: 100 };
+    useAppState.mockReturnValue({
+      ...createInitialState(), chatId: "coincident-id",
+      timelineNodes: createTimelineMap([query]), timelineOrder: [query.id],
+    });
+    const html = renderToStaticMarkup(React.createElement(ConnectedConversationStage, {
+      onFeedback: mockOnFeedback, deriveChatAction: mockDeriveChatAction, surfaceMode: "main",
+      mainChat: { mode: "work", kind: "group", group: {
+        key: "alice-room", room: { chatId: "coincident-id", title: "Project", ownerId: "alice", unread: false },
+        user: "alice", canMention: true, members: [], loaded: true, failed: false, older: false,
+        loadingOlder: false, firstIndex: 100, close: jest.fn(), onExit: jest.fn(),
+        earlier: jest.fn(), followOutput: () => false, onBottomChange: jest.fn(),
+        posts: [{ id: 5, requestId: "msg", senderName: "Bob", senderId: "user2", message: "shared message", updatedAt: 100 }],
+      } },
+    }));
+    expect(html).toContain('id="messages"');
+    expect(html).toContain('class="conversation-stage-item"');
+    expect(html).toContain("shared message");
+    expect(html).toContain("Bob");
+    expect(html).not.toContain("private draft");
+    expect(mockQueryActionMenus).toHaveLength(0);
+  });
+
   it("enables query anchors only when the scroll area is wide enough", () => {
     expect(shouldEnableQueryAnchors(959)).toBe(false);
     expect(shouldEnableQueryAnchors(960)).toBe(true);

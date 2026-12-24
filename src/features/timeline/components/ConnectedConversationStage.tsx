@@ -1,3 +1,4 @@
+import type { MainChat } from "@/features/chats/hooks/useMainChat";
 import { useConversationFileDropTarget } from "@/shared/ui/ConversationFileDrop";
 import { AgentIcon } from "@/shared/icons/agent";
 import { isDesktopAppMode } from "@/shared/utils/routing";
@@ -497,6 +498,7 @@ function ConversationTransitionOverlay({
 }
 
 interface ConversationStageProps {
+  mainChat?: MainChat;
   surfaceMode: ConversationSurfaceMode;
   deriveChatAction: {
     isDisabled: (runId: string) => boolean;
@@ -514,7 +516,22 @@ interface ConversationStageProps {
   onResendInNewChat?: (message: string, snapshot?: import("../lib/queryResend").QueryResendSnapshot) => void;
 }
 
-export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
+export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({ mainChat, ...props }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const fileDrop = useConversationFileDropTarget();
+  const group = mainChat?.group;
+  return (
+    <div className={CONVERSATION_STAGE_CLASS_NAME} ref={containerRef} {...(group ? {} : fileDrop.handlers)}>
+      {group ? <ConversationStage group={group} /> : <ChatTimeline {...props} mainChat={mainChat} containerRef={containerRef} />}
+    </div>
+  );
+};
+
+// Private Run subscriptions, tool actions and scroll bookmarks have no public
+// group counterpart. Keep them scoped to the personal source of the same stage.
+const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefObject<HTMLDivElement> }> = ({
+  containerRef,
+  mainChat,
   surfaceMode,
   deriveChatAction,
   onFeedback,
@@ -524,7 +541,6 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
   onResendInNewChat,
 }) => {
   const { t } = useI18n();
-  const fileDrop = useConversationFileDropTarget();
   const message = useAppMessage();
   const state = useAppState();
   useViewPreviewPublisher(isDesktopAppMode() || surfaceMode === "main" ? state.chatId : "", state.timelineNodes);
@@ -533,7 +549,6 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
   const openTarget = useOpenTarget();
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const statusTimerRef = useRef<Map<string, number>>(new Map());
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({});
@@ -628,7 +643,7 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
     [currentWorker, state.agents, state.workerRows],
   );
   const canSwitchEmptyAgent =
-    currentWorker?.type === "agent" &&
+    mainChat?.mode !== "work" && currentWorker?.type === "agent" &&
     timelineAgentOptions.some(
       (option) => option.key !== currentWorker.sourceId,
     );
@@ -1970,7 +1985,8 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
     };
   }, []);
 
-  useIsomorphicLayoutEffect(() => {
+  // The shared stage owns this ref and attaches it after child layout effects.
+  useEffect(() => {
     const parent = containerRef.current?.parentElement;
     if (!(parent instanceof HTMLElement)) {
       setQueryAnchorRailHost(null);
@@ -2321,15 +2337,13 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
 
   return (
     <TimelineInteractionProvider value={interaction}>
-    <div className={CONVERSATION_STAGE_CLASS_NAME} ref={containerRef}
-      onClickCapture={handleStageClickCapture}
-      {...fileDrop.handlers}>
       {isChatWatermarkEnabled() && shouldRenderConversationWatermark(surfaceMode, readOnly, Boolean(state.chatId))
         ? <ConversationWatermark />
         : null}
       <div
         className="tw:absolute tw:inset-0 tw:flex tw:flex-col"
         data-conversation-content="timeline"
+        onClickCapture={handleStageClickCapture}
         aria-hidden={presentation.blocked || undefined}
         {...(presentation.blocked ? { inert: "" } : {})}
         style={{ visibility: presentation.blocked ? "hidden" : undefined, zIndex: 1 }}
@@ -2415,7 +2429,6 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({
           }}
         />
       ) : null}
-    </div>
     </TimelineInteractionProvider>
   );
 };

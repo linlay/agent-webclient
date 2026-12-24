@@ -1142,7 +1142,7 @@ export function refreshCurrentChatAfterWsReconnect(state: AppState): void {
 		return;
 	}
 	window.dispatchEvent(new CustomEvent("agent:load-chat", {
-		detail: { chatId },
+		detail: { chatId, backgroundRefresh: true },
 	}));
 }
 

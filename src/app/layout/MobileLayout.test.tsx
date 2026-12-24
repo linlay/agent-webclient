@@ -195,6 +195,7 @@ function OverlayDriver() {
 }
 
 /** 复刻 MobileShell 的 conversationSearch：只在 /mobile 上跟随地址栏更新。 */
+let currentRoom: import("@/features/chats/hooks/useGroupChat").ActiveGroup | undefined;
 function Harness() {
   const location = useLocation();
   const conversationSearch = React.useRef(
@@ -210,7 +211,8 @@ function Harness() {
       React.createElement(OverlayDriver),
       React.createElement(
         MobileLayout,
-        { conversationSearch: conversationSearch.current, overlays: null },
+        { conversationSearch: conversationSearch.current, overlays: null,
+          mainChat: currentRoom ? { mode: "work", kind: "group", group: currentRoom } : { mode: "chat" } },
         React.createElement("div", null, "conversation"),
       ),
     ),
@@ -375,4 +377,17 @@ it("stays quiet when a quick action panel leads to another conversation", async 
     button("[data-close-command]").click();
   });
   expect(navigationOpen()).toBe(false);
+});
+
+it("keeps the mobile chat shell and drops a stale personal target when entering a group", async () => {
+  currentRoom = { key: "room" } as NonNullable<typeof currentRoom>;
+  try {
+    await render("/mobile?lang=en-US&chatId=personal&composerDraft=private");
+    expect(router.state.location.search).toBe("?lang=en-US");
+    expect(container.querySelector('[data-main-chat-mode="work"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("right-sidebar");
+    expect(button("[data-open-nav]")).toBeDefined();
+  } finally {
+    currentRoom = undefined;
+  }
 });

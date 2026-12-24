@@ -101,11 +101,9 @@ import { mergeSelectedTextFragments, mergeSelectionItems, selectedTextFragmentFr
 
 import { FileDropOverlay, useFileDropTarget, useConversationFileDropReceiver, useFileDropSurfaceHost } from "@/shared/ui/ConversationFileDrop";
 import { useAgentAvailability } from "@/features/composer/hooks/useAgentAvailability";
-import {
-  COMPOSER_AREA_CLASS, COMPOSER_AREA_FRONTEND_CLASS, COMPOSER_LAYOUT_CLASS,
-  COMPOSER_STACK_CLASS, COMPOSER_PILL_CLASS,
-} from "./composerClasses";
-
+import type { ActiveGroup } from "@/features/chats/hooks/useGroupChat";
+import { GroupComposer } from "./GroupComposer";
+import { ComposerFrame } from "./ComposerFrame";
 
 interface ComposerAreaProps {
   enableNewChatContext?: boolean;
@@ -114,14 +112,17 @@ interface ComposerAreaProps {
   showWonders?: boolean;
 }
 
-const COMPOSER_PILL_FRONTEND_CLASS = "tw:hidden";
-const COMPOSER_PILL_VOICE_CLASS =
-  "tw:!border-[color-mix(in_srgb,var(--accent-electric)_16%,var(--line-soft))] tw:!bg-[radial-gradient(circle_at_0%_0%,rgba(94,165,255,0.1),transparent_32%),radial-gradient(circle_at_100%_100%,rgba(13,191,143,0.08),transparent_36%),color-mix(in_srgb,var(--bg-elev-2)_97%,transparent)] tw:!py-1.5 tw:!pr-1.5 tw:!pl-3";
 const VOICE_HINT_CLASS =
   "voice-hint tw:mt-1 tw:px-2 tw:py-0 tw:text-[10px] tw:text-ink-muted";
 const EMPTY_AGENT_SKILLS: readonly AgentSkill[] = [];
 
-export const ComposerArea: React.FC<ComposerAreaProps> = ({
+// Only one input controller may receive shortcuts or submit the current draft.
+export const ComposerArea: React.FC<ComposerAreaProps & { group?: ActiveGroup }> = ({ group, ...props }) => {
+  if (group) return group.composer ? <GroupComposer key={group.key} {...group.composer} /> : null;
+  return <ChatComposer {...props} />;
+};
+
+const ChatComposer: React.FC<ComposerAreaProps> = ({
   enableNewChatContext = false,
   emptyInputMinRows = 5,
   inputMaxRows = 10,
@@ -1135,33 +1136,37 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
           onAddPhoto={(file) => stageFiles([file])}
         />
       )}
-      <div
-        ref={composerRef}
-        className={`${COMPOSER_AREA_CLASS} ${isFrontendActive ? COMPOSER_AREA_FRONTEND_CLASS : ""}`}
-      >
-        <input
-          ref={fileInputRef}
-          className="composer-file-input"
-          type="file"
-          multiple
-          tabIndex={-1}
-          hidden
-          onChange={handleFileSelection}
-        />
-        {!literalDraft && state.mentionOpen && <MentionSuggest />}
-        {shouldShowSteerBar && (
-          <SteerBar
-            pendingSteers={
-              state.pendingSteers[String(state.chatId || "")] || []
-            }
-            mainChatRunning={isMainChatRunning}
-            onSubmit={(steerId) => void handleSteer(steerId)}
-            onCancel={handleCancelSteer}
+      <ComposerFrame
+        areaRef={composerRef}
+        stackRef={composerStackRef}
+        pillRef={composerPillRef}
+        isFrontendActive={isFrontendActive}
+        isVoiceMode={isVoiceMode}
+        fileDropActive={fileDropHighlight}
+        pillHandlers={fileDrop.handlers}
+        beforeLayout={<>
+          <input
+            ref={fileInputRef}
+            className="composer-file-input"
+            type="file"
+            multiple
+            tabIndex={-1}
+            hidden
+            onChange={handleFileSelection}
           />
-        )}
-        <div
-          className={`${COMPOSER_LAYOUT_CLASS} ${isFrontendActive ? COMPOSER_AREA_FRONTEND_CLASS : ""}`}
-        >
+          {!literalDraft && state.mentionOpen && <MentionSuggest />}
+          {shouldShowSteerBar && (
+            <SteerBar
+              pendingSteers={
+                state.pendingSteers[String(state.chatId || "")] || []
+              }
+              mainChatRunning={isMainChatRunning}
+              onSubmit={(steerId) => void handleSteer(steerId)}
+              onCancel={handleCancelSteer}
+            />
+          )}
+        </>}
+        wrapStack={stack => (
           <ComposerPopover
             getPopupContainer={() => document.body}
             width={slashPopoverWidth}
@@ -1191,201 +1196,194 @@ export const ComposerArea: React.FC<ComposerAreaProps> = ({
               },
             ]}
           >
-            <div ref={composerStackRef} className={COMPOSER_STACK_CLASS}>
-              {enableNewChatContext && isBlankConversation && !conversationBlocking && !isFrontendActive && (
-                <ComposerContextBar
-                  agents={state.agents}
-                  currentAgent={state.currentAgent}
-                  workerRows={state.workerRows}
-                  currentAgentKey={currentAgentKey}
-                  currentWorkerName={currentWorker?.displayName}
-                  isCoder={currentWorkerMode === "CODER"}
-                  isKbase={currentWorkerMode === "KBASE"}
-                  disabled={chatTransitionBlocking || isVoiceMode}
-                  onSelectAgent={(agentKey) => {
-                    window.dispatchEvent(new CustomEvent("agent:start-new-conversation", {
-                      detail: {
-                        agentKey,
-                        preserveWorkerContext: true,
-                        focusComposerOnComplete: true,
-                      },
-                    }));
-                  }}
-                />
-              )}
-              <div
-                ref={composerPillRef}
-                className={`${COMPOSER_PILL_CLASS} ${isFrontendActive ? COMPOSER_PILL_FRONTEND_CLASS : ""} ${isVoiceMode ? COMPOSER_PILL_VOICE_CLASS : ""}`}
-                data-file-drag-active={fileDropHighlight ? "true" : undefined}
-                {...fileDrop.handlers}
-              >
-                {!fileDropSurfaceHost && fileDropHint}
-                <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
-                  restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
-                  discard={requestId => dispatch({ type: "DISCARD_FAILED_SUBMISSION", requestId })} />
-                {nativeShare.busy ? <div role="status" aria-live="polite" className="tw:px-2 tw:text-xs tw:text-ink-muted">
-                  {t("nativeShare.receiving")}
-                </div> : null}
-                {nativeShare.error ? <div role="alert" className="tw:px-2 tw:text-xs tw:text-ink-muted">
-                  {t("nativeShare.failed")}
-                  <UiButton variant="ghost" size="sm" onClick={nativeShare.retry}>{t("nativeShare.retry")}</UiButton>
-                </div> : null}
-                <SelectedTextFragmentsPill onLocate={locateSelectedTextReference}
-                  fragments={selectedFragments}
-                  variant="annotations"
-                  onRemove={removeSelectedFragment}
-                />
-                {hasInvalidSelectedSkills && <div role="alert">
-                  {skillRejection?.message || t("packageComposer.invalidSelection")} {skillRejection?.skillId || ""} {invalidSelectedSkills.map(skill => skill.label).join("、")}
-                  <AgentConfigurationLink agentKey={currentAgentKey} />
-                  <UiButton variant="ghost" size="sm" onClick={() => void skillCatalogQuery.refreshPins().then(response => { if (response) dispatch({ type: "SET_SKILL_REJECTION", rejection: null }); })}>{t("composer.skills.recheck")}</UiButton>
-                  <UiButton variant="ghost" size="sm" onClick={() => {
-                    const ids = new Set(invalidSelectedSkills.map(skill => skillIdentity(skill.id)));
-                    updateSkillReferences(current => current.filter(skill => !ids.has(skillIdentity(skill.id))));
-                  }}>{t("packageComposer.removeUnavailable")}</UiButton>
-                </div>}
-
-                <ComposerInput
-                  isVoiceMode={isVoiceMode}
-                  isFrontendActive={isFrontendActive}
-                  disabled={inputDisabled}
-                  isTimelineEmpty={isTimelineEmpty}
-                  inputValue={inputValue}
-                  draftScopeKey={state.chatId}
-                  renderAttachments={(pastedTexts, pastedTextCount) => (
-                    <ComposerAttachments
-                      attachments={[...displayedForcedSkills.map(skill => ({id:`forced:${skill.id}`,name:skill.label,type:"skill",size:0,status:"ready" as const,error:"",references:[{type:"skill",id:skill.id}]})),...visibleAttachments]}
-                      attachmentChatId={state.chatId || attachmentChatId}
-                      skills={activeAgentSkills}
-                      useUnifiedComposerAttachmentRow={visibleAttachments.length > 1 && pastedTextCount === 0}
-                      onRemoveAttachment={id => { if (!id.startsWith("forced:")) handleRemoveAttachment(id); }}
-                    >
-                      {pastedTexts}
-                    </ComposerAttachments>
-                  )}
-                  placeholder={sampledIntroduction}
-                  currentWorkerName={
-                    state.voiceChat.currentAgentName ||
-                    currentWorker?.displayName ||
-                    ""
-                  }
-                  voiceStatus={state.voiceChat.status}
-                  voiceError={state.voiceChat.error}
-                  partialUserText={state.voiceChat.partialUserText}
-                  partialAssistantText={state.voiceChat.partialAssistantText}
-                  emptyInputMinRows={emptyInputMinRows}
-                  inputMaxRows={inputMaxRows}
-                  onInputChange={(next) => {
-                    inputHistory.reset(state.chatId);
-                    dispatch({ type: "SET_COMPOSER_DRAFT", draft: next });
-                    setInputValue(next);
-                    setSlashDismissed(false);
-                    if (
-                      literalDraft ||
-                      slashItems.length > 0 ||
-                      next.startsWith("/") ||
-                      next.startsWith("#")
-                    ) {
-                      closeMention();
-                    }
-                    if (!literalDraft && !next.startsWith("/") && !next.startsWith("#")) {
-                      updateMentionSuggestions(next);
-                    }
-                  }}
-                  onKeyDown={handleKeyDown}
-                  onPaste={handleFilePaste}
-                  onCompositionStart={() => {
-                    isComposingRef.current = true;
-                  }}
-                  onCompositionEnd={() => {
-                    isComposingRef.current = false;
-                  }}
-                  textareaRef={textareaRef}
-                  holdToSpeak={holdToSpeak}
-                  onHoldSpeakStart={handleHoldSpeakStart}
-                  onHoldSpeakEnd={handleHoldSpeakEnd}
-                />
-                <ComposerActions
-                  renderSettings={isExternalEngine ? (compact, disabled) => (
-                    <EngineSessionControls
-                      session={engineSession}
-                      engineId={engineId}
-                      running={isMainChatRunning}
-                      themeMode={state.themeMode}
-                      compact={compact}
-                      disabled={disabled}
-                    />
-                  ) : undefined}
-                  interactionConfig={interactionConfig}
-                  accessLevel={accessLevel}
-                  defaultAccessLevel={defaultAccessLevel}
-                  accessPending={accessPending}
-                  accessDisabled={(isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun) && (!activeRunId || !activeRunOwner || !state.chatId)}
-                  isFrontendActive={isFrontendActive}
-                  isVoiceMode={isVoiceMode}
-                  isStreaming={isMainChatRunning}
-                  interactionDisabled={chatTransitionBlocking}
-                  interruptDisabled={conversationBlocking || isFrontendActive}
-                  statusNotice={agentExecutionBlocked ? (
-                    <span role="status" className="tw:flex tw:items-center tw:gap-2 tw:text-xs tw:text-text-sub">
-                      {agentAvailability.status === "unavailable" ? (
-                        <AgentConfigurationLink key={currentAgentKey} agentKey={currentAgentKey} />
-                      ) : <span>{t(`composer.agent.${agentAvailability.status}`)}</span>}
-                      {agentAvailability.status !== "checking" && agentAvailability.status !== "unavailable" && (
-                        <UiButton variant="ghost" size="sm" onClick={agentAvailability.retry}>
-                          {t("agentRoute.error.retry")}
-                        </UiButton>
-                      )}
-                    </span>
-                  ) : undefined}
-                  canCaptureDesktopScreenshot={canCaptureDesktopScreenshot}
-                  isCapturingDesktopScreenshot={isCapturingDesktopScreenshot}
-                  modelOverride={modelOverride}
-                  planningMode={state.planningMode}
-                  canUsePlanningMode={planningModeAvailable}
-                  editingMode={editingMode}
-                  canUseEditingMode={editingModeAvailable}
-                  currentChatId={state.chatId}
-                  dictationEnabled={dictationEnabled}
-                  hasUploadingAttachments={hasUploadingAttachments}
-                  speechListening={speechListening}
-                  speechSupported={speechSupported}
-                  speechState={speechState}
-                  readSpeechBands={readSpeechBands}
-                  sendDisabled={sendDisabled}
-                  onAccessLevelChange={handleAccessLevelChange}
-                  onControlParamsChange={setControlParams}
-                  onModelOverrideChange={setModelOverride}
-                  onTogglePlanningMode={togglePlanningMode}
-                  onEditingModeChange={handleEditingModeChange}
-                  onAddReference={addContextReference}
-                  onOpenCamera={canTakePhoto ? () => setOpenCameraScope(cameraScope) : undefined}
-                  currentAgentKey={currentAgentKey}
-                  isMainChatRunning={isMainChatRunning}
-                  referenceSelectionDisabled={referenceSelectionDisabled}
-                  kbaseCatalog={kbaseMenuAvailable ? kbaseCatalog : undefined} selectedKbases={kbaseSelection} onSelectKbases={updateKbaseReferences}
-                  selectedSkillIds={effectiveSkills.map((skill) => skill.id)}
-                  onSelectSkill={handleSelectMenuSkill}
-                  onSelectSkills={handleSelectPackageSkills}
-                  lockedSkillIds={forcedSkills.map(skill => skill.id)}
-                />
-                {showSpeechHint && (
-                  <div className={VOICE_HINT_CLASS}>{speechStatus}</div>
-                )}
-              </div>
-              {showWonders &&
-                isBlankConversation &&
-                sampledWonders.length > 0 && (
-                  <ComposerWonders
-                    sampledWonders={sampledWonders}
-                    allWonders={currentAgentWonders}
-                    onReshuffle={reshuffleWonders}
-                  />
-                )}
-            </div>
+            {stack}
           </ComposerPopover>
-        </div>
-      </div>
+        )}
+        beforePill={enableNewChatContext && isBlankConversation && !conversationBlocking && !isFrontendActive && (
+            <ComposerContextBar
+              agents={state.agents}
+              currentAgent={state.currentAgent}
+              workerRows={state.workerRows}
+              currentAgentKey={currentAgentKey}
+              currentWorkerName={currentWorker?.displayName}
+              isCoder={currentWorkerMode === "CODER"}
+              isKbase={currentWorkerMode === "KBASE"}
+              disabled={chatTransitionBlocking || isVoiceMode}
+              onSelectAgent={(agentKey) => {
+                window.dispatchEvent(new CustomEvent("agent:start-new-conversation", {
+                  detail: {
+                    agentKey,
+                    preserveWorkerContext: true,
+                    focusComposerOnComplete: true,
+                  },
+                }));
+              }}
+            />
+          )}
+        afterPill={showWonders &&
+          isBlankConversation &&
+          sampledWonders.length > 0 && (
+            <ComposerWonders
+              sampledWonders={sampledWonders}
+              allWonders={currentAgentWonders}
+              onReshuffle={reshuffleWonders}
+            />
+          )}
+      >
+        {!fileDropSurfaceHost && fileDropHint}
+        <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
+          restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
+          discard={requestId => dispatch({ type: "DISCARD_FAILED_SUBMISSION", requestId })} />
+        {nativeShare.busy ? <div role="status" aria-live="polite" className="tw:px-2 tw:text-xs tw:text-ink-muted">
+          {t("nativeShare.receiving")}
+        </div> : null}
+        {nativeShare.error ? <div role="alert" className="tw:px-2 tw:text-xs tw:text-ink-muted">
+          {t("nativeShare.failed")}
+          <UiButton variant="ghost" size="sm" onClick={nativeShare.retry}>{t("nativeShare.retry")}</UiButton>
+        </div> : null}
+        <SelectedTextFragmentsPill onLocate={locateSelectedTextReference}
+          fragments={selectedFragments}
+          variant="annotations"
+          onRemove={removeSelectedFragment}
+        />
+        {hasInvalidSelectedSkills && <div role="alert">
+          {skillRejection?.message || t("packageComposer.invalidSelection")} {skillRejection?.skillId || ""} {invalidSelectedSkills.map(skill => skill.label).join("、")}
+          <AgentConfigurationLink agentKey={currentAgentKey} />
+          <UiButton variant="ghost" size="sm" onClick={() => void skillCatalogQuery.refreshPins().then(response => { if (response) dispatch({ type: "SET_SKILL_REJECTION", rejection: null }); })}>{t("composer.skills.recheck")}</UiButton>
+          <UiButton variant="ghost" size="sm" onClick={() => {
+            const ids = new Set(invalidSelectedSkills.map(skill => skillIdentity(skill.id)));
+            updateSkillReferences(current => current.filter(skill => !ids.has(skillIdentity(skill.id))));
+          }}>{t("packageComposer.removeUnavailable")}</UiButton>
+        </div>}
+
+        <ComposerInput
+          isVoiceMode={isVoiceMode}
+          isFrontendActive={isFrontendActive}
+          disabled={inputDisabled}
+          isTimelineEmpty={isTimelineEmpty}
+          inputValue={inputValue}
+          draftScopeKey={state.chatId}
+          renderAttachments={(pastedTexts, pastedTextCount) => (
+            <ComposerAttachments
+              attachments={[...displayedForcedSkills.map(skill => ({id:`forced:${skill.id}`,name:skill.label,type:"skill",size:0,status:"ready" as const,error:"",references:[{type:"skill",id:skill.id}]})),...visibleAttachments]}
+              attachmentChatId={state.chatId || attachmentChatId}
+              skills={activeAgentSkills}
+              useUnifiedComposerAttachmentRow={visibleAttachments.length > 1 && pastedTextCount === 0}
+              onRemoveAttachment={id => { if (!id.startsWith("forced:")) handleRemoveAttachment(id); }}
+            >
+              {pastedTexts}
+            </ComposerAttachments>
+          )}
+          placeholder={sampledIntroduction}
+          currentWorkerName={
+            state.voiceChat.currentAgentName ||
+            currentWorker?.displayName ||
+            ""
+          }
+          voiceStatus={state.voiceChat.status}
+          voiceError={state.voiceChat.error}
+          partialUserText={state.voiceChat.partialUserText}
+          partialAssistantText={state.voiceChat.partialAssistantText}
+          emptyInputMinRows={emptyInputMinRows}
+          inputMaxRows={inputMaxRows}
+          onInputChange={(next) => {
+            inputHistory.reset(state.chatId);
+            dispatch({ type: "SET_COMPOSER_DRAFT", draft: next });
+            setInputValue(next);
+            setSlashDismissed(false);
+            if (
+              literalDraft ||
+              slashItems.length > 0 ||
+              next.startsWith("/") ||
+              next.startsWith("#")
+            ) {
+              closeMention();
+            }
+            if (!literalDraft && !next.startsWith("/") && !next.startsWith("#")) {
+              updateMentionSuggestions(next);
+            }
+          }}
+          onKeyDown={handleKeyDown}
+          onPaste={handleFilePaste}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            isComposingRef.current = false;
+          }}
+          textareaRef={textareaRef}
+          holdToSpeak={holdToSpeak}
+          onHoldSpeakStart={handleHoldSpeakStart}
+          onHoldSpeakEnd={handleHoldSpeakEnd}
+        />
+        <ComposerActions
+          renderSettings={isExternalEngine ? (compact, disabled) => (
+            <EngineSessionControls
+              session={engineSession}
+              engineId={engineId}
+              running={isMainChatRunning}
+              themeMode={state.themeMode}
+              compact={compact}
+              disabled={disabled}
+            />
+          ) : undefined}
+          interactionConfig={interactionConfig}
+          accessLevel={accessLevel}
+          defaultAccessLevel={defaultAccessLevel}
+          accessPending={accessPending}
+          accessDisabled={(isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun) && (!activeRunId || !activeRunOwner || !state.chatId)}
+          isFrontendActive={isFrontendActive}
+          isVoiceMode={isVoiceMode}
+          isStreaming={isMainChatRunning}
+          interactionDisabled={chatTransitionBlocking}
+          interruptDisabled={conversationBlocking || isFrontendActive}
+          statusNotice={agentExecutionBlocked ? (
+            <span role="status" className="tw:flex tw:items-center tw:gap-2 tw:text-xs tw:text-text-sub">
+              {agentAvailability.status === "unavailable" ? (
+                <AgentConfigurationLink key={currentAgentKey} agentKey={currentAgentKey} />
+              ) : <span>{t(`composer.agent.${agentAvailability.status}`)}</span>}
+              {agentAvailability.status !== "checking" && agentAvailability.status !== "unavailable" && (
+                <UiButton variant="ghost" size="sm" onClick={agentAvailability.retry}>
+                  {t("agentRoute.error.retry")}
+                </UiButton>
+              )}
+            </span>
+          ) : undefined}
+          canCaptureDesktopScreenshot={canCaptureDesktopScreenshot}
+          isCapturingDesktopScreenshot={isCapturingDesktopScreenshot}
+          modelOverride={modelOverride}
+          planningMode={state.planningMode}
+          canUsePlanningMode={planningModeAvailable}
+          editingMode={editingMode}
+          canUseEditingMode={editingModeAvailable}
+          currentChatId={state.chatId}
+          dictationEnabled={dictationEnabled}
+          hasUploadingAttachments={hasUploadingAttachments}
+          speechListening={speechListening}
+          speechSupported={speechSupported}
+          speechState={speechState}
+          readSpeechBands={readSpeechBands}
+          sendDisabled={sendDisabled}
+          onAccessLevelChange={handleAccessLevelChange}
+          onControlParamsChange={setControlParams}
+          onModelOverrideChange={setModelOverride}
+          onTogglePlanningMode={togglePlanningMode}
+          onEditingModeChange={handleEditingModeChange}
+          onAddReference={addContextReference}
+          onOpenCamera={canTakePhoto ? () => setOpenCameraScope(cameraScope) : undefined}
+          currentAgentKey={currentAgentKey}
+          isMainChatRunning={isMainChatRunning}
+          referenceSelectionDisabled={referenceSelectionDisabled}
+          kbaseCatalog={kbaseMenuAvailable ? kbaseCatalog : undefined} selectedKbases={kbaseSelection} onSelectKbases={updateKbaseReferences}
+          selectedSkillIds={effectiveSkills.map((skill) => skill.id)}
+          onSelectSkill={handleSelectMenuSkill}
+          onSelectSkills={handleSelectPackageSkills}
+          lockedSkillIds={forcedSkills.map(skill => skill.id)}
+        />
+        {showSpeechHint && (
+          <div className={VOICE_HINT_CLASS}>{speechStatus}</div>
+        )}
+      </ComposerFrame>
       {fileDropSurfaceHost && fileDropHint && createPortal(fileDropHint, fileDropSurfaceHost)}
     </ComposerProvider>
   );

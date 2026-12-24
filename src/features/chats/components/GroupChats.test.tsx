@@ -9,24 +9,33 @@ import { I18nProvider } from "@/shared/i18n";
 import { groupChats } from "@/shared/data/api/requests/groupChats";
 import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { usePushSignal } from "@/features/transport/hooks/useRefreshSignals";
-import { GroupChatProvider, GroupChats } from "./GroupChats";
-import { useActiveGroup } from "./GroupChatContext";
-import { GroupConversation } from "./GroupConversation";
+import { WorkNavigation } from "@/features/workers/components/WorkNavigation";
+import { createInitialState } from "@/app/state/state";
+import { GroupChatProvider } from "./GroupChats";
+import { useMainChat } from "../hooks/useMainChat";
+import { GroupActions } from "./GroupActions";
 import { GroupComposer } from "@/features/composer/components/GroupComposer";
 
+const mockState = createInitialState();
+jest.mock("@/app/state/AppContext", () => ({ useAppState: () => mockState, useAppContext: () => ({ state: mockState, stateRef: { current: mockState }, dispatch: jest.fn() }) }));
+
 function Main() {
-  const room = useActiveGroup();
-  return room
-    ? <GroupConversation key={room.chatId} room={room} renderComposer={props => <GroupComposer {...props} />} />
-    : <div>Personal chat</div>;
+  const { mode, group } = useMainChat();
+  if (!group) return <div data-mode={mode}>Personal chat</div>;
+  return <>
+    <div data-mode={mode}>
+      <GroupActions key={group.key} group={group} />
+    </div>
+    {group.composer && <GroupComposer key={group.key} {...group.composer} />}
+  </>;
 }
 function Shell() {
   return <I18nProvider locale="en-US" persistLocale={false}>
-    <GroupChatProvider><GroupChats /><Main /></GroupChatProvider>
+    <GroupChatProvider><WorkNavigation onStartPrimary={jest.fn()} onSelectChat={jest.fn()} getChatLoading={() => false} /><Main /></GroupChatProvider>
   </I18nProvider>;
 }
 
-jest.mock("@/shared/config/backendMode", () => ({ isGatewayBackendMode: jest.fn() }));
+jest.mock("@/shared/config/backendMode", () => ({ getBackendMode: () => "platform", isGatewayBackendMode: jest.fn() }));
 jest.mock("@/shared/data/auth/gatewaySession", () => ({
   getGatewaySession: () => isGatewayBackendMode() ? { user: { subject: "alice" }, features: { groupChats: true, groupMentions: true } } : undefined,
 }));
@@ -68,7 +77,9 @@ it.each([false, true])("enrolls a local agent and mentions the member (gateway m
     await act(async () => root.render(<Shell />));
     expect(groupChats.session).toHaveBeenCalledTimes(gateway ? 0 : 1);
     expect(host.textContent).toContain("Personal chat");
+    expect(host.querySelector("[data-mode]")?.getAttribute("data-mode")).toBe("chat");
     await click("Project");
+    expect(host.querySelector("[data-mode]")?.getAttribute("data-mode")).toBe("work");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(host.textContent).not.toContain("Personal chat");
     await click("Members");
@@ -108,12 +119,12 @@ it("shows an offline entry without fetching rooms and restores groups when Link 
     await act(async () => root.render(<Shell />));
     expect(host.textContent).toContain("Group chats");
     expect(host.textContent).toContain("Offline");
-    await act(async () => host.querySelector("button")!.click());
+    await act(async () => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes("Offline"))!.click());
     expect(host.querySelector('[role="status"]')?.textContent).toContain("sign-in credentials");
     expect(groupChats.list).not.toHaveBeenCalled();
     const change = jest.mocked(usePushSignal).mock.calls.find(([type]) => type === "group.session")![1];
     await act(async () => { change({frame: "push", type: "group.session", data: {}}); });
-    expect(host.textContent).toContain("Group chats");
+    expect(host.textContent).toContain("Work");
     expect(host.textContent).not.toContain("Offline");
     expect(host.querySelector('[role="status"]')).toBeNull();
     expect(groupChats.list).toHaveBeenCalled();
@@ -143,7 +154,7 @@ it("keeps mentions and text scoped to the room and sends only an explicitly sele
   (groupChats.history as jest.Mock).mockResolvedValue({ data: { messages: [], more: false, members } });
   const input = () => host.querySelector<HTMLTextAreaElement>("#message-input")!;
   async function click(label: string) {
-    const button = [...host.querySelectorAll("button")].find(b => b.textContent === label || b.getAttribute("aria-label") === label);
+    const button = [...host.querySelectorAll("button")].find(b => b.textContent === label || b.getAttribute("aria-label") === label || b.getAttribute("aria-label")?.startsWith(label + ","));
     expect(button).toBeDefined();
     await act(async () => { button!.click(); });
   }
@@ -161,6 +172,10 @@ it("keeps mentions and text scoped to the room and sends only an explicitly sele
   try {
     await act(async () => root.render(<Shell />));
     await click("Design");
+    for (const detail of [{ chatId: "behind", backgroundRefresh: true }, { chatId: "behind", forceReload: true, focusComposerOnComplete: false }]) {
+      await act(async () => { window.dispatchEvent(new CustomEvent("agent:load-chat", { detail })); });
+      expect(host.textContent).not.toContain("Personal chat");
+    }
     await edit("before @bo after", 10);
     await key("Enter");
     expect(input().value).toBe("before  after");
@@ -172,9 +187,9 @@ it("keeps mentions and text scoped to the room and sends only an explicitly sele
     expect(document.querySelector('[role="option"]')).toBeNull();
     await key("Escape");
     await edit("release");
-    await click("Group chats");
+    await click("Work");
     expect(input().value).toBe("release");
-    await click("Group chats");
+    await click("Work");
     await click("Launch");
     expect(input().value).toBe("");
     await edit("separate draft");

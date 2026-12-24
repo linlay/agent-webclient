@@ -583,6 +583,21 @@ describe("AgentChatShell", () => {
     expect(useAppRuntimes).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["BOT", "work"], ["GENERAL", "chat"], ["CODER", "chat"], ["KBASE", "chat"],
+  ])("uses the same main chat for %s with %s presentation", (mode, expected) => {
+    const agent = { key: "selected", name: "Selected", mode };
+    useAppState.mockReturnValue({
+      ...createInitialState(), agents: [agent], workerSelectionKey: "agent:selected",
+      currentAgent: { key: "previous", mode: mode === "BOT" ? "GENERAL" : "BOT" },
+    });
+    const html = renderToStaticMarkup(React.createElement(AppShell));
+    expect(html).toContain(`data-main-chat-mode="${expected}"`);
+    for (const region of ["top-nav", "conversation-stage", "bottom-dock"]) {
+      expect(html.split(`class="${region}"`)).toHaveLength(2);
+    }
+  });
+
   it("injects the same conversation action into the main shell stage", () => {
     const html = renderToStaticMarkup(React.createElement(AppShell));
     expect(html).toContain("conversation-stage");

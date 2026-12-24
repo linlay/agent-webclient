@@ -1887,8 +1887,9 @@ describe("LeftSidebar", () => {
     mockState(state);
     const html = renderSidebar();
     expect(html).toContain("GENERAL primary summary");
-    expect(html.indexOf("Pinned before bots")).toBeLessThan(html.indexOf('aria-label="机器人"'));
-    expect(html).toContain(">机器人<");
+    expect(html.indexOf("Pinned before bots")).toBeLessThan(html.indexOf('aria-label="工作"'));
+    expect(html).toContain(">工作<");
+    expect(html).not.toContain(">机器人<");
     expect(html).not.toContain(">主要对话<");
     expect(html).not.toContain("Latest reply 6");
     expect(html).toContain("Coder history");

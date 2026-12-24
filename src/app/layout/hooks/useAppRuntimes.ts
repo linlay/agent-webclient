@@ -14,6 +14,7 @@ export interface UseAppRuntimesOptions {
   initialWorkerRefreshEnabled?: boolean;
   targetChatId?: string;
   routeReady?: boolean;
+  personalChatVisible?: boolean;
 }
 
 export function useAppRuntimes(
@@ -31,7 +32,7 @@ export function useAppRuntimes(
     selectWorkerConversation,
     initialRefreshEnabled: options.initialWorkerRefreshEnabled,
   });
-  useChatReadSync();
+  useChatReadSync(options.personalChatVisible);
   useMessageActions({ onAgentEvent: handleEvent });
   useVoiceChatRuntime();
   return {

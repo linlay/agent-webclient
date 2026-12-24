@@ -11,9 +11,8 @@ import { SkinVisual } from "@/shared/ui/SkinVisual";
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
 import type { GroupComposerProps, GroupDraft } from "@/features/chats/components/GroupChatContext";
 import { ComposerInput } from "./ComposerInput";
-import {
-  COMPOSER_AREA_CLASS, COMPOSER_LAYOUT_CLASS, COMPOSER_PILL_CLASS, COMPOSER_STACK_CLASS, SEND_BUTTON_CLASS,
-} from "./composerClasses";
+import { ComposerFrame } from "./ComposerFrame";
+import { SEND_BUTTON_CLASS } from "./composerClasses";
 import styles from "./GroupComposer.module.css";
 
 type Member = GroupHistory["members"][number];
@@ -184,62 +183,56 @@ export function GroupComposer({ roomId, user, members, drafts, canMention, onSen
   );
   const sendLabel = t(retry ? "groupChats.retry" : "groupChats.send");
   return (
-    <div className={COMPOSER_AREA_CLASS}>
-      <div className={COMPOSER_LAYOUT_CLASS}>
-        <div className={COMPOSER_STACK_CLASS}>
-          <div className={COMPOSER_PILL_CLASS}>
-            {retry && <small role="alert">{t("groupChats.sendFailure")}</small>}
-            {draft.recipients.length > 0 && (
-              <div className={styles.chips}>
-                {draft.recipients.map(id => {
-                  const member = selected.find(m => m.id === id);
-                  const name = member?.name ?? t("groupChats.removedMember");
-                  return <button type="button" key={id} disabled={sending} onClick={() => remove(id)}
-                    aria-label={t("groupChats.unselect") + " @" + name} data-agent={Boolean(member?.agentKey)}>
-                    <MaterialIcon name={member?.agentKey ? "smart_toy" : "person"} />
-                    <span>@{name}</span><MaterialIcon name="close" />
-                  </button>;
-                })}
-              </div>
-            )}
-            <div className={styles.editor}
-              onPointerDown={event => {
-                // React also bubbles pointer events from the portal containing the choices.
-                if (event.currentTarget.contains(event.target as Node)) setPicker(undefined);
-              }}
-              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPicker(undefined); }}>
-              {picker && <Popover open trigger={[]} autoAdjustOverflow={false} placement="topLeft" arrow={false} content={suggestions}>
-                <span className={styles.anchor} style={{ top: picker.top, left: picker.left }} />
-              </Popover>}
-              <ComposerInput isVoiceMode={false} isFrontendActive={false} isTimelineEmpty={false}
-                disabled={sending} inputValue={draft.text} draftScopeKey={roomId} placeholder={t("groupChats.input")}
-                currentWorkerName="" voiceStatus="idle" voiceError="" partialUserText="" partialAssistantText=""
-                textareaRef={input} onInputChange={edit} onKeyDown={keyDown} plainTextPaste
-                onPaste={() => {
-                  pasting.current = true;
-                  setPicker(undefined);
-                  requestAnimationFrame(() => { pasting.current = false; });
-                }}
-                onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
-            </div>
-            <div className={styles.actions}>
-              <UiButton type="button" variant="ghost" size="sm" iconOnly disabled={sending}
-                aria-label={t("groupChats.mention")} title={t("groupChats.mention")}
-                onMouseDown={e => e.preventDefault()} onClick={() => {
-                  const node = field();
-                  if (!node) return;
-                  node.focus();
-                  const start = node.selectionStart;
-                  setPicker({ start, end: start, filter: "", index: 0, ...caretAnchor(node, start) });
-                }}>@</UiButton>
-              <UiButton variant="primary" size="sm" iconOnly aria-label={sendLabel} title={sendLabel}
-                className={SEND_BUTTON_CLASS} disabled={sendDisabled} onClick={send}>
-                <SkinVisual slot="chat.send"><MaterialIcon name="arrow_upward" /></SkinVisual>
-              </UiButton>
-            </div>
-          </div>
+    <ComposerFrame>
+      {retry && <small role="alert">{t("groupChats.sendFailure")}</small>}
+      {draft.recipients.length > 0 && (
+        <div className={styles.chips}>
+          {draft.recipients.map(id => {
+            const member = selected.find(m => m.id === id);
+            const name = member?.name ?? t("groupChats.removedMember");
+            return <button type="button" key={id} disabled={sending} onClick={() => remove(id)}
+              aria-label={t("groupChats.unselect") + " @" + name} data-agent={Boolean(member?.agentKey)}>
+              <MaterialIcon name={member?.agentKey ? "smart_toy" : "person"} />
+              <span>@{name}</span><MaterialIcon name="close" />
+            </button>;
+          })}
         </div>
+      )}
+      <div className={styles.editor}
+        onPointerDown={event => {
+          // React also bubbles pointer events from the portal containing the choices.
+          if (event.currentTarget.contains(event.target as Node)) setPicker(undefined);
+        }}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPicker(undefined); }}>
+        {picker && <Popover open trigger={[]} autoAdjustOverflow={false} placement="topLeft" arrow={false} content={suggestions}>
+          <span className={styles.anchor} style={{ top: picker.top, left: picker.left }} />
+        </Popover>}
+        <ComposerInput isVoiceMode={false} isFrontendActive={false} isTimelineEmpty={false}
+          disabled={sending} inputValue={draft.text} draftScopeKey={roomId} placeholder={t("groupChats.input")}
+          currentWorkerName="" voiceStatus="idle" voiceError="" partialUserText="" partialAssistantText=""
+          textareaRef={input} onInputChange={edit} onKeyDown={keyDown} plainTextPaste
+          onPaste={() => {
+            pasting.current = true;
+            setPicker(undefined);
+            requestAnimationFrame(() => { pasting.current = false; });
+          }}
+          onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
       </div>
-    </div>
+      <div className={styles.actions}>
+        <UiButton type="button" variant="ghost" size="sm" iconOnly disabled={sending}
+          aria-label={t("groupChats.mention")} title={t("groupChats.mention")}
+          onMouseDown={e => e.preventDefault()} onClick={() => {
+            const node = field();
+            if (!node) return;
+            node.focus();
+            const start = node.selectionStart;
+            setPicker({ start, end: start, filter: "", index: 0, ...caretAnchor(node, start) });
+          }}>@</UiButton>
+        <UiButton variant="primary" size="sm" iconOnly aria-label={sendLabel} title={sendLabel}
+          className={SEND_BUTTON_CLASS} disabled={sendDisabled} onClick={send}>
+          <SkinVisual slot="chat.send"><MaterialIcon name="arrow_upward" /></SkinVisual>
+        </UiButton>
+      </div>
+    </ComposerFrame>
   );
 }

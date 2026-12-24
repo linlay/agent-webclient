@@ -14,30 +14,23 @@ import { WorkerChatPreviewItem } from "./WorkerChatPreviewItem";
 import "./PinnedChatSection.module.css";
 import { UiButton } from "@/shared/ui/UiButton";
 import navigationStyles from "./SidebarAgentNavigation.module.css";
-import { PrimaryChatNavigation, type PrimaryChatNavigationProps } from "./PrimaryChatNavigation";
-import { useSidebarOrder } from "../hooks/useSidebarOrder";
-import { selectPrimaryNavigation } from "../lib/primaryNavigation";
 
 export function PinnedChatSection({
   collapsed,
   onSelectChat,
   getChatLoading,
   excludeAgentKeys,
-  botActions,
 }: {
   collapsed: boolean;
   onSelectChat: (chatId: string) => void;
   getChatLoading: (chatId: string) => boolean;
   excludeAgentKeys?: ReadonlySet<string>;
-  botActions?: Pick<PrimaryChatNavigationProps, "onStartPrimary" | "onOpenHistory" | "onClearPrimary" | "onEditAgent">;
 }) {
   const { state } = useAppContext();
   const inGroup = Boolean(useActiveGroup());
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(true);
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const botPins = useSidebarOrder("pinned-bots");
-  const bots = botActions ? selectPrimaryNavigation(state.agents, state.chats).filter(row => botPins.ids.includes(row.agent.key)) : [];
   const pinned = useMemo(
     () => selectPinnedChats(state.chats, state.chatPinnedOrder).filter(chat => !excludeAgentKeys?.has(chat.agentKey || chat.firstAgentKey || "")),
     [state.chats, state.chatPinnedOrder, excludeAgentKeys],
@@ -52,14 +45,11 @@ export function PinnedChatSection({
       ownerIcon: agent?.icon || (agent?.mode ? effectiveAgentIcon(undefined, agent.mode) : undefined),
     };
   });
-  const count = pinned.length + bots.length;
+  const count = pinned.length;
   if (count === 0) return null;
 
   const content = (
     <div className="pinned-chat-list">
-      {botActions && <PrimaryChatNavigation {...botActions} pinnedOnly getChatLoading={getChatLoading}
-        onSelectChat={chatId => { setPopoverOpen(false); onSelectChat(chatId); }}
-        onStartPrimary={key => { setPopoverOpen(false); botActions.onStartPrimary(key); }} />}
       {rows.map(({ chat, ownerLabel, ownerType, ownerIcon }) => (
         <WorkerChatPreviewItem
           key={chat.chatId}
@@ -78,7 +68,7 @@ export function PinnedChatSection({
       ))}
     </div>
   );
-  const needsAttention = [...pinned, ...bots.flatMap(row => row.chat ? [row.chat] : [])].some(
+  const needsAttention = pinned.some(
     (chat) =>
       isChatUnread(chat) ||
       chat.hasPendingAwaiting ||

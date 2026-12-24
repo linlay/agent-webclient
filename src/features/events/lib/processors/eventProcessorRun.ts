@@ -138,6 +138,7 @@ export function processRunEvent(
       variant: "compact",
       nodeId,
       ...projectNotice(nodeId, (t) => {
+        if (level === "reset") return { text: t("work.resetDone") };
         const textParts = [
           level === "l1_tools"
             ? t("contextCompact.toolsCompleted")

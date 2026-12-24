@@ -21,6 +21,15 @@ describe("BottomDock context bar scope", () => {
     renderToStaticMarkup(React.createElement(BottomDock));
     expect(mockComposer).toHaveBeenCalledWith(expect.objectContaining({ enableNewChatContext: true }));
   });
+  it("keeps the main composer for a Work BOT without new-chat controls", () => {
+    renderToStaticMarkup(React.createElement(BottomDock, {
+      mainChat: { mode: "work", kind: "bot", agentKey: "assistant" },
+    }));
+    expect(mockComposer).toHaveBeenCalledTimes(1);
+    expect(mockComposer).toHaveBeenCalledWith(expect.objectContaining({
+      enableNewChatContext: false, showWonders: false, group: undefined,
+    }));
+  });
   it("never enables the context bar for Copilot", () => {
     renderToStaticMarkup(React.createElement(BottomDock, { mode: "copilot" }));
     expect(mockComposer).toHaveBeenCalledWith(expect.objectContaining({

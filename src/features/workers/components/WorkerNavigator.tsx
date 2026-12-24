@@ -42,9 +42,7 @@ import { resolveCurrentWorkerSummary } from "../lib/currentWorker";
 import type { WorkerActionHandlers } from "./WorkerActionsMenu";
 import { WorkerConversationPreviewList } from "@/features/workers/components/WorkerConversationPreviewList";
 import { SidebarHistorySection } from "@/features/chats/components/SidebarHistorySection";
-import { GroupChats } from "@/features/chats/components/GroupChats";
-import { markChatRead } from "@/shared/data";
-import { useChatOperations } from "@/features/chats/hooks/useChatOperations";
+import { compactChat, createRequestId, markChatRead } from "@/shared/data";
 import {
   isChatActiveRun,
   isWorkerAttentionChat,
@@ -68,7 +66,7 @@ import {
 } from "@/features/agents/lib/agentOperations";
 import { WorkerQuickActions } from "./WorkerQuickActions";
 import { PinnedChatSection } from "./PinnedChatSection";
-import { PrimaryChatNavigation } from "./PrimaryChatNavigation";
+import { WorkNavigation } from "./WorkNavigation";
 import { selectPrimaryNavigation } from "../lib/primaryNavigation";
 import { supportsPrimaryChat } from "@/features/chats/lib/primaryChatIntent";
 import { SidebarAgentNavigation } from "./SidebarAgentNavigation";
@@ -203,7 +201,7 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
   const [sorting, setSorting] = useState(false);
   const { t } = useI18n();
   const message = useAppMessage();
-  const primaryChatOperations = useChatOperations("", dispatch, t);
+  const resetting = useRef(new Set<string>());
   const terminalAgentStatuses = useTerminalAgentStatuses();
   const settingsMenuEnabled = isSettingsMenuEnabled();
   const quickActionsEnabled = isQuickActionsEnabled();
@@ -596,22 +594,35 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
     });
   };
 
-  const handleClearPrimary = (agentKey: string, chatId: string) => {
+  const handleResetContext = (agentKey: string, chatId: string) => {
     const current = selectPrimaryNavigation(stateRef.current.agents, stateRef.current.chats).find(row => row.agent.key === agentKey)?.chat;
-    if (primaryChatOperations.pending || current?.chatId !== chatId || isChatActiveRun(current) || current.hasPendingAwaiting) return;
+    if (resetting.current.has(chatId) || current?.chatId !== chatId || isChatActiveRun(current) || current.hasPendingAwaiting) return;
     modal.confirm({
-      title: t("leftSidebar.navigation.clearPrimary"),
-      content: t("leftSidebar.navigation.clearPrimaryDescription"),
-      okText: t("leftSidebar.navigation.clearPrimary"),
+      title: t("leftSidebar.navigation.resetContext"),
+      content: t("leftSidebar.navigation.resetContextDescription"),
+      okText: t("leftSidebar.navigation.resetContext"),
       cancelText: t("chatActions.cancel"),
       onOk: async () => {
         const latest = selectPrimaryNavigation(stateRef.current.agents, stateRef.current.chats).find(row => row.agent.key === agentKey)?.chat;
         if (latest?.chatId !== chatId || isChatActiveRun(latest) || latest.hasPendingAwaiting) return;
-        const wasActive = stateRef.current.chatId === chatId;
-        await primaryChatOperations.archive(chatId);
-        window.dispatchEvent(new CustomEvent("agent:refresh-worker-data"));
-        if (wasActive && (!stateRef.current.chatId || stateRef.current.chatId === chatId)) {
-          startNewConversationForWorker(`agent:${agentKey}`, { focusComposerOnComplete: true });
+        if (resetting.current.has(chatId)) return;
+        resetting.current.add(chatId);
+        try {
+          const { data } = await compactChat({ chatId, requestId: createRequestId("reset"), level: "reset" });
+          if (data?.status !== "completed" || !data.accepted || data.level !== "reset" || data.chatId !== chatId) {
+            message.warning(t("work.resetFailed"));
+            return;
+          }
+          message.success(t("work.resetDone"));
+          if (stateRef.current.chatId === chatId) {
+            window.dispatchEvent(new CustomEvent("agent:load-chat", {
+              detail: { chatId, forceReload: true, focusComposerOnComplete: false },
+            }));
+          }
+        } catch {
+          message.error(t("work.resetFailed"));
+        } finally {
+          resetting.current.delete(chatId);
         }
       },
     });
@@ -764,7 +775,6 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
         )}
 
         <div className={CHAT_LIST_CLASS} id="chat-list">
-          {expanded && <GroupChats onNavigate={mobile ? onClose : undefined} />}
           {expanded && quickActionsEnabled && (
             <WorkerQuickActions onOpenCommand={onOpenCommand} onOpenMemory={onOpenMemory}
               hideNewChat={state.primaryNavigation && generalWorkers.length === 0}
@@ -779,19 +789,18 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
                   excludeAgentKeys={primaryAgentKeys}
                   onSelectChat={handleSelectChat}
                   getChatLoading={getWorkerChatLoading}
-                  botActions={{
-                    onStartPrimary: key => startNewConversationForWorker(key, { focusComposerOnComplete: true }),
-                    onOpenHistory: openHistory, onClearPrimary: handleClearPrimary, onEditAgent: handleEditAgent,
-                  }}
                 />
-              {state.primaryNavigation && <PrimaryChatNavigation
-                onSelectChat={handleSelectChat}
-                onStartPrimary={(key) => startNewConversationForWorker(key, { focusComposerOnComplete: true })}
-                onOpenHistory={openHistory}
-                onClearPrimary={handleClearPrimary}
-                onEditAgent={handleEditAgent}
-                getChatLoading={getWorkerChatLoading}
-              />}
+                <WorkNavigation showBots={state.primaryNavigation} onNavigate={mobile ? onClose : undefined}
+                  onSelectChat={handleSelectChat}
+                  onBotCreated={async agentKey => {
+                    await handleCreateAgentSuccess(agentKey, dispatch, stateRef);
+                    window.dispatchEvent(new CustomEvent("agent:start-new-conversation", { detail: { agentKey, preserveWorkerContext: true, focusComposerOnComplete: true } }));
+                  }}
+                  onStartPrimary={(key) => startNewConversationForWorker(key, { focusComposerOnComplete: true })}
+                  onResetContext={handleResetContext}
+                  onEditAgent={handleEditAgent}
+                  getChatLoading={getWorkerChatLoading}
+                />
                 <SidebarAgentNavigation
                   excludeAgentKeys={primaryAgentKeys}
                   generalAgentKey={currentGeneralKey}
@@ -829,19 +838,14 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
                     excludeAgentKeys={primaryAgentKeys}
                     onSelectChat={handleSelectChat}
                     getChatLoading={getWorkerChatLoading}
-                    botActions={{
-                      onStartPrimary: key => startNewConversationForWorker(key, { focusComposerOnComplete: true }),
-                      onOpenHistory: openHistory, onClearPrimary: handleClearPrimary, onEditAgent: handleEditAgent,
-                    }}
                   />
-                  {state.primaryNavigation && <PrimaryChatNavigation collapsed
+                  <WorkNavigation showBots={state.primaryNavigation} onNavigate={mobile ? onClose : undefined} collapsed
                     onSelectChat={handleSelectChat}
                     onStartPrimary={(key) => startNewConversationForWorker(key, { focusComposerOnComplete: true })}
-                    onOpenHistory={openHistory}
-                    onClearPrimary={handleClearPrimary}
+                    onResetContext={handleResetContext}
                     onEditAgent={handleEditAgent}
                     getChatLoading={getWorkerChatLoading}
-                  />}
+                  />
                   <>
                   {filteredWorkerRows.filter(row => row.type === "agent" && !primaryAgentKeys.has(row.sourceId)).map((item) => {
                     const unreadCount =

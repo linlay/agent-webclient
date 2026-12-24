@@ -14,7 +14,7 @@ export interface GroupWorkspace {
   failed: boolean;
   current?: GroupRoom;
   select: (id: string) => void;
-  close: () => void;
+  close: (roomId?: string) => void;
   drafts: Map<string, GroupDraft>;
 }
 

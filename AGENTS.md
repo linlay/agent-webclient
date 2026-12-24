@@ -3,11 +3,11 @@
 Chat 置顶由 Platform `/api/chats/order` 与 `chat-pinned.json` 管理，WebClient 的 `chatPinnedOrder` 仅为内存投影。`features/chats` 维护协议响应解释、mutation 和状态 reducer，`features/workers` 装配统一 Pinned 列表。导航用 `chatsPinned:false` 请求每个 Worker 的 5 条预览，Pinned 全量独立加载；History 保留全部会话。
 
 
-BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；机器人、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots），BOT 的聊天不进入普通对话、项目和置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
+BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots），BOT 的聊天不进入普通对话、项目和置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
 
-侧栏置顶区位于机器人分组上方；机器人分组与对话／项目一样可折叠。机器人可按 Agent 身份置顶到统一置顶区，置顶项不在机器人分组重复显示，点击仍读取当前 primaryChat；无主聊天的机器人也可置顶。机器人置顶是按后端身份隔离的 localStorage 导航偏好，不把 BOT Chat 写入 `/api/chats/order`，不受重新开始导致的主 Chat 更换影响。普通 Chat 置顶继续使用 Platform 协议。
+「工作」将 BOT 和群聊同级展示。未置顶项默认按最近活动排列，置顶项始终排在本区前面。两部分可分别拖动排序，支持恢复最近活动顺序。浏览器按后端身份保存偏好，BOT 使用 Agent key，群使用群账号和群 ID。无主聊天的 BOT 也可置顶。普通对话置顶继续使用 Platform 的 `/api/chats/order`。
 
-BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回主聊天按钮或分身历史入口。BOT 所有聊天隐藏规划和终端入口，主聊天另隐藏模型及编辑开关；其余 mode 仍使用后端 interactionConfig。重新开始会先显示严重影响提示：旧分身结果仍在旧聊天，不会转投新主聊天，排队工作可能取消；确认后归档旧主聊天，再以 /api/send 开新主聊天。主聊天运行或待确认时不允许重新开始。
+BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回主聊天按钮或分身历史入口。BOT 所有聊天隐藏规划和终端入口，主聊天另隐藏模型及编辑开关；其余 mode 仍使用后端 interactionConfig。空闲的 BOT 主聊天可确认「重置上下文」。后续模型从重置位置开始读取历史，Chat ID、主指针和可见记录保持不变。运行中或等待确认时禁用重置。
 
 Platform 与 Desktop 的 BOT 主 lane 输入走 `/api/send`，由 Platform 排队或交给分身。其他 mode 与 Gateway 继续使用 query/steer。空闲时客户端发 `/api/query`，运行中进入本地待发送区并经 `/api/steer` 提交，等待项期间禁用普通发送。query 遇到忙碌会话返回冲突，steer 插入指定 Run 并沿用客户端 steerId。入口判定见 `features/composer/lib/messageEntry.ts`。BTW/explain、等待项作答、空白继续、规划批准与语音协议本轮不改。BOT 的语音/WebApp 支持、进行中筛选与跨 Run 最终结果关联仍待讨论，不标记为已交付。
 
@@ -93,7 +93,7 @@ Native `wait` 使用 `tool.wait` 的完整状态投影同 Run 等待，旧上游
 - `src/features/usage/`：用量统计快照、上下文窗口与费用汇总展示
 - `src/features/voice/`：实时语音通话会话、音频采集/播放与听写音频捕获
 - `src/features/web-preview/`：网页预览标签页与刷新控制
-- `src/features/workers/`：侧栏机器人/对话/项目导航、统一 Pinned 列表与 Worker 选择装配
+- `src/features/workers/`：侧栏工作/对话/项目导航、普通对话置顶与 Worker 选择装配
 - `src/shared/`：跨领域基础设施，包含 `config/`（运行时配置与开关）、`contracts/`（协议/桥接类型）、`creation/`、`data/`（端点、API 客户端、鉴权、请求路由与轻量 server-state 缓存）、`hooks/`、`i18n/`、`icons/`、`styles/`（全局 token、reset、基础排版与主题工具）、`components/`、`ui/`（通用基础 UI 组件）、`types/` 与 `utils/`（通用工具函数）；领域样式由 app/feature 自有 CSS Modules 承担
 - `scripts/`：Program Bundle、协议同步和构建辅助脚本
 - `Makefile`：本地开发、测试、构建与 Program Bundle 发布入口

@@ -49,7 +49,7 @@ export function isChatContentCommitted(input: {
 	);
 }
 
-export function useChatReadSync(): void {
+export function useChatReadSync(visible = true): void {
 	const { state, dispatch, stateRef } = useAppContext();
 	const lastAutoReadTriggerKeyRef = useRef("");
 
@@ -116,12 +116,12 @@ export function useChatReadSync(): void {
 	const autoReadTriggerKey = useMemo(
 		() => isChatContentCommitted({
 			chatId: String(state.chatId || ""),
-			blocked: state.chatSurfaceBlocked || (state.manuallyUnreadId === state.chatId && activeChat?.read?.manualUnreadAt !== undefined),
+			blocked: !visible || state.chatSurfaceBlocked || (state.manuallyUnreadId === state.chatId && activeChat?.read?.manualUnreadAt !== undefined),
 			transition: state.chatTransition,
 		})
 			? getAutoReadTriggerKey(activeChat)
 			: "",
-		[activeChat, state.manuallyUnreadId, state.chatId, state.chatSurfaceBlocked, state.chatTransition],
+		[visible, activeChat, state.manuallyUnreadId, state.chatId, state.chatSurfaceBlocked, state.chatTransition],
 	);
 
 	useEffect(() => {

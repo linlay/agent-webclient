@@ -1,4 +1,5 @@
 import {
+  dataEndpoints,
   buildAccessLevelPayload,
   buildAttachPayload,
   buildBTWPayload,
@@ -8,6 +9,9 @@ import {
 } from "@/shared/data/api/endpoints";
 
 describe("endpoint payload builders", () => {
+  it("preserves the non-primary filter when listing a bot's workers", () => {
+    expect(dataEndpoints.chats.payload?.({ agentKey: "bot", primary: false })).toEqual({ agentKey: "bot", primary: false });
+  });
   it("keeps Agent interaction capabilities out of query payloads", () => {
     const options = {requestId: "req_interaction", message: "hello", owner: { kind: "agent" as const, agentKey: "demo-agent" }, interactionConfig: {
         model: true, accessLevel: true, connectors: true,

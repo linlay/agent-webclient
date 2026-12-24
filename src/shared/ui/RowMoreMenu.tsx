@@ -12,6 +12,8 @@ export interface RowMoreMenuProps {
   /** 触发按钮的 title 与默认无障碍名称 */
   label: string;
   ariaLabel?: string;
+  buttonClassName?: string;
+  onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   /** 行容器额外 class，用于各列表自己的定位与 hover 底色 */
   className?: string;
@@ -39,6 +41,8 @@ export const RowMoreMenu: React.FC<RowMoreMenuProps> = ({
   onSelect,
   label,
   ariaLabel,
+  buttonClassName,
+  onOpenChange,
   disabled = false,
   className = "",
   rowProps,
@@ -48,6 +52,10 @@ export const RowMoreMenu: React.FC<RowMoreMenuProps> = ({
   children,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const handleOpen = (open: boolean) => {
+    setMenuOpen(open);
+    onOpenChange?.(open);
+  };
   const hasActions = Array.isArray(items) && items.length > 0;
   const menu: MenuProps = { items, onClick: onSelect };
   const moreButton = hasActions ? (
@@ -55,7 +63,7 @@ export const RowMoreMenu: React.FC<RowMoreMenuProps> = ({
       size="mini"
       variant="ghost"
       iconOnly
-      className={styles.button}
+      className={[styles.button, buttonClassName].filter(Boolean).join(" ")}
       disabled={disabled}
       title={label}
       aria-label={ariaLabel ?? label}
@@ -87,7 +95,7 @@ export const RowMoreMenu: React.FC<RowMoreMenuProps> = ({
     <Dropdown
       trigger={["contextMenu"]}
       disabled={disabled || !hasActions}
-      onOpenChange={setMenuOpen}
+      onOpenChange={handleOpen}
       menu={menu}
     >
       <div
@@ -103,7 +111,7 @@ export const RowMoreMenu: React.FC<RowMoreMenuProps> = ({
           <Dropdown
             trigger={["click"]}
             disabled={disabled}
-            onOpenChange={setMenuOpen}
+            onOpenChange={handleOpen}
             menu={menu}
           >
             {moreButton}

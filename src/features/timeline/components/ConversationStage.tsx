@@ -1,5 +1,10 @@
+import type { ActiveGroup } from "@/features/chats/hooks/useGroupChat";
+import type { GroupPost } from "@/shared/data/api/requests/groupChats";
+import { GroupMessage } from "@/features/chats/components/GroupMessage";
+import { refreshGroups } from "@/features/chats/components/GroupChats";
+import groupStyles from "@/features/chats/components/GroupChats.module.css";
 import React from "react";
-import { Collapse, Flex } from "antd";
+import { Button, Collapse, Flex, Spin } from "antd";
 import { Virtuoso, type ListRange, type StateSnapshot, type VirtuosoHandle } from "react-virtuoso";
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { TaskItemMeta } from "@/features/tasks/lib/tasksState";
@@ -15,6 +20,10 @@ import type { TimelineNode } from "../lib/timelineState";
 import { isImageGenerationTool } from "../lib/imageGenerationDisplay";
 import { buildDocumentRunSections } from "../lib/runPresentationSections";
 import "./Timeline.module.css";
+
+type GroupListItem =
+  | { kind: "earlier"; key: string }
+  | { kind: "post"; key: string; post: GroupPost; question?: GroupPost };
 
 export type ConversationListItem =
   | { kind: "query"; key: string; anchorId: string; item: Extract<TimelineDisplayItem, { kind: "query" }> }
@@ -76,19 +85,17 @@ export interface ConversationStageProps {
 // 真实底部之上，表现为“滚到底又往上跳一点”。用 flow-root 让条目自成 BFC，
 // 把内容 margin 收进条目自身的盒子。见 Timeline.module.css。
 const CONVERSATION_ITEM_CLASS_NAME = "conversation-stage-item";
-const ConversationItem = ({ item, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { item: ConversationListItem }) =>
+const ConversationItem = ({ item, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { item: ConversationListItem | GroupListItem }) =>
   <div {...rest} className={CONVERSATION_ITEM_CLASS_NAME} data-conversation-item-key={item.key}>{children}</div>;
 
 function isActivityTimelineNode(node: TimelineNode): boolean {
   return node.kind === "message" && node.role === "system" && node.systemMessageLevel === "activity";
 }
 
-export function ConversationStage({
-  items, agents, skills, fallbackAgentKey, tasks, expandedRuns, onToggleRun,
-  expandedTasks, onToggleTask, detailLevel, queryMeta, runMeta, runHeader, viewport,
-  pointerSurface = false,
-}: ConversationStageProps): React.ReactElement {
-  const { t } = useI18n();
+function chatRenderer({
+  agents, skills, fallbackAgentKey, tasks, expandedRuns, onToggleRun,
+  expandedTasks, onToggleTask, queryMeta, runMeta, runHeader, viewport,
+}: ConversationStageProps, t: ReturnType<typeof useI18n>["t"]) {
   const renderEntry = (entry: TimelineRenderEntry) => <TimelineRenderEntryView
     key={entry.key} entry={entry} agents={agents} skills={skills}
     fallbackAgentKey={fallbackAgentKey} expandedTaskGroups={expandedTasks}
@@ -176,35 +183,80 @@ export function ConversationStage({
       }
       return renderEntry(listItem.item.renderEntry);
     };
+  return renderItem;
+}
+
+export function ConversationStage(props: ConversationStageProps | { group: ActiveGroup }): React.ReactElement {
+  const { t } = useI18n();
+  const group = "group" in props ? props.group : undefined;
+  const chat = "items" in props ? props : undefined;
+  const { viewport, detailLevel, pointerSurface } = chat ?? {};
+  const renderChat = chat && chatRenderer(chat, t);
+  const posts = group?.posts;
+  const older = group?.older;
+  const groupItems = React.useMemo(() => {
+    const items: GroupListItem[] = [];
+    if (!posts) return items;
+    if (older) items.push({ kind: "earlier", key: "earlier" });
+    const questions = new Map(posts.filter(post => post.mention && post.runId).map(post => [post.runId, post]));
+    for (const post of posts) items.push({
+      kind: "post", key: "post:" + post.id, post,
+      question: post.agentKey && post.runId ? questions.get(post.runId) : undefined,
+    });
+    return items;
+  }, [posts, older]);
+  const items = chat?.items ?? groupItems;
+  const renderItem = (index: number, item: ConversationListItem | GroupListItem) => {
+    if (item.kind === "post") return <GroupMessage post={item.post} user={group?.user ?? ""} question={item.question} />;
+    if (item.kind === "earlier") return (
+      <div className={groupStyles.history}>
+        <Button type="link" loading={group?.loadingOlder} onClick={group?.earlier}>{t("groupChats.loadingOlder")}</Button>
+      </div>
+    );
+    return renderChat?.(index, item);
+  };
+  if (group && (!group.user || !posts?.length)) {
+    return <div role="status" className={groupStyles.empty}>
+      {!group.user ? t("groupChats.linkHelp")
+        : group.failed ? <Button onClick={refreshGroups}>{t("groupChats.failure")}</Button>
+        : group.loaded ? t("groupChats.noPosts") : <Spin />}
+    </div>;
+  }
   if (viewport?.mode === "document") return <div>
     {items.map((item, index) => <ConversationItem key={item.key} item={item}>
       {renderItem(index, item)}
     </ConversationItem>)}
   </div>;
-  return <Virtuoso
-    key={viewport?.instanceKey}
-    ref={viewport?.ref}
-    data={items}
-    computeItemKey={(_index, item) => item.key}
-    initialTopMostItemIndex={viewport?.initialPosition === "bottom" ? { index: "LAST" } : undefined}
-    restoreStateFrom={viewport?.snapshot}
-    scrollerRef={viewport?.scrollerRef}
-    increaseViewportBy={typeof window === "undefined" ? 0 : window.innerHeight}
-    followOutput={viewport?.followOutput}
-    atBottomThreshold={
-      viewport?.atBottomThreshold ?? DEFAULT_AT_BOTTOM_THRESHOLD_PX
-    }
-    atBottomStateChange={viewport?.atBottomStateChange}
-    totalListHeightChanged={viewport?.totalListHeightChanged}
-    rangeChanged={viewport?.rangeChanged}
-    isScrolling={viewport?.isScrolling}
-    className="conversation-stage-virtuoso tw:h-full"
-    id={viewport?.scrollerId || "messages"}
-    data-desktop-workspace-arrow-keys="allow"
-    data-detail-level={detailLevel}
-    // Agent avatars in the chat follow the pointer anywhere in the stage, not just their own row.
-    data-agent-pointer-surface={pointerSurface ? "" : undefined}
-    components={{ Footer: viewport?.Footer, Item: ConversationItem }}
-    itemContent={renderItem}
-  />;
+  return <>
+    {group?.failed && <Button onClick={refreshGroups}>{t("groupChats.failure")}</Button>}
+    <Virtuoso<ConversationListItem | GroupListItem>
+      key={group?.key ?? viewport?.instanceKey}
+      role={group ? "log" : undefined}
+      aria-label={group?.room.title}
+      firstItemIndex={group ? group.firstIndex - (older ? 1 : 0) : undefined}
+      ref={viewport?.ref}
+      data={items}
+      computeItemKey={(_index, item) => item.key}
+      initialTopMostItemIndex={group ? { index: "LAST", align: "end" } : viewport?.initialPosition === "bottom" ? { index: "LAST" } : undefined}
+      restoreStateFrom={viewport?.snapshot}
+      scrollerRef={viewport?.scrollerRef}
+      increaseViewportBy={typeof window === "undefined" ? 0 : window.innerHeight}
+      followOutput={group?.followOutput ?? viewport?.followOutput}
+      atBottomThreshold={
+        group ? 32 : viewport?.atBottomThreshold ?? DEFAULT_AT_BOTTOM_THRESHOLD_PX
+      }
+      atBottomStateChange={group?.onBottomChange ?? viewport?.atBottomStateChange}
+      totalListHeightChanged={viewport?.totalListHeightChanged}
+      rangeChanged={viewport?.rangeChanged}
+      isScrolling={viewport?.isScrolling}
+      className="conversation-stage-virtuoso tw:h-full"
+      id={viewport?.scrollerId || "messages"}
+      data-desktop-workspace-arrow-keys="allow"
+      data-detail-level={detailLevel}
+      // Agent avatars in the chat follow the pointer anywhere in the stage, not just their own row.
+      data-agent-pointer-surface={pointerSurface ? "" : undefined}
+      components={{ Footer: viewport?.Footer, Item: ConversationItem }}
+      itemContent={renderItem}
+    />
+  </>;
 }

@@ -55,7 +55,7 @@ export interface BackgroundCommandParams {
 export type CompactLevel = "l1_tools" | "summary";
 
 export interface CompactChatParams extends BackgroundCommandParams {
-  level?: CompactLevel;
+  level?: CompactLevel | "reset";
 }
 
 export interface CompactChatResponse {
@@ -71,7 +71,7 @@ export interface CompactChatResponse {
   trigger?: string;
   scope?: "history" | "run";
   retryable?: boolean;
-  level?: "summary" | "l1_tools";
+  level?: CompactLevel | "reset";
   summarySource?: string;
   estimatedTokens?: number;
   currentTokens?: number;

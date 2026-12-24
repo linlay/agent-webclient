@@ -5,7 +5,7 @@ import { useAppDispatch, useAppState } from "@/app/state/AppContext";
 import { useI18n } from "@/shared/i18n";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./sidebar/right/RightSidebar";
-import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
+import type { MainChat } from "@/features/chats/hooks/useMainChat";
 import { TopNav } from "./TopNav";
 import { MobileSwipeDrawer, type MobileSwipeDrawerHandle } from "@/shared/ui/MobileSwipeDrawer";
 import styles from "./MobileLayout.module.css";
@@ -19,13 +19,26 @@ import {
   MobilePageHeaderActionSlot,
 } from "@/shared/ui/MobilePageHeaderAction";
 
-export function MobileLayout({ children, conversationSearch, overlays }: { children: React.ReactNode; conversationSearch: string; overlays: React.ReactNode }) {
+export function MobileLayout({ children, conversationSearch, overlays, mainChat }: { mainChat?: MainChat; children: React.ReactNode; conversationSearch: string; overlays: React.ReactNode }) {
   const state = useAppState();
   const dispatch = useAppDispatch();
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
-  const group = useActiveGroup();
+  const group = mainChat?.group;
+  const contentOpen = !group && state.rightSidebarOpen;
+  // This route is shared. Do not leave a personal deep link in the address
+  // bar when switching to a room, or it will take precedence on reload.
+  const previousGroup = useRef<string>();
+  useEffect(() => {
+    const changed = previousGroup.current !== group?.key;
+    previousGroup.current = group?.key;
+    if (!changed || !group || location.pathname !== "/mobile") return;
+    const params = new URLSearchParams(location.search);
+    if (!params.has("chatId") && !params.has("agentKey")) return;
+    for (const key of ["chatId", "agentKey", "newChat", "composerDraft", "composerSkill", "composerUrl"]) params.delete(key);
+    void navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+  }, [group?.key, location.pathname, location.search, navigate]);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [settingsMenuReopenToken, setSettingsMenuReopenToken] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -59,7 +72,7 @@ export function MobileLayout({ children, conversationSearch, overlays }: { child
   useMobileSwipeGestures({
     rootRef: root,
     left: { ref: navigationDrawer, open: navigationOpen, onOpen: openNavigation, onClose: closeNavigation },
-    right: { ref: contentDrawer, open: state.rightSidebarOpen, onOpen: openContent, onClose: closeContent },
+    right: { ref: contentDrawer, open: contentOpen, onOpen: openContent, onClose: closeContent },
     disabled: pageOpen,
   });
 
@@ -77,7 +90,7 @@ export function MobileLayout({ children, conversationSearch, overlays }: { child
   }, [state.rightSidebarOpen]);
   // The screen behind an open drawer is not part of the interaction or the
   // accessibility tree until it closes again.
-  const drawerOpen = navigationOpen || state.rightSidebarOpen;
+  const drawerOpen = navigationOpen || contentOpen;
   useEffect(() => {
     const element = conversation.current;
     if (!element) return;
@@ -113,8 +126,8 @@ export function MobileLayout({ children, conversationSearch, overlays }: { child
     setNavigationOpen(true);
   }, [overlayOpen, location.pathname, location.search]);
   return <div ref={root} id="app" className={`${styles.root} layout-mobile`}>
-    <div ref={conversation} className={styles.conversation} data-new-chat={!group && !state.chatId || undefined}>
-      {!group && <TopNav mobile onOpenNavigation={openNavigation} />}
+    <div ref={conversation} className={styles.conversation} data-main-chat-mode={mainChat?.mode ?? "chat"} data-new-chat={!group && !state.chatId || undefined}>
+      <TopNav mainChat={mainChat} mobile onOpenNavigation={openNavigation} />
       {children}
     </div>
     <MobileSwipeDrawer ref={navigationDrawer} side="left" open={navigationOpen}
@@ -124,10 +137,10 @@ export function MobileLayout({ children, conversationSearch, overlays }: { child
         onQuickActionOpen={markQuickActionOpened}
         settingsMenuReopenToken={settingsMenuReopenToken} />
     </MobileSwipeDrawer>
-    <MobileSwipeDrawer ref={contentDrawer} side="right" open={state.rightSidebarOpen}
+    {!group && <MobileSwipeDrawer ref={contentDrawer} side="right" open={contentOpen}
       onClose={closeContent} ariaLabel={t("mobile.content")} className={styles.panel}>
       <RightSidebar mobile />
-    </MobileSwipeDrawer>
+    </MobileSwipeDrawer>}
     <MobilePageHeaderActionProvider>
       <Drawer rootClassName={`${styles.drawer} ${styles.page}`} title={t("mobile.backToChat")}
         placement="right" width="100%" open={pageOpen} onClose={returnToConversation}

@@ -54,7 +54,7 @@ it("delivers pushes once and refreshes the latest observed chat only after recon
     mockOnStatus("connected");
     mockOnStatus("connected");
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(reload.mock.calls[0][0].detail).toEqual({ chatId: "chat_latest" });
+    expect(reload.mock.calls[0][0].detail).toEqual({ chatId: "chat_latest", backgroundRefresh: true });
     expect(dispatch).toHaveBeenCalledWith({ type: "SET_WS_ERROR_MESSAGE", message: "" });
     stateRef.current = { chatId: "chat_idle" } as AppState;
     mockOnStatus("disconnected");
@@ -91,7 +91,7 @@ it("recovers a Chat whose load failed when the first connection attempt was reti
     mockOnStatus("connecting");
     mockOnStatus("connected");
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(reload.mock.calls[0][0].detail).toEqual({ chatId: "chat_failed" });
+    expect(reload.mock.calls[0][0].detail).toEqual({ chatId: "chat_failed", backgroundRefresh: true });
   } finally {
     act(() => root.unmount());
     window.removeEventListener("agent:load-chat", reload);

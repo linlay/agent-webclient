@@ -339,7 +339,7 @@ function latestCompactPostTokensAfterSnapshot(
     if (compareLoadedEventOrder(events, index, bestIndex) <= 0) continue;
     if (event.chatId && event.chatId !== snapshot.snapshot.chatId) continue;
     if (event.scope !== "history" && event.runId && snapshot.snapshot.runId && event.runId !== snapshot.snapshot.runId) continue;
-    const postTokens = readUsageNumber(event.currentTokens);
+    const postTokens = event.level === "reset" ? 0 : readUsageNumber(event.currentTokens);
     if (postTokens !== undefined) {
       bestTokens = postTokens;
       bestIndex = index;

@@ -173,7 +173,7 @@ export interface CreateAgentRequest {
   agentsPrompt?: string;
 }
 
-export type AgentCreationTypeKey = "general" | "coder" | "kbase" | "team" | "acp";
+export type AgentCreationTypeKey = "general" | "bot" | "coder" | "kbase" | "team" | "acp";
 
 /** Client creation type, enriched with profile defaults. */
 export interface AgentCreationTypeOption {

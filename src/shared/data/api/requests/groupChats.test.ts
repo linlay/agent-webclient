@@ -34,6 +34,14 @@ describe("Group chat", () => {
     expect(url).toBe("/api/group-chats/c/messages");
     expect(JSON.parse(String(options.body))).toEqual({ requestId: "r2", message: "何时上线？", mention });
   });
+  it("requests only the group and selected member for read-only local history", async () => {
+    await groupChats.internal("c");
+    await groupChats.internal("c", "agent:a");
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      "/api/group-chats/c/internal",
+      "/api/group-chats/c/internal?memberId=agent%3Aa",
+    ]);
+  });
   it("distinguishes catch-up from browsing earlier messages", async () => {
     await groupChats.history("c", { after: 70 });
     await groupChats.history("c", { before: 31 });

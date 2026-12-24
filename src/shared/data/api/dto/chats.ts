@@ -6,6 +6,7 @@ export interface GetChatsOptions {
   mode?: string;
   hasWorkspace?: boolean;
   pinned?: boolean;
+  primary?: boolean;
   limit?: number;
 }
 

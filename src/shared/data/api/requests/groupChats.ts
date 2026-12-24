@@ -5,6 +5,9 @@ export interface GroupRoom {
   title: string;
   ownerId: string;
   unread: boolean;
+  unreadCount?: number;
+  updatedAt?: number;
+  preview?: string;
 }
 
 export interface GroupAgentOption {
@@ -32,6 +35,12 @@ export interface GroupPost {
   message: string;
 }
 
+export interface GroupInternalHistory {
+  members: GroupAgent[];
+  memberId: string;
+  turns: { at: number; question: string; answer: string; tools?: string[] }[];
+}
+
 export interface GroupHistory {
   messages: GroupPost[];
   members: { id: string; name: string; agentKey?: string; providerId?: string }[];
@@ -53,6 +62,8 @@ export const groupChats = {
     const query = cursor ? ("before" in cursor ? "?before=" + cursor.before : "?after=" + cursor.after) : "";
     return requestJson<GroupHistory>(room(id) + "/messages" + query);
   },
+  internal: (id: string, memberId?: string) =>
+    requestJson<GroupInternalHistory>(room(id) + "/internal" + (memberId ? "?memberId=" + encodeURIComponent(memberId) : "")),
   agentOptions: (id: string) => requestJson<GroupAgentOption[]>(room(id) + "/agent-options"),
   addAgent: (id: string, { key, name, deviceId }: GroupAgentOption) =>
     postJson<GroupAgent>(room(id) + "/agents", { agent: { key, name }, deviceId }),

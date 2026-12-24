@@ -6,10 +6,9 @@ import { TimelineTextSearchProvider } from "@/features/timeline/components/Timel
 import React, { useMemo } from "react";
 import { useAppState } from "@/app/state/AppContext";
 import { TopNav } from "@/app/layout/TopNav";
+import { useWorkResume } from "@/features/workers/hooks/useWorkResume";
 import { GroupChatProvider } from "@/features/chats/components/GroupChats";
-import { useActiveGroup } from "@/features/chats/components/GroupChatContext";
-import { GroupConversation } from "@/features/chats/components/GroupConversation";
-import { GroupComposer } from "@/features/composer/components/GroupComposer";
+import { useMainChat } from "@/features/chats/hooks/useMainChat";
 import { BottomDock } from "@/app/layout/BottomDock";
 import { LeftSidebar } from "@/app/layout/LeftSidebar";
 import { RightSidebar } from "@/app/layout/sidebar/right/RightSidebar";
@@ -52,32 +51,31 @@ interface AppShellProps {
 
 export const AppShell: React.FC<AppShellProps> = (props) => (
   <ConversationSurfaceProvider expectedChatId={props.targetChatId}>
-    <TimelineTextSearchProvider>
-      <ConversationFileDropProvider>
-        <GroupChatProvider targetChatId={props.targetChatId}><AppShellContent {...props} /></GroupChatProvider>
-      </ConversationFileDropProvider>
-    </TimelineTextSearchProvider>
+    <ConversationFileDropProvider>
+      <GroupChatProvider targetChatId={props.targetChatId}>
+        <AppShellContent {...props} />
+      </GroupChatProvider>
+    </ConversationFileDropProvider>
   </ConversationSurfaceProvider>
 );
 
 const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", targetChatId, conversationSearch = "" }) => {
   const mobile = presentation === "mobile";
   const state = useAppState();
-  const group = useActiveGroup();
+  const currentWorker = useMemo(() => resolveCurrentWorkerSummary(state), [state]);
+  const mainChat = useMainChat(currentWorker?.sourceId);
+  const { group } = mainChat;
   // The composer owns the drop receiver; the whole center column accepts the
   // drop so the hint drawn over it never lands on a navigation target.
   const conversationFileDrop = useConversationFileDropTarget();
 
   /* Initialize business logic hooks */
-  useAppRuntimes({ targetChatId });
+  useAppRuntimes({ targetChatId, personalChatVisible: !group });
+  useWorkResume(targetChatId);
   const deriveChatAction = useDeriveChatAction();
   const onFeedback = useRunFeedbackAction();
 
-  const currentWorker = useMemo(
-    () => resolveCurrentWorkerSummary(state),
-    [state],
-  );
-  const effectiveTerminalDockOpen = !group && state.terminalDockOpen && workerShowsTerminal(currentWorker);
+  const effectiveTerminalDockOpen = mainChat.mode === "chat" && state.terminalDockOpen && workerShowsTerminal(currentWorker);
   const desktopRightSidebarVisible = !group && state.rightSidebarOpen;
 
   const emptyLayoutClass = !group && !state.chatId ? "timeline-empty-layout" : "";
@@ -89,12 +87,9 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
       ? APP_SHELL_COLUMN_CLASS_BY_STATE.openNoDebug
       : APP_SHELL_COLUMN_CLASS_BY_STATE.closedNoDebug;
 
-  const conversation = group ? (
-    <GroupConversation key={group.chatId} room={group}
-      renderComposer={props => <BottomDock><GroupComposer {...props} /></BottomDock>} />
-  ) : <>
-    <ConnectedConversationStage surfaceMode="main" deriveChatAction={deriveChatAction} onFeedback={onFeedback} />
-    <BottomDock />
+  const conversation = <>
+    <ConnectedConversationStage mainChat={mainChat} surfaceMode="main" deriveChatAction={deriveChatAction} onFeedback={onFeedback} />
+    <BottomDock mainChat={mainChat} />
     {effectiveTerminalDockOpen && currentWorker ? (
       <TerminalDock agentKey={currentWorker.sourceId}
         workspaceKey={resolveTerminalDockWorkspaceKey(currentWorker)} worker={currentWorker} mobile={mobile} />
@@ -102,12 +97,13 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
   </>;
 
   return (
+    <TimelineTextSearchProvider enabled={!group}>
     <MemoryOverlayProvider>
     <SettingsOverlayProvider>
       <CommandOverlayProvider>
         <GlobalSearchOverlayProvider>
           <GlobalShortcutLayer />
-          {mobile ? <MobileLayout conversationSearch={conversationSearch}
+          {mobile ? <MobileLayout mainChat={mainChat} conversationSearch={conversationSearch}
             overlays={<ShellOverlays commandOverlayVariant="mobile" settingsOverlayVariant="mobile" />}>
             {conversation}
           </MobileLayout> : <div
@@ -122,8 +118,8 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
             id="app"
           >
             <LeftSidebar />
-            <div data-agent-pointer-surface={!group && !state.chatId ? "" : undefined} className={APP_SHELL_CENTER_CLASS} {...(group ? {} : conversationFileDrop.handlers)}>
-              {!group && <TopNav />}
+            <div data-main-chat-mode={mainChat.mode} data-agent-pointer-surface={!group && !state.chatId ? "" : undefined} className={APP_SHELL_CENTER_CLASS} {...(group ? {} : conversationFileDrop.handlers)}>
+              <TopNav mainChat={mainChat} />
               {conversation}
             </div>
             {!group && <RightSidebar />}
@@ -133,5 +129,6 @@ const AppShellContent: React.FC<AppShellProps> = ({ presentation = "desktop", ta
       </CommandOverlayProvider>
     </SettingsOverlayProvider>
     </MemoryOverlayProvider>
+    </TimelineTextSearchProvider>
   );
 };

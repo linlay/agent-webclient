@@ -6,20 +6,29 @@ import { moveSidebarItem, normalizeSidebarOrder, sortSidebarItems } from "../lib
 
 const ORDER_CHANGED = "agent-webclient:sidebar-order-changed";
 
-function readOrder(key: string): string[] {
-  try { return normalizeSidebarOrder(JSON.parse(getClientStorage("local").getItem(key) || "[]")); }
+function readOrder(key: string, legacyKey?: string): string[] {
+  try {
+    const storage = getClientStorage("local");
+    const value = storage.getItem(key);
+    if (value === null && legacyKey) {
+      return normalizeSidebarOrder(JSON.parse(storage.getItem(legacyKey) || "[]")).map(id => "bot:" + id);
+    }
+    return normalizeSidebarOrder(JSON.parse(value || "[]"));
+  }
   catch { return []; }
 }
 
-export function useSidebarOrder(group: string) {
+export function useSidebarOrder(group: string, legacyBotGroup?: "bots" | "pinned-bots") {
   const { state } = useAppContext();
-  const key = `agent-webclient:sidebar-order:v1:${JSON.stringify([resolveStorageIdentity(state.accessToken), group])}`;
-  const [saved, setSaved] = useState(() => ({ key, order: readOrder(key) }));
-  const order = saved.key === key ? saved.order : readOrder(key);
+  const storageKey = (name: string) => `agent-webclient:sidebar-order:v1:${JSON.stringify([resolveStorageIdentity(state.accessToken), name])}`;
+  const key = storageKey(group);
+  const legacyKey = legacyBotGroup && storageKey(legacyBotGroup);
+  const [saved, setSaved] = useState(() => ({ key, order: readOrder(key, legacyKey) }));
+  const order = saved.key === key ? saved.order : readOrder(key, legacyKey);
   useEffect(() => {
-    setSaved({ key, order: readOrder(key) });
+    setSaved({ key, order: readOrder(key, legacyKey) });
     const onStorage = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setSaved({ key, order: readOrder(key) });
+      if (event.key === key || event.key === null) setSaved({ key, order: readOrder(key, legacyKey) });
     };
     const onLocalChange = (event: Event) => {
       const detail = (event as CustomEvent<{ key: string; order: string[] }>).detail;
@@ -31,7 +40,7 @@ export function useSidebarOrder(group: string) {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener(ORDER_CHANGED, onLocalChange);
     };
-  }, [key]);
+  }, [key, legacyKey]);
   const save = useCallback((next: string[]) => {
     setSaved({ key, order: next });
     try { getClientStorage("local").setItem(key, JSON.stringify(next)); }

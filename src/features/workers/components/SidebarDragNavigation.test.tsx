@@ -5,7 +5,7 @@ import { createInitialState } from "@/app/state/state";
 import { I18nProvider } from "@/shared/i18n";
 import { buildWorkerRows } from "../lib/workerListFormatter";
 import { SidebarAgentNavigation } from "./SidebarAgentNavigation";
-import { PrimaryChatNavigation } from "./PrimaryChatNavigation";
+import { WorkNavigation } from "./WorkNavigation";
 import { SidebarTouchContext } from "./SidebarTouchContext";
 
 const mockState = createInitialState();
@@ -25,7 +25,7 @@ let touchSorting = false;
 const render = async () => {
   await act(async () => root.render(<I18nProvider locale="zh-CN" persistLocale={false}>
     <SidebarTouchContext.Provider value={touchSorting}>
-    <PrimaryChatNavigation onSelectChat={select} onStartPrimary={noOp} onOpenHistory={noOp} getChatLoading={() => false} />
+    <WorkNavigation onSelectChat={select} onStartPrimary={noOp} getChatLoading={() => false} />
     <SidebarAgentNavigation generalAgentKey="agent:general" onSelectGeneralAgent={noOp} onNewConversation={noOp}
       onNewProject={noOp} creatingProject={false} onSelectChat={select} onOpenHistory={noOp} getChatLoading={() => false}
       chatsByWorker={new Map(mockState.workerRows.map(row => [row.key, mockState.chats.filter(chat => chat.agentKey === row.sourceId).map(chat => ({ ...chat, updatedAt: Number(chat.updatedAt), chatName: chat.chatName || "", lastRunContent: "" }))]))}

@@ -505,7 +505,7 @@ export interface AIContextCompactEvent extends AIBaseEvent {
   scope?: "history" | "run";
   retryable?: boolean;
   detail?: string;
-  level?: "summary" | "l1_tools";
+  level?: "summary" | "l1_tools" | "reset";
   summarySource?: string;
   toolsCleared?: number;
   toolsKept?: number;

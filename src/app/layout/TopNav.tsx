@@ -1,3 +1,5 @@
+import type { MainChat } from "@/features/chats/hooks/useMainChat";
+import { GroupActions } from "@/features/chats/components/GroupActions";
 import sharedPresentation from "@/shared/ui/Presentation.module.css";
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import appPresentation from "@/app/layout/ShellPresentation.module.css";
@@ -178,9 +180,11 @@ function CurrentChatUnreadButton() {
   );
 }
 
-export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; onOpenNavigation?: () => void }> = ({
-  surface = "root", mobile = false, onOpenNavigation,
+export const TopNav: React.FC<{ mainChat?: MainChat; surface?: "root" | "agent"; mobile?: boolean; onOpenNavigation?: () => void }> = ({
+  surface = "root", mobile = false, onOpenNavigation, mainChat,
 }) => {
+  const group = mainChat?.group;
+  const inGroup = Boolean(group);
   const state = useAppState();
   const dispatch = useAppDispatch();
   const appContext = useOptionalAppContext();
@@ -208,7 +212,7 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
   const currentWorker = resolveCurrentWorkerSummary(state);
   const desktopMode = isDesktopAppMode();
   const desktopHeaderLayout = useDesktopHeaderLayout(desktopMode && surface === "agent");
-  const showTerminalButton = workerShowsTerminal(currentWorker);
+  const showTerminalButton = mainChat?.mode !== "work" && workerShowsTerminal(currentWorker);
   const terminalAgentStatuses = useTerminalAgentStatuses(showTerminalButton);
   const voiceEnabled = isVoiceEnabled() && state.voiceChat.capabilities?.enabled === true;
   const voiceModeAvailable = voiceEnabled && Boolean(currentWorker?.raw) && currentWorker?.raw?.engine !== "acp";
@@ -226,12 +230,12 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
   const isCurrentWorkerTerminalBusy = currentWorkerTerminalStatus === "busy";
   // 手机端顶栏只留新对话与右侧栏两个动作；时间线搜索改由 ⌘F / Ctrl+F 打开。
   const textSearch = useTimelineTextSearch();
-  const canSearchTimeline = Boolean(textSearch && textSearch.searchableNodeIds.size > 0);
+  const canSearchTimeline = Boolean(!inGroup && textSearch && textSearch.searchableNodeIds.size > 0);
   // 搜索浮层铺满并盖在顶栏上，不压住正文。
   const mobileSearchOpen = Boolean(mobile && canSearchTimeline && textSearch?.open);
   // 「开始新对话」是已有对话里的另起一个入口：当前没有对话时不展示。
   const showNewConversationAction = Boolean(
-    state.chatId &&
+    mainChat?.mode !== "work" && state.chatId &&
       currentWorker?.raw &&
       !supportsPrimaryChat(String(currentWorker.raw.mode || "")),
   );
@@ -283,7 +287,7 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
   }, [conversation.inputMode, dispatch]);
 
   React.useEffect(() => {
-    if (isAnyOverlayOpen || isMemoryOpen || isCommandOverlayOpen || isGlobalSearchOpen) return;
+    if (inGroup || isAnyOverlayOpen || isMemoryOpen || isCommandOverlayOpen || isGlobalSearchOpen) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;
@@ -318,6 +322,7 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
+    inGroup,
     handleStartVoiceMode,
     handleHangupVoiceMode,
     isAnyOverlayOpen,
@@ -602,16 +607,26 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
             <UiButton className="mobile-header-action" variant="ghost" size="sm" iconOnly aria-label={t("mobile.openNavigation")} onClick={onOpenNavigation}>
               <MaterialIcon name="dock_to_right" />
             </UiButton>
+          ) : group ? (
+            <UiButton variant="ghost" size="sm" iconOnly aria-label={t("groupChats.back")} title={t("groupChats.back")} onClick={() => group.close()}>
+              <MaterialIcon name="chevron_left" />
+            </UiButton>
           ) : state.chatId && <TimelineTextSearchControl appearance="input" />}
         </div>
 
         <div className={NAV_CENTER_CLASS}>
-          {presentation?.blocked ? <ConversationRegionSkeleton region="header" phase={presentation.phase} /> :
+          {!group && presentation?.blocked ? <ConversationRegionSkeleton region="header" phase={presentation.phase} /> :
           <div className={CURRENT_WORKER_CARD_CLASS} aria-live="polite">
+            {mainChat?.mode === "work" && (
+              <span className="tw:inline-flex tw:shrink-0 tw:items-center tw:text-ink-muted"
+                role="img" aria-label={t("work.title") + " · " + t(mainChat.kind === "group" ? "groupChats.title" : "agentConsole.mode.bot.label")}>
+                <MaterialIcon name={mainChat.kind === "group" ? "agent_group" : "smart_toy"} />
+              </span>
+            )}
             <strong className={CURRENT_WORKER_NAME_CLASS}>
-              {currentWorker?.displayName || t("topNav.noSelection")}
+              {group?.room.title || currentWorker?.displayName || t("topNav.noSelection")}
             </strong>
-            {mobile ? (
+            {group ? null : mobile ? (
               // 手机端顶栏只保留状态圆点，状态文字仍在 title/aria-label 中保留。
               <span
                 className={`mobile-status-dot ${statusClass}`}
@@ -630,12 +645,12 @@ export const TopNav: React.FC<{ surface?: "root" | "agent"; mobile?: boolean; on
                 {statusLabel}
               </span>
             )}
-            <UsageContextControl presentation={mobile ? "mobile" : "popover"} />
+            {!group && <UsageContextControl presentation={mobile ? "mobile" : "popover"} />}
           </div>
           }
         </div>
 
-        {mobile ? (
+        {group ? <GroupActions key={group.key} group={group} mobile={mobile} /> : mobile ? (
           <div className="mobile-topbar-actions">
             {unreadButton}
             {showNewConversationAction ? (

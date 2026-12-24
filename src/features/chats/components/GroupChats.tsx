@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Button, Input, Popover } from "antd";
 import { isGatewayBackendMode } from "@/shared/config/backendMode";
 import { getGatewaySession } from "@/shared/data/auth/gatewaySession";
 import { groupChats, type GroupRoom } from "@/shared/data/api/requests/groupChats";
 import { usePushSignal, useReconnectSignal } from "@/features/transport/hooks/useRefreshSignals";
 import { useI18n } from "@/shared/i18n";
-import { useAppMessage } from "@/shared/ui/useAppMessage";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { GroupChatContext, useGroupWorkspace, type GroupDraft } from "./GroupChatContext";
 import styles from "./GroupChats.module.css";
@@ -102,24 +100,32 @@ export function GroupChatProvider({ children, targetChatId }: { children: ReactN
     setDrafts(new Map());
     setFailed(false);
   }
-  const close = useCallback(() => select(""), []);
-  useEffect(() => close(), [close, targetChatId]);
+  const close = useCallback((id?: string) => select(current => id && id !== current ? current : ""), []);
+  useEffect(() => { if (targetChatId) close(); }, [close, targetChatId]);
   const load = useCallback(async (active: () => boolean) => {
     try {
       const { data } = await groupChats.list();
       if (!active()) return;
+      const visible = new Set(data.map(room => room.chatId));
+      for (const id of drafts.keys()) if (!visible.has(id)) drafts.delete(id);
       setRooms(data);
       setFailed(false);
     } catch {
       if (active()) setFailed(true);
     }
-  }, [user]);
+  }, [user, drafts]);
   useGroupRefresh(load, Boolean(user));
   useReconnectSignal(refreshGroups, Boolean(user));
   useEffect(() => {
     const events = ["agent:load-chat", "agent:start-new-conversation", "agent:select-worker"];
-    events.forEach(name => window.addEventListener(name, close));
-    return () => events.forEach(name => window.removeEventListener(name, close));
+    const leaveGroup = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (event.type === "agent:load-chat" &&
+        (detail?.backgroundRefresh || (detail?.forceReload && detail.focusComposerOnComplete === false))) return;
+      close();
+    };
+    events.forEach(name => window.addEventListener(name, leaveGroup));
+    return () => events.forEach(name => window.removeEventListener(name, leaveGroup));
   }, [close]);
 
   return (
@@ -129,92 +135,19 @@ export function GroupChatProvider({ children, targetChatId }: { children: ReactN
   );
 }
 
-export function GroupChats({ onNavigate }: { onNavigate?: () => void }) {
+export function GroupConnectionNotice() {
   const groups = useGroupWorkspace();
   const { t } = useI18n();
-  const toast = useAppMessage();
-  const [expanded, setExpanded] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
-  const [form, setForm] = useState<"create" | "join" | null>(null);
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
   if (!groups || groups.user === null) return null;
-  const { rooms, user, current, select, failed } = groups;
-  if (!user) return (
-    <div>
-      <button type="button" className={styles.launch} aria-expanded={showHelp}
-        onClick={() => { setShowHelp(!showHelp); if (!showHelp) groups.refreshIdentity(); }}>
-        <MaterialIcon name="question_answer" />{t("groupChats.title")}
-        <small className={styles.offline}>{t("groupChats.offline")}</small>
-      </button>
-      {showHelp && <div role="status" className={styles.linkHelp}>{t("groupChats.linkHelp")}</div>}
-    </div>
-  );
-  function open(id: string) {
-    setExpanded(true);
-    select(id);
-    onNavigate?.();
-  }
-  const submit = async () => {
-    if (!form || !value.trim() || busy) return;
-    setBusy(true);
-    try {
-      const { data } = await groupChats[form](value.trim());
-      setForm(null);
-      setValue("");
-      open(data.chatId);
-      refreshGroups();
-    } catch (error) {
-      toast.error(t(form === "join" && (error as { status?: number }).status === 404
-        ? "groupChats.invalid" : "groupChats.failure"));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section className={styles.navigation} aria-label={t("groupChats.title")}>
-      <div className={styles.heading}>
-        <button type="button" className={styles.sectionTitle} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <MaterialIcon name={expanded ? "expand_more" : "chevron_right"} />
-          {t("groupChats.title")}
-          {!expanded && rooms.some(r => r.unread) && <Badge dot title={t("groupChats.unread")} />}
-        </button>
-        {(["join", "create"] as const).map(action => (
-          <Popover key={action} trigger="click" placement="bottomLeft" open={form === action}
-            onOpenChange={visible => {
-              if (busy || (!visible && form !== action)) return;
-              setValue(""); setForm(visible ? action : null);
-            }}
-            content={form === action && (
-              <form className={styles.form} onSubmit={e => { e.preventDefault(); void submit(); }}>
-                <strong>{t(action === "create" ? "groupChats.create" : "groupChats.join")}</strong>
-                <Input autoFocus disabled={busy} value={value} onChange={e => setValue(e.target.value)}
-                  placeholder={t(action === "create" ? "groupChats.name" : "groupChats.code")} />
-                {action === "join" && <small>{t("groupChats.joinNote")}</small>}
-                <Button type="primary" htmlType="submit" loading={busy} disabled={!value.trim()}>
-                  {t(action === "create" ? "groupChats.create" : "groupChats.join")}
-                </Button>
-              </form>
-            )}>
-            <button className={styles.icon} type="button" title={t(action === "create" ? "groupChats.create" : "groupChats.join")}
-              aria-label={t(action === "create" ? "groupChats.create" : "groupChats.join")}>
-              <MaterialIcon name={action === "create" ? "add" : "person_search"} />
-            </button>
-          </Popover>
-        ))}
-      </div>
-      {expanded && <>
-        {failed && <button className={styles.row} onClick={refreshGroups}>{t("groupChats.failure")}</button>}
-        {!failed && rooms.length === 0 && <div className={styles.hint}>{t("groupChats.empty")}</div>}
-        {rooms.map(room => (
-          <button key={room.chatId} type="button" className={styles.row}
-            aria-current={room.chatId === current?.chatId ? "page" : undefined} onClick={() => open(room.chatId)}>
-            <MaterialIcon name="question_answer" />
-            <span className={styles.name}>{room.title}</span>
-            {room.unread && <Badge dot title={t("groupChats.unread")} />}
-          </button>
-        ))}
-      </>}
-    </section>
-  );
+  if (!groups.user) return <>
+    <button type="button" className={styles.launch} aria-expanded={showHelp}
+      onClick={() => { setShowHelp(!showHelp); if (!showHelp) groups.refreshIdentity(); }}>
+      <MaterialIcon name="question_answer" />{t("groupChats.title")}
+      <small className={styles.offline}>{t("groupChats.offline")}</small>
+    </button>
+    {showHelp && <div role="status" className={styles.linkHelp}>{t("groupChats.linkHelp")}</div>}
+  </>;
+  if (groups.failed) return <button className={styles.row} onClick={refreshGroups}>{t("groupChats.failure")}</button>;
+  return null;
 }

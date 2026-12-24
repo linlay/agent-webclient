@@ -29,6 +29,7 @@ export function resolveCompactPhase(events: readonly AgentEvent[], chatId: strin
     }
     if (event.type !== "compact.start" && event.type !== "compact.complete" && event.type !== "compact.failed") continue;
     const compact = event as AIContextCompactEvent;
+    if (compact.level === "reset") continue;
     if (runId && terminalRuns.has(runId) && compact.scope !== "history") continue;
     const cycleId = compact.cycleId || compact.compactId || compact.requestId || "";
     const key = `${chatId}:${runId}:${cycleId}`;

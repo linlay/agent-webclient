@@ -13,7 +13,8 @@ function CompactHistoryRow({ event }: { event: AIContextCompactEvent }) {
   const failed = event.type === "compact.failed";
   const status = failed ? t("contextCompact.records.failed")
     : completed ? t("contextCompact.records.completed") : t("contextCompact.records.started");
-  const level = event.level === "l1_tools" ? t("topNav.usage.compactTools")
+  const level = event.level === "reset" ? t("work.resetDone")
+    : event.level === "l1_tools" ? t("topNav.usage.compactTools")
     : event.level === "summary" ? t("topNav.usage.compactSummary") : "";
   const labels = [
     event.trigger === "manual" ? t("contextCompact.records.manual")

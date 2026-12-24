@@ -220,6 +220,14 @@ describe('processStreamEvent', () => {
     clearAllAwaitingQuestionMeta();
   });
 
+  it('shows a single context reset marker on replay, without a model summary', () => {
+    const state = createState();
+    processAndApply(state, {
+      type: 'compact.complete', chatId: 'chat-1', compactId: 'reset1', level: 'reset', scope: 'history', timestamp: 123,
+    }, 'replay', false);
+    expect(state.timelineNodes.get('compact_reset1')).toMatchObject({ text: '已重置上下文', ts: 123 });
+  });
+
   it('replays the current compact completion event as one stable timeline node', () => {
     const state = createState();
 
