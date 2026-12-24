@@ -2,7 +2,7 @@
 import { deleteConnector, cancelConnectorAuth, getAdminConnectors, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, importConnectorArchive, importConnectorMCP, logoutConnectorAuth, startConnectorAuth, updateConnectorDefinition } from "./connectors";
 import { ApiError, requestJson, setAccessToken } from "@/shared/data/api/http";
 import { getConnectors, setAgentConnector, getAdminAgentConnectors } from "./connectors";
-import { checkConnectorConnection, getConnectorConnection, prepareConnector, saveConnectorCredentials } from "./connectors";
+import { checkAdminConnector, checkConnectorConnection, getConnectorConnection, prepareConnector, saveConnectorCredentials } from "./connectors";
 jest.mock("@/shared/data/api/http", () => ({
   ...jest.requireActual("@/shared/data/api/http"),
   requestJson: jest.fn(),
@@ -22,6 +22,15 @@ it("checks a package or MCP component without replaying or redirecting on creden
   const options = { method: "POST", cache: "no-store", signal, retryUnauthorized: false, suppressAuthRedirect: true };
   expect(requestJson).toHaveBeenNthCalledWith(1, "/api/connectors/check?id=liteploy", options);
   expect(requestJson).toHaveBeenNthCalledWith(2, "/api/connectors/check?id=demo&component=remote%26other", options);
+});
+
+it("checks saved components by id without sending drafts, following redirects or retrying", async () => {
+  const { signal } = new AbortController();
+  await checkAdminConnector("demo&other", signal);
+  expect(requestJson).toHaveBeenCalledTimes(1);
+  expect(requestJson).toHaveBeenCalledWith("/api/admin/connectors/check?id=demo%26other", {
+    method: "POST", cache: "no-store", redirect: "error", signal, retryUnauthorized: false, suppressAuthRedirect: true,
+  });
 });
 
 it("sends private credentials and explicit preparation through uncached HTTP without mutation replay", async () => {

@@ -1,8 +1,8 @@
 /** @jest-environment jsdom */
 import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { deleteConnector, ApiError, checkConnectorConnection, getAdminConnectors, getAdminTools, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, updateConnectorDefinition } from "@/shared/data";
-import type { ConnectorAuthSession, ConnectorSummary } from "@/shared/data";
+import { deleteConnector, ApiError, checkAdminConnector, getAdminConnectors, getAdminTools, getConnectorSkills, getConnectorSkillDetail, getConnectorAuthStatus, getConnectorDefinition, updateConnectorDefinition } from "@/shared/data";
+import type { ConnectorSummary } from "@/shared/data";
 import { I18nProvider } from "@/shared/i18n";
 import { ConnectorsConsole } from "./ConnectorsConsole";
 
@@ -27,7 +27,7 @@ jest.mock("@/shared/ui/CodeEditor", () => ({
 }));
 jest.mock("@/shared/data", () => ({
   ApiError: jest.requireActual("@/shared/data/api/http").ApiError,
-  checkConnectorConnection: jest.fn(), getConnectorConnection: jest.fn(), prepareConnector: jest.fn(),
+  checkAdminConnector: jest.fn(), checkConnectorConnection: jest.fn(), getConnectorConnection: jest.fn(), prepareConnector: jest.fn(),
   getAgents: jest.fn(), getAdminAgentConnectors: jest.fn(),
   invalidateAgentDetail: jest.fn(), deleteConnector: jest.fn(), getAdminConnectors: jest.fn(), getAdminTools: jest.fn(), getConnectorDefinition: jest.fn(), updateConnectorDefinition: jest.fn(), importConnectorArchive: jest.fn(),
   getConnectorSkills: jest.fn(), getConnectorSkillDetail: jest.fn(),
@@ -120,8 +120,8 @@ it.each([false, true])("checks Liteploy in place from the detail actions (mobile
       ? { status: { darwin: '"$CONNECTOR_BIN_DIR/liteploy" config test', linux: '"$CONNECTOR_BIN_DIR/liteploy" config test' }, statusMatch: "^Server connection OK", versionCheck: { command: { darwin: "liteploy --version" } } }
       : liteploy) },
   }));
-  let finish!: (response: Awaited<ReturnType<typeof checkConnectorConnection>>) => void;
-  jest.mocked(checkConnectorConnection).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  let finish!: (response: Awaited<ReturnType<typeof checkAdminConnector>>) => void;
+  jest.mocked(checkAdminConnector).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   await mount("zh-CN", mobile, liteploy.id);
   if (mobile) {
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]')!.click());
@@ -136,17 +136,50 @@ it.each([false, true])("checks Liteploy in place from the detail actions (mobile
   await act(async () => check());
   const result = () => detail().querySelector('[aria-label="连接器检查结果"]')!;
   expect(result().textContent).toContain("检查中…");
-  expect(checkConnectorConnection).toHaveBeenCalledWith("liteploy", expect.any(AbortSignal), undefined);
-  const data: ConnectorAuthSession = { connectorId: "liteploy", sessionId: "", status: "authorized", message: "private response text" };
+  expect(checkAdminConnector).toHaveBeenCalledWith("liteploy", expect.any(AbortSignal));
+  const data = { connectorId: "liteploy", authMode: liteploy.authMode, checks: [{ kind: "cli", code: "cli_passed", status: "passed" } as const], message: "private response text" };
   await act(async () => finish({ code: 0, msg: "", data }));
   expect(result().textContent).toContain("已运行连接器声明的 CLI 状态命令");
   expect(result().textContent).not.toContain(data.message);
   const api = jest.requireMock("@/shared/data");
+  expect(api.checkConnectorConnection).not.toHaveBeenCalled();
   expect(api.prepareConnector).not.toHaveBeenCalled();
   expect(api.getAgents).not.toHaveBeenCalled();
   expect(api.getAdminAgentConnectors).not.toHaveBeenCalled();
   expect(mockOpenAssistant).not.toHaveBeenCalled();
   expect(window.location.pathname).toBe("/");
+});
+
+it("shows fresh OneID tool counts and replaces them with a safe, stage-specific failure when checked again", async () => {
+  const connector = { ...item, type: "mcp", authMode: "oneid", hasCli: false, mcp: [{ serverKey: "main", status: "ready", toolCount: 6 }] } satisfies ConnectorSummary;
+  jest.mocked(getAdminConnectors).mockResolvedValue({ code: 0, msg: "", data: { connectors: [connector] } });
+  const data = { connectorId: item.id, authMode: connector.authMode };
+  const target = { kind: "mcp", component: "main", transport: "http" } as const;
+  const failure = { ...target, status: "failed", code: "permission_denied", httpStatus: 403, stage: "tools/list", message: "private diagnostic" } as const;
+  jest.mocked(checkAdminConnector)
+    .mockResolvedValueOnce({ code: 0, msg: "", data: { ...data, checks: [{ ...target, status: "passed", code: "mcp_passed", count: 3 }] } })
+    .mockResolvedValueOnce({ code: 0, msg: "", data: { ...data, checks: [failure] } })
+    .mockResolvedValueOnce({ code: 0, msg: "", data: { ...data, checks: [{ ...failure, code: "authorization_required", httpStatus: 401 }] } });
+  await mount();
+  const check = () => act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="检查"]')!.click());
+  const result = () => detail().querySelector('[aria-label="连接器检查结果"]')!.textContent!;
+  await check();
+  expect(result()).toContain("MCP main (Streamable HTTP)");
+  expect(result()).toContain("OneID");
+  expect(result()).toContain("初始化");
+  expect(result()).toContain("3 个工具");
+  expect(result()).not.toContain("6 个工具");
+  await check();
+  expect(result()).toContain("获取工具列表");
+  expect(result()).toContain("HTTP 403");
+  expect(result()).toContain("权限");
+  expect(result()).not.toContain(failure.message);
+  expect(result()).not.toContain("3 个工具");
+  await check();
+  expect(result()).toContain("HTTP 401");
+  expect(result()).toContain("OneID");
+  expect(result()).toContain("桌面端重新登录");
+  expect(checkAdminConnector).toHaveBeenCalledTimes(3);
 });
 
 it("cancels a pending check when switching connectors and ignores its late result", async () => {
@@ -156,15 +189,15 @@ it("cancels a pending check when switching connectors and ignores its late resul
   jest.mocked(getConnectorDefinition).mockImplementation(async target => ({
     code: 0, msg: "", data: { ...target, sha256: "saved", content: JSON.stringify(target.file === "cli.json" ? { status: { darwin: "demo status" } } : oneid) },
   }));
-  let finish!: (response: Awaited<ReturnType<typeof checkConnectorConnection>>) => void;
-  jest.mocked(checkConnectorConnection).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  let finish!: (response: Awaited<ReturnType<typeof checkAdminConnector>>) => void;
+  jest.mocked(checkAdminConnector).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   await mount("en-US");
   expect(container.querySelector('button[aria-label="Save"]')).not.toBeNull();
   await click("Check");
-  const signal = jest.mocked(checkConnectorConnection).mock.calls[0][1];
+  const signal = jest.mocked(checkAdminConnector).mock.calls[0][1];
   await act(async () => Array.from(container.querySelectorAll<HTMLElement>("aside strong")).find(node => node.textContent === next.name)!.click());
   expect(signal?.aborted).toBe(true);
-  await act(async () => finish({ code: 0, msg: "", data: { connectorId: oneid.id, sessionId: "", status: "authorized" } }));
+  await act(async () => finish({ code: 0, msg: "", data: { connectorId: oneid.id, authMode: oneid.authMode, checks: [{ kind: "cli", code: "cli_passed", status: "passed" }] } }));
   expect(container.querySelector('[aria-label="Connector check results"]')).toBeNull();
 });
 

@@ -15,6 +15,7 @@
 - `PUT /api/admin/connectors/auth?id=...` 仅以 `{credentials}` 提交 `token-schema.json` 声明的私有字段；不修改连接器包定义。
 - `GET /api/connectors/connection?id=...` 读取独立的配置完成、认证、CLI 准备与就绪状态。`POST /api/admin/connectors/prepare?id=...` 明确准备 CLI；GET 不执行安装、登录或远端探测。
 - `POST /api/connectors/connect?id=...` 明确确认 delegated 或 oneid 连接；`POST /api/connectors/check?id=...` 手工验证当前连接及待验证候选。
+- `POST /api/admin/connectors/check?id=...` 按已保存的连接器包检查各组件，返回 `connectorId`、`authMode` 和 `checks[]`。仅在用户点击详情页的「检查」时调用。
 
 旧 MCP Registry YAML 接口与前端实现已移除。页面支持外部连接器 ZIP 导入与删除确认；`builtin` 或 `readOnly` 标记的内置包仅可查看和复制配置，不能保存或通过 ZIP 覆盖。
 
@@ -164,28 +165,31 @@ Standalone 使用 sandbox 模态 iframe；Desktop 使用独立 v1 Connector Auth
 手工创建、编辑、保存与对话方式并存。独立的「通过对话创建／修改」入口使用默认 Chat 智能体，仅填写需求草稿，不预选技能，不自动发送。保留原有表单、源码编辑、ZIP 导入及只读边界；连接器手工新增支持 ZIP 或 MCP 地址导入。详见[资源对话创建与修改](01-应用基础-应用入口路由与布局壳层.md#资源对话创建与修改)。
 
 
-## 六种 authMode
+## 认证模式与主动检查
 
-`connector.json.authMode` 必须显式声明；Platform 接受 `oneid-token` 作为 `oneid` 的别名，目录统一返回 `oneid`。
+`connector.json.authMode` 必须显式声明。Platform 将 `oneid-token` 归一为 `oneid`，将 `oauth` 归一为 `mcp`。
 
 | 模式 | 语义与界面行为 |
 | --- | --- |
-| none | 无需认证，挂载即可使用；显示“无需配置”，不检查、不轮询、不提供登录或断开认证按钮 |
+| none | 无需认证，显示“无需配置”，不轮询账号状态、不提供登录或断开认证按钮，可主动检查 MCP 服务 |
 | self | 认证由连接器 Skill / CLI / SDK 管理；受管 CLI 支持登录，delegated 不显示登录退出 |
 | token | 依据 `tokenSchema` 的私有凭据弹窗配置，读取 configured/authorized/pending_verification |
 | oneid | 使用 Desktop SSO，连接器内不提供登录退出 |
-| oauth | 普通 OAuth 授权 |
 | mcp | MCP OAuth 授权 |
 
 私有凭据弹窗只读取 `tokenSchema` 的字段声明（key、label、type，默认 password）；仅 text 字段使用声明的默认值，password 不预填。值只留在当前弹窗内存，取消、成功、切换连接器、离开组件时清空或丢弃；schema 缺失不引导用户把凭据写入包 JSON。请求使用现有身份 HTTP 客户端、no-store 和禁止自动重放，不进入 data-request/WS 调试帧、server-state 缓存、浏览器存储或 URL。错误只显示本地化通用说明，不能保留或渲染可能回显凭据的后端原始原因；无法确认保存结果时清空输入并要求先检查服务端状态，再由用户决定新一次写入。CLI 类型保存前同样先确认准备就绪。
 
 概览中的私有凭据入口采用“重新绑定”：先确认清单能够生成有效凭据表单，缺少字段定义时禁止清理；用户确认清理影响后，通过现有退出授权接口清除当前连接器的活动凭据、待验证凭据及验证状态，成功后才打开新的凭据表单。认证状态为未登录或失败时也不能推定旧凭据已不存在，因此仍执行同一清理步骤。清理保留连接器安装包和 Agent 挂载配置，但重新绑定完成前使用此账号的调用不可用。取消确认不发请求；清理失败或响应无法确认时停留在原面板，不打开表单、不自动重放清理。成功清理同步移除本页旧的待验证/结果未知标记，离页或切换连接器后迟到结果不能打开表单。该流程仅用于 token 模式，不改变 OAuth、受管 CLI、委托认证、无需认证或 Desktop SSO 的交互。
 
-连接器详情的「检查」使用已保存配置，结果留在当前详情。桌面在页签栏操作，移动端从「更多操作」打开；「保存」继续提交当前配置草稿。检查通过 HTTP `POST /api/connectors/check` 按包 ID 执行，无需默认 Agent、Agent 挂载或新 Chat。切换包或离开详情时中止页面请求并丢弃迟到结果。「通过对话编辑」仍由资源助手打开包编辑流程。
+### 连接器详情的检查
 
-- OneID CLI 和声明受管登录的 self CLI 可执行 `cli.json.status`，由 Platform 运行命令并按包配置验证结果。CLI 准备在概览中独立发起，`versionCheck` 属于准备阶段。未准备、未声明状态命令及接口不支持的认证方式分别展示原因。
-- Token 检查按包执行。Platform 验证声明的 CLI 状态命令，并对包内 MCP 组件（Streamable HTTP 或 stdio）执行协议初始化和工具列表读取。结果标明参与检查的组件；组合失败时接口不提供逐组件归因。存在不可检查的禁用组件时，不发起整包 Token 检查。仅配置、待验证、缓存状态均不形成实测结论。
-- `mcp` 认证的 HTTP 组件可按组件发起授权发现。当前 HTTP 接口只返回授权发现或本地授权状态，无法完整验证已授权组件的初始化和工具列表。独立 HTTP MCP 协议检查目前由 Platform 的 Run 内工具提供；`none`、`oneid`、`self` 的 MCP、非 Token 的 stdio、VIEW 和原生工具没有可供详情直接调用的同级检查入口。
+桌面在页签栏点击「检查」，移动端从「更多操作」打开。页面通过 `POST /api/admin/connectors/check?id=…` 只提交包 ID，平台按已保存的配置检查，无需新建 Chat。草稿须保存后再检查。结果仅留在当前详情，切换包或离开详情时中止请求并丢弃迟到结果。页面按组件显示检查状态、失败阶段、HTTP 状态码和本地化原因，丢弃服务端原文。账号授权状态和后台工具同步快照不能代替本次协议检查。
+
+- 启用的 Streamable HTTP 或 stdio MCP 组件分别检查服务连接或进程启动、当前认证、协议初始化与工具列表，显示本次获取的工具数，不调用业务工具。禁用组件显示「未检查」。OneID 由平台读取当前桌面身份，要求已确认连接或存在相同版本的有效挂载，用户主动断开后需重新连接。MCP OAuth 缺少授权时仅执行授权发现，发现通过后须先授权再检查。
+- OneID、受管 self 和 Token CLI 按声明运行 `cli.json.status`，未声明时核对本地配置、准备状态和适用的凭据状态。检查不会执行安装、登录或 `versionCheck`。Token 仍沿用平台的候选凭据验证流程。禁用部分组件时可检查其他已启用的组件，部分结果不会替换原凭据。
+- VIEW 校验定义、本地资源及远程模板请求头的凭据引用，不请求远程模板或执行动作。原生工具只核对本机注册信息。
+
+页面核对包 ID、认证模式、能力类型和组件标识的唯一性，不按挂载数量推断组件数。只有旧平台路由返回普通 HTTP 404 或 405 时才使用原检查流程。旧接口只支持部分 CLI、整包 Token 验证与 MCP OAuth 授权发现，无法实测的组件仍显示「未检查」。组件状态、结构化业务错误和其他异常都不触发重放。私有凭据弹窗仍使用 `/api/connectors/check`。
 
 ### 管理工具归属
 

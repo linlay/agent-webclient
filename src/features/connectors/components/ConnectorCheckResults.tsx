@@ -17,7 +17,10 @@ export function ConnectorCheckResults({ state, authMode, dirty, onOverview }: {
     : results.some(result => result.status === "failed") ? "failed"
     : results.every(result => result.status === "passed") ? "passed"
     : results.some(result => result.status === "passed") ? "partial" : "untested";
-  const needsOverview = results.some(result => ["prepare", "cliSignIn", "tokenCredentials", "tokenUnconfirmed", "discoveryPassed"].includes(result.reason));
+  const needsOverview = results.some(result => [
+    "prepare", "cliSignIn", "tokenCredentials", "tokenUnconfirmed", "credentialsRequired", "credentialsRejected",
+    "discoveryPassed", "configurationRequired", "disconnected", "authorizationRequired", "oauthScope", "cliLoginRequired",
+  ].includes(result.reason));
   return <section className={styles.group} aria-label={t("connectors.check.results")}>
     <div className={styles.toolbar}>
       <h3>{t("connectors.check.results")}</h3>
@@ -33,7 +36,13 @@ export function ConnectorCheckResults({ state, authMode, dirty, onOverview }: {
         return <li key={targets}>
           <strong>{targets}</strong>{" "}
           <UiTag tone={result.status === "failed" ? "danger" : result.status === "passed" ? "accent" : "muted"}>{t(`connectors.check.status.${result.status}`)}</UiTag>
-          <p>{t(`connectors.check.reason.${result.reason}`, { mode: authMode })}</p>
+          <p>{[
+            result.stage && t(`connectors.check.stage.${result.stage}`),
+            result.httpStatus && `HTTP ${result.httpStatus}`,
+            t(`connectors.check.reason.${result.reason}`, {
+              mode: authMode, auth: t(`connectors.check.auth.${authMode}`), count: result.count,
+            }),
+          ].filter(Boolean).join(" · ")}</p>
         </li>;
       })}
     </ul>}
