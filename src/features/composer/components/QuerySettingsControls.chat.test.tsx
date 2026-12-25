@@ -244,7 +244,7 @@ describe("New Chat in-menu loading and saved-to-model vertical roll", () => {
     await click("reasoning");
     expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
 
-    // Server confirms save: menu closes, no saved tooltip pops up, label shows green check + saved text
+    // Server confirms save: menu closes, no saved tooltip pops up, label shows saved text
     await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
     expect(modelDropdown().dataset.dropdownOpen).toBe("false");
     expect(clickedModel.getAttribute("aria-busy")).toBeNull();
@@ -253,7 +253,7 @@ describe("New Chat in-menu loading and saved-to-model vertical roll", () => {
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     expect(modelLabelSlot().dataset.modelRollPhase).toBe("saved");
     expect(modelLabelSlot().textContent).toContain("composer.query.model.savedAsDefault");
-    expect(modelLabelSlot().querySelector('[data-material-icon="check"]')).not.toBeNull();
+    expect(modelLabelSlot().querySelector('[data-material-icon="check"]')).toBeNull();
     expect(mockSuccess).not.toHaveBeenCalled();
 
     // After hold, rolls vertically from saved label into the new model name

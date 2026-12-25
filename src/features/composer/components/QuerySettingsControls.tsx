@@ -845,8 +845,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                     >
                       {savedRollPhase === "saved" ? (
                         <span className={presentationClasses("query-model-label-saved")}>
-                          <MaterialIcon name="check" />
-                          <span>{t("composer.query.model.savedAsDefault")}</span>
+                          {t("composer.query.model.savedAsDefault")}
                         </span>
                       ) : savedRollPhase === "rolling" ? (
                         <>
@@ -854,8 +853,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                             className={presentationClasses("query-model-label-saved query-model-label-roll-out")}
                             aria-hidden="true"
                           >
-                            <MaterialIcon name="check" />
-                            <span>{t("composer.query.model.savedAsDefault")}</span>
+                            {t("composer.query.model.savedAsDefault")}
                           </span>
                           <span
                             ref={modelLabelEnteringRef}

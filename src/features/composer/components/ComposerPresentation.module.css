@@ -464,14 +464,8 @@
 .query-model-label-saved {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    color: var(--accent-lime);
+    color: var(--text-main);
     white-space: nowrap;
-}
-
-.query-model-label-saved :global(.material-icon) {
-    font-size: 14px;
-    color: var(--accent-lime);
 }
 
 .query-model-label-roll-out {
