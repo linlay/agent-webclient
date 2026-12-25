@@ -1,7 +1,7 @@
 import { connectorErrorDetails } from "../lib/connectorError";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
-import { CONNECTOR_MCP_ICON_MAX_BYTES, connectorUrlToId, validConnectorImportId, readConnectorImportIcon, connectorImportErrorKey, isConnectorImportConflict, validateConnectorArchive, validateConnectorMCPURL } from "@/features/connectors/lib/connectorImport";
+import { CONNECTOR_MCP_ICON_MAX_BYTES, connectorImportIdErrorKey, deriveConnectorFromMCPURL, normalizeConnectorImportId, validConnectorImportId, readConnectorImportIcon, connectorImportErrorKey, isConnectorImportConflict, validateConnectorArchive, validateConnectorMCPURL } from "@/features/connectors/lib/connectorImport";
 import type { ImportConnectorMCPRequest } from "@/shared/data";
 
 interface Options {
@@ -24,6 +24,7 @@ export function useConnectorImport({ onImport, onImportMCP, onImported }: Option
   const [iconReading, setIconReading] = useState(false);
   const iconRevision = useRef(0);
   const iconPending = useRef(false);
+  const nameEdited = useRef(false);
   const idEdited = useRef(false);
   useEffect(() => () => { iconRevision.current += 1; }, []);
   const [authMode, setAuthMode] = useState<NonNullable<ImportConnectorMCPRequest["authMode"]>>("mcp");
@@ -39,6 +40,7 @@ export function useConnectorImport({ onImport, onImportMCP, onImported }: Option
   const submittingRef = useRef(false);
 
   const clearMetadata = () => {
+    nameEdited.current = false;
     idEdited.current = false;
     setRequestModelProof(false);
     iconRevision.current += 1; iconPending.current = false;
@@ -76,7 +78,7 @@ export function useConnectorImport({ onImport, onImportMCP, onImported }: Option
       return;
     }
     if (mode === "mcp" && (iconPending.current || !mcpName.trim() || !validConnectorImportId(mcpId.trim()))) {
-      if (!iconPending.current) setError(t(!mcpName.trim() ? "connectors.import.mcp.nameRequired" : "connectors.import.mcp.invalidId"));
+      if (!iconPending.current) setError(t(!mcpName.trim() ? "connectors.import.mcp.nameRequired" : connectorImportIdErrorKey(mcpId.trim()) || "connectors.import.mcp.invalidId"));
       return;
     }
     if (mode === "mcp" && authMode === "token" && tokenAuth === "header" && !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(headerName.trim())) {
@@ -120,18 +122,33 @@ export function useConnectorImport({ onImport, onImportMCP, onImported }: Option
     }
   };
 
+  const trimmedMCPId = mcpId.trim();
+  const mcpIdErrorKey = mode === "mcp" ? connectorImportIdErrorKey(trimmedMCPId) : "";
+  const mcpIdError = mcpIdErrorKey ? t(mcpIdErrorKey) : "";
+  const mcpIdSuggestion = mcpIdErrorKey ? normalizeConnectorImportId(trimmedMCPId) : "";
+
   return {
-    open, archive, submitting, requestModelProof, mode, mcpUrl, mcpName, mcpId, description, iconPng, iconName, iconPreset, iconReading, acceptIcon, authMode, tokenAuth, headerName,
+    open, archive, submitting, requestModelProof, mode, mcpUrl, mcpName, mcpId, mcpIdError, mcpIdSuggestion, description, iconPng, iconName, iconPreset, iconReading, acceptIcon, authMode, tokenAuth, headerName,
     setRequestModelProof: (value: boolean) => { if (!submittingRef.current) setRequestModelProof(value); },
-    canSubmit: mode === "archive" ? !!archive : !!mcpUrl.trim() && !!mcpName.trim() && validConnectorImportId(mcpId.trim()) && !iconReading,
+    canSubmit: mode === "archive" ? !!archive : !!mcpUrl.trim() && !!mcpName.trim() && validConnectorImportId(trimmedMCPId) && !iconReading,
     setMode: (value: "archive" | "mcp") => { if (!submittingRef.current) { setMode(value); setOverwriteRequired(false); setError(""); } },
-    setMCPURL: (value: string) => { if (!submittingRef.current) { setMCPURL(value); if (!idEdited.current) setMCPId(connectorUrlToId(value)); setError(""); } },
-    setMCPName: (value: string) => { if (!submittingRef.current) { setMCPName(value); setError(""); } },
+    setMCPURL: (value: string) => {
+      if (submittingRef.current) return;
+      setMCPURL(value);
+      if (!nameEdited.current || !idEdited.current) {
+        const derived = deriveConnectorFromMCPURL(value);
+        if (!nameEdited.current) setMCPName(derived.name);
+        if (!idEdited.current) setMCPId(derived.id);
+      }
+      setError("");
+    },
+    setMCPName: (value: string) => { if (!submittingRef.current) { nameEdited.current = true; setMCPName(value); setError(""); } },
     setIconPreset: (value: ImportConnectorMCPRequest["iconPreset"]) => {
       if (submittingRef.current) return;
       iconRevision.current += 1; iconPending.current = false; setIconReading(false); setIconPreset(value); setIconPng(""); setIconName(""); setError("");
     },
     setMCPId: (value: string) => { if (!submittingRef.current) { idEdited.current = true; setMCPId(value); setError(""); } },
+    applyMCPIdSuggestion: () => { if (!submittingRef.current && mcpIdSuggestion) { idEdited.current = true; setMCPId(mcpIdSuggestion); setError(""); } },
     setDescription: (value: string) => { if (!submittingRef.current) { setDescription(value); setError(""); } },
     setAuthMode: (value: NonNullable<ImportConnectorMCPRequest["authMode"]>) => { if (!submittingRef.current) { setAuthMode(value); setError(""); } },
     setTokenAuth: (value: NonNullable<ImportConnectorMCPRequest["tokenAuth"]>) => { if (!submittingRef.current) { setTokenAuth(value); setError(""); } },

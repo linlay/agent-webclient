@@ -223,3 +223,62 @@ it("validates icon uploads, switches between presets and PNG, and clears metadat
   await act(async () => current.close());
   expect(current.iconPreset).toBeUndefined();expect(current.mcpId).toBe("");expect(current.description).toBe("");
 });
+
+it("auto-fills connector name and ID from MCP path or site name without overwriting manual edits", async () => {
+  await act(async () => { current.show(); });
+  await act(async () => {
+    current.setMode("mcp");
+    current.setMCPURL("https://qiuer.net/mcp/flowCenter");
+  });
+  expect(current.mcpName).toBe("flowCenter");
+  expect(current.mcpId).toBe("flow-center");
+  expect(current.canSubmit).toBe(true);
+
+  await act(async () => current.setMCPURL("https://qiuer.net/mcp"));
+  expect(current.mcpName).toBe("qiuer.net");
+  expect(current.mcpId).toBe("qiuer-net");
+
+  await act(async () => current.setMCPName("流程中心"));
+  await act(async () => current.setMCPURL("https://qiuer.net/mcp/orderCenter"));
+  expect(current.mcpName).toBe("流程中心");
+  expect(current.mcpId).toBe("order-center");
+});
+
+it("reports invalid connector IDs immediately and supports one-click normalization", async () => {
+  await act(async () => {
+    current.setMode("mcp");
+    current.setMCPURL("https://qiuer.net/mcp/flowCenter");
+    current.setMCPName("flowCenter");
+  });
+  expect(current.mcpId).toBe("flow-center");
+  expect(current.mcpIdError).toBe("");
+  expect(current.mcpIdSuggestion).toBe("");
+  expect(current.canSubmit).toBe(true);
+
+  await act(async () => current.setMCPId("flowCenter"));
+  expect(current.mcpIdError).toBe("connectors.import.mcp.invalidIdCase");
+  expect(current.mcpIdSuggestion).toBe("flow-center");
+  expect(current.canSubmit).toBe(false);
+
+  await act(async () => current.applyMCPIdSuggestion());
+  expect(current.mcpId).toBe("flow-center");
+  expect(current.mcpIdError).toBe("");
+  expect(current.mcpIdSuggestion).toBe("");
+  expect(current.canSubmit).toBe(true);
+
+  // Subsequent URL edits preserve the normalized manual ID.
+  await act(async () => current.setMCPURL("https://other.example.test/mcp/flowCenter"));
+  expect(current.mcpId).toBe("flow-center");
+
+  // Non-ASCII values without a valid ASCII fallback still report an error without a bogus suggestion.
+  await act(async () => current.setMCPId("流程中心"));
+  expect(current.mcpIdError).toBe("connectors.import.mcp.invalidId");
+  expect(current.mcpIdSuggestion).toBe("");
+  expect(current.canSubmit).toBe(false);
+
+  // Empty values do not display a format error.
+  await act(async () => current.setMCPId("   "));
+  expect(current.mcpIdError).toBe("");
+  expect(current.mcpIdSuggestion).toBe("");
+  expect(current.canSubmit).toBe(false);
+});
