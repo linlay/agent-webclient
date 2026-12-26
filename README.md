@@ -6,7 +6,7 @@ AGENT Webclient 是面向智能体平台的前端展示框架，在桌面端的�
 
 过程展示配置支持 Simple、Detailed、Summary；Summary 本阶段完成配置和协议识别，自动状态概要及提示词差异尚待接入，详见[过程展示配置](docs/80-界面基础-样式主题基础UI与国际化.md#过程展示与-agent-配置)。
 
-独立 WebClient 侧栏支持跨普通 Agent、CODER、KBASE 与 Team 的统一 Pinned：菜单置顶/取消置顶，组内拖动或键盘排序，收起侧栏仍可打开置顶列表。状态复用 Platform 的 `chat-pinned.json`，不写浏览器独立副本；各 Worker 的 5 条预览在后端截取前排除置顶项，历史总数保持完整。
+WebClient 侧栏顶部「置顶」集中展示工作项（BOT、群聊）和对话（普通、项目）。通过行尾菜单置顶或取消，拖动或按 Alt + ↑/↓ 在各自组内排序。收起侧栏后可从图钉打开同一列表。工作项偏好保存在浏览器，对话顺序由 Platform 的 `chat-pinned.json` 管理。各 Worker 的 5 条预览在后端截取前排除置顶对话，历史总数保持完整。
 
 Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 Desktop `"1.1"` ZIP 皮肤。`DESKTOP_APP=true` 且宿主明确声明透明合成能力时，主聊天复用 Desktop 唯一壁纸；否则使用匹配明暗的实色。演示运行 `npm run preview:appearance`，详见[皮肤与背景协作](docs/82-界面基础-皮肤与背景协作.md)。
 
@@ -43,7 +43,7 @@ Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 
 
 主界面围绕“选 Agent、发消息、看执行、接管运行”组织。顶部按钮提供新对话、用量统计、debug 面板和运行状态入口；左侧用于 Agent 与对话导航；中间展示时间轴；底部 Composer 提供发送、附件、运行参数、模型覆盖、访问级别、steer 和 interrupt 等操作。
 
-BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots），BOT 的聊天不进入普通对话、项目和置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
+BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots）。BOT 本身可作为工作项置顶，其聊天不进入普通对话、项目或 Chat 置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
 
 BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回主聊天按钮或分身历史入口。BOT 所有聊天隐藏规划和终端入口，主聊天另隐藏模型及编辑开关；其余 mode 仍使用后端 interactionConfig。空闲的 BOT 主聊天可确认「重置上下文」。后续模型从重置位置开始读取历史，Chat ID、主指针和可见记录保持不变。运行中或等待确认时禁用重置。
 
@@ -137,7 +137,7 @@ BASE_URL=http://localhost:11949
 
 保持默认 `BACKEND_MODE=platform` 和本地 `BASE_URL`。WebClient 只向当前 Platform 请求 `/api/group-chats` 及其子路径。Platform 的个人 Device Link 连上支持群聊的 Gateway 后，`GET /api/group-chats/session` 返回群成员身份 `data.userId`，群聊和 BOT 在侧栏「工作」里同级显示。当前身份不可用时显示「群聊 · 未连接」，点击可查看提示。旧 Platform 未提供该接口时隐藏群聊操作。Link 切换和主 WebSocket 重连后重新读取身份。群聊账号与本地登录主体可以不同。
 
-使用「工作」旁的「＋」新建机器人、建群或通过邀请码加入群聊。点击群名在主聊天页继续聊天。「工作」按最近活动混排，可单独置顶或拖动排序，原有普通对话的置顶保持独立。群名旁的成员菜单支持管理群成员、添加智能体。切回个人聊天或其他群时，本页保留每个群的草稿和已选成员。同一标签页刷新后，会按当前身份和最新目录尝试恢复原群或 BOT 主聊天，未发送的群草稿会清空。
+使用「工作」旁的「＋」新建机器人、建群或通过邀请码加入群聊。点击群名在主聊天页继续聊天。「工作」默认按最近活动混排，可拖动排序。置顶后条目移到侧栏顶部，取消置顶后回到「工作」。群名旁的成员菜单支持管理群成员、添加智能体。切回个人聊天或其他群时，本页保留每个群的草稿和已选成员。同一标签页刷新后，会按当前身份和最新目录尝试恢复原群或 BOT 主聊天，未发送的群草稿会清空。
 
 在「工作」里右键或点「···」，机器人的「查看分身对话」只列出它自己的非主要聊天，点选后在主聊天页打开。连接 Platform 时，群的「查看内部对话」可只读查看你在本机提供给该群的智能体的已完成问答与工具名称。智能体移除或群内绑定更换后，旧记录不再显示。
 

@@ -12,8 +12,7 @@ export const enUSMessages = {
   "mobile.closeNavigation": "Close navigation",
   "mobile.navigation": "Navigation",
   "mobile.sort": "Reorder items",
-  "mobile.moveUp": "Move up",
-  "mobile.moveDown": "Move down",
+  "mobile.dragToReorder": "Drag to reorder",
   "mobile.mobile": "Mobile view",
 
   "agentConsole.mode.bot.label": "Bot",
@@ -1888,6 +1887,7 @@ export const enUSMessages = {
   "work.add": "Create a bot, start or join a group",
   "work.createBot": "New bot",
   "work.recent": "Restore most recent messages first",
+  "work.allPinned": "All work items are pinned above.",
   "work.empty": "Use + to create a bot, start a group or join one.",
   "work.botUnavailable": "Cannot load bot options. Check available models and admin access.",
   "work.botFailed": "Could not create this bot. Check the model and admin access, then try again.",

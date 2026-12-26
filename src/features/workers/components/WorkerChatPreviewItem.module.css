@@ -104,10 +104,17 @@
 }
 
 .row.row.pinned {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 1px;
   padding: 5px 8px;
+}
+.pinned .kind { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+.row.row.pinned:global(.is-active) { background: var(--nav-accent-selected-bg); color: var(--accent-strong); font-weight: 500; }
+.pinned:global(.is-active) .kind { color: inherit; }
+.pinnedBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
 }
 .pinnedHead, .pinnedMeta {
   display: flex;

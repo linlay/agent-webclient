@@ -12,8 +12,7 @@ export const zhCNMessages = {
   "mobile.closeNavigation": "关闭导航",
   "mobile.navigation": "导航",
   "mobile.sort": "整理顺序",
-  "mobile.moveUp": "上移",
-  "mobile.moveDown": "下移",
+  "mobile.dragToReorder": "拖动排序",
   "mobile.mobile": "手机版",
 
   "agentConsole.mode.bot.label": "机器人",
@@ -1983,6 +1982,7 @@ export const zhCNMessages = {
   "work.add": "新建机器人、发起或加入群聊",
   "work.createBot": "新建机器人",
   "work.recent": "恢复按最近消息排序",
+  "work.allPinned": "工作项均已移至顶部置顶区。",
   "work.empty": "点 ＋ 新建机器人、发起或加入群聊。",
   "work.botUnavailable": "无法获取机器人创建选项，请检查可用模型和管理权限。",
   "work.botFailed": "创建机器人失败，请检查模型和管理权限后重试。",

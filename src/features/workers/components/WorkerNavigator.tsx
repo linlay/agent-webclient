@@ -65,7 +65,6 @@ import {
   renameManagedAgent,
 } from "@/features/agents/lib/agentOperations";
 import { WorkerQuickActions } from "./WorkerQuickActions";
-import { PinnedChatSection } from "./PinnedChatSection";
 import { WorkNavigation } from "./WorkNavigation";
 import { selectPrimaryNavigation } from "../lib/primaryNavigation";
 import { supportsPrimaryChat } from "@/features/chats/lib/primaryChatIntent";
@@ -784,12 +783,6 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
           <Spin spinning={isSidebarLoading} tip={t("leftSidebar.loading")}>
             {expanded ? (
               <>
-                <PinnedChatSection
-                  collapsed={false}
-                  excludeAgentKeys={primaryAgentKeys}
-                  onSelectChat={handleSelectChat}
-                  getChatLoading={getWorkerChatLoading}
-                />
                 <WorkNavigation showBots={state.primaryNavigation} onNavigate={mobile ? onClose : undefined}
                   onSelectChat={handleSelectChat}
                   onBotCreated={async agentKey => {
@@ -833,12 +826,6 @@ export const WorkerNavigator: React.FC<WorkerNavigatorProps> = ({
                   >
                     <MaterialIcon name="dock_to_right" className="tw:text-[16px]" />
                   </UiButton>
-                  <PinnedChatSection
-                    collapsed
-                    excludeAgentKeys={primaryAgentKeys}
-                    onSelectChat={handleSelectChat}
-                    getChatLoading={getWorkerChatLoading}
-                  />
                   <WorkNavigation showBots={state.primaryNavigation} onNavigate={mobile ? onClose : undefined} collapsed
                     onSelectChat={handleSelectChat}
                     onStartPrimary={(key) => startNewConversationForWorker(key, { focusComposerOnComplete: true })}

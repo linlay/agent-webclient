@@ -23,11 +23,12 @@ export function selectPinnedChats(chats: Chat[], order: string[] | null | undefi
 
 
 /** Move within the pinned group without changing the normal chat sort mode. */
-export function buildPinnedChatMove(order: string[], chatId: string, targetId: string): import("@/shared/data/api/dto/chats").UpdateChatOrderRequest | null {
+export function buildPinnedChatMove(order: string[], chatId: string, targetId: string, after: boolean): import("@/shared/data/api/dto/chats").UpdateChatOrderRequest | null {
   const from = order.indexOf(chatId);
   const to = order.indexOf(targetId);
   if (from < 0 || to < 0 || from === to) return null;
-  return from < to
+  if (from === to + (after ? 1 : -1)) return null;
+  return after
     ? { operation: "move", chatId, afterChatId: targetId }
     : { operation: "move", chatId, beforeChatId: targetId };
 }

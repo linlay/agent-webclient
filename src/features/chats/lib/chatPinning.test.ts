@@ -21,10 +21,12 @@ describe('unified chat pinning', () => {
     expect(chats.some(c => 'pinned' in c)).toBe(false);
   });
   it('moves using an anchor in the same pinned group', () => {
-    expect(buildPinnedChatMove(['a', 'b', 'c'], 'a', 'c')).toEqual({ operation: 'move', chatId: 'a', afterChatId: 'c' });
-    expect(buildPinnedChatMove(['a', 'b', 'c'], 'c', 'a')).toEqual({ operation: 'move', chatId: 'c', beforeChatId: 'a' });
-    expect(buildPinnedChatMove(['a', 'b'], 'a', 'a')).toBeNull();
-    expect(buildPinnedChatMove(['a', 'b'], 'a', 'unpinned')).toBeNull();
+    expect(buildPinnedChatMove(['a', 'b', 'c'], 'a', 'c', false)).toEqual({ operation: 'move', chatId: 'a', beforeChatId: 'c' });
+    expect(buildPinnedChatMove(['a', 'b', 'c'], 'c', 'a', true)).toEqual({ operation: 'move', chatId: 'c', afterChatId: 'a' });
+    expect(buildPinnedChatMove(['a', 'b'], 'a', 'a', true)).toBeNull();
+    expect(buildPinnedChatMove(['a', 'b'], 'a', 'unpinned', false)).toBeNull();
+    expect(buildPinnedChatMove(['a', 'b'], 'a', 'b', false)).toBeNull();
+    expect(buildPinnedChatMove(['a', 'b'], 'b', 'a', true)).toBeNull();
   });
   it('protects pushes and deletes arriving during a pinned list fetch', () => {
     const baseChats = [{ chatId: 'a', chatName: 'old', hasActiveRun: false }, { chatId: 'deleted' }];

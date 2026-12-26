@@ -3,9 +3,9 @@
 Chat 置顶由 Platform `/api/chats/order` 与 `chat-pinned.json` 管理，WebClient 的 `chatPinnedOrder` 仅为内存投影。`features/chats` 维护协议响应解释、mutation 和状态 reducer，`features/workers` 装配统一 Pinned 列表。导航用 `chatsPinned:false` 请求每个 Worker 的 5 条预览，Pinned 全量独立加载；History 保留全部会话。
 
 
-BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots），BOT 的聊天不进入普通对话、项目和置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
+BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots）。BOT 本身可作为工作项置顶，其聊天不进入普通对话、项目或 Chat 置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
 
-「工作」将 BOT 和群聊同级展示。未置顶项默认按最近活动排列，置顶项始终排在本区前面。两部分可分别拖动排序，支持恢复最近活动顺序。浏览器按后端身份保存偏好，BOT 使用 Agent key，群使用群账号和群 ID。无主聊天的 BOT 也可置顶。普通对话置顶继续使用 Platform 的 `/api/chats/order`。
+侧栏顶部「置顶」先显示 BOT 和群聊，再显示普通与项目对话。两组分别拖动排序，不跨组，原列表不重复显示置顶项。浏览器按后端身份保存工作项的置顶和排序偏好，BOT 使用 Agent key，群使用群账号和群 ID。无主聊天的 BOT 也可置顶。未置顶工作项默认按最近活动排列，支持恢复最近活动顺序。普通与项目对话的置顶和排序继续使用 Platform 的 `/api/chats/order`。
 
 BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回主聊天按钮或分身历史入口。BOT 所有聊天隐藏规划和终端入口，主聊天另隐藏模型及编辑开关；其余 mode 仍使用后端 interactionConfig。空闲的 BOT 主聊天可确认「重置上下文」。后续模型从重置位置开始读取历史，Chat ID、主指针和可见记录保持不变。运行中或等待确认时禁用重置。
 

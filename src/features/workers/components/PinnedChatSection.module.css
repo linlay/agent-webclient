@@ -11,3 +11,15 @@
 :global(.pinned-chat-list) {
   min-width: 0;
 }
+
+.divider {
+  margin: 5px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.popoverList {
+  padding: 0 4px 4px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
