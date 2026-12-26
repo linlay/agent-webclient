@@ -830,7 +830,7 @@ describe("ComposerArea", () => {
     }
   });
 
-  it("keeps runtime-confirmed auto_approve after the run finishes for both display and next query", () => {
+  it("shows the confirmed selection after completion and lets Platform resolve the next query", () => {
     mockResolveCurrentWorkerSummary.mockReturnValue({
       type: "agent",
       sourceId: "agent_a",
@@ -843,7 +843,6 @@ describe("ComposerArea", () => {
       type: "SET_COMPOSER_ACCESS_LEVEL",
       target: { scope, chatId: "chat_1", agentKey: "" },
       value: "ask_for_approval",
-      initializeOnly: true,
     });
     state = {
       ...state,
@@ -877,10 +876,10 @@ describe("ComposerArea", () => {
 
     renderToStaticMarkup(React.createElement(ComposerArea));
     expect(mockComposerActionsProps[0].accessLevel).toBe("auto_approve");
-    expect(mockComposerSendInputs[0].accessLevel).toBe("auto_approve");
+    expect(mockComposerSendInputs[0].accessLevel).toBeUndefined();
   });
 
-  it("inherits last-run permission for completed history Chat without local override, while keeping New Chat on default", () => {
+  it("ignores completed Run permissions and only sends the default selector for a new draft", () => {
     mockResolveCurrentWorkerSummary.mockReturnValue({
       type: "agent",
       sourceId: "agent_a",
@@ -894,15 +893,14 @@ describe("ComposerArea", () => {
       scope,
       chatId: "history_chat",
       snapshot: { runId: "run_hist", accessLevel: "auto_approve", version: 1 },
-      mode: "history",
     });
     state = { ...state, chatId: "history_chat", streaming: false, currentChatActiveRun: null };
     useAppState.mockReturnValue(state);
     useAppContext.mockReturnValue({ stateRef: { current: state } });
 
     renderToStaticMarkup(React.createElement(ComposerArea));
-    expect(mockComposerActionsProps[0].accessLevel).toBe("auto_approve");
-    expect(mockComposerSendInputs[0].accessLevel).toBe("auto_approve");
+    expect(mockComposerActionsProps[0].accessLevel).toBe("ask_for_approval");
+    expect(mockComposerSendInputs[0].accessLevel).toBeUndefined();
 
     // New Chat without explicit selection displays Agent default while sending "default".
     mockComposerActionsProps.length = 0;

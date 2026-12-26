@@ -39,6 +39,7 @@ export interface AccessLevelUpdateParams {
 
 export interface AccessLevelUpdateResponse {
   accepted: boolean;
+  chatAccessUpdated?: boolean;
   status: string;
   runId: string;
   previousAccessLevel?: QueryAccessLevel | string;

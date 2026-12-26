@@ -1124,17 +1124,9 @@ export function refreshCurrentChatAfterWsReconnect(state: AppState): void {
 		? String(state.chatTransition.targetChatId || "").trim()
 		: "";
 	const chatId = failedTargetChatId || String(state.chatId || "").trim();
-	const shouldRefresh = Boolean(
-		chatId
-		&& (
-			failedTargetChatId
-			|| state.activeAwaiting
-			|| state.currentChatActiveRun
-			|| String(state.runId || "").trim()
-		)
-	);
+	// Idle Chats also need to drop stale preferences after a Platform restart.
 	if (
-		!shouldRefresh
+		!chatId
 		|| typeof window === "undefined"
 		|| typeof window.dispatchEvent !== "function"
 		|| typeof CustomEvent !== "function"

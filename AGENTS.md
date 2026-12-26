@@ -265,7 +265,7 @@ TEAM 与普通 Agent 共用 agentKey 身份、目录、管理和运行控制。�
 Mailbox 位于 `features/mailbox`，`/mailbox` 直达页面按收件 Agent、类型与状态过滤收件箱，使用 `/api/mails` 与 `/api/mails/action`；侧栏 Settings 菜单与 Quick Actions 均不再提供入口。仅 suspended 的 letter/reply 提供人工重投或丢弃，确认界面显示消费证据与冻结权限。`mail.updated` 刷新收件箱。实时、attach 与历史 request.query/request.steer 只按 Platform 写入的 `origin.type` 区分来源，不依赖 Chat 是否 Primary：无 origin 或 user 为用户输入，完整显示（长文折叠）；所有 Agent 的 letter（含同一 Agent 的不同 Chat、跨 Agent 和 BOT 主聊天向分身派活）均显示“收到{发信人名称}的来信”，正文与附件默认折叠，点击展开；同一 Agent 的 reply/notify 是分身内部回信，时间线不显示提示行、不保留正文与附件，不生成空白消息或问题锚点；其他 Agent 的 reply/notify 显示可展开的回信或即时消息。发信方可点击跳转（BOT 到主聊天，其余到发信 Chat）。ask 保留交互请示。自动化触发的 query 或 steer 按任务名显示折叠来信。Agent 投递不覆盖导航摘要、不进入问题锚点与文本搜索，Run Query 导出不含其正文；收件箱保留全部邮件；普通 wait 支持 reason=mail。
 
 
-Agent 默认权限由 `accessConfig.default` 持久化，使用目录返回 `defaultAccessLevel`。New Chat 及无历史/本地权限的 Chat 未显式选择时发送 default（后台默认选择器），界面只显示三个具体权限，不显示跟随默认；明确请求审批发送 ask_for_approval；运行中经服务端确认的切档（`/api/access-level` 回执/对账或 `run.access_level.changed`）同时更新 `runtimeAccessLevelByRun`、`lastRunAccessLevelByChatId` 与该原 Chat 的 `accessLevelByChatId`，Run 结束后不弹回旧档位；历史已完成 Chat 在无本地偏好时沿用最近根 Run 的有效权限，有本地偏好时保留本地偏好。v3 偏好读取 v2 时将旧显式 default 映射为 ask_for_approval，不恢复旧 v1，切档不保存 Agent 配置。编辑器清除默认与重置 interactionConfig 独立。
+Agent 默认权限由 `accessConfig.default` 持久化，使用目录返回 `defaultAccessLevel`。已有 Chat 的权限偏好由 Platform 进程内保存。空闲和运行中切档均等候 Platform 确认，详情 `chatAccessLevel` 缺失时清除本地旧缓存，普通消息省略 accessLevel。活动 Run 按版本展示实时权限，历史权限不用于下轮授权。New Chat 草稿按 Agent 隔离，初次发送携带具体选择或 default。切档不保存 Agent 配置。详见[运行参数模型与访问级别](docs/23-对话输入-运行参数模型与访问级别.md)。
 
 
 主要对话（primaryChat）导航仅作用于显式 `mode=BOT`（见 `features/chats/lib/primaryChatIntent.ts`），不显示“主要对话”标题；其余模式保持普通导航、置顶、预览和新建会话，文字／语音创建均不发送 `primary:true`。

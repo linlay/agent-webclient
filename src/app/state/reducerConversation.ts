@@ -276,7 +276,7 @@ export function reduceConversationState(
 		case "SET_PENDING_AGENT_MODEL":
 			return setPendingAgentModel(state, action.target, action.value);
 		case "SET_COMPOSER_ACCESS_LEVEL":
-			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value, action.initializeOnly) };
+			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value) };
 		case "SYNC_COMPOSER_ACCESS_LEVEL": {
 			const scope = resolveComposerAccessScope(state.accessToken);
 			if (action.scope !== undefined && action.scope !== scope) return state;
@@ -284,7 +284,7 @@ export function reduceConversationState(
 				scope,
 				chatId: action.chatId,
 				snapshot: action.snapshot,
-				mode: action.mode,
+				chatAccessUpdated: action.chatAccessUpdated,
 			});
 		}
 		case "SET_COMPOSER_DRAFT": {

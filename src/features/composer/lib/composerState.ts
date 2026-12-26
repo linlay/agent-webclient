@@ -1,6 +1,6 @@
 import { restoreComposerModels, type ComposerModelState } from "./composerModelSelection";
 import type { QueryModelOverride, QueryAccessLevel } from "@/shared/data";
-import { restoreComposerAccessLevels, type ComposerAccessState, type ComposerAccessTarget, type SyncRunAccessLevelMode } from "./composerAccessLevel";
+import { restoreComposerAccessLevels, type ComposerAccessState, type ComposerAccessTarget } from "./composerAccessLevel";
 import type { RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
 import type { Agent } from "@/features/agents/lib/agentState";
 
@@ -97,8 +97,8 @@ export type ComposerAction =
   | { type: "SYNC_COMPOSER_MODEL"; chatId: string; value: QueryModelOverride; initializeOnly?: boolean }
   | { type: "SET_COMPOSER_MODEL"; target: ComposerAccessTarget; value: QueryModelOverride; initializeOnly?: boolean }
   | { type: "SET_PENDING_AGENT_MODEL"; target: ComposerAccessTarget; value: QueryModelOverride | null }
-  | { type: "SET_COMPOSER_ACCESS_LEVEL"; target: ComposerAccessTarget; value: QueryAccessLevel | undefined; initializeOnly?: boolean }
-  | { type: "SYNC_COMPOSER_ACCESS_LEVEL"; chatId: string; scope?: string; snapshot: RunAccessLevelSnapshot; mode?: SyncRunAccessLevelMode }
+  | { type: "SET_COMPOSER_ACCESS_LEVEL"; target: ComposerAccessTarget; value: QueryAccessLevel | undefined }
+  | { type: "SYNC_COMPOSER_ACCESS_LEVEL"; chatId: string; scope?: string; snapshot: RunAccessLevelSnapshot; chatAccessUpdated?: boolean }
   | { type: "SET_COMPOSER_DRAFT"; draft: string; literal?: boolean }
   | ComposerSteerAction
   | ComposerInteractionAction;

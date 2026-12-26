@@ -3,13 +3,11 @@ import type { QueryAccessLevel } from "@/shared/data";
 import { mergeRunAccessLevel, type RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
 
 export type ConcreteAccessLevel = Exclude<QueryAccessLevel, "default">;
-export type SyncRunAccessLevelMode = "history" | "active" | "commit";
 
 export interface ComposerAccessState {
   accessLevelByChatId: Record<string, QueryAccessLevel>;
   newChatAccessLevelByAgentKey: Record<string, QueryAccessLevel>;
   runtimeAccessLevelByRun?: Record<string, RunAccessLevelSnapshot>;
-  lastRunAccessLevelByChatId?: Record<string, RunAccessLevelSnapshot>;
 }
 
 export interface ComposerAccessTarget {
@@ -37,13 +35,10 @@ export function readComposerAccessOverride(state: ComposerAccessState, target: C
   return toConcreteAccessLevel(values?.[composerAccessKey(target)]);
 }
 
-export function readChatLastRunAccessLevel(state: ComposerAccessState, target: ComposerAccessTarget): ConcreteAccessLevel | undefined {
-  if (!target.chatId) return undefined;
-  return toConcreteAccessLevel(state.lastRunAccessLevelByChatId?.[composerAccessKey(target)]?.accessLevel);
-}
-
-export function readComposerQueryAccessLevel(state: ComposerAccessState, target: ComposerAccessTarget): QueryAccessLevel {
-  return readComposerAccessOverride(state, target) ?? readChatLastRunAccessLevel(state, target) ?? "default";
+// An existing Chat is resolved on Platform, even if the browser still has a
+// cached selection from before a restart. Only a new draft sends a selector.
+export function readComposerQueryAccessLevel(state: ComposerAccessState, target: ComposerAccessTarget): QueryAccessLevel | undefined {
+  return target.chatId ? undefined : readComposerAccessOverride(state, target) ?? "default";
 }
 
 export function readComposerAccessLevel(
@@ -51,21 +46,19 @@ export function readComposerAccessLevel(
   target: ComposerAccessTarget,
   defaultLevel: QueryAccessLevel = "ask_for_approval",
 ): QueryAccessLevel {
-  return readComposerAccessOverride(state, target) ?? readChatLastRunAccessLevel(state, target) ?? defaultLevel;
+  return readComposerAccessOverride(state, target) ?? defaultLevel;
 }
 
 export function updateComposerAccessLevel(
   state: ComposerAccessState,
   target: ComposerAccessTarget,
   value: QueryAccessLevel | undefined,
-  initializeOnly = false,
 ): ComposerAccessState {
   if (!target.chatId && !target.agentKey) return state;
   const concrete = value === undefined ? undefined : toConcreteAccessLevel(value);
   if (value !== undefined && !concrete) return state;
   const field = target.chatId ? "accessLevelByChatId" : "newChatAccessLevelByAgentKey";
   const key = composerAccessKey(target);
-  if (initializeOnly && toConcreteAccessLevel(state[field]?.[key]) !== undefined) return state;
   const values = { ...state[field] };
   if (concrete === undefined) delete values[key];
   else values[key] = concrete;
@@ -78,10 +71,10 @@ export function syncRunAccessLevel<S extends ComposerAccessState>(
     scope: string;
     chatId: string;
     snapshot: RunAccessLevelSnapshot;
-    mode?: SyncRunAccessLevelMode;
+    chatAccessUpdated?: boolean;
   },
 ): S {
-  const { scope, chatId, snapshot, mode = "history" } = input;
+  const { scope, chatId, snapshot } = input;
   if (!chatId || !snapshot.runId) return state;
   const concrete = toConcreteAccessLevel(snapshot.accessLevel);
   if (!concrete) return state;
@@ -91,31 +84,14 @@ export function syncRunAccessLevel<S extends ComposerAccessState>(
   const mergedRun = mergeRunAccessLevel(previousRun, normalized);
   if (previousRun && mergedRun === previousRun) return state;
 
-  const chatKey = composerAccessKey({ scope, chatId, agentKey: "" });
-  const previousChat = state.lastRunAccessLevelByChatId?.[chatKey];
-  const mergedChat = mergeRunAccessLevel(previousChat, mergedRun);
-
-  let nextAccessByChatId = state.accessLevelByChatId;
-  const currentOverride = toConcreteAccessLevel(state.accessLevelByChatId?.[chatKey]);
-  if (mode === "commit" || (mode === "active" && mergedRun.version > 1)) {
-    if (currentOverride !== mergedRun.accessLevel) {
-      nextAccessByChatId = { ...state.accessLevelByChatId, [chatKey]: mergedRun.accessLevel };
-    }
-  } else if (mode === "active") {
-    if (currentOverride !== undefined && currentOverride !== mergedRun.accessLevel) {
-      nextAccessByChatId = { ...state.accessLevelByChatId };
-      delete nextAccessByChatId[chatKey];
-    }
-  }
-
-  return {
+  const next = {
     ...state,
     runtimeAccessLevelByRun: { ...state.runtimeAccessLevelByRun, [runKey]: mergedRun },
-    lastRunAccessLevelByChatId: mergedChat === previousChat
-      ? state.lastRunAccessLevelByChatId
-      : { ...state.lastRunAccessLevelByChatId, [chatKey]: mergedChat },
-    accessLevelByChatId: nextAccessByChatId,
   };
+  if (input.chatAccessUpdated) {
+    return { ...next, ...updateComposerAccessLevel(next, { scope, chatId, agentKey: "" }, mergedRun.accessLevel) };
+  }
+  return next;
 }
 
 export function removeChatAccessLevel<S extends ComposerAccessState>(state: S, scope: string, chatId: string): S {
@@ -128,13 +104,6 @@ export function removeChatAccessLevel<S extends ComposerAccessState>(state: S, s
   if (chatKey in accessLevelByChatId) {
     accessLevelByChatId = { ...accessLevelByChatId };
     delete accessLevelByChatId[chatKey];
-    changed = true;
-  }
-
-  let lastRunAccessLevelByChatId = state.lastRunAccessLevelByChatId;
-  if (lastRunAccessLevelByChatId && chatKey in lastRunAccessLevelByChatId) {
-    lastRunAccessLevelByChatId = { ...lastRunAccessLevelByChatId };
-    delete lastRunAccessLevelByChatId[chatKey];
     changed = true;
   }
 
@@ -152,7 +121,6 @@ export function removeChatAccessLevel<S extends ComposerAccessState>(state: S, s
   return {
     ...state,
     accessLevelByChatId,
-    lastRunAccessLevelByChatId,
     runtimeAccessLevelByRun,
   };
 }

@@ -118,6 +118,7 @@ export interface ChatSummaryResponse {
 }
 
 export interface ChatDetailResponse extends ChatSummaryResponse {
+  chatAccessLevel?: "ask_for_approval" | "auto_approve" | "full_access";
   display?: import("@/shared/data/eventDetailLevel").EventDisplay;
   firstAgentKey?: string;
   firstAgentName?: string;

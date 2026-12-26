@@ -23,11 +23,12 @@ interface ApplyRuntimeAccessLevelChangeOptions {
   previousAccessLevel: QueryAccessLevel;
   nextAccessLevel: QueryAccessLevel;
   chatId: string;
+  agentKey?: string;
   activeRunId: string;
   activeRunOwner: RunOwner | null;
   isRunActive: boolean;
   setAccessLevel: SetAccessLevel;
-  onConfirmed: (snapshot: RunAccessLevelSnapshot, committed?: boolean) => void;
+  onConfirmed: (snapshot: RunAccessLevelSnapshot, chatAccessUpdated: boolean) => void;
   messageApi: RuntimeAccessMessageApi;
   t: Translate;
   requestIdFactory?: () => string;
@@ -63,46 +64,52 @@ export async function applyRuntimeAccessLevelChange({
   isRunActive,
   setAccessLevel,
   chatId,
+  agentKey,
   onConfirmed,
   messageApi,
   t,
   requestIdFactory = () => createRequestId("access"),
   updateAccessLevel,
 }: ApplyRuntimeAccessLevelChangeOptions): Promise<boolean> {
-  if (!isRunActive) {
+  if (!isRunActive && !chatId) {
     setAccessLevel(nextAccessLevel);
     return true;
   }
-  if (!chatId || !activeRunId || !activeRunOwner) return false;
-  if (nextAccessLevel === previousAccessLevel) return true;
+  const owner = isRunActive ? activeRunOwner : agentKey ? { kind: "agent" as const, agentKey } : null;
+  if (!chatId || !owner || (isRunActive && !activeRunId)) return false;
+  if (isRunActive && nextAccessLevel === previousAccessLevel) return true;
 
   try {
     const response = await updateAccessLevel({
-      requestId: requestIdFactory(), chatId, runId: activeRunId,
-      owner: activeRunOwner, accessLevel: nextAccessLevel, reason: "user toggled permission",
+      requestId: requestIdFactory(), chatId, runId: isRunActive ? activeRunId : "",
+      owner, accessLevel: nextAccessLevel, reason: "user toggled permission",
     });
     const ack = response.data;
     if (ack?.accepted === false) {
       void messageApi.warning(formatRejectedMessage(t, response));
       return false;
     }
-    if (response.code !== 0 || ack?.accepted !== true || ack.runId !== activeRunId ||
-        !Number.isSafeInteger(ack.version) || ack.version < 1 ||
+    if (response.code !== 0 || ack?.accepted !== true ||
+        (isRunActive ? ack.runId !== activeRunId || !Number.isSafeInteger(ack.version) || ack.version < 1 : !!ack.runId) ||
         (ack.accessLevel !== "ask_for_approval" && ack.accessLevel !== "auto_approve" && ack.accessLevel !== "full_access")) {
       throw new Error(t("composer.accessLevel.invalidReceipt"));
     }
-    onConfirmed({ runId: ack.runId, accessLevel: ack.accessLevel, version: ack.version }, true);
+    if (isRunActive) onConfirmed({ runId: ack.runId, accessLevel: ack.accessLevel, version: ack.version }, ack.chatAccessUpdated === true);
+    else setAccessLevel(ack.accessLevel);
     return true;
   } catch (error) {
     // A lost reply can follow a committed update. Reconcile without replaying the mutation.
     try {
       const { data } = await getChat(chatId);
-      if (data?.activeRun?.runId === activeRunId) {
+      if (!isRunActive && data?.chatId === chatId && data.chatAccessLevel === nextAccessLevel) {
+        setAccessLevel(nextAccessLevel);
+        return true;
+      }
+      if (isRunActive && data?.activeRun?.runId === activeRunId) {
         const snapshot = resolveRunAccessLevel({ chatId, runId: activeRunId, activeRun: data.activeRun, events: [] });
         if (snapshot) {
-          const committed = snapshot.accessLevel === nextAccessLevel;
-          onConfirmed(snapshot, committed);
-          if (committed) return true;
+          onConfirmed(snapshot, data.chatAccessLevel === snapshot.accessLevel);
+          if (snapshot.accessLevel === nextAccessLevel) return true;
         }
       }
     } catch { /* The live event stream can still confirm the state. */ }
@@ -124,13 +131,13 @@ export function useRuntimeAccessLevel({ scope, accessLevel, ...options }: UseRun
   const change = async (nextAccessLevel: QueryAccessLevel) => {
     if (pending?.key === key) return false;
     const request = { key };
-    if (options.isRunActive) setPending(request);
+    if (options.chatId) setPending(request);
     try {
       return await applyRuntimeAccessLevelChange({
         ...options, previousAccessLevel: accessLevel, nextAccessLevel, updateAccessLevel: runs.updateAccessLevel,
       });
     } finally {
-      if (options.isRunActive) setPending(current => current === request ? null : current);
+      if (options.chatId) setPending(current => current === request ? null : current);
     }
   };
   return { change, pending: pending?.key === key };

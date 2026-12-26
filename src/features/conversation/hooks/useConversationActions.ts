@@ -24,6 +24,7 @@ import {
   resolveMainChatRuntime,
 } from "@/features/runs/lib/runRuntimeState";
 import { resolveRunOwner } from "@/features/runs/lib/runOwner";
+import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
 import { resolveRunAccessLevel } from "@/features/runs/lib/accessLevel";
 import { toRunOwner, type RunOwner } from "@/shared/data/runOwner";
 import { buildLoadedChatUsageSnapshot, confirmedIdleRunId } from "@/features/conversation/lib/conversationPayload";
@@ -781,7 +782,7 @@ export function useConversationActions() {
           }
           if (!isLoadCurrent()) return;
 
-          const chatData = response.data as Record<string, unknown>;
+          const chatData = response.data;
           const loadedChatSummary = buildLoadedChatSummary(chatId, chatData);
           const usageSnapshot = buildLoadedChatUsageSnapshot(chatId, chatData);
           const replayProjection = buildChatReplayProjection(chatId, chatData);
@@ -898,12 +899,16 @@ export function useConversationActions() {
               dispatch({ type: "SYNC_COMPOSER_MODEL", chatId,
                 value: restoredModel, initializeOnly: true });
             }
+            dispatch({
+              type: "SET_COMPOSER_ACCESS_LEVEL",
+              target: { scope: resolveStorageIdentity(stateRef.current.accessToken), chatId, agentKey: "" },
+              value: chatData.chatAccessLevel,
+            });
             if (runAccessLevel) {
               dispatch({
                 type: "SYNC_COMPOSER_ACCESS_LEVEL",
                 chatId,
                 snapshot: runAccessLevel,
-                mode: currentChatActiveRun ? "active" : "history",
               });
             }
             dispatch({
