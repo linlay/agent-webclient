@@ -18,6 +18,10 @@ import {
   useAppState,
 } from "@/app/state/AppContext";
 import type { Agent } from "@/features/agents/lib/agentState";
+import { GroupChatProvider, refreshGroups } from "@/features/chats/components/GroupChats";
+import { useGroupWorkspace } from "@/features/chats/components/GroupChatContext";
+import { useMainChat } from "@/features/chats/hooks/useMainChat";
+import { usePushSignal } from "@/features/transport/hooks/useRefreshSignals";
 import { TopNav } from "@/app/layout/TopNav";
 import { BottomDock } from "@/app/layout/BottomDock";
 import { ConnectedConversationStage } from "@/features/timeline/components/ConnectedConversationStage";
@@ -306,6 +310,41 @@ const AgentRouteErrorPage: React.FC<{
     </div>
   </main>
 );
+
+// Desktop supplies the sidebar. Group targets never start the personal Chat runtime.
+export function GroupChatShell() {
+  const [params] = useSearchParams();
+  const userId = params.get("groupUser") ?? "";
+  const roomId = params.get("roomId") ?? "";
+  return <GroupChatProvider targetRoom={{ userId, roomId }}>
+    <TimelineTextSearchProvider enabled={false}>
+      <ConversationFileDropProvider><EmbeddedGroup /></ConversationFileDropProvider>
+    </TimelineTextSearchProvider>
+  </GroupChatProvider>;
+}
+
+function EmbeddedGroup() {
+  const { t } = useI18n();
+  const workspace = useGroupWorkspace();
+  const mainChat = useMainChat();
+  const deriveChatAction = useDeriveChatAction();
+  const onFeedback = useRunFeedbackAction();
+  usePushSignal("group.changed", refreshGroups);
+  usePushSignal("group.reply_failed", frame => {
+    window.dispatchEvent(new CustomEvent("agent:group-reply-failed", { detail: frame.data }));
+  });
+  if (!mainChat.group) {
+    if (workspace?.loaded || workspace?.failed || workspace?.user === "") {
+      return <main className={AGENT_ROUTE_LOADING_PAGE_CLASS} role="status">{t("groupChats.failure")}</main>;
+    }
+    return <AgentRouteLoadingPage title={t("agentRoute.loading.chat")} />;
+  }
+  return <div className={AGENT_ROUTE_SHELL_BASE_CLASS} id="app" data-main-chat-mode="work">
+    <TopNav surface="agent" mainChat={mainChat} />
+    <ConnectedConversationStage surfaceMode="agent" mainChat={mainChat} deriveChatAction={deriveChatAction} onFeedback={onFeedback} />
+    <BottomDock mainChat={mainChat} />
+  </div>;
+}
 
 export const AgentChatShell: React.FC = () => {
   const [params] = useSearchParams();

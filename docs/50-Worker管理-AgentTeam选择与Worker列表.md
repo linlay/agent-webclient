@@ -81,7 +81,7 @@ Projects、各 Project 内的 Chats、普通 Chats 与「工作」中的条目�
 
 `chatPinnedOrder` 与同一份 `state.chats` 一起投影 UI，不修改对话 `updatedAt`、普通排序或浏览器持久化。修改成功使用后端返回的顺序，随后刷新并补齐原分组；失败提示并重新对账。并发刷新合并为串行重取，请求期间的 live push、重命名、已读与删除不会被较早的置顶摘要覆盖。读取响应缺少 `pinnedChats` 或接口失败均作为加载失败处理，保留当前置顶状态；空数组才表示无置顶。`updatedAt` 只标记展示偏好，不能用于跳过摘要刷新，实时 Push 仍继续更新运行态和未读状态。
 
-Desktop 内嵌 Agent/Copilot 页面继续由宿主提供外层侧栏；WebClient 不额外显示第二份导航。
+Desktop 提供内嵌页面的主导航。群聊通过仅在 Desktop 模式开放的 `/group-chat` 进入。WebClient 根据当前 Link 账号和可见群列表校验目标，复用群聊的会话区和输入框。群 ID 不作为个人对话 ID，校验期间和目标不可用时不启动个人对话。
 
 ## 当前 Agent 可用性同步
 

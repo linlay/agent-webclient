@@ -52,6 +52,35 @@ jest.mock("@/shared/data/api/requests/groupChats", () => ({
   },
 }));
 
+it("opens a Desktop room only under the matching Link identity and membership", async () => {
+  jest.clearAllMocks();
+  jest.mocked(isGatewayBackendMode).mockReturnValue(false);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  function Target() {
+    const { group } = useMainChat();
+    return <span>{group?.room.title}</span>;
+  }
+  const show = (userId: string, roomId: string) => act(async () => root.render(
+    <I18nProvider locale="en-US" persistLocale={false}>
+      <GroupChatProvider targetRoom={{ userId, roomId }}><Target /></GroupChatProvider>
+    </I18nProvider>));
+  (groupChats.history as jest.Mock).mockResolvedValue({ data: { messages: [], more: false, members: [] } });
+  try {
+    await show("bob", "g1");
+    await show("alice", "missing");
+    expect(groupChats.history).not.toHaveBeenCalled();
+    await show("alice", "g1");
+    expect(host.textContent).toBe("Project");
+    expect(groupChats.history).toHaveBeenCalledWith("g1", undefined);
+    await show("bob", "g1");
+    expect(host.textContent).toBe("");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 // jsdom provides no layout metrics to the TextArea autosize mirror.
 jest.mock("rc-textarea/lib/calculateNodeHeight", () => () => ({ height: 32 }));
 
