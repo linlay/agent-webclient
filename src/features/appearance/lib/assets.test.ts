@@ -48,6 +48,26 @@ test("appearance 1.1 rejects legacy package schemas", () => {
   for (const schemaVersion of [1, 2, "1.0", "2.0"]) expect(() => parseSkinPackageManifest({ ...manifest, schemaVersion })).toThrow();
 });
 
+it("imports composer SVG independently of PNG controls and keeps static art in storage", async () => {
+  const zip = new JSZip();
+  const images = { "composer.bottomLeft": "ice.svg" };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16"><path d="M0 0L9 6" stroke="#fff"/></svg>';
+  zip.file("skin.json", JSON.stringify({ ...manifest, variants: { light: { visuals: { images } }, dark: {} } }));
+  async function load(source: string) {
+    zip.file("ice.svg", source);
+    const buffer = await zip.generateAsync({ type: "arraybuffer" });
+    return importSkinArchive({ size: buffer.byteLength, arrayBuffer: async () => buffer } as File);
+  }
+  const pack = await load(svg);
+  expect(pack.images["ice.svg"].type).toBe("image/svg+xml");
+  expect(normalizeAppearanceAssets({ background: null, backgroundName: "", packages: [pack] }).packages).toHaveLength(1);
+  expect(pack.manifest.variants.dark.visuals).toBeUndefined();
+  await expect(load(svg.replace("path", "script"))).rejects.toThrow("package");
+  await expect(load(svg + " ".repeat(32768))).rejects.toThrow("package");
+  zip.file("extra.svg", svg);
+  await expect(load(svg)).rejects.toThrow("package");
+});
+
 it("accepts only the exact retired icon paths without decoding them", async () => {
   const zip = new JSZip();
   const images = { "entry.new_chat": "new.png", "entry.new_project": "project.png" };

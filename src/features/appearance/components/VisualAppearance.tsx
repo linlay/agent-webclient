@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { SkinVisualContext } from "@/shared/ui/SkinVisual";
-import { isSkinVisualDataUrl, skinVisualStyleVariables, type AgentWebclientVisualBridge, type AgentWebclientVisualSnapshot, type SkinVisualSlot } from "@/shared/contracts/generated/agentWebclientBridge";
+import { COMPOSER_DECORATION_SLOTS, isSkinVisualDataUrl, skinVisualStyleVariables, type AgentWebclientVisualBridge, type AgentWebclientVisualSnapshot, type SkinVisualSlot } from "@/shared/contracts/generated/agentWebclientBridge";
 import { observeHostVisuals } from "../lib/hostVisuals";
 import type { AppearanceController, AppearanceSnapshot } from "../lib/controller";
 export function VisualAppearance({ controller, appearance, children }: { controller: AppearanceController; appearance: AppearanceSnapshot; children: React.ReactNode }) {
@@ -12,14 +12,15 @@ export function VisualAppearance({ controller, appearance, children }: { control
   const bridge = host?.bridge, resourceSet = host?.snapshot.resourceSet;
   const value = useMemo(() => {
     const cache = new Map<SkinVisualSlot, Promise<string | null>>();
-    return { identity, sendIcon: visuals?.styles.sendIcon, getAsset(slot: SkinVisualSlot) {
+    const decorations = COMPOSER_DECORATION_SLOTS.filter(slot => visuals?.images[slot]);
+    return { identity, decorations, sendIcon: visuals?.styles.sendIcon, getAsset(slot: SkinVisualSlot) {
       if (!visuals?.images[slot]) return Promise.resolve(null);
       if (!cache.has(slot)) cache.set(slot, appearance.desktop
-        ? bridge && resourceSet ? bridge.getAsset(resourceSet, slot).then(data => isSkinVisualDataUrl(data) ? data : null) : Promise.resolve(null)
+        ? bridge && resourceSet ? bridge.getAsset(resourceSet, slot).then(data => isSkinVisualDataUrl(data, slot) ? data : null) : Promise.resolve(null)
         : new Promise(resolve => {
           const blob = controller.getLocalVisualAsset(visuals.images[slot]!);
           if (!blob) { resolve(null); return; }
-          const reader = new FileReader(); reader.onload = () => resolve(isSkinVisualDataUrl(reader.result) ? reader.result : null); reader.onerror = () => resolve(null); reader.readAsDataURL(blob);
+          const reader = new FileReader(); reader.onload = () => resolve(isSkinVisualDataUrl(reader.result, slot) ? reader.result : null); reader.onerror = () => resolve(null); reader.readAsDataURL(blob);
         }));
       return cache.get(slot)!;
     } };

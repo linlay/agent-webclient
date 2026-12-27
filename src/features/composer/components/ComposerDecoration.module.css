@@ -1,0 +1,60 @@
+/* The editor controls own layout and hit testing. Only the top artwork can
+   extend outside the rounded pill, including when the context tab is absent. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  border-radius: inherit;
+}
+.layer img, .top {
+  position: absolute;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+.top {
+  left: var(--control-radius-lg);
+  bottom: 100%;
+  width: calc(100% - 2 * var(--control-radius-lg));
+  min-height: 16px;
+  max-height: var(--composer-top-limit, 64px);
+  background-position: center bottom;
+  background-repeat: repeat-x;
+  mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+}
+.corners {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.corners img {
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  max-height: 64%;
+}
+.corners [data-composer-decoration="composer.topRight"] {
+  top: 0;
+  right: 0;
+  width: min(23%, 180px);
+  object-position: right top;
+  /* Keep the expand affordance readable against intricate artwork. */
+  mask-image: radial-gradient(circle at calc(100% - 12px) 12px, transparent 4px, #000 15px);
+}
+.corners [data-composer-decoration="composer.bottomLeft"] {
+  bottom: 0;
+  left: 0;
+  width: min(14%, 108px);
+  object-position: left bottom;
+}
+:focus-within > .layer[data-writing] :is(img, .top) {
+  opacity: .46;
+}
+:global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .layer {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .layer img, .top { transition: none; }
+}

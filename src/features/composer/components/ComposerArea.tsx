@@ -103,6 +103,7 @@ import { FileDropOverlay, useFileDropTarget, useConversationFileDropReceiver, us
 import { useAgentAvailability } from "@/features/composer/hooks/useAgentAvailability";
 import type { ActiveGroup } from "@/features/chats/hooks/useGroupChat";
 import { GroupComposer } from "./GroupComposer";
+import { ComposerDecoration } from "./ComposerDecoration";
 import { ComposerFrame } from "./ComposerFrame";
 
 interface ComposerAreaProps {
@@ -1235,6 +1236,9 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
             />
           )}
       >
+        {enableNewChatContext && !isVoiceMode && !isFrontendActive && !fileDropHighlight && (
+          <ComposerDecoration writing={Boolean(inputValue)} />
+        )}
         {!fileDropSurfaceHost && fileDropHint}
         <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
           restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}

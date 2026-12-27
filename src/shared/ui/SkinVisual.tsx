@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import type { SkinVisualSlot, SkinVisualStyles } from "@/shared/contracts/generated/agentWebclientBridge";
-export const SkinVisualContext = createContext<{ identity: string; sendIcon?: SkinVisualStyles["sendIcon"]; getAsset: (slot: SkinVisualSlot) => Promise<string | null> } | null>(null);
+import type { COMPOSER_DECORATION_SLOTS, SkinVisualSlot, SkinVisualStyles } from "@/shared/contracts/generated/agentWebclientBridge";
+export const SkinVisualContext = createContext<{ identity: string; decorations?: (typeof COMPOSER_DECORATION_SLOTS)[number][]; sendIcon?: SkinVisualStyles["sendIcon"]; getAsset: (slot: SkinVisualSlot) => Promise<string | null> } | null>(null);
 export function SkinVisual({ slot, children, className, style, size = 16 }: { size?: number; slot: SkinVisualSlot; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
   const context = useContext(SkinVisualContext);
   const key = `${context?.identity}:${slot}`;
