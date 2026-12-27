@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useAppContext } from "@/app/state/AppContext";
 import { resolveCurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
 import { ensureAccessToken, getVoiceCapabilities } from "@/shared/data";
+import { isPlatformBackendMode } from "@/shared/config/backendMode";
 import { isVoiceEnabled } from "@/shared/config/featureFlags";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import { VoiceSession } from "../lib/voiceSession";
@@ -17,7 +18,8 @@ export function useVoiceChatRuntime(): void {
   const agentKey = worker?.raw?.engine === "acp" ? "" : worker?.sourceId || "";
 
   useEffect(() => {
-    if (!isVoiceEnabled()) return;
+    // Read aloud only needs TTS and can be available while calls are off.
+    if (!isPlatformBackendMode()) return;
     let controller: AbortController | null = null;
     let loaded = false;
     const load = () => {
