@@ -51,7 +51,7 @@ describe('webpack devServer proxy', () => {
     expect(voiceApiRule).toBeUndefined();
   });
 
-  it.each(['/api/terminal/ws', '/api/dictation/ws'])('proxies %s before /api with same-origin Origin rewriting', path => {
+  it.each(['/api/terminal/ws', '/api/dictation/ws', '/api/voice/read-aloud/ws'])('proxies %s before /api with same-origin Origin rewriting', path => {
     const { config } = loadApiProxyRule();
     const proxyRules = Array.isArray(config.devServer?.proxy) ? config.devServer.proxy : [];
     const terminalIndex = proxyRules.findIndex((rule: { context?: string[] }) =>

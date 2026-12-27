@@ -121,6 +121,7 @@ export const materialIconSymbolIds = {
   smartphone: "material-symbol-smartphone",
   smart_toy: "material-symbol-smart-toy",
   stop_circle: "material-symbol-stop-circle",
+  stop_circle_filled: "material-symbol-stop-circle-filled",
   subject: "material-symbol-subject",
   swap_horiz: "material-symbol-swap-horiz",
   sync_alt: "material-symbol-sync-alt",

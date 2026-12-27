@@ -506,6 +506,7 @@
     transition: opacity 120ms ease;
 }
 
+:global(.conversation-stage-virtuoso[data-detail-level="simple"]) :global(.timeline-run-meta[data-reading="true"]),
 :global(.conversation-stage-virtuoso[data-detail-level="simple"]) :global(.timeline-run-block):hover :global(.timeline-run-meta),
 :global(.conversation-stage-virtuoso[data-detail-level="simple"]) :global(.timeline-run-block):focus-within :global(.timeline-run-meta) {
     opacity: 1;
@@ -726,6 +727,14 @@
     background: transparent;
 }
 
+@keyframes readingSpin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .readingSpinner { animation: readingSpin 1s linear infinite; }
+}
+
 .runActionButton:global(.ui-btn.is-icon-only) {
     --ui-icon-hover-icon-size: 15px;
     --ui-icon-hover-bg-size: 22px;
@@ -736,4 +745,11 @@
     padding: 0;
     border-radius: 8px;
     color: var(--ink-muted);
+}
+
+@media (pointer: coarse) {
+    .runActionButton:global(.ui-btn.is-icon-only) {
+        min-width: 32px;
+        min-height: 32px;
+    }
 }

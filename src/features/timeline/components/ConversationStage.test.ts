@@ -439,6 +439,43 @@ describe("ConversationStage", () => {
     expect(mockDeriveChatAction.isDisabled).toHaveBeenCalledWith("run_1");
   });
 
+  it.each(["run.complete", "run.cancel", "run.error"])("only offers read aloud for a successful answer (%s)", type => {
+    const state = createInitialState();
+    const nodes: TimelineNode[] = [
+      { id: "user", kind: "message", role: "user", text: "hello", ts: 100, runId: "run" },
+      { id: "answer", kind: "content", role: "assistant", contentId: "answer", text: "正文", ts: 150, runId: "run" },
+    ];
+    state.voiceChat.capabilities = {
+      enabled: false, voices: [], readAloud: {
+        enabled: true, version: 1, websocketPath: "/api/voice/read-aloud/ws",
+        sampleRate: 24000, cacheBytes: 8388608, timeoutMs: 15000,
+      },
+    } as typeof state.voiceChat.capabilities;
+    useAppState.mockReturnValue({
+      ...state, chatId: "chat", events: [
+        { type: "request.query", runId: "run", timestamp: 100 },
+        { type, runId: "run", timestamp: 200 },
+      ], timelineNodes: createTimelineMap(nodes), timelineOrder: nodes.map(node => node.id),
+    });
+    const original = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+    Object.defineProperty(globalThis, "AudioContext", { configurable: true, value: class {} });
+    try {
+      const html = renderToStaticMarkup(React.createElement(ConnectedConversationStage, {
+        onFeedback: mockOnFeedback, deriveChatAction: mockDeriveChatAction, surfaceMode: "main",
+      }));
+      if (type === "run.complete") {
+        expect(html).toContain('aria-label="朗读"');
+        expect(html.indexOf('data-material-icon="thumb_down"')).toBeLessThan(html.indexOf('data-material-icon="volume_up"'));
+        expect(html.indexOf('data-material-icon="volume_up"')).toBeLessThan(html.indexOf('data-material-icon="fork_chat"'));
+      } else {
+        expect(html).not.toContain('aria-label="朗读"');
+      }
+    } finally {
+      if (original) Object.defineProperty(globalThis, "AudioContext", original);
+      else Reflect.deleteProperty(globalThis, "AudioContext");
+    }
+  });
+
   it("renders one animated anchor line for each request query item", () => {
     const state = createInitialState();
     const nodes: TimelineNode[] = [
