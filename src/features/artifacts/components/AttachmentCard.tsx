@@ -197,12 +197,13 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
     targetId: `attachment:${contextTargetId}`,
     kind: "chat-resource" as const,
     name: attachment.name,
+    artifact: artifactId ? nativeDrag.identity : undefined,
     mediaType: attachmentKind === "image" ? "image" as const : "file" as const,
     handlers: {
       ...(canActivate && resourceTarget ? { "preview-resource": handleActivate } : {}),
       ...(downloadUrl ? { "download-resource": triggerDownload } : {}),
     },
-  }), [attachment.name, attachmentKind, canActivate, contextTargetId, downloadUrl, handleActivate, resourceTarget, triggerDownload]);
+  }), [artifactId, nativeDrag.identity, attachment.name, attachmentKind, canActivate, contextTargetId, downloadUrl, handleActivate, resourceTarget, triggerDownload]);
   const contextTargetRef = useDesktopContextMenuTarget<HTMLDivElement>(contextTarget);
 
   const handleKeyDown = React.useCallback(

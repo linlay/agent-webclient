@@ -579,11 +579,12 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
     targetId: `viewer-resource:${contextTargetId}`,
     kind: "chat-resource" as const,
     name: viewerName,
+    artifact: artifactDrag.identity,
     mediaType: contentKind === "image" ? "image" as const : "file" as const,
     handlers: {
       "download-resource": handleDownload,
     },
-  }), [contentKind, contextTargetId, handleDownload, viewerName]);
+  }), [artifactDrag.identity, contentKind, contextTargetId, handleDownload, viewerName]);
   const contextTargetRef = useDesktopContextMenuTarget<HTMLDivElement>(contextTarget);
   const setPanelElement = React.useCallback((element: HTMLDivElement | null) => {
     panelRef.current = element;
