@@ -1,4 +1,4 @@
-import { SKIN_VISUAL_LIMITS } from "@/shared/contracts/generated/agentWebclientBridge";
+import { discardedSkinPackageResources, SKIN_VISUAL_LIMITS } from "@/shared/contracts/generated/agentWebclientBridge";
 import JSZip from "jszip";
 import { skinPackageResources, parseSkinPackageManifest, SKIN_PACKAGE_LIMITS, validateSkinResourcePath, type SkinPackageManifest } from "@/shared/styles/appearance/skinPackage";
 
@@ -177,7 +177,9 @@ export async function importSkinArchive(file: File): Promise<InstalledSkin> {
       stream.resume();
     });
   }
-  const manifest = parseSkinPackageManifest(JSON.parse(new TextDecoder().decode(await bytes("skin.json"))));
+  const rawManifest: unknown = JSON.parse(new TextDecoder().decode(await bytes("skin.json")));
+  const manifest = parseSkinPackageManifest(rawManifest);
+  const ignored = new Set(discardedSkinPackageResources(rawManifest, validateSkinResourcePath));
   const paths = new Set(skinPackageResources(manifest).filter((p): p is string => Boolean(p)));
   const images: Record<string, Blob> = {};
   const visualPaths = new Set(Object.values(manifest.variants).flatMap(variant => Object.values(variant.visuals?.images ?? {})));
@@ -197,6 +199,6 @@ export async function importSkinArchive(file: File): Promise<InstalledSkin> {
       } finally { bitmap.close(); }
     } else images[path] = image;
   }
-  if ([...entries.keys()].some(path => path !== "skin.json" && !paths.has(path))) throw new Error("package");
+  if ([...entries.keys()].some(path => path !== "skin.json" && !paths.has(path) && !ignored.has(path))) throw new Error("package");
   return { manifest, images };
 }

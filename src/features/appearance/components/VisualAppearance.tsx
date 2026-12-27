@@ -12,7 +12,7 @@ export function VisualAppearance({ controller, appearance, children }: { control
   const bridge = host?.bridge, resourceSet = host?.snapshot.resourceSet;
   const value = useMemo(() => {
     const cache = new Map<SkinVisualSlot, Promise<string | null>>();
-    return { identity, getAsset(slot: SkinVisualSlot) {
+    return { identity, sendIcon: visuals?.styles.sendIcon, getAsset(slot: SkinVisualSlot) {
       if (!visuals?.images[slot]) return Promise.resolve(null);
       if (!cache.has(slot)) cache.set(slot, appearance.desktop
         ? bridge && resourceSet ? bridge.getAsset(resourceSet, slot).then(data => isSkinVisualDataUrl(data) ? data : null) : Promise.resolve(null)

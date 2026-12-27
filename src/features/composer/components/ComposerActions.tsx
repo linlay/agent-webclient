@@ -3,6 +3,7 @@ import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import timelinePresentation from "@/features/timeline/components/TimelinePresentation.module.css";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
 import { SkinVisual } from "@/shared/ui/SkinVisual";
+import { ComposerSendIcon } from "./ComposerSendIcon";
 import React, {
   useCallback,
   useEffect,
@@ -286,9 +287,7 @@ const ComposerActionsPure: React.FC<
           directSteer ? t("composer.steer.submit") : t("composer.actions.send")
         }
       >
-        <SkinVisual slot="chat.send">
-          <MaterialIcon name="arrow_upward" />
-        </SkinVisual>
+        <ComposerSendIcon />
       </UiButton>,
     );
 

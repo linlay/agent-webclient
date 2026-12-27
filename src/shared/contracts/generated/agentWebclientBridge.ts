@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:a97db5d4082c3da3049dfa0f8c0cc3ac3a8b80bd3c69cb8d972671bb1f729aff
+// sha256:6a7a34fadbe8c6a62937cedc2422ad4f7f7391ed8042f6204df7334fdb0a6da9
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -811,9 +811,10 @@ export interface ConnectorAuthBrowserDialog extends ConnectorAuthBrowserIdentity
 // Only current trusted documents may read the active skin resources.
 export const SKIN_VISUAL_SLOTS = [
   "navigation.search", "navigation.back", "navigation.forward", "navigation.sidebar_left", "navigation.sidebar_right",
-  "navigation.refresh", "navigation.more_actions", "entry.kanban", "entry.automation", "entry.new_chat", "entry.new_project",
+  "navigation.refresh", "navigation.more_actions", "entry.kanban", "entry.automation",
   "entry.chat", "entry.project", "entry.website", "chat.send", "chat.stop", "chat.attach", "chat.expand", "chat.collapse", "chat.voice",
   "heading.pinned.zh-CN", "heading.pinned.en-US",
+  "heading.work.zh-CN", "heading.work.en-US",
   "heading.chats.zh-CN", "heading.projects.zh-CN", "heading.websites.zh-CN",
   "heading.chats.en-US", "heading.projects.en-US", "heading.websites.en-US"
 ] as const;
@@ -825,11 +826,30 @@ export type SkinVisualStyles = {
   unreadOutline?: [number, number][];
   badgeShape?: "round" | "pill";
   headingStyle?: "default" | "rounded";
+  /** Client-drawn artwork. Packages never supply executable SVG. */
+  sendIcon?: "plane" | "kite" | "rocket";
 };
 export type SkinVisuals = { images: Partial<Record<SkinVisualSlot, string>>; styles: SkinVisualStyles };
 export const SKIN_VISUAL_LIMITS = { assetBytes: 256 * 1024, totalBytes: 4 * 1024 * 1024, maxDimension: 1024 } as const;
 function isDiscardedSkinVisualSlot(key: string) {
-  return key === "chat.screenshot" || key.startsWith("agent.");
+  return key === "chat.screenshot" || key === "entry.new_chat" || key === "entry.new_project" || key.startsWith("agent.");
+}
+// Only allow the original, exact PNG references in archives. They never become runtime resources.
+export function discardedSkinPackageResources(value: unknown, validatePath: (path: unknown) => string): string[] {
+  if (!appearanceRecord(value) || !appearanceRecord(value.variants)) return [];
+  const paths = new Set<string>();
+  for (const mode of ["light", "dark"]) {
+    const variant = value.variants[mode];
+    if (!appearanceRecord(variant) || !appearanceRecord(variant.visuals) || !appearanceRecord(variant.visuals.images)) continue;
+    for (const [slot, raw] of Object.entries(variant.visuals.images)) {
+      if (!isDiscardedSkinVisualSlot(slot)) continue;
+      try {
+        const path = validatePath(raw);
+        if (/\.png$/i.test(path)) paths.add(path);
+      } catch { /* Invalid ignored fields cannot authorize any archive entry. */ }
+    }
+  }
+  return [...paths];
 }
 export function parseSkinVisuals(value: unknown, parseImage: (value: unknown) => string | null): SkinVisuals | null {
   if (!appearanceRecord(value) || Object.keys(value).some(key => !["images", "styles"].includes(key))) return null;
@@ -837,7 +857,6 @@ export function parseSkinVisuals(value: unknown, parseImage: (value: unknown) =>
   if (!appearanceRecord(images) || !appearanceRecord(styles) || Object.keys(images).filter(key => !isDiscardedSkinVisualSlot(key)).length > SKIN_VISUAL_SLOTS.length) return null;
   const result: SkinVisuals = { images: {}, styles: {} };
   for (const [key, raw] of Object.entries(images)) {
-    // Native screenshots and Agent identities do not belong to skin resources.
     // Discard legacy declarations before reading or validating any image.
     if (isDiscardedSkinVisualSlot(key)) continue;
     if (!(SKIN_VISUAL_SLOTS as readonly string[]).includes(key)) return null;
@@ -859,6 +878,7 @@ export function parseSkinVisuals(value: unknown, parseImage: (value: unknown) =>
     }
     else if (key === "badgeShape" && typeof raw === "string" && ["round", "pill"].includes(raw)) result.styles.badgeShape = raw as "round" | "pill";
     else if (key === "headingStyle" && typeof raw === "string" && ["default", "rounded"].includes(raw)) result.styles.headingStyle = raw as "default" | "rounded";
+    else if (key === "sendIcon" && (raw === "plane" || raw === "kite" || raw === "rocket")) result.styles.sendIcon = raw;
     else return null;
   }
   return result;

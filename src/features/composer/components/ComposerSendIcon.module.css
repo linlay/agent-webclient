@@ -1,0 +1,30 @@
+.art {
+  display: block;
+  flex: none;
+  color: var(--accent-on);
+  pointer-events: none;
+}
+
+.tail {
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:enabled:is(:hover, :focus-visible) .art {
+    animation: lift 480ms ease-out;
+  }
+
+  button:enabled:is(:hover, :focus-visible) .tail {
+    animation: flutter 240ms ease-in-out 2;
+  }
+}
+
+@keyframes lift {
+  25% { transform: translate(-1px, 1px) rotate(-6deg); }
+  60% { transform: translate(2px, -2px) rotate(4deg); }
+}
+
+@keyframes flutter {
+  50% { transform: scale(0.72) rotate(12deg); }
+}

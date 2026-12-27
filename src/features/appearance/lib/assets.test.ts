@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import { inspectSkinZip, normalizeAppearanceAssets, validateBackground } from "./assets";
+import { importSkinArchive, inspectSkinZip, normalizeAppearanceAssets, validateBackground } from "./assets";
 import { parseSkinPackageManifest, validateSkinResourcePath } from "@/shared/styles/appearance/skinPackage";
 import { parseAgentWebclientAppearanceTokens } from "@/shared/contracts/generated/agentWebclientBridge";
 const manifest = { schemaVersion: "1.1", id: "sample", name: "Sample", version: "1.0.0", variants: { light: { tokens: { "--accent": "#287653", "--control-radius": "10px" } }, dark: { tokens: { "--accent": "rgba(120, 210, 140, 1)" } } } };
@@ -46,4 +46,22 @@ it("rejects image headers with excessive dimensions before browser decoding", as
 
 test("appearance 1.1 rejects legacy package schemas", () => {
   for (const schemaVersion of [1, 2, "1.0", "2.0"]) expect(() => parseSkinPackageManifest({ ...manifest, schemaVersion })).toThrow();
+});
+
+it("accepts only the exact retired icon paths without decoding them", async () => {
+  const zip = new JSZip();
+  const images = { "entry.new_chat": "new.png", "entry.new_project": "project.png" };
+  const light = { visuals: { images, styles: { sendIcon: "kite" } } };
+  zip.file("skin.json", JSON.stringify({ ...manifest, variants: { light, dark: {} } }));
+  zip.file("new.png", "never decode");
+  zip.file("project.png", "never decode");
+  async function load() {
+    const buffer = await zip.generateAsync({ type: "arraybuffer" });
+    return importSkinArchive({ size: buffer.byteLength, arrayBuffer: async () => buffer } as File);
+  }
+  const skin = await load();
+  expect(skin.images).toEqual({});
+  expect(skin.manifest.variants.light.visuals).toEqual({ images: {}, styles: { sendIcon: "kite" } });
+  zip.file("extra.png", "undeclared");
+  await expect(load()).rejects.toThrow("package");
 });
