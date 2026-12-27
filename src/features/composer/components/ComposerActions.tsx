@@ -100,6 +100,8 @@ interface ComposerActionsProps extends Omit<
   modelOverride: QueryModelOverride;
   planningMode: boolean;
   canUsePlanningMode: boolean;
+  memoryOff?: boolean;
+  onMemoryChange?: (off: boolean) => void;
   editingMode: boolean;
   canUseEditingMode: boolean;
   currentChatId: string;
@@ -155,6 +157,8 @@ const ComposerActionsPure: React.FC<
   modelOverride,
   planningMode,
   canUsePlanningMode,
+  memoryOff,
+  onMemoryChange,
   editingMode,
   canUseEditingMode,
   currentChatId,
@@ -517,6 +521,15 @@ const ComposerActionsPure: React.FC<
                   </ComposerTooltip>
                 )
               )}
+              {onMemoryChange && <Tooltip title={t("composer.memory.hint")}>
+                <UiButton variant={memoryOff ? "secondary" : "ghost"} size="sm"
+                  aria-label={t("composer.memory.off")} aria-pressed={!!memoryOff}
+                  disabled={interactionDisabled || isStreaming || isVoiceMode}
+                  onClick={() => onMemoryChange(!memoryOff)}>
+                  <MaterialIcon name={memoryOff ? "pause_circle" : "psychology"} />
+                  {memoryOff && !compact && <span>{t("composer.memory.off")}</span>}
+                </UiButton>
+              </Tooltip>}
               {editingMode && canUseEditingMode ? (
                 <Tooltip title={t("composer.editingMode.tooltip")}>
                   <UiButton

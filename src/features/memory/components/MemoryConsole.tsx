@@ -11,6 +11,8 @@ import { UiButton } from "@/shared/ui/UiButton";
 import { usePanelResize } from "@/shared/ui/usePanelResize";
 import { useI18n } from "@/shared/i18n";
 import { useMemoryFiles } from "@/features/memory/hooks/useMemoryFiles";
+import { Followups } from "./Followups";
+import { MemorySources } from "./MemorySources";
 import { MemoryMaintenance } from "./MemoryMaintenance";
 import styles from "./MemoryConsole.module.css";
 
@@ -23,6 +25,8 @@ export function MemoryInfoConsole({ surface = "page", open = true, onClose, mobi
 }) {
   const { t } = useI18n();
   const m = useMemoryFiles();
+  const [followups, setFollowups] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [preview, setPreview] = useState(true);
   const [help, setHelp] = useState(false);
   const [datePicker, setDatePicker] = useState(false);
@@ -71,7 +75,8 @@ export function MemoryInfoConsole({ surface = "page", open = true, onClose, mobi
     },
     disabled: !mobileListLayout,
   });
-  const currentName = m.document ? fileName : t("memoryFiles.title");
+  const activeAgent = m.agents.find(agent => agent.agentKey === m.agentKey);
+  const currentName = m.document ? (m.agentKey ? (activeAgent?.name || m.agentKey) + " / " + fileName : fileName) : t("memoryFiles.title");
   const memoryIcon = m.document?.kind === "owner"
     ? "person"
     : m.document?.kind === "daily"
@@ -96,13 +101,14 @@ export function MemoryInfoConsole({ surface = "page", open = true, onClose, mobi
         }
       : null,
   );
-  const selectMemory = (kind: "memory" | "owner" | "daily", date?: string) => {
+  const selectMemory = (kind: "memory" | "summary" | "owner" | "daily", date?: string) => {
     if (mobileListLayout) setMobileListOpen(false);
     if (date === undefined) m.select(kind);
     else m.select(kind, date);
   };
   const renderDocument = (showPreview: boolean) => <div className={styles.documentPane}>
-    <div className={styles.documentHeading}><strong>{fileName}</strong>{m.dirty && <span>{t("memoryFiles.unsaved")}</span>}</div>
+    <div className={styles.documentHeading}><strong title={currentName}>{currentName}</strong>
+      {m.document?.usage && m.document.budget && <span>{t("memoryFiles.usage", { tokens: m.document.usage.tokens, lines: m.document.usage.lines, ...m.document.budget })}</span>}{m.dirty && <span>{t("memoryFiles.unsaved")}</span>}</div>
     {m.error && <Alert className={styles.error} type="error" showIcon message={m.error} />}
     {showPreview ? <div className={styles.preview}>
       {m.draft ? <ConversationMarkdown content={m.draft} codeComponent={({ children }) => <code>{children}</code>} /> : <p className={styles.empty}>{t(m.busy ? "memoryFiles.loading" : "memoryFiles.empty")}</p>}
@@ -115,18 +121,30 @@ export function MemoryInfoConsole({ surface = "page", open = true, onClose, mobi
   </div>;
   const sidebarPane = (
         <aside className={styles.sidebar}>
+          <div className={styles.scope}>
+            <select aria-label={t("memoryFiles.scope")} disabled={m.busy} value={m.agentKey} onChange={event => m.selectAgent(event.target.value)}>
+              <option value="">{t("memoryFiles.personal")}</option>
+              {m.agents.map(agent => <option key={agent.agentKey} value={agent.agentKey}>
+                {agent.name && agent.name !== agent.agentKey ? agent.name + " · " : ""}{agent.agentKey}{!agent.linked && " · " + t("memoryFiles.unlinked")}
+              </option>)}
+            </select>
+            {activeAgent && <UiButton size="mini" variant="ghost" iconOnly aria-label={t("memoryFiles.removeAgent")} title={t("memoryFiles.removeAgent")} disabled={m.dirty || m.busy} onClick={() => void m.removeAgent()}><MaterialIcon name="delete" /></UiButton>}
+          </div>
           <form className={styles.listToolbar} onSubmit={e => { e.preventDefault(); void m.search(); }}>
             <SearchFilterBar searchText={m.query} onSearchChange={m.setQuery} searchAriaLabel={t("memoryFiles.search")} searchPlaceholder={t("memoryFiles.searchPlaceholder")} filters={[]} />
             <UiButton size="sm" variant="ghost" iconOnly loading={m.busy} onClick={m.reload} title={t("memoryFiles.reload")} aria-label={t("memoryFiles.reload")}><MaterialIcon name="refresh" /></UiButton>
           </form>
           <nav className={styles.documents} aria-label={t("memoryFiles.documents")}>
             <div className={styles.listHeading}>{t("memoryFiles.documents")}</div>
-            {(["memory", "owner"] as const).map(kind => (
+            {(m.agentKey ? ["summary"] as const : ["summary", "owner"] as const).map(kind => (
               <button className={`${styles.fileRow} ${m.document?.kind === kind ? styles.selected : ""}`} key={kind} type="button" aria-pressed={m.document?.kind === kind} disabled={m.busy} onClick={() => selectMemory(kind)}>
-                <MaterialIcon className={styles.fileIcon} name={kind === "memory" ? "psychology" : "person"} />
-                <span className={styles.fileCopy}><strong>{t(`memoryFiles.${kind}`)}</strong><span>{kind === "memory" ? "summary.md" : "OWNER.md"}</span></span>
+                <MaterialIcon className={styles.fileIcon} name={kind === "summary" ? "psychology" : "person"} />
+                <span className={styles.fileCopy}><strong>{t(kind === "summary" ? (m.agentKey ? "memoryFiles.agent" : "memoryFiles.personal") : "memoryFiles.owner")}</strong><span>{kind === "summary" ? "summary.md" : "OWNER.md"}</span></span>
               </button>
             ))}
+            {!m.agentKey && <button type="button" className={styles.fileRow} aria-label={t("followup.title")} onClick={() => { closeMobileList(); setFollowups(true); }}>
+              <MaterialIcon className={styles.fileIcon} name="checklist" />{t("followup.title")}
+            </button>}
           </nav>
           <div className={styles.list}>
             {m.matches !== null ? <>
@@ -136,7 +154,12 @@ export function MemoryInfoConsole({ surface = "page", open = true, onClose, mobi
                 <strong>{hit.date ? `${hit.date}.md` : `${hit.kind === "owner" ? "OWNER" : "summary"}.md`}<span className={styles.lineNumber}>:{hit.line}</span></strong><span>{hit.text}</span>
               </button>)}
               {m.searchBefore && <UiButton size="sm" variant="ghost" disabled={m.busy} onClick={() => void m.search(m.searchBefore)}>{t("memoryFiles.older")}</UiButton>}
-            </> : <>
+            </> : !m.agentKey ? <button type="button" className={styles.fileRow} disabled={m.busy || m.dirty} onClick={() => { closeMobileList(); setSourcesOpen(true); }}>
+              <MaterialIcon className={styles.fileIcon} name="history" />{t("memoryFiles.sources")}
+            </button> : <>
+              <button type="button" className={styles.fileRow} disabled={m.busy || m.dirty} aria-label={t("memoryFiles.conclusions")} onClick={() => { closeMobileList(); setSourcesOpen(true); }}>
+                <MaterialIcon className={styles.fileIcon} name="history" />{t("memoryFiles.conclusions")}
+              </button>
               <div className={styles.listHeading}><span>{t("memoryFiles.daily")}</span><div className={styles.dateActions}>
                 <UiButton size="mini" variant="ghost" disabled={m.busy || !m.today} onClick={() => selectMemory("daily", m.today)}>{t("memoryFiles.today")}</UiButton>
                 <Popover trigger="click" open={datePicker} onOpenChange={setDatePicker} content={<label className={styles.datePicker}>{t("memoryFiles.chooseDate")}<input type="date" aria-label={t("memoryFiles.chooseDate")} value={m.document?.kind === "daily" ? m.document.date : ""} disabled={m.busy} onChange={e => {
@@ -207,7 +230,9 @@ export function MemoryInfoConsole({ surface = "page", open = true, onClose, mobi
           </MobileSwipeDrawer>
         ) : null}
       </div>
-      <Modal open={help} onCancel={() => setHelp(false)} footer={null} title={t("memoryFiles.principles")} width={480}><div><p>{t(`memoryFiles.hint.${m.document?.kind || "memory"}`)}</p><p>{t("memoryFiles.rules")}</p></div></Modal>
+      {followups && <Followups onClose={() => setFollowups(false)} />}
+      {sourcesOpen && <MemorySources agentKey={m.agentKey} onClose={() => setSourcesOpen(false)} onChanged={m.reload} />}
+      <Modal open={help} onCancel={() => setHelp(false)} footer={null} title={t("memoryFiles.principles")} width={480}><div><p>{t(`memoryFiles.hint.${m.document?.kind === "summary" ? "memory" : m.document?.kind || "memory"}`)}</p><p>{t("memoryFiles.rules")}</p></div></Modal>
     </section>
   );
   if (surface === "drawer") {

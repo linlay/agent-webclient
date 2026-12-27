@@ -46,6 +46,7 @@ export interface SendUserMessageRequest {
   message: string;
   references?: unknown[];
   planningMode?: boolean;
+  memoryOff?: boolean;
   editingMode?: boolean;
   model?: { key?: string; modelId?: string; reasoningEffort?: string; serviceTier?: string };
   accessLevel?: string;

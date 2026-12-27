@@ -413,6 +413,7 @@ export interface AIEventCommonFields {
   taskGroupId?: string;
   groupId?: string;
   agentKey?: string;
+  memoryOff?: boolean;
   editingMode?: boolean;
   subAgentKey?: string;
   source?: string;

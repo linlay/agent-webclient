@@ -395,6 +395,8 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const editingModeAvailable =
     currentWorker?.type === "agent" && interactionConfig.showEditingMode === true;
   const editingMode = state.editingMode === true;
+  const [memoryOff, setMemoryOff] = useState(false);
+  useEffect(() => { setMemoryOff(false); }, [state.chatId, currentAgentKey]);
   // Until the Agent detail arrives nothing is known, so choices are kept.
   const interactionPending = isInteractionPending(interactionConfig);
   const currentWorkerMode = String(currentWorker?.raw?.mode || "").trim().toUpperCase();
@@ -804,6 +806,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     handleSubmitQueuedSteer,
     interruptCurrentRun,
   } = useComposerSend({
+    memoryOff,
     prepareSend: isExternalEngine ? engineSession.verifyBeforeSend : undefined,
     attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
     accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
@@ -1356,6 +1359,8 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           modelOverride={modelOverride}
           planningMode={state.planningMode}
           canUsePlanningMode={planningModeAvailable}
+          memoryOff={memoryOff}
+          onMemoryChange={currentWorker?.type === "agent" && !isExternalEngine && currentWorkerMode !== "PROXY" ? setMemoryOff : undefined}
           editingMode={editingMode}
           canUseEditingMode={editingModeAvailable}
           currentChatId={state.chatId}

@@ -75,6 +75,7 @@ interface SendMessageEventDetail {
   params?: unknown;
   accessLevel?: unknown;
   model?: unknown;
+  memoryOff?: boolean;
   editingMode?: unknown;
   skillReferenceAgentKey?: unknown;
 }
@@ -300,7 +301,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       submissionRequestId = "",
       planningModeOverride: boolean | undefined = undefined,
       literalDraft = false,
-      options: { background?: boolean } = {},
+      options: { background?: boolean; memoryOff?: boolean } = {},
     ) => {
       const submissionSession = getDataSessionRevision();
       // A background continuation starts a query for a Chat the person is not
@@ -546,6 +547,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         const request: SendUserMessageRequest = {
           requestId, message: cleanMessage, chatId: bot && isNewChatQuery && !normalizedReferences.some(ref => ref && typeof ref === "object" && (ref as { type?: unknown }).type === "file") ? undefined : chatId || undefined, agentKey: selectedAgentKey,
           references: normalizedReferences.length ? normalizedReferences : undefined,
+          ...(options.memoryOff ? { memoryOff: true } : {}),
           ...(planningMode ? { planningMode: true } : {}), editingMode, accessLevel,
           model: model ? { key: model.key, reasoningEffort: model.reasoningEffort, serviceTier: model.serviceTier } : undefined,
         };
@@ -882,6 +884,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
             model,
             params: Object.keys(params).length ? params : undefined,
             planningMode,
+            ...(options.memoryOff ? { memoryOff: true } : {}),
             editingMode,
           }),
           signal: abortController.signal,
@@ -1046,7 +1049,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           detail.submissionRequestId,
           typeof detail.planningMode === "boolean" ? detail.planningMode : undefined,
           detail.literalDraft === true,
-          { background: detail.background === true },
+          { background: detail.background === true, memoryOff: detail.memoryOff === true },
         ).finally(() => {
           if (detail.submissionRequestId) dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId: detail.submissionRequestId, accepted: false });
         });
