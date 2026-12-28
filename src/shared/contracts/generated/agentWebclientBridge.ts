@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:34a8822daaf863db872543616710fdb92d8065afb8e1d9158fba21294c186413
+// sha256:4b68db6fcf5258c92bfb1c9296ce6b998e6a6cc82414efd4d2de57211982967b
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -933,6 +933,7 @@ export function composerDecorationDataUrl(value: unknown, still = false): string
 // Only current trusted documents may read the active skin resources.
 export const SKIN_VISUAL_SLOTS = [
   ...COMPOSER_DECORATION_SLOTS,
+  "composer.particle",
   "navigation.search", "navigation.back", "navigation.forward", "navigation.sidebar_left", "navigation.sidebar_right",
   "navigation.refresh", "navigation.more_actions", "entry.kanban", "entry.automation",
   "entry.chat", "entry.project", "entry.website", "chat.send", "chat.stop", "chat.attach", "chat.expand", "chat.collapse", "chat.voice",

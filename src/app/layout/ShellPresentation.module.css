@@ -174,8 +174,8 @@
 
 /* History has no context tab. Allow the decoration above the editor
    to paint outside the dock, without reserving space or adding scrollbars. */
-.bottom-dock-inner:has([data-composer-decoration="composer.top"]),
-.bottom-dock-composer-rail:has([data-composer-decoration="composer.top"]) {
+.bottom-dock-inner:has([data-composer-decoration="composer.top"], [data-composer-particle]),
+.bottom-dock-composer-rail:has([data-composer-decoration="composer.top"], [data-composer-particle]) {
     min-height: 0;
     overflow: visible;
     --composer-top-limit: 64px;

@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { composerDecorationDataUrl, COMPOSER_SVG_PREFIX, type COMPOSER_DECORATION_SLOTS } from "@/shared/contracts/generated/agentWebclientBridge";
 import { SkinVisualContext } from "@/shared/ui/SkinVisual";
+import { ComposerParticles } from "./ComposerParticles";
 import styles from "./ComposerDecoration.module.css";
 
 type Slot = typeof COMPOSER_DECORATION_SLOTS[number];
@@ -16,12 +17,12 @@ function topTile(still: string) {
 
 // An isolated image keeps authored SVG outside the editor DOM. SMIL inside an
 // image cannot be paused with CSS, so swap to its animation-free representation.
-export function ComposerDecoration({ writing }: { writing: boolean }) {
+export function ComposerDecoration({ draftLength }: { draftLength: number }) {
   const context = useContext(SkinVisualContext);
   const [loaded, setLoaded] = useState<{ context: typeof context; art: Artwork[] }>();
   const [play, setPlay] = useState(false);
   useEffect(() => {
-    if (!context?.decorations?.length) {
+    if (!context?.decorations?.length && !context?.hasParticle) {
       setLoaded(undefined);
       return;
     }
@@ -31,7 +32,7 @@ export function ComposerDecoration({ writing }: { writing: boolean }) {
     update();
     preference.addEventListener("change", update);
     document.addEventListener("visibilitychange", update);
-    void Promise.all(context.decorations.map(async slot => {
+    void Promise.all((context.decorations ?? []).map(async slot => {
       const animated = await context.getAsset(slot).catch(() => null);
       const still = composerDecorationDataUrl(animated, true);
       if (!animated || !still) return null;
@@ -47,15 +48,17 @@ export function ComposerDecoration({ writing }: { writing: boolean }) {
       document.removeEventListener("visibilitychange", update);
     };
   }, [context]);
-  if (!loaded || loaded.context !== context || !loaded.art.length) return null;
+  const art = loaded && loaded.context === context ? loaded.art : [];
+  const particles = play && context?.hasParticle;
+  if (!art.length && !particles) return null;
   const image = (item: Artwork) => (
     <img key={item.slot} data-composer-decoration={item.slot} alt="" draggable={false}
       src={play ? item.animated : item.still} onLoad={event => { event.currentTarget.hidden = false; }}
       onError={event => { event.currentTarget.hidden = true; }} />
   );
-  const top = loaded.art.find(item => item.slot === "composer.top");
+  const top = art.find(item => item.slot === "composer.top");
   return (
-    <div aria-hidden="true" className={styles.layer} data-writing={writing || undefined}>
+    <div aria-hidden="true" className={styles.layer} data-writing={draftLength > 0 || undefined}>
       {top?.tile && (
         <div data-composer-decoration={top.slot} className={styles.top} style={{
           height: top.tile.height,
@@ -63,7 +66,8 @@ export function ComposerDecoration({ writing }: { writing: boolean }) {
           backgroundImage: `url("${play ? top.animated : top.still}")`,
         }} />
       )}
-      <div className={styles.corners}>{loaded.art.filter(item => item !== top).map(image)}</div>
+      {particles && <ComposerParticles key={context.identity} getAsset={context.getAsset} draftLength={draftLength} />}
+      <div className={styles.corners}>{art.filter(item => item !== top).map(image)}</div>
     </div>
   );
 }

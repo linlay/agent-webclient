@@ -1237,7 +1237,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           )}
       >
         {enableNewChatContext && !isVoiceMode && !isFrontendActive && !fileDropHighlight && (
-          <ComposerDecoration writing={Boolean(inputValue)} />
+          <ComposerDecoration draftLength={inputValue.length} />
         )}
         {!fileDropSurfaceHost && fileDropHint}
         <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
