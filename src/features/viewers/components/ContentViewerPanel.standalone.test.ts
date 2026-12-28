@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
+import { ApiError } from "@/shared/data/api/http";
 import { createRoot, type Root } from "react-dom/client";
 import { ContentViewerPanel } from "./ContentViewerPanel";
 import { DocumentTextEditor } from "./DocumentTextEditor";
@@ -108,6 +109,47 @@ describe("standalone document panel", () => {
     expect(jest.mocked(DocumentTextEditor).mock.calls.at(-1)?.[0].value).toBe("node_modules/\ndist/");
     expect(container.textContent).not.toContain("XLSX");
     expect(container.querySelector("section")).toBeNull();
+  });
+
+  it("retains a transfer limit message after a failed metadata request", async () => {
+    jest.mocked(readViewerResourceMetadata).mockRejectedValueOnce(new Error("405"));
+    jest.mocked(useAuthenticatedResourceUrl).mockReturnValue({ url: "", loading: false, error: new Error("文件超过当前通道的传输上限。") });
+    await render(0, {type: "resource", name:"a.pdf",url:"@chat/a.pdf",downloadUrl:"@chat/a.pdf",contentKind:"pdf"});
+    expect(container.textContent).toContain("传输上限");
+    expect(downloadViewerTarget).not.toHaveBeenCalled();
+  });
+
+  it.each(["office", "pdf", "text", "html"] as const)("shows one transfer failure for %s", async contentKind => {
+    const error = new ApiError("transfer failed", { status: contentKind === "office" ? 413 : 429 });
+    jest.mocked(readViewerResourceMetadata).mockRejectedValueOnce(error);
+    if (contentKind === "text" || contentKind === "html") jest.mocked(readViewerResourceDocument).mockRejectedValueOnce(error);
+    if (contentKind === "pdf" || contentKind === "html") jest.mocked(useAuthenticatedResourceUrl).mockReturnValue({ url: "", loading: false, error });
+    await render(0, { ...target, name: "a." + contentKind, contentKind });
+    expect(container.textContent?.match(/transfer failed/g)).toHaveLength(1);
+  });
+
+  it("reports a failed text read after metadata identifies the document", async () => {
+    jest.mocked(readViewerResourceMetadata).mockResolvedValueOnce({ documentKind: "document-text", revision: "1" });
+    jest.mocked(readViewerResourceDocument).mockRejectedValueOnce(new Error("read failed"));
+    await render();
+    expect(container.textContent?.match(/read failed/g)).toHaveLength(1);
+  });
+
+  it("keeps the HTML fallback when the text request fails", async () => {
+    jest.mocked(readViewerResourceMetadata).mockRejectedValueOnce(new ApiError("busy", { status: 429 }));
+    jest.mocked(readViewerResourceDocument).mockRejectedValueOnce(new Error("busy"));
+    jest.mocked(useAuthenticatedResourceUrl).mockReturnValue({ url: "blob:html", loading: false, error: null });
+    await render(0, { ...target, name: "a.html", contentKind: "html" });
+    expect(container.querySelector("iframe")?.src).toBe("blob:html");
+    expect(container.textContent).not.toContain("busy");
+  });
+
+  it("keeps manual download after HEAD 405", async () => {
+    jest.mocked(readViewerResourceMetadata).mockRejectedValueOnce(new ApiError("unsupported", {status: 405}));
+    await render();
+    expect(container.textContent).not.toContain("unsupported");
+    await act(async () => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.replace(/\s/g, "") === "下载")!.click());
+    expect(downloadViewerTarget).toHaveBeenCalledTimes(1);
   });
 
   it("shows a workspace file request error without a binary download fallback", async () => {
