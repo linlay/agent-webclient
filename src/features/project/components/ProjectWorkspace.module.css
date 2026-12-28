@@ -183,9 +183,20 @@
 :global(.project-tree-load-more) { margin: 4px 12px; }
 
 :global(.project-resizer) {
-  width: 4px;
+  position: relative;
+  z-index: 2;
+  width: 1px;
   flex: none;
-  border-left: 1px solid var(--line-soft);
+  background: var(--line-soft);
+  cursor: col-resize;
+}
+:global(.project-resizer)::after {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  left: -3px;
+  content: "";
   cursor: col-resize;
 }
 :global(.project-resizer):hover { background: var(--accent-electric); }
@@ -204,8 +215,9 @@
   min-height: 42px;
   align-items: center;
   gap: 8px;
-  padding: 0 8px;
+  padding: 0 8px 0 0;
   border-bottom: 1px solid var(--line-soft);
+  background: var(--bg-elev-1);
 }
 
 :global(.project-open-tabs) {
@@ -227,11 +239,14 @@
   align-items: center;
   border-right: 1px solid var(--line-soft);
   color: var(--ink-muted);
-  background: color-mix(in srgb, var(--bg-elev-2) 72%, transparent);
+  background: transparent;
+}
+:global(.project-open-tab):hover {
+  background: var(--bg-hover);
 }
 :global(.project-open-tab):global(.is-active) {
   color: var(--ink-1);
-  background: var(--bg-elev-1);
+  background: var(--bg-elev-2);
   box-shadow: inset 0 2px var(--accent-electric);
 }
 :global(.project-open-tab-label),
@@ -340,12 +355,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:global(.project-page-workspace) { min-height: 0; flex: 1; padding: 10px; }
-:global(.project-page-workspace):global(.is-selected) { padding: 10px; }
+:global(.project-page-workspace) { min-height: 0; flex: 1; padding: 0; }
+:global(.project-page-workspace):global(.is-selected) { padding: 0; }
 :global(.project-page-workspace) > :global(.project-workspace) {
-  border: 1px solid var(--line-soft);
-  border-radius: 10px;
-  box-shadow: var(--shadow-soft);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 :global(.project-page-state) { flex-direction: column; border: 1px dashed var(--line-soft); border-radius: 10px; }
 :global(.project-page-state):global(.is-error) { color: var(--accent-danger); }
@@ -371,6 +386,4 @@
   :global(.project-resizer) { display: none; }
   :global(.project-page-header) { min-height: 48px; flex-wrap: wrap; gap: 6px; }
   :global(.project-page-header) > span { display: none; }
-  :global(.project-page-workspace) { padding: 0; }
-  :global(.project-page-workspace) > :global(.project-workspace) { border: 0; border-radius: 0; }
 }
