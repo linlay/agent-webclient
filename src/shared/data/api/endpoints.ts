@@ -602,6 +602,22 @@ export const dataEndpoints = createEndpointRegistry({
     method: "POST",
     transport: "ws",
   }),
+  chatModelUpdate: defineEndpoint<
+    import("./dto/chats").UpdateChatModelRequest,
+    Record<string, unknown>
+  >({
+    key: "chat.model.update",
+    path: "/api/chat/model",
+    method: "POST",
+    transport: "ws",
+    payload: ({ chatId, model }) => ({
+      chatId,
+      model: {
+        key: model.key,
+        reasoningEffort: model.reasoningEffort,
+      },
+    }),
+  }),
   agentOpenDirectory: defineEndpoint({
     key: "agent.openDirectory",
     path: "/api/agent/open-directory",

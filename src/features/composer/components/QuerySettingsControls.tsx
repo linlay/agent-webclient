@@ -14,6 +14,7 @@ import {
 import {
   getModelOptions,
   updateAgentModelConfig,
+  updateChatModel,
 } from "@/shared/data";
 import { normalizeQueryReasoningEffort as normalizeReasoningEffort } from "@/shared/data/api/reasoningEffort";
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
@@ -558,14 +559,14 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     const nextModelKey = String(nextOverride.key || "").trim();
     if (!agentKey || !nextModelKey) return;
     const nextReasoningEffort = nextOverride.reasoningEffort || "MEDIUM";
-    const persistedOverride: QueryModelOverride = {
-      key: nextModelKey,
-      reasoningEffort: nextReasoningEffort,
-      ...(state.chatId ? { serviceTier: nextOverride.serviceTier || "STANDARD" }
-        : nextOverride.serviceTier ? { serviceTier: nextOverride.serviceTier } : {}),
-    };
     const remoteModel = ["PROXY", "CHANNEL"].includes(String(currentWorker?.raw?.mode || "").toUpperCase());
-    if (state.chatId || remoteModel) {
+    if (remoteModel) {
+      const persistedOverride: QueryModelOverride = {
+        key: nextModelKey,
+        reasoningEffort: nextReasoningEffort,
+        ...(state.chatId ? { serviceTier: nextOverride.serviceTier || "STANDARD" }
+          : nextOverride.serviceTier ? { serviceTier: nextOverride.serviceTier } : {}),
+      };
       onModelOverrideChange(persistedOverride);
       setModelMenuOpen(false);
       return;
@@ -575,10 +576,47 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     const activeSavingKey = savingKey || `model:${nextModelKey}`;
     savingItemKeyRef.current = activeSavingKey;
     setSavingItemKey(activeSavingKey);
+    const seq = ++modelSaveSeqRef.current;
+
+    if (state.chatId) {
+      const targetChatId = state.chatId;
+      const save = async () => {
+        if (seq !== modelSaveSeqRef.current) return;
+        try {
+          const response = await updateChatModel({
+            chatId: targetChatId,
+            model: {
+              key: nextModelKey,
+              reasoningEffort: nextReasoningEffort,
+            },
+          });
+          const confirmed = response.data?.model;
+          if ((response.code !== undefined && response.code !== 0) || !confirmed?.key || !confirmed?.reasoningEffort) {
+            throw new Error(response.msg || t("composer.query.model.saveFailed"));
+          }
+          if (seq !== modelSaveSeqRef.current) return;
+          onModelOverrideChange({
+            key: confirmed.key,
+            reasoningEffort: confirmed.reasoningEffort,
+          });
+          savingItemKeyRef.current = null;
+          setSavingItemKey(null);
+          setModelMenuOpen(false);
+        } catch (error) {
+          if (seq !== modelSaveSeqRef.current) return;
+          savingItemKeyRef.current = null;
+          setSavingItemKey(null);
+          void messageApi.error((error as Error).message || t("composer.query.model.saveFailed"));
+        }
+      };
+      modelSaveChainRef.current = modelSaveChainRef.current.then(save);
+      await modelSaveChainRef.current;
+      return;
+    }
+
     // 等待服务端保存成功后再关闭面板并展示“已保存为默认”，避免未确认前提前关闭或误导。
     const pendingTarget = { scope: resolveComposerAccessScope(state.accessToken), chatId: "", agentKey };
     const currentAgent = state.currentAgent || undefined;
-    const seq = ++modelSaveSeqRef.current;
     const save = async () => {
       if (seq !== modelSaveSeqRef.current) return;
       try {

@@ -105,6 +105,8 @@ import type {
 	ChatDetailResponse,
 	ChatOrderResponse,
 	ChatOrderSnapshotResponse,
+	UpdateChatModelRequest,
+	UpdateChatModelResponse,
 	UpdateChatOrderRequest,
 	ChatSystemPromptRequest,
 	ChatSystemPromptResponse,
@@ -321,6 +323,18 @@ export function updateAgentModelConfig(
 			dataEndpoints.agents,
 			dataEndpoints.modelOptions,
 		);
+		return response;
+	});
+}
+
+export function updateChatModel(
+	params: UpdateChatModelRequest,
+): Promise<ApiResponse<UpdateChatModelResponse>> {
+	return routeEndpoint<UpdateChatModelResponse, UpdateChatModelRequest>(
+		dataEndpoints.chatModelUpdate,
+		params,
+	).then((response) => {
+		invalidateRouteEndpoints(dataEndpoints.chat);
 		return response;
 	});
 }

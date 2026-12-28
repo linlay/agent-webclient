@@ -483,6 +483,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         model = undefined;
       }
       const bot = String(selectedAgent?.mode || "").toUpperCase() === "BOT";
+      const remoteModel = ["PROXY", "CHANNEL"].includes(String(selectedAgent?.mode || "").toUpperCase());
       // A leading @mention can change the target Agent, and with it the entry.
       mailboxSend = mailboxMessage && usesMailboxSend(selectedAgent?.mode);
       if (includesUrl && bot) return;
@@ -490,6 +491,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       if (bot) planningMode = false;
       if (botMain) model = undefined;
       if (interaction?.model === false) model = undefined;
+      if (!isNewChatQuery && chatId && !remoteModel && !isExternalEngine) model = undefined;
       if (interaction?.accessLevel === false) accessLevel = undefined;
 
       if (!hasSendableQuery(cleanMessage, normalizedReferences, hasQueryHistory(stateRef.current, chatId), canContinueChat(stateRef.current, chatId))) return;

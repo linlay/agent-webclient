@@ -1,4 +1,4 @@
-import { restoreComposerModels, type ComposerModelState } from "./composerModelSelection";
+import { createInitialComposerModelState, type ComposerModelState } from "./composerModelSelection";
 import type { QueryModelOverride, QueryAccessLevel } from "@/shared/data";
 import { restoreComposerAccessLevels, type ComposerAccessState, type ComposerAccessTarget } from "./composerAccessLevel";
 import type { RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
@@ -94,8 +94,8 @@ export type ComposerAction =
   | { type: "DISCARD_FAILED_SUBMISSION"; requestId: string }
   | { type: "RESTORE_FAILED_SUBMISSION"; requestId: string }
   | { type: "SET_SKILL_REJECTION"; rejection: ComposerState["skillRejection"] }
-  | { type: "SYNC_COMPOSER_MODEL"; chatId: string; value: QueryModelOverride; initializeOnly?: boolean }
-  | { type: "SET_COMPOSER_MODEL"; target: ComposerAccessTarget; value: QueryModelOverride; initializeOnly?: boolean }
+  | { type: "SYNC_COMPOSER_MODEL"; chatId: string; value: QueryModelOverride | undefined }
+  | { type: "SET_COMPOSER_MODEL"; target: ComposerAccessTarget; value: QueryModelOverride | undefined; initializeOnly?: boolean }
   | { type: "SET_PENDING_AGENT_MODEL"; target: ComposerAccessTarget; value: QueryModelOverride | null }
   | { type: "SET_COMPOSER_ACCESS_LEVEL"; target: ComposerAccessTarget; value: QueryAccessLevel | undefined }
   | { type: "SYNC_COMPOSER_ACCESS_LEVEL"; chatId: string; scope?: string; snapshot: RunAccessLevelSnapshot; chatAccessUpdated?: boolean }
@@ -106,7 +106,7 @@ export type ComposerAction =
 export function createInitialComposerState(): ComposerState {
   return {
     ...restoreComposerAccessLevels(),
-    ...restoreComposerModels(),
+    ...createInitialComposerModelState(),
     composerUploadChatId: "",
     composerEditVersion: 0,
     composerReferences: [],
