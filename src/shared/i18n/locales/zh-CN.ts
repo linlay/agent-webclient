@@ -3191,6 +3191,7 @@ export const zhCNMessages = {
   "project.tree.toggle": "展开或收起目录树",
   "project.tree.hideHidden": "不显示隐藏文件",
   "project.tree.showHidden": "显示隐藏文件",
+  "project.tree.collapseDirectory": "收起目录 {name}",
   "worker.history.none":
     "[worker] {kind} {name} 暂无历史对话，发送首条消息将创建新对话",
   "worker.history.searchFailed": "历史搜索失败，请稍后重试。",

@@ -37,6 +37,14 @@ import {
   openProjectTab,
   type ProjectTabCloseResult,
 } from "@/features/project/lib/projectTabs";
+import {
+  PROJECT_TREE_ROW_HEIGHT,
+  isSameStickyResult,
+  resolveProjectStickyDirectories,
+  type ProjectStickyResult,
+  type StickyDirectoryItem,
+  type StickyDirectoryMetric,
+} from "@/features/project/lib/projectTreeSticky";
 
 interface DirectoryState {
   loading: boolean;
@@ -109,6 +117,152 @@ const ProjectTreeEntryIcon: React.FC<{
   return <FileIcon filename={entry.name} size={16} />;
 };
 
+interface ProjectTreeStickyOverlayProps {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  directories: Record<string, DirectoryState>;
+  expanded: Set<string>;
+  changeByPath: Map<string, ProjectChangeItem>;
+  showHidden: boolean;
+  disabled: boolean;
+  onCollapseDirectory: (entry: ProjectTreeEntry, item: StickyDirectoryItem) => void;
+  onJumpToDirectory: (item: StickyDirectoryItem) => void;
+}
+
+const EMPTY_STICKY_RESULT: ProjectStickyResult = { items: [], height: 0 };
+
+const ProjectTreeStickyOverlay: React.FC<ProjectTreeStickyOverlayProps> = ({
+  scrollRef,
+  directories,
+  expanded,
+  changeByPath,
+  showHidden,
+  disabled,
+  onCollapseDirectory,
+  onJumpToDirectory,
+}) => {
+  const { t } = useI18n();
+  const [sticky, setSticky] = React.useState<ProjectStickyResult>(EMPTY_STICKY_RESULT);
+  const disabledRef = React.useRef(disabled);
+  disabledRef.current = disabled;
+
+  const recompute = React.useCallback(() => {
+    const scrollEl = scrollRef.current;
+    if (disabledRef.current || !scrollEl) {
+      setSticky((current) => (isSameStickyResult(current, EMPTY_STICKY_RESULT) ? current : EMPTY_STICKY_RESULT));
+      return;
+    }
+    const scrollTop = scrollEl.scrollTop;
+    const viewportHeight = scrollEl.clientHeight;
+    if (scrollTop <= 0 || viewportHeight <= 0) {
+      setSticky((current) => (isSameStickyResult(current, EMPTY_STICKY_RESULT) ? current : EMPTY_STICKY_RESULT));
+      return;
+    }
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const groups = scrollEl.querySelectorAll<HTMLElement>(".project-tree-group");
+    const metrics: StickyDirectoryMetric[] = [];
+    groups.forEach((group) => {
+      const dirPath = group.dataset.dirPath;
+      if (!dirPath) return;
+      const depth = Number(group.dataset.dirDepth || 0);
+      const rect = group.getBoundingClientRect();
+      metrics.push({
+        path: dirPath,
+        depth: Number.isFinite(depth) ? depth : 0,
+        top: rect.top - scrollRect.top + scrollTop,
+        bottom: rect.bottom - scrollRect.top + scrollTop,
+      });
+    });
+    const next = resolveProjectStickyDirectories({
+      metrics,
+      scrollTop,
+      viewportHeight,
+    });
+    setSticky((current) => (isSameStickyResult(current, next) ? current : next));
+  }, [scrollRef]);
+
+  React.useEffect(() => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl) return undefined;
+    let rafId: number | null = null;
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        recompute();
+      });
+    };
+    scrollEl.addEventListener("scroll", schedule, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(schedule);
+      observer.observe(scrollEl);
+    }
+    return () => {
+      scrollEl.removeEventListener("scroll", schedule);
+      observer?.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [recompute, scrollRef]);
+
+  React.useLayoutEffect(() => {
+    recompute();
+  }, [directories, disabled, expanded, recompute, showHidden]);
+
+  if (disabled || sticky.items.length === 0 || sticky.height <= 0) {
+    return null;
+  }
+
+  return (
+    <div className="project-tree-sticky-anchor" aria-hidden={false}>
+      <div
+        className="project-tree-sticky"
+        style={{ height: sticky.height }}
+        role="region"
+        aria-label={t("project.tree.toggle")}
+      >
+        {sticky.items.map((item, index) => {
+          const parentPath = parentDirectoryPath(item.path);
+          const entry = directories[parentPath]?.entries.find((candidate) => candidate.path === item.path);
+          if (!entry) return null;
+          const directoryChanged = Array.from(changeByPath.keys())
+            .some((changedPath) => changedPath.startsWith(`${entry.path}/`));
+          return (
+            <div
+              key={item.path}
+              className="project-tree-sticky-row"
+              style={{
+                paddingLeft: 8 + item.depth * 16,
+                top: item.top,
+                zIndex: 100 - index,
+              }}
+              title={entry.path}
+              data-sticky-path={entry.path}
+            >
+              <button
+                type="button"
+                className="project-tree-sticky-toggle"
+                aria-label={t("project.tree.collapseDirectory", { name: entry.name })}
+                onClick={() => onCollapseDirectory(entry, item)}
+              >
+                <MaterialIcon name="expand_more" />
+              </button>
+              <button
+                type="button"
+                className="project-tree-sticky-main"
+                onClick={() => onJumpToDirectory(item)}
+              >
+                <ProjectTreeEntryIcon entry={entry} expanded />
+                <span className="project-tree-name">{entry.name}</span>
+                {directoryChanged ? <span className="project-tree-change-dot" aria-hidden /> : null}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 function historyBadge(change?: ProjectChangeItem): string {
   if (!change) return "";
   if (change.changeType === "added") return "A";
@@ -179,6 +333,7 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
   const [previewVersion, setPreviewVersion] = React.useState(0);
   const [treeWidth, setTreeWidth] = React.useState(280);
   const [mobileTreeOpen, setMobileTreeOpen] = React.useState(true);
+  const treeScrollRef = React.useRef<HTMLDivElement | null>(null);
   const requestGeneration = React.useRef(0);
   const treeControllers = React.useRef(new Map<string, AbortController>());
   const changesController = React.useRef<AbortController | null>(null);
@@ -603,6 +758,20 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
     if (!expanded.has(entry.path) && !directories[entry.path]) void loadDirectory(entry.path);
   };
 
+  const jumpToStickyDirectory = (item: StickyDirectoryItem) => {
+    const scrollEl = treeScrollRef.current;
+    if (!scrollEl) return;
+    scrollEl.scrollTop = Math.max(0, item.originTop - item.depth * PROJECT_TREE_ROW_HEIGHT);
+  };
+
+  const collapseStickyDirectory = (entry: ProjectTreeEntry, item: StickyDirectoryItem) => {
+    toggleDirectory(entry);
+    const scrollEl = treeScrollRef.current;
+    if (!scrollEl) return;
+    const targetTop = Math.max(0, item.originTop - item.depth * PROJECT_TREE_ROW_HEIGHT);
+    if (scrollEl.scrollTop > targetTop) scrollEl.scrollTop = targetTop;
+  };
+
   const selectFile = (entry: ProjectTreeEntry) => {
     if (entry.kind === "directory") {
       toggleDirectory(entry);
@@ -716,26 +885,41 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
           const change = changeByPath.get(entry.path);
           const directoryChanged = entry.kind === "directory" && Array.from(changeByPath.keys())
             .some((changedPath) => changedPath.startsWith(`${entry.path}/`));
+          const rowButton = (
+            <button
+              type="button"
+              className={`project-tree-row${selectedPath === entry.path ? " is-selected" : ""}${entry.accessible === false ? " is-disabled" : ""}`}
+              style={{ paddingLeft: 8 + depth * 16 }}
+              title={entry.path}
+              onClick={() => selectFile(entry)}
+            >
+              {entry.kind === "directory" ? (
+                <MaterialIcon name={isExpanded ? "expand_more" : "chevron_right"} />
+              ) : <span className="project-tree-spacer" />}
+              <ProjectTreeEntryIcon entry={entry} expanded={isExpanded} />
+              <span className="project-tree-name">{entry.name}</span>
+              {directoryChanged ? <span className="project-tree-change-dot" aria-hidden /> : null}
+              {change ? (
+                <span className={`project-change-badge is-${change.changeType}`}>{historyBadge(change)}</span>
+              ) : null}
+            </button>
+          );
+          if (entry.kind === "directory" && isExpanded) {
+            return (
+              <div
+                key={entry.path}
+                className="project-tree-group"
+                data-dir-path={entry.path}
+                data-dir-depth={depth}
+              >
+                {rowButton}
+                {renderDirectory(entry.path, depth + 1)}
+              </div>
+            );
+          }
           return (
             <React.Fragment key={entry.path}>
-              <button
-                type="button"
-                className={`project-tree-row${selectedPath === entry.path ? " is-selected" : ""}${entry.accessible === false ? " is-disabled" : ""}`}
-                style={{ paddingLeft: 8 + depth * 16 }}
-                title={entry.path}
-                onClick={() => selectFile(entry)}
-              >
-                {entry.kind === "directory" ? (
-                  <MaterialIcon name={isExpanded ? "expand_more" : "chevron_right"} />
-                ) : <span className="project-tree-spacer" />}
-                <ProjectTreeEntryIcon entry={entry} expanded={isExpanded} />
-                <span className="project-tree-name">{entry.name}</span>
-                {directoryChanged ? <span className="project-tree-change-dot" aria-hidden /> : null}
-                {change ? (
-                  <span className={`project-change-badge is-${change.changeType}`}>{historyBadge(change)}</span>
-                ) : null}
-              </button>
-              {entry.kind === "directory" && isExpanded ? renderDirectory(entry.path, depth + 1) : null}
+              {rowButton}
             </React.Fragment>
           );
         })}
@@ -977,7 +1161,19 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
               </button>
             </Dropdown>
           </div>
-          <div className="project-tree-scroll">{needle ? renderSearchResults() : renderDirectory("", 0)}</div>
+          <div className="project-tree-scroll" ref={treeScrollRef}>
+            <ProjectTreeStickyOverlay
+              scrollRef={treeScrollRef}
+              directories={directories}
+              expanded={expanded}
+              changeByPath={changeByPath}
+              showHidden={showHidden}
+              disabled={Boolean(needle)}
+              onCollapseDirectory={collapseStickyDirectory}
+              onJumpToDirectory={jumpToStickyDirectory}
+            />
+            {needle ? renderSearchResults() : renderDirectory("", 0)}
+          </div>
           {chatListError ? <div className="project-tree-error">{chatListError}</div> : null}
           {changesError ? <div className="project-tree-error">{changesError}</div> : null}
         </aside>

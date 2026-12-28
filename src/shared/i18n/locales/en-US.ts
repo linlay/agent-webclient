@@ -3042,6 +3042,7 @@ export const enUSMessages = {
   "project.tree.toggle": "Expand or collapse file tree",
   "project.tree.hideHidden": "Hide hidden files",
   "project.tree.showHidden": "Show hidden files",
+  "project.tree.collapseDirectory": "Collapse folder {name}",
   "worker.history.none": "[worker] {kind} {name} has no conversation history. Sending a message will create one.",
   "worker.history.searchFailed": "Failed to search conversation history. Please try again later.",
   "worker.history.loadFailed": "Failed to load conversation history. Please try again later.",

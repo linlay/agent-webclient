@@ -316,4 +316,91 @@ describe("project files page", () => {
     expect(activeTabPath()).toBe("");
     expect(container.textContent).toContain("project.empty.selectFile");
   });
+
+  it("renders sticky parent directories on scroll, supports jump and collapse, and hides during search", async () => {
+    jest.mocked(getProjectTree).mockImplementation(async ({ path }) => {
+      if (path === "src") return tree([entry("src/main", "directory")], "src");
+      if (path === "src/main") return tree([entry("src/main/file.ts")], "src/main");
+      return tree([entry("src", "directory"), entry("README.md")]);
+    });
+    await mount();
+    await clickRow("src");
+    await clickRow("src/main");
+
+    const scrollEl = container.querySelector<HTMLDivElement>(".project-tree-scroll")!;
+    Object.defineProperty(scrollEl, "clientHeight", { configurable: true, value: 400 });
+    let scrollTopValue = 0;
+    Object.defineProperty(scrollEl, "scrollTop", {
+      configurable: true,
+      get: () => scrollTopValue,
+      set: (value: number) => {
+        scrollTopValue = value;
+      },
+    });
+    const makeRect = (top: number, bottom: number): DOMRect => ({
+      x: 0,
+      y: top,
+      left: 0,
+      top,
+      right: 280,
+      bottom,
+      width: 280,
+      height: bottom - top,
+      toJSON: () => ({}),
+    });
+    scrollEl.getBoundingClientRect = () => makeRect(0, 400);
+
+    const bounds: Record<string, [number, number]> = {
+      src: [0, 320],
+      "src/main": [27, 260],
+    };
+    const mockGroupRects = () => {
+      scrollEl.querySelectorAll<HTMLElement>(".project-tree-group").forEach((group) => {
+        const key = group.dataset.dirPath || "";
+        const pair = bounds[key];
+        if (!pair) return;
+        group.getBoundingClientRect = () => makeRect(pair[0] - scrollTopValue, pair[1] - scrollTopValue);
+      });
+    };
+    const dispatchScroll = async (nextTop: number) => {
+      mockGroupRects();
+      scrollTopValue = nextTop;
+      await act(async () => {
+        scrollEl.dispatchEvent(new Event("scroll"));
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      });
+    };
+
+    await dispatchScroll(80);
+    const stickyRows = () => [...container.querySelectorAll<HTMLElement>(".project-tree-sticky-row")];
+    expect(stickyRows().map((item) => item.dataset.stickyPath)).toEqual(["src", "src/main"]);
+    expect(stickyRows()[0].style.paddingLeft).toBe("8px");
+    expect(stickyRows()[1].style.paddingLeft).toBe("24px");
+    expect(stickyRows()[0].querySelector('[data-material-icon="folder_open_fill"]')).not.toBeNull();
+    expect(stickyRows()[1].querySelector('[data-material-icon="folder_open_fill"]')).not.toBeNull();
+
+    // Clicking the main area of the second sticky directory jumps back to its aligned top.
+    await act(async () => {
+      stickyRows()[1].querySelector<HTMLButtonElement>(".project-tree-sticky-main")!.click();
+    });
+    expect(scrollTopValue).toBe(0);
+
+    // Scroll back down and collapse the deepest sticky directory via its toggle button.
+    await dispatchScroll(80);
+    expect(stickyRows().map((item) => item.dataset.stickyPath)).toEqual(["src", "src/main"]);
+    await act(async () => {
+      stickyRows()[1].querySelector<HTMLButtonElement>(".project-tree-sticky-toggle")!.click();
+    });
+    expect(scrollTopValue).toBe(0);
+    await dispatchScroll(80);
+    expect(stickyRows().map((item) => item.dataset.stickyPath)).toEqual(["src"]);
+
+    // Entering a search query hides the sticky overlay.
+    const filterInput = container.querySelector<HTMLInputElement>(".project-filter input")!;
+    await act(async () => {
+      filterInput.value = "readme";
+      Simulate.change(filterInput);
+    });
+    expect(stickyRows()).toHaveLength(0);
+  });
 });

@@ -46,6 +46,7 @@
 }
 
 :global(.project-tree-pane) {
+  --project-tree-bg: color-mix(in srgb, var(--bg-elev-1) 94%, var(--bg-input));
   display: flex;
   min-width: 220px;
   max-width: 520px;
@@ -53,7 +54,7 @@
   flex: none;
   flex-direction: column;
   overflow: hidden;
-  background: color-mix(in srgb, var(--bg-elev-1) 94%, var(--bg-input));
+  background: var(--project-tree-bg);
 }
 
 :global(.project-filter) {
@@ -98,10 +99,99 @@
 :global(.project-filter-trigger):focus-visible { outline: 2px solid var(--accent-electric); outline-offset: 2px; }
 
 :global(.project-tree-scroll) {
+  position: relative;
+  isolation: isolate;
   min-height: 0;
   flex: 1;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding-bottom: 12px;
+}
+
+:global(.project-tree-sticky-anchor) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+  overflow: visible;
+}
+
+:global(.project-tree-sticky) {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--project-tree-bg);
+  border-bottom: 1px solid var(--line-soft);
+  box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--ink-1) 14%, transparent);
+}
+
+:global(.project-tree-sticky-row) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  width: 100%;
+  height: 27px;
+  align-items: center;
+  gap: 4px;
+  padding-right: 7px;
+  background-color: var(--project-tree-bg);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+}
+
+:global(.project-tree-sticky-row):hover {
+  background-color: var(--project-tree-bg);
+  background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
+}
+
+:global(.project-tree-sticky-toggle) {
+  display: inline-flex;
+  width: 15px;
+  height: 100%;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+:global(.project-tree-sticky-toggle) :global(.material-icon) {
+  flex: none;
+  font-size: 15px;
+}
+
+:global(.project-tree-sticky-main) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+:global(.project-tree-sticky-main) :global(.material-icon) {
+  flex: none;
+  font-size: 16px;
+}
+
+:global(.project-tree-sticky-toggle):focus-visible,
+:global(.project-tree-sticky-main):focus-visible {
+  outline: 2px solid var(--accent-electric);
+  outline-offset: -2px;
 }
 
 :global(.project-tree-row) {
