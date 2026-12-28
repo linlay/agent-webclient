@@ -41,11 +41,13 @@ export function ComposerParticles({ getAsset, draftLength }: Props) {
       const draw = (now: number) => {
         if (disposed) return;
         frame = requestAnimationFrame(draw);
-        if (!width || !height || now - last < 30) return;
+        const target = now - lastInput.current < 850 ? 1 : 0;
+        // Halve the idle draw rate only after the particles have spread out.
+        const interval = target === 0 && pull < 0.01 ? 64 : 30;
+        if (!width || !height || now - last < interval) return;
         const dt = Math.min(0.1, (now - last) / 1000);
         last = now;
         // Keep the idle paths running while the particles converge, then ease back.
-        const target = now - lastInput.current < 850 ? 1 : 0;
         pull += (target - pull) * (1 - Math.exp(-dt * (target ? 9 : 3)));
         ctx.clearRect(0, 0, width, height);
         const count = Math.min(28, Math.max(6, Math.round(width / 34)));
@@ -65,16 +67,18 @@ export function ComposerParticles({ getAsset, draftLength }: Props) {
         if (!disposed && entries.at(-1)?.isIntersecting) frame = requestAnimationFrame(draw);
       });
       observer.observe(element);
+      // Only a usable image should enable the dock's decoration layout.
+      element.dataset.composerParticle = "";
     }
     void start().catch(() => { /* An unreadable skin image must leave the editor usable. */ });
     return () => {
       disposed = true;
+      delete element.dataset.composerParticle;
       cancelAnimationFrame(frame);
       resize?.disconnect();
       observer?.disconnect();
     };
   }, [getAsset]);
 
-  return <canvas ref={canvas} data-composer-particle=""
-    className={styles.top} style={{ height: 64 }} />;
+  return <canvas ref={canvas} className={styles.top} style={{ height: 64 }} />;
 }

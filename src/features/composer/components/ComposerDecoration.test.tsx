@@ -64,10 +64,10 @@ test("the optional particle slot follows the current skin, visibility and motion
   const root = createRoot(host);
   let finish!: (value: string) => void;
   const pending = new Promise<string>(resolve => { finish = resolve; });
-  const getAsset = jest.fn(() => pending);
+  const getAsset = jest.fn((): Promise<string | null> => pending);
   const skin = { identity: "stars", hasParticle: true, getAsset };
   const editor = () => host.querySelector("textarea");
-  const canvas = () => host.querySelector("canvas[data-composer-particle]");
+  const canvas = () => host.querySelector("canvas");
   const render = async (active: boolean, length: number) => {
     await act(async () => root.render(
       <SkinVisualContext.Provider value={active ? skin : null}>
@@ -83,6 +83,7 @@ test("the optional particle slot follows the current skin, visibility and motion
     await render(true, 0);
     const layer = canvas();
     expect(layer).not.toBeNull();
+    expect(layer?.hasAttribute("data-composer-particle")).toBe(false);
     expect(getAsset).toHaveBeenCalledWith("composer.particle");
     await render(true, 4);
     expect(canvas()).toBe(layer);
@@ -96,6 +97,10 @@ test("the optional particle slot follows the current skin, visibility and motion
     await render(false, 4);
     await act(async () => finish("data:image/png;base64,stale"));
     expect(canvas()).toBeNull();
+    hidden.mockReturnValue(false);
+    getAsset.mockResolvedValueOnce(null);
+    await render(true, 4);
+    expect(host.querySelector("[data-composer-particle]")).toBeNull();
     expect(editor()).toBe(first);
     expect(editor()?.value).toBe("draft");
   } finally {
@@ -106,12 +111,14 @@ test("the optional particle slot follows the current skin, visibility and motion
 });
 
 test("particles gather on input, spread out again and stop offscreen even with a pending SVG", async () => {
-  const root = createRoot(document.createElement("div"));
+  const host = document.createElement("div");
+  const root = createRoot(host);
   const saved = { matchMedia: window.matchMedia, ResizeObserver: window.ResizeObserver, IntersectionObserver: window.IntersectionObserver, Image };
   const xs: number[] = [];
+  let frames = 0;
   const context = {
     setTransform() {},
-    clearRect() { xs.length = 0; },
+    clearRect() { frames++; xs.length = 0; },
     drawImage(_sprite: unknown, x: number) { xs.push(x); },
   };
   const width = () => Math.max(...xs) - Math.min(...xs);
@@ -141,13 +148,22 @@ test("particles gather on input, spread out again and stop offscreen even with a
   ));
   try {
     await draw(0);
-    jest.advanceTimersByTime(100);
+    expect(host.querySelector("[data-composer-particle]")).not.toBeNull();
+    jest.advanceTimersByTime(400);
     expect(width()).toBeGreaterThan(600);
+    expect(frames).toBeLessThanOrEqual(7);
+    frames = 0;
     await draw(1);
     jest.advanceTimersByTime(400);
     expect(width()).toBeLessThan(260);
+    expect(frames).toBeGreaterThanOrEqual(11);
     jest.advanceTimersByTime(1600);
     expect(width()).toBeGreaterThan(600);
+    jest.advanceTimersByTime(600);
+    frames = 0;
+    jest.advanceTimersByTime(400);
+    expect(frames).toBeGreaterThan(0);
+    expect(frames).toBeLessThanOrEqual(7);
     visibility([{ isIntersecting: true }, { isIntersecting: false }]);
     xs.length = 0;
     jest.advanceTimersByTime(150);
