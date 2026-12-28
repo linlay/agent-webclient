@@ -91,7 +91,7 @@ Git 快照增加可选 `revision`，仅有效分支/游离 HEAD 返回。`projec
 
 ## 上传与执行
 
-`UploadFileParams` 位于 `shared/data/api/dto/resources.ts`，包含 file、filename、requestId、chatId、sha256、signal。uploadFile 使用 HTTP multipart 发送，平台返回 `{requestId,chatId,upload}`（在 ApiResponse.data 内），通过 extractUploadReferences / extractUploadChatId 转换。Platform 自己计算 sha256；可选 agentKey/name 由 Platform 支持，当前 helper 不发送，见附件上传专题。
+`UploadFileParams` 位于 `shared/data/api/dto/resources.ts`，包含 file、filename、requestId、chatId、agentKey、sha256、signal。uploadFile 使用 HTTP multipart 发送，平台返回 `{requestId,chatId,upload}`（在 ApiResponse.data 内），通过 extractUploadReferences / extractUploadChatId 转换。Platform 自己计算 sha256；agentKey 仅用于选择目标，表单不传 agentKey/name，见附件上传专题。
 
 `ExecuteRequest` 位于 `dto/execute.ts`，新增可选 `chatId?: string` 与 `references?: unknown[]`，与 Query 的引用表示一致。没有 chatId 时新建 Chat；传入时按 Query 规则复用或创建。引用解析、交互限制与交卷 Schema 由 Platform 校验。
 

@@ -37,7 +37,7 @@ function requestResource(
   path: string,
   options: { signal?: AbortSignal; chatId?: string; teamChat?: boolean },
   fallbackMessage: string,
-  method: "GET" | "HEAD" = "GET",
+  action: "GET" | "HEAD" | "download" = "GET",
 ): Promise<Response> {
   const target = getResourceRequestTarget(
     path,
@@ -45,8 +45,11 @@ function requestResource(
     fallbackMessage,
     { teamChat: options.teamChat },
   );
-  return requestWithAuth(target.fetchUrl, {
-    method,
+  const url = action === "download" && target.kind === "chat"
+    ? target.fetchUrl + "&download=1"
+    : target.fetchUrl;
+  return requestWithAuth(url, {
+    method: action === "HEAD" ? "HEAD" : "GET",
     signal: options.signal,
     jsonContentType: false,
     authFailureSource: "download",
@@ -59,6 +62,9 @@ async function requireResourceSuccess(
   messageKey: "api.downloadFailedWithStatus" | "api.loadResourceTextFailedWithStatus",
 ): Promise<void> {
   if (response.ok) return;
+  if (response.status === 413 || response.status === 429) {
+    throw new ApiError(t(response.status === 413 ? "api.transferLimit" : "api.transferBusy"), { status: response.status });
+  }
   const fallbackMessage = t(messageKey, { status: response.status });
   const rawText = await response.text();
   const error = getErrorMessageFromText(rawText, fallbackMessage, response.status);
@@ -108,9 +114,7 @@ export async function getResourceDocumentMetadata(
   options: { signal?: AbortSignal; chatId?: string; teamChat?: boolean } = {},
 ): Promise<ResourceDocumentMetadataResponse> {
   const response = await requestResource(path, options, t("contentViewer.error.loadText"), "HEAD");
-  if (!response.ok) {
-    throw new ApiError(t("contentViewer.error.loadText"), { status: response.status });
-  }
+  await requireResourceSuccess(response, "api.downloadFailedWithStatus");
   return resourceDocumentMetadata(response);
 }
 
@@ -213,7 +217,7 @@ export async function downloadResource(
   path: string,
   options: { filename?: string; signal?: AbortSignal; chatId?: string; teamChat?: boolean } = {},
 ): Promise<SaveFileOutcome> {
-  const response = await requestResource(path, options, t("contentViewer.error.download"));
+  const response = await requestResource(path, options, t("contentViewer.error.download"), "download");
 
   await requireResourceSuccess(response, "api.downloadFailedWithStatus");
 
