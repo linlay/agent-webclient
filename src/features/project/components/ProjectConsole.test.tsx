@@ -21,11 +21,17 @@ jest.mock("@/shared/data", () => ({
   },
 }));
 jest.mock("antd", () => ({
-  Dropdown: ({ children, menu }: any) => (
-    <div data-dropdown>
+  Dropdown: ({ children, menu, trigger }: any) => (
+    <div data-dropdown data-trigger={Array.isArray(trigger) ? trigger.join(",") : ""}>
       {children}
       {(menu?.items || []).map((item: any) => (
-        <button key={item.key} type="button" onClick={() => menu.onClick?.({ key: item.key })}>
+        <button
+          key={item.key}
+          type="button"
+          disabled={Boolean(item.disabled)}
+          onClick={() => menu.onClick?.({ key: item.key })}
+        >
+          {item.icon}
           {item.label}
         </button>
       ))}
@@ -43,7 +49,11 @@ jest.mock("@/shared/i18n", () => {
   const t = (key: string) => key;
   return { t, useI18n: () => ({ t }) };
 });
-jest.mock("@/shared/ui/MaterialIcon", () => ({ MaterialIcon: () => null }));
+jest.mock("@/shared/ui/MaterialIcon", () => ({
+  MaterialIcon: ({ name, className }: { name: string; className?: string }) => (
+    <span data-material-icon={name} className={className} />
+  ),
+}));
 jest.mock("@/shared/ui/UiButton", () => ({
   UiButton: ({ children, variant, size, iconOnly, ...props }: any) => <button {...props}>{children}</button>,
 }));
@@ -197,5 +207,113 @@ describe("project files page", () => {
     await act(async () => resolveTree(tree([entry("old.txt")])));
     expect(oldSignal.aborted).toBe(true);
     expect(rows()).toEqual(["README.md"]);
+  });
+
+  it("renders FileIcon for files, toggles open/closed folder icons, and keeps symlink icons", async () => {
+    jest.mocked(getProjectTree).mockImplementation(async ({ path }) => path === "src"
+      ? tree([entry("src/index.ts")], "src")
+      : tree([entry("src", "directory"), entry("README.md"), entry("link", "symlink")]));
+    await mount();
+
+    const dirRow = () => container.querySelector<HTMLButtonElement>('.project-tree-row[title="src"]')!;
+    const fileRow = container.querySelector<HTMLButtonElement>('.project-tree-row[title="README.md"]')!;
+    const symlinkRow = container.querySelector<HTMLButtonElement>('.project-tree-row[title="link"]')!;
+
+    expect(dirRow().querySelector('[data-material-icon="folder_fill"]')).not.toBeNull();
+    expect(dirRow().querySelector('[data-material-icon="folder_open_fill"]')).toBeNull();
+
+    const fileImg = fileRow.querySelector<HTMLImageElement>('img[alt="README.md"]');
+    expect(fileImg).not.toBeNull();
+    expect(fileImg!.getAttribute("width")).toBe("16");
+    expect(fileImg!.getAttribute("height")).toBe("16");
+    expect(fileRow.querySelector('[data-material-icon="description"]')).toBeNull();
+
+    expect(symlinkRow.querySelector('[data-material-icon="git_fork"]')).not.toBeNull();
+
+    await clickRow("src");
+    expect(dirRow().querySelector('[data-material-icon="folder_open_fill"]')).not.toBeNull();
+    expect(dirRow().querySelector('[data-material-icon="folder_fill"]')).toBeNull();
+
+    await clickRow("src");
+    expect(dirRow().querySelector('[data-material-icon="folder_fill"]')).not.toBeNull();
+    expect(dirRow().querySelector('[data-material-icon="folder_open_fill"]')).toBeNull();
+
+    const filterInput = container.querySelector<HTMLInputElement>(".project-filter input")!;
+    await act(async () => {
+      filterInput.value = "readme";
+      Simulate.change(filterInput);
+    });
+    const searchRow = container.querySelector<HTMLButtonElement>('.project-search-row[title="README.md"]')!;
+    const searchImg = searchRow.querySelector<HTMLImageElement>('img[alt="README.md"]');
+    expect(searchImg).not.toBeNull();
+    expect(searchImg!.getAttribute("width")).toBe("16");
+    expect(searchImg!.getAttribute("height")).toBe("16");
+    expect(searchRow.querySelector('[data-material-icon="description"]')).toBeNull();
+
+    await act(async () => searchRow.click());
+    const tabLabel = container.querySelector<HTMLButtonElement>(
+      '.project-open-tab[title="README.md"] .project-open-tab-label',
+    )!;
+    const tabImg = tabLabel.querySelector<HTMLImageElement>('img[alt="README.md"]');
+    expect(tabImg).not.toBeNull();
+    expect(tabImg!.getAttribute("width")).toBe("14");
+    expect(tabImg!.getAttribute("height")).toBe("14");
+    expect(tabLabel.querySelector(".project-open-tab-name")?.textContent).toBe("README.md");
+  });
+
+  it("supports closing current, right, other, and all tabs from the tab context menu", async () => {
+    jest.mocked(getProjectTree).mockResolvedValue(
+      tree([entry("a.ts"), entry("b.ts"), entry("c.ts")]),
+    );
+    await mount();
+
+    const tabPaths = () =>
+      [...container.querySelectorAll<HTMLElement>(".project-open-tab")].map((tab) => tab.title);
+    const activeTabPath = () =>
+      container.querySelector<HTMLElement>(".project-open-tab.is-active")?.title || "";
+    const tabDropdown = (path: string) =>
+      container.querySelector<HTMLElement>(`.project-open-tab[title="${path}"]`)!.closest<HTMLElement>("[data-dropdown]")!;
+    const menuButton = (path: string, label: string) =>
+      [...tabDropdown(path).querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent === label)!;
+
+    await clickRow("a.ts");
+    await clickRow("b.ts");
+    await clickRow("c.ts");
+
+    expect(tabPaths()).toEqual(["a.ts", "b.ts", "c.ts"]);
+    expect(activeTabPath()).toBe("c.ts");
+    expect(tabDropdown("a.ts").getAttribute("data-trigger")).toBe("contextMenu");
+    expect(menuButton("a.ts", "project.tabs.closeCurrent")).toBeDefined();
+    expect(menuButton("a.ts", "project.tabs.closeCurrent").querySelector('[data-material-icon="close"]')).not.toBeNull();
+    expect(menuButton("a.ts", "project.tabs.closeRight").querySelector('[data-material-icon="tab_close_right"]')).not.toBeNull();
+    expect(menuButton("a.ts", "project.tabs.closeOthers").querySelector('[data-material-icon="tab_close_others"]')).not.toBeNull();
+    expect(menuButton("a.ts", "project.tabs.closeAll").querySelector('[data-material-icon="tab_close_all"]')).not.toBeNull();
+    expect(menuButton("a.ts", "project.tabs.closeRight").disabled).toBe(false);
+    expect(menuButton("a.ts", "project.tabs.closeOthers").disabled).toBe(false);
+    expect(menuButton("a.ts", "project.tabs.closeAll").disabled).toBe(false);
+    expect(menuButton("c.ts", "project.tabs.closeRight").disabled).toBe(true);
+
+    await act(async () => menuButton("b.ts", "project.tabs.closeRight").click());
+    expect(tabPaths()).toEqual(["a.ts", "b.ts"]);
+    expect(activeTabPath()).toBe("b.ts");
+
+    await clickRow("c.ts");
+    expect(tabPaths()).toEqual(["a.ts", "b.ts", "c.ts"]);
+    await act(async () => menuButton("a.ts", "project.tabs.closeOthers").click());
+    expect(tabPaths()).toEqual(["a.ts"]);
+    expect(activeTabPath()).toBe("a.ts");
+    expect(menuButton("a.ts", "project.tabs.closeRight").disabled).toBe(true);
+    expect(menuButton("a.ts", "project.tabs.closeOthers").disabled).toBe(true);
+
+    await clickRow("b.ts");
+    await act(async () => menuButton("a.ts", "project.tabs.closeCurrent").click());
+    expect(tabPaths()).toEqual(["b.ts"]);
+    expect(activeTabPath()).toBe("b.ts");
+
+    await act(async () => menuButton("b.ts", "project.tabs.closeAll").click());
+    expect(tabPaths()).toEqual([]);
+    expect(activeTabPath()).toBe("");
+    expect(container.textContent).toContain("project.empty.selectFile");
   });
 });

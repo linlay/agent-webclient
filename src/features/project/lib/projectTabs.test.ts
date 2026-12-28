@@ -1,5 +1,8 @@
 import {
+  closeAllProjectTabs,
+  closeOtherProjectTabs,
   closeProjectTab,
+  closeProjectTabsToRight,
   openProjectTab,
 } from "@/features/project/lib/projectTabs";
 
@@ -27,6 +30,43 @@ describe("project tabs", () => {
     expect(closeProjectTab(["a", "b"], "a", "b")).toEqual({
       paths: ["a"],
       activePath: "a",
+    });
+  });
+
+  it("closes tabs to the right and keeps a valid active tab", () => {
+    expect(closeProjectTabsToRight(["a", "b", "c"], "c", "b")).toEqual({
+      paths: ["a", "b"],
+      activePath: "b",
+    });
+    expect(closeProjectTabsToRight(["a", "b", "c"], "a", "b")).toEqual({
+      paths: ["a", "b"],
+      activePath: "a",
+    });
+    expect(closeProjectTabsToRight(["a", "b"], "a", "b")).toEqual({
+      paths: ["a", "b"],
+      activePath: "a",
+    });
+    expect(closeProjectTabsToRight(["a", "b"], "a", "missing")).toEqual({
+      paths: ["a", "b"],
+      activePath: "a",
+    });
+  });
+
+  it("closes other tabs and keeps the target tab active", () => {
+    expect(closeOtherProjectTabs(["a", "b", "c"], "c", "b")).toEqual({
+      paths: ["b"],
+      activePath: "b",
+    });
+    expect(closeOtherProjectTabs(["a", "b"], "a", "missing")).toEqual({
+      paths: ["a", "b"],
+      activePath: "a",
+    });
+  });
+
+  it("closes all tabs", () => {
+    expect(closeAllProjectTabs()).toEqual({
+      paths: [],
+      activePath: "",
     });
   });
 });

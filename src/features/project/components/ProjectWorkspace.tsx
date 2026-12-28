@@ -20,8 +20,8 @@ import {
   type ProjectTreeResponse,
 } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
+import { FileIcon } from "@/shared/components/file-icon";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
-import type { MaterialIconName } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { usePanelResize } from "@/shared/ui/usePanelResize";
 import type { ProjectRouteState, ProjectView } from "@/features/project/lib/projectRoute";
@@ -30,8 +30,12 @@ import {
   resolveProjectInvalidation,
 } from "@/features/project/lib/projectRefresh";
 import {
+  closeAllProjectTabs,
+  closeOtherProjectTabs,
   closeProjectTab,
+  closeProjectTabsToRight,
   openProjectTab,
+  type ProjectTabCloseResult,
 } from "@/features/project/lib/projectTabs";
 
 interface DirectoryState {
@@ -87,11 +91,23 @@ function displayChat(chat: Chat): string {
   return String(chat.chatName || chat.chatId || "").trim();
 }
 
-function iconFor(entry: ProjectTreeEntry, _expanded: boolean): MaterialIconName {
-  if (entry.kind === "directory") return "folder_open";
-  if (entry.kind === "symlink") return "git_fork";
-  return "description";
-}
+const ProjectTreeEntryIcon: React.FC<{
+  entry: ProjectTreeEntry;
+  expanded?: boolean;
+}> = ({ entry, expanded = false }) => {
+  if (entry.kind === "directory") {
+    return (
+      <MaterialIcon
+        name={expanded ? "folder_open_fill" : "folder_fill"}
+        className="tw:text-yellow-400"
+      />
+    );
+  }
+  if (entry.kind === "symlink") {
+    return <MaterialIcon name="git_fork" />;
+  }
+  return <FileIcon filename={entry.name} size={16} />;
+};
 
 function historyBadge(change?: ProjectChangeItem): string {
   if (!change) return "";
@@ -601,8 +617,7 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
     if (window.matchMedia?.("(max-width: 760px)").matches) setMobileTreeOpen(false);
   };
 
-  const closeFile = (closingPath: string) => {
-    const next = closeProjectTab(openPaths, selectedPath, closingPath);
+  const applyTabClose = (next: ProjectTabCloseResult) => {
     setOpenPaths(next.paths);
     if (next.activePath !== selectedPath) {
       setSelectedPath(next.activePath);
@@ -610,6 +625,22 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
     } else {
       emitState({ openFiles: next.paths.length ? next.paths : undefined });
     }
+  };
+
+  const closeFile = (closingPath: string) => {
+    applyTabClose(closeProjectTab(openPaths, selectedPath, closingPath));
+  };
+
+  const closeFilesToRight = (anchorPath: string) => {
+    applyTabClose(closeProjectTabsToRight(openPaths, selectedPath, anchorPath));
+  };
+
+  const closeOtherFiles = (keepPath: string) => {
+    applyTabClose(closeOtherProjectTabs(openPaths, selectedPath, keepPath));
+  };
+
+  const closeAllFiles = () => {
+    applyTabClose(closeAllProjectTabs());
   };
 
   const searchResults = React.useMemo(() => {
@@ -646,7 +677,7 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
               title={entry.path}
               onClick={() => selectFile(entry)}
             >
-              <MaterialIcon name={iconFor(entry, false)} />
+              <ProjectTreeEntryIcon entry={entry} />
               <span className="project-tree-name">{highlightedName(entry.name, needle)}</span>
               {directory ? <span className="project-search-path">{directory}</span> : null}
               {change ? (
@@ -697,7 +728,7 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
                 {entry.kind === "directory" ? (
                   <MaterialIcon name={isExpanded ? "expand_more" : "chevron_right"} />
                 ) : <span className="project-tree-spacer" />}
-                <MaterialIcon name={iconFor(entry, isExpanded)} />
+                <ProjectTreeEntryIcon entry={entry} expanded={isExpanded} />
                 <span className="project-tree-name">{entry.name}</span>
                 {directoryChanged ? <span className="project-tree-change-dot" aria-hidden /> : null}
                 {change ? (
@@ -743,36 +774,82 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
   });
 
   const fileTabs = (
-    <div className="project-open-tabs" role="tablist" aria-label={t("project.tabs.openFiles")}>
-      {openPaths.map((openPath) => {
+    <div
+      className="project-open-tabs"
+      role="tablist"
+      aria-label={t("project.tabs.openFiles")}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {openPaths.map((openPath, index) => {
         const name = openPath.split("/").pop() || openPath;
         const change = changeByPath.get(openPath);
+        const tabMenuItems = [
+          {
+            key: "close",
+            label: t("project.tabs.closeCurrent"),
+            icon: <MaterialIcon name="close" className="tw:opacity-[0.5]" />,
+          },
+          {
+            key: "closeRight",
+            label: t("project.tabs.closeRight"),
+            icon: <MaterialIcon name="tab_close_right" className="tw:opacity-[0.5]" />,
+            disabled: index >= openPaths.length - 1,
+          },
+          {
+            key: "closeOthers",
+            label: t("project.tabs.closeOthers"),
+            icon: <MaterialIcon name="tab_close_others" className="tw:opacity-[0.5]" />,
+            disabled: openPaths.length <= 1,
+          },
+          {
+            key: "closeAll",
+            label: t("project.tabs.closeAll"),
+            icon: <MaterialIcon name="tab_close_all" className="tw:opacity-[0.5]" />,
+          },
+        ];
         return (
-          <div className={`project-open-tab${selectedPath === openPath ? " is-active" : ""}`} key={openPath} title={openPath}>
-            <button
-              className="project-open-tab-label"
-              type="button"
-              role="tab"
-              aria-selected={selectedPath === openPath}
-              onClick={() => {
-                setSelectedPath(openPath);
-                emitState({ path: openPath });
-              }}
-            >
-              <span>{name}</span>
-              {change ? (
-                <span className={`project-change-badge is-${change.changeType}`}>{historyBadge(change)}</span>
-              ) : null}
-            </button>
-            <button
-              className="project-open-tab-close"
-              type="button"
-              aria-label={t("project.tabs.close", { name })}
-              onClick={() => closeFile(openPath)}
-            >
-              <MaterialIcon name="close" />
-            </button>
-          </div>
+          <Dropdown
+            key={openPath}
+            trigger={["contextMenu"]}
+            overlayStyle={{ minWidth: 120 }}
+            menu={{
+              items: tabMenuItems,
+              onClick: ({ key, domEvent }) => {
+                domEvent?.stopPropagation();
+                if (key === "close") closeFile(openPath);
+                else if (key === "closeRight") closeFilesToRight(openPath);
+                else if (key === "closeOthers") closeOtherFiles(openPath);
+                else if (key === "closeAll") closeAllFiles();
+              },
+            }}
+          >
+            <div className={`project-open-tab${selectedPath === openPath ? " is-active" : ""}`} title={openPath}>
+              <button
+                className="project-open-tab-label"
+                type="button"
+                role="tab"
+                aria-selected={selectedPath === openPath}
+                onClick={() => {
+                  setSelectedPath(openPath);
+                  emitState({ path: openPath });
+                }}
+              >
+                <FileIcon filename={name} size={14} />
+                <span className="project-open-tab-name">{name}</span>
+                {change ? (
+                  <span className={`project-change-badge is-${change.changeType}`}>{historyBadge(change)}</span>
+                ) : null}
+              </button>
+              <button
+                className="project-open-tab-close"
+                type="button"
+                aria-label={t("project.tabs.close", { name })}
+                onClick={() => closeFile(openPath)}
+              >
+                <MaterialIcon name="close" />
+              </button>
+            </div>
+          </Dropdown>
         );
       })}
     </div>
