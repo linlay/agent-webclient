@@ -162,7 +162,16 @@
   text-align: right;
 }
 
+.selected-text-fragments-pill > span:not(:global(.material-icon)) {
+  max-width: min(320px, 55vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .selected-text-fragment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   min-width: 0;

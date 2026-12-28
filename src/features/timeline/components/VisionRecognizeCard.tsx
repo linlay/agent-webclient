@@ -12,13 +12,10 @@ import {
   withBlobMimeTypeFallback,
   type AuthenticatedResourceCacheState,
 } from "@/shared/ui/authenticatedResourceUrl";
-import { getAbsoluteResourceBlob, getResourceBlob } from "@/shared/data";
 import { buildResourceViewerTarget } from "@/features/viewers/lib/viewerTarget";
-import { resolveWorkspaceFileIntent } from "@/features/surfaces/lib/openTarget";
 import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from "@/shared/contracts/generated/agentWebclientBridge";
 import { TimelineCollapse } from "@/shared/ui/TimelineCollapse";
 import { useI18n } from "@/shared/i18n";
-import { useAppMessage } from "@/shared/ui/useAppMessage";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
 import { UiButton } from "@/shared/ui/UiButton";
 import { notifyLocalLayoutToggle } from "@/shared/utils/localLayoutToggle";
@@ -85,8 +82,9 @@ function useHostPathPreviewUrl(
   const normalizedPath = String(hostPath || "").trim();
   const normalizedChatId = String(chatId || "").trim();
   const mimeType = String(options.mimeType || "").trim().toLowerCase();
+  const getAbsoluteResourceBlob = useTimelineInteraction()?.vision?.getAbsoluteResourceBlob;
   const canLoad =
-    options.enabled &&
+    !!getAbsoluteResourceBlob && options.enabled &&
     Boolean(normalizedChatId) &&
     Boolean(normalizedPath) &&
     typeof URL.createObjectURL === "function";
@@ -145,7 +143,7 @@ function useHostPathPreviewUrl(
       subscription.unsubscribe(listener);
       subscription.release();
     };
-  }, [baseKey, canLoad, mimeType, normalizedChatId, normalizedPath, requestKey, settledRetry]);
+  }, [baseKey, canLoad, getAbsoluteResourceBlob, mimeType, normalizedChatId, normalizedPath, requestKey, settledRetry]);
 
   return state.requestKey === requestKey
     ? state
@@ -280,7 +278,6 @@ function statusDotState(status: VisionRecognizeStatus): string {
 
 function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   const { t } = useI18n();
-  const message = useAppMessage();
   const copyText = useTimelineCopy();
   const interaction = useTimelineInteraction();
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
@@ -416,10 +413,12 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
   };
 
   const handleOpenImage = async (image: VisionRecognizedImage, cachedPreviewUrl?: string) => {
+    const vision = interaction?.vision;
+    if (!vision) return;
     const displayPath = image.url || image.hostPath || image.name;
     if (image.url && chatId) {
       try {
-        const blob = await getResourceBlob(image.url, { chatId, teamChat });
+        const blob = await vision.getResourceBlob(image.url, { chatId, teamChat });
         if (!interaction?.readOnly && interaction?.openTarget) {
           const resourceTarget = buildResourceViewerTarget({
             name: image.name,
@@ -453,7 +452,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         }
         return;
       } catch {
-        void message.warning(t("timeline.vision.originalMissing"));
+        vision.warning(t("timeline.vision.originalMissing"));
         markImageFailed(imageKey(image));
         return;
       }
@@ -482,7 +481,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         }
         if (interaction?.openTarget) {
           try {
-            const resolvedIntent = await resolveWorkspaceFileIntent({
+            const resolvedIntent = await vision.resolveWorkspaceFileIntent({
               version: 1,
               kind: "file",
               agentKey: trimmedAgentKey,
@@ -521,7 +520,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         return;
       }
       try {
-        const blob = await getAbsoluteResourceBlob(image.hostPath, { chatId });
+        const blob = await vision.getAbsoluteResourceBlob(image.hostPath, { chatId });
         if (typeof URL.createObjectURL === "function") {
           revokeActiveObjectUrl();
           const objectUrl = URL.createObjectURL(blob);
@@ -535,7 +534,7 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
         }
         return;
       } catch {
-        void message.warning(t("timeline.vision.originalMissing"));
+        vision.warning(t("timeline.vision.originalMissing"));
         return;
       }
     }

@@ -855,6 +855,60 @@ describe("AgentChatShell", () => {
     useEffectSpy.mockRestore();
   });
 
+
+  it("drops interrupted and superseded share reads, retries and initializes exactly one quoted draft", async () => {
+    const { createRoot } = require("react-dom/client") as typeof import("react-dom/client");
+    const { JSDOM } = require("jsdom");
+    const dom = new JSDOM("<main></main>", { url: "http://localhost/agent/demo-agent" });
+    const host = dom.window.document.querySelector("main");
+    const before = { window: globalThis.window, document: globalThis.document, CustomEvent: globalThis.CustomEvent,
+      __AGENT_WEBCLIENT_RUNTIME_CONFIG__: globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ };
+    Object.assign(globalThis, { window: dom.window, document: dom.window.document, CustomEvent: dom.window.CustomEvent,
+      IS_REACT_ACT_ENVIRONMENT: true, __AGENT_WEBCLIENT_RUNTIME_CONFIG__: { DESKTOP_APP: true } });
+    const root = createRoot(host);
+    const reads: ((value: unknown) => void)[] = [];
+    const read = jest.fn(() => new Promise(resolve => reads.push(resolve)));
+    dom.window.__AGENT_WEBCLIENT_SHARED_CONVERSATION__ = { readSharedConversationContext: read };
+    useAppState.mockReturnValue({ ...createInitialState(), chatId: "old", composerDraft: "keep",
+      currentAgent: { key: "demo-agent", ...routeReadyModelSelection }, workerSelectionKey: "agent:demo-agent" });
+    const visit = async (id: string) => {
+      useSearchParams.mockReturnValue([new URLSearchParams({ newChat: id, composerDraft: "",
+        composerDesktopLink: "true", composerShare: "https://hub.test/share/" + id })]);
+      await React.act(async () => root.render(React.createElement(I18nProvider, { locale: "zh-CN", persistLocale: false },
+        React.createElement(AgentChatShell))));
+    };
+    const data = { title: "月费", turns: [[{ role: "user", text: "180 元" }]], hasAttachments: false };
+    const active = (value: boolean) => dom.window.dispatchEvent(new CustomEvent("agent:desktop-live-surface-active", { detail: { active: value } }));
+    try {
+      await visit("1783680000000");
+      expect(host.querySelector(".bottom-dock")).toBeNull();
+      expect(read.mock.calls).toEqual([[]]);
+      await React.act(async () => { active(false); active(true); reads[0](data); });
+      expect(host.textContent).toContain("中断");
+      await React.act(async () => host.querySelector("button").click());
+      await visit("1783680000001");
+      await React.act(async () => { reads[1](data); reads[2]({ error: "unavailable" }); });
+      expect(host.textContent).toContain("失效");
+      expect(startNewConversation).not.toHaveBeenCalled();
+      await React.act(async () => host.querySelector("button").click());
+      await React.act(async () => reads[3](data));
+      expect(startNewConversation).toHaveBeenCalledTimes(1);
+      expect(startNewConversation.mock.calls[0][0]).toMatchObject({ composerDraft: "",
+        references: [{ type: "selection", text: "来自分享《月费》\n\n用户：180 元" }] });
+      expect(navigateMock).toHaveBeenCalledWith("/agent/demo-agent?newChat=1783680000001", { replace: true });
+      await visit("1783680000002");
+      await React.act(async () => host.querySelector("button").click());
+      await React.act(async () => reads[4](data));
+      expect(startNewConversation).toHaveBeenCalledTimes(2);
+      expect(startNewConversation.mock.calls[1][0].references).toBeUndefined();
+    } finally {
+      React.act(() => root.unmount());
+      dom.window.close();
+      Object.assign(globalThis, before);
+      Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    }
+  });
+
   it("accepts a desktop-only Skill prefill with an empty prompt", () => {
     const params = new URLSearchParams({ composerDraft: "", composerSkill: "office/review" });
     expect(parseComposerPrefillPayload(params)).toBeNull();

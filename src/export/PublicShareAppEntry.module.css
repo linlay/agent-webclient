@@ -2,6 +2,10 @@
 .entry { position: relative; max-width: 100%; border: 1px solid #ffffff14; border-radius: 16px; background: #0009; box-shadow: 0 8px 24px #0000002e; backdrop-filter: blur(12px); pointer-events: auto; transition: background-color 160ms ease, box-shadow 160ms ease; }
 .entry:hover { background: #000000a3; box-shadow: 0 10px 28px #0003; }
 .entryLink { display: flex; min-height: 48px; max-width: 100%; align-items: center; gap: 9px; padding: 8px 14px 8px 10px; color: #fff; font-size: 14px; font-weight: 400; line-height: 22px; letter-spacing: 0; text-decoration: none; }
+.includeText, .textOnly { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 0 12px 10px; color: #fff; font-size: 13px; line-height: 18px; }
+.includeText { cursor: pointer; }
+.includeText input { margin: 0; accent-color: var(--accent-electric); }
+.textOnly { color: #ffffffde; font-size: 12px; }
 .entryLink img { display: block; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 6px; object-fit: contain; }
 .entryLink span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entryLink > :global(.material-icon) { width: 18px; height: 18px; flex: none; margin-left: -2px; color: #ffffffe6; font-size: 18px; }

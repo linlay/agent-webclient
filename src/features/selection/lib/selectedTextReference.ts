@@ -33,6 +33,9 @@ export function selectedTextFragmentFromAttachment(
   const text = normalizeSelectedText(readSelectedText(attachment));
   const sourceKind = meta?.sourceKind === "code" ? "code" : "message";
   const id = String(attachment.id || "").trim();
+  // Platform keeps selection IDs and text on replay but drops display metadata.
+  const sharedTitle = typeof meta?.sharedTitle === "string" ? meta.sharedTitle :
+    id.startsWith("shared-selection-") ? text.split("\n", 1)[0] : "";
   if (
     attachment.type !== "selection" ||
     !id ||
@@ -47,7 +50,7 @@ export function selectedTextFragmentFromAttachment(
       text,
       ...(validAnnotationIndex(attachment.annotationIndex) ? { annotationIndex: attachment.annotationIndex } : {}),
       ...(attachment.annotation ? { annotation: attachment.annotation } : {}),
-      meta: { sourceKind },
+      meta: { sourceKind, ...(sharedTitle ? { sharedTitle } : {}) },
     },
   };
 }

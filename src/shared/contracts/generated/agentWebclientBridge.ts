@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:a97db5d4082c3da3049dfa0f8c0cc3ac3a8b80bd3c69cb8d972671bb1f729aff
+// sha256:9fd3bdde5f4ec4ba73fac5fd14305673629ec65e479edc196847c07e169551ee
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -31,6 +31,18 @@ export type AgentWebclientErrorReport = {
   frames: { file: string; line: number; column: number }[];
   breadcrumbs?: AgentWebclientErrorAction[];
 };
+
+export const DESKTOP_COMPOSER_PARAMS = ["composerDraft", "composerSkill", "composerUrl", "composerShare", "composerDesktopLink"] as const;
+export const SHARED_CONVERSATION_GLOBAL = "__AGENT_WEBCLIENT_SHARED_CONVERSATION__";
+export const SHARED_CONVERSATION_CHANNEL = "agent-webclient:shared-conversation:read";
+export type SharedConversationContext = {
+  title: string;
+  turns: { role: "user" | "assistant"; text: string }[][];
+  hasAttachments: boolean;
+};
+export interface SharedConversationBridge {
+  readSharedConversationContext(): Promise<SharedConversationContext | { error: "unavailable" | "too_large" | "failed" }>;
+}
 
 // Native share files are read only by the active Main Chat, scoped to the
 // Desktop-owned batch and one-shot new Chat identity. No paths cross the bridge.

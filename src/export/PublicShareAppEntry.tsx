@@ -7,6 +7,8 @@ import styles from "./PublicShareAppEntry.module.css";
 
 export type PublicShareAppEntryProps = {
   brand: PublicShareBrand;
+  sharePath: string;
+  hasAttachments: boolean;
   locale: "en-US" | "zh-CN";
 };
 
@@ -14,7 +16,8 @@ function showDefaultIcon({ currentTarget }: React.SyntheticEvent<HTMLImageElemen
   if (currentTarget.getAttribute("src") !== defaultIcon) currentTarget.src = defaultIcon;
 }
 
-export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand, locale }) => {
+export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand, locale, sharePath, hasAttachments }) => {
+  const [includeText, setIncludeText] = useState(true);
   const [showEntry, setShowEntry] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const triggerRef = useRef<HTMLAnchorElement>(null);
@@ -84,6 +87,8 @@ export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand,
 
   if (!showEntry) return null;
 
+  const carry = includeText && sharePath;
+  const href = carry ? `${brand.id}://chat?share=${encodeURIComponent(window.location.origin + sharePath)}` : brand.openUrl;
   const icon = publicShareBrandIcon(brand.id);
   const title = copy.opening.replace("{productName}", () => brand.productName);
   const description = copy.description;
@@ -91,14 +96,19 @@ export const PublicShareAppEntry: React.FC<PublicShareAppEntryProps> = ({ brand,
   return <>
     <div className={styles.entryWrap}>
       <div className={styles.entry}>
-        <a ref={triggerRef} className={styles.entryLink} href={brand.openUrl}
+        <a ref={triggerRef} className={styles.entryLink} href={href}
           onClick={(event) => {
             if (event.button === 0) startAttempt();
           }}>
           <img src={icon} alt="" width={32} height={32} onError={showDefaultIcon} />
-          <span>{copy.continue.replace("{productName}", () => brand.productName)}</span>
+          <span>{(carry ? copy.continue : copy.open).replace("{productName}", () => brand.productName)}</span>
           <MaterialIcon name="chevron_right" aria-hidden="true" />
         </a>
+        {sharePath && <label className={styles.includeText}>
+          <input type="checkbox" checked={includeText} onChange={event => setIncludeText(event.target.checked)} />
+          {copy.includeText}
+        </label>}
+        {sharePath && hasAttachments && <div className={styles.textOnly}>{copy.textOnly}</div>}
         <button className={styles.entryClose} type="button"
           aria-label={copy.dismiss}
           onClick={() => setShowEntry(false)}>

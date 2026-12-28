@@ -3,7 +3,7 @@ import { useLocation, useNavigate, type NavigateOptions } from "react-router-dom
 import { AppShell } from "./AppShell";
 import { parseComposerPrefillPayload, parseNewChatTimestamp } from "./AgentChatShell";
 import { ClientNavigationContext } from "@/shared/ui/ClientNavigationContext";
-import { toMobileRoute } from "@/shared/utils/mobileRoutes";
+import { CLIENT_ROUTE_PARAMS, toMobileRoute } from "@/shared/utils/mobileRoutes";
 import { useAppState } from "@/app/state/AppContext";
 import { useMobileViewportLock } from "./hooks/useMobileViewportLock";
 import { readProductBrand } from "@/shared/config/runtimeConfig";
@@ -32,7 +32,7 @@ export const MobileShell: React.FC = () => {
     const handleConversation = (event: Event) => {
       const detail = (event as CustomEvent).detail || {};
       const params = new URLSearchParams(conversationSearch.current);
-      for (const key of ["chatId", "agentKey", "newChat", "composerDraft", "composerSkill", "composerUrl"]) params.delete(key);
+      for (const key of CLIENT_ROUTE_PARAMS) params.delete(key);
       if (event.type !== "agent:start-new-conversation" && event.type !== "agent:select-worker") {
         if (!detail.chatId) return;
         params.set("chatId", String(detail.chatId));
