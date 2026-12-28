@@ -49,7 +49,7 @@
   width: min(14%, 108px);
   object-position: left bottom;
 }
-:focus-within > .layer[data-writing] :is(img, .top) {
+:focus-within > .layer[data-writing] :is(img, div.top) {
   opacity: .46;
 }
 :global([data-floating-chat="compact"]) ~ :global(.bottom-dock) .layer {

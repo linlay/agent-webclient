@@ -13,7 +13,8 @@ export function VisualAppearance({ controller, appearance, children }: { control
   const value = useMemo(() => {
     const cache = new Map<SkinVisualSlot, Promise<string | null>>();
     const decorations = COMPOSER_DECORATION_SLOTS.filter(slot => visuals?.images[slot]);
-    return { identity, decorations, sendIcon: visuals?.styles.sendIcon, getAsset(slot: SkinVisualSlot) {
+    const hasParticle = Boolean(visuals?.images["composer.particle"]);
+    return { identity, decorations, hasParticle, sendIcon: visuals?.styles.sendIcon, getAsset(slot: SkinVisualSlot) {
       if (!visuals?.images[slot]) return Promise.resolve(null);
       if (!cache.has(slot)) cache.set(slot, appearance.desktop
         ? bridge && resourceSet ? bridge.getAsset(resourceSet, slot).then(data => isSkinVisualDataUrl(data, slot) ? data : null) : Promise.resolve(null)

@@ -22,7 +22,7 @@
 }
 
 /* Keep the agent selector in front of artwork extending above the pill. */
-.bar:has(+ :global(.composer-pill) [data-composer-decoration="composer.top"]) {
+.bar:has(+ :global(.composer-pill) :is([data-composer-decoration="composer.top"], [data-composer-particle])) {
   z-index: 1;
 }
 

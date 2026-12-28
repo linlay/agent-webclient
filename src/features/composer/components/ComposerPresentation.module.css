@@ -758,7 +758,7 @@ html[data-theme="dark"] .composer-pill {
     box-shadow: none;
 }
 
-.composer-pill:has([data-composer-decoration]) {
+.composer-pill:has([data-composer-decoration], [data-composer-particle]) {
     isolation: isolate;
 }
 
