@@ -1,4 +1,6 @@
 /** @jest-environment jsdom */
+import fs from "node:fs";
+import path from "node:path";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { SkinVisualContext } from "@/shared/ui/SkinVisual";
@@ -177,4 +179,20 @@ test("particles gather on input, spread out again and stop offscreen even with a
     jest.useRealTimers();
     Object.assign(globalThis, saved);
   }
+});
+
+test("keeps composer backdrop blur free of dock clip-path backdrop roots", () => {
+  const layoutCss = fs.readFileSync(
+    path.join(process.cwd(), "src", "app", "layout", "ShellPresentation.module.css"),
+    "utf8",
+  );
+  const blockMatch = layoutCss.match(
+    /\.bottom-dock-inner:has\(\[data-composer-decoration="composer\.top"\],\s*\[data-composer-particle\]\)[^{]*\{([^}]*)\}/,
+  );
+  expect(blockMatch).not.toBeNull();
+  const blockBody = blockMatch![1];
+  expect(blockBody).toMatch(/overflow-x:\s*clip/);
+  expect(blockBody).toMatch(/overflow-y:\s*visible/);
+  expect(blockBody).toMatch(/--composer-top-limit:\s*64px/);
+  expect(blockBody).not.toMatch(/clip-path/);
 });
