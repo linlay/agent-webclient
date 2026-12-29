@@ -48,8 +48,10 @@ export function isLegacyResourceUrl(value: string): boolean {
  * percent-encoded, so nothing is decoded. The transport key encodes each
  * segment once; Platform decodes it once and keeps a literal percent.
  */
-function chatAliasToResourceKey(source: string): string | null {
-	const relativePath = source.slice(CHAT_FILE_ALIAS.length).replace(/\\/g, "/");
+export function chatAliasToResourceKey(source: string, { allowBare = false } = {}): string | null {
+	const literal = hasFileAlias(source, CHAT_FILE_ALIAS);
+	if (!literal && !allowBare) return null;
+	const relativePath = (literal ? source.slice(CHAT_FILE_ALIAS.length) : source).replace(/\\/g, "/");
 	if (relativePath.length > 2_048) return null;
 	const segments = relativePath.split("/");
 	const encoded: string[] = [];
@@ -64,7 +66,7 @@ function chatAliasToResourceKey(source: string): string | null {
 		} catch {
 			// A literal percent sign is an ordinary character.
 		}
-		encoded.push(encodeURIComponent(segment));
+		encoded.push(literal ? encodeURIComponent(segment) : segment);
 	}
 	return encoded.join("/");
 }

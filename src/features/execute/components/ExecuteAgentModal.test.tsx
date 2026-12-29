@@ -204,3 +204,17 @@ test("submits pasted Chat and references directly without uploading", async () =
   expect(jest.mocked(executeAgent).mock.calls[0][0]).toMatchObject({ chatId: "pasted-chat", references });
   expect(jest.mocked(executeAgent).mock.calls[0][1]).toEqual([]);
 });
+
+test("blocks a manually entered linked chat before upload and execution", async () => {
+  await loadExample();
+  const chat = host.querySelector<HTMLInputElement>('input:not([type="file"])')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(chat, "~a~chat");
+    chat.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await chooseReferenceFiles();
+  expect(host.textContent).toContain("execute.remoteChat");
+  await click("execute.run");
+  expect(uploadFile).not.toHaveBeenCalled();
+  expect(executeAgent).not.toHaveBeenCalled();
+});

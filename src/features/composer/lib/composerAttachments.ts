@@ -1,6 +1,4 @@
-import type { AppAction } from "@/app/state/actions";
-import type { AppState } from "@/app/state/AppContext";
-import type { ActionDispatch, StateSetter } from "@/shared/contracts/stateInterop";
+import type { StateSetter } from "@/shared/contracts/stateInterop";
 import {
 	createRequestId,
 	extractUploadChatId,
@@ -13,7 +11,6 @@ import {
 	getAttachmentKindLabel,
 } from "@/features/artifacts/lib/attachmentUtils";
 import { normalizeTimelineAttachments } from "@/features/events/lib/timelineAttachments";
-import { resolvePreferredAgentKey } from "@/features/composer/lib/queryRouting";
 import { t as runtimeT } from "@/shared/i18n";
 import type { TranslateParams } from "@/shared/i18n";
 
@@ -179,77 +176,48 @@ export function getComposerAttachmentNameKey(
 	return getAttachmentNameKey(attachment.name);
 }
 
+export interface ComposerUploadDraft { first?: ReturnType<typeof uploadFile> }
+
 export async function uploadComposerAttachments(input: {
 	files: File[];
 	nextAttachments: ComposerAttachment[];
 	attachmentChatId: string;
-	state: Pick<
-		AppState,
-		| "chatId"
-		| "chatAgentById"
-		| "pendingNewChatAgentKey"
-		| "workerSelectionKey"
-		| "workerIndexByKey"
-	>;
-	dispatch: ActionDispatch<AppAction>;
+	agentKey?: string;
+	draft?: ComposerUploadDraft;
 	setAttachments: StateSetter<ComposerAttachment[]>;
-	setAttachmentChatId: StateSetter<string>;
+	setAttachmentChatId: (chatId: string) => void;
 	isLatestAttachment?: (attachment: ComposerAttachment) => boolean;
 }): Promise<boolean> {
 	const {
 		files,
 		nextAttachments,
 		attachmentChatId,
-		state,
-		dispatch,
+		agentKey,
+		draft,
 		setAttachments,
 		setAttachmentChatId,
 		isLatestAttachment,
 	} = input;
 
-	let nextChatId = String(state.chatId || attachmentChatId || "").trim();
+	let nextChatId = String(attachmentChatId || "").trim();
 	let allSucceeded = true;
 	for (const [index, attachment] of nextAttachments.entries()) {
 		const file = files[index];
 		try {
-			const response = await uploadFile({
-				file,
-				filename: file.name,
-				requestId: attachment.id,
-				chatId: nextChatId || undefined,
+			if (!nextChatId && draft?.first) nextChatId = extractUploadChatId((await draft.first).data);
+			if (isLatestAttachment && !isLatestAttachment(attachment)) { allSucceeded = false; continue; }
+			const pending = uploadFile({
+				file, agentKey, filename: file.name, requestId: attachment.id, chatId: nextChatId || undefined,
 			});
-			if (isLatestAttachment && !isLatestAttachment(attachment)) {
-				continue;
+			if (!nextChatId && draft) {
+				draft.first = pending;
+				pending.catch(() => { if (draft.first === pending) delete draft.first; });
 			}
-			const responseChatId = extractUploadChatId(response.data);
-			if (responseChatId) {
-				nextChatId = responseChatId;
-				setAttachmentChatId(responseChatId);
-				if (!String(state.chatId || "").trim()) {
-					const currentAgentKey = resolvePreferredAgentKey({
-						chatId: state.chatId,
-						chatAgentById: state.chatAgentById,
-						pendingNewChatAgentKey: state.pendingNewChatAgentKey,
-						workerSelectionKey: state.workerSelectionKey,
-						workerIndexByKey: state.workerIndexByKey,
-					});
-					if (currentAgentKey) {
-						dispatch({
-							type: "SET_PENDING_NEW_CHAT_AGENT_KEY",
-							agentKey: currentAgentKey,
-						});
-						dispatch({
-							type: "SET_CHAT_AGENT_BY_ID",
-							chatId: responseChatId,
-							agentKey: currentAgentKey,
-						});
-					}
-				}
-			}
+			const response = await pending;
+			if (isLatestAttachment && !isLatestAttachment(attachment)) { allSucceeded = false; continue; }
+			nextChatId = extractUploadChatId(response.data);
+			setAttachmentChatId(nextChatId);
 			const references = extractUploadReferences(response.data);
-			if (references.length === 0) {
-				throw new Error(runtimeT("attachments.error.noFileRef"));
-			}
 			const [normalizedAttachment] = normalizeTimelineAttachments(references);
 			const attachmentType = getAttachmentKind({
 				name: normalizedAttachment?.name || attachment.name,
@@ -273,6 +241,7 @@ export async function uploadComposerAttachments(input: {
 				),
 			);
 		} catch (error) {
+			if (isLatestAttachment && !isLatestAttachment(attachment)) { allSucceeded = false; continue; }
 			allSucceeded = false;
 			setAttachments((current) =>
 				current.map((item) =>

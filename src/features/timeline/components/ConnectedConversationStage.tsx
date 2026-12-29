@@ -1031,7 +1031,10 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
         preserveWorkerContext: true,
         focusComposerOnComplete: false,
       };
-      const sendDetail: Record<string, unknown> = { message: messageText, references: referencesForNewChat(snapshot.references,state.chatId) };
+      let references: unknown[];
+      try { references = referencesForNewChat(snapshot.references, state.chatId, currentWorker?.type === "agent" ? currentWorker.sourceId : ""); }
+      catch { message.error(t("timeline.query.resendInNewChatFailed")); return; }
+      const sendDetail: Record<string, unknown> = { message: messageText, references };
       if (currentWorker?.type === "agent" && currentWorker.sourceId) {
         workerDetail.agentKey = currentWorker.sourceId;
         sendDetail.agentKey = currentWorker.sourceId;
@@ -1046,7 +1049,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
         new CustomEvent("agent:send-message", { detail: sendDetail }),
       );
     },
-    [agentExecutionBlocked, currentWorker, isMainChatRunning, onResendInNewChat],
+    [agentExecutionBlocked, currentWorker, isMainChatRunning, onResendInNewChat, state.chatId, message, t],
   );
 
   const handleDeriveChat = useCallback(

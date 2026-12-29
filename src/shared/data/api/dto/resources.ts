@@ -55,6 +55,7 @@ export interface ResourceDocumentTextResponse {
 export type ResourceDocumentMetadataResponse = Omit<ResourceDocumentTextResponse, "content">;
 
 export interface UploadFileParams {
+  agentKey?: string;
   file: Blob;
   filename?: string;
   requestId?: string;
