@@ -1,8 +1,37 @@
 /** @jest-environment jsdom */
 import { appReducer, createInitialState } from '@/app/state/AppContext';
 import type { AppAction, AppState } from '@/app/state/AppContext';
+import { processStreamEvent } from '@/features/events/lib/eventProcessor';
+import type { AgentEvent } from '@/shared/contracts/agentEvents';
+import { buildChatReplayProjection } from './chatReplayProjection';
 import { applyLiveEventCommand } from './liveEventDispatch';
-import { createLocalCacheFromState } from './liveEventCache';
+import { createLiveProcessorState, createLocalCacheFromState } from './liveEventCache';
+
+it('shows the published edit once and does not reopen its floating card on reattach', () => {
+  const owner = { chatId: 'chat-1', runId: 'run-1', toolId: 'edit-1', timestamp: 1_710_000_000_000 };
+  const file = { type: 'file', artifactId: 'md', name: 'draft.md', url: '@chat/artifacts/run-1/draft.md', mimeType: 'text/markdown' };
+  const published = { ...owner, type: 'artifact.publish', artifacts: [file] };
+  let state: AppState = { ...createInitialState(), chatId: owner.chatId, runId: owner.runId };
+  const cache = createLocalCacheFromState(state);
+  function receive(event: AgentEvent) {
+    const commands = processStreamEvent(event, createLiveProcessorState(cache, state), { mode: 'live', reasoningExpandedDefault: false });
+    for (const command of commands) {
+      applyLiveEventCommand({ command, cache, state, dispatch: action => { state = appReducer(state, action); } });
+    }
+  }
+  receive({ ...owner, type: 'tool.result', toolName: 'edit', result: JSON.stringify({ filePath: 'draft.md' }) } as AgentEvent);
+  expect(state.artifacts).toHaveLength(0);
+  receive(published as AgentEvent);
+  receive(published as AgentEvent);
+  expect(state.artifacts).toMatchObject([{ artifactId: 'md', artifact: { url: file.url } }]);
+
+  const replay = buildChatReplayProjection(owner.chatId, {
+    events: [published], artifact: { items: [{ ...file, publishedAt: owner.timestamp }] },
+  });
+  state = { ...state, artifacts: replay.state.artifacts };
+  receive(published as AgentEvent);
+  expect(state.artifacts).toMatchObject([{ artifactId: 'md', source: 'chat', artifact: { url: file.url } }]);
+});
 
 it.each([false, true])('applies a live plan with resetRuntime=%s without touching task or display state', (resetRuntime) => {
   const initial: AppState = { ...createInitialState(),

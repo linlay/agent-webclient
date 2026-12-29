@@ -281,6 +281,7 @@ export const dataEndpoints = createEndpointRegistry({
   engineSessionSnapshot: defineEndpoint({ key: "agentEngines.engineSessionSnapshot", path: "/api/agent-engines/sessions/config", method: "GET", transport: "http" }),
   engineSessionConfig: defineEndpoint({ key: "agentEngines.engineSessionConfig", path: "/api/agent-engines/sessions/config", method: "PUT", transport: "http" }),
   engineAuthStatus: defineEndpoint({ key: "agentEngines.engineAuthStatus", path: "/api/agent-engines/auth/status", method: "GET", transport: "http" }),
+  engineAuthRefresh: defineEndpoint({ key: "agentEngines.engineAuthRefresh", path: "/api/agent-engines/auth/refresh", method: "POST", transport: "http" }),
   engineAuthStart: defineEndpoint({ key: "agentEngines.engineAuthStart", path: "/api/agent-engines/auth/start", method: "POST", transport: "http" }),
   engineAuthCancel: defineEndpoint({ key: "agentEngines.engineAuthCancel", path: "/api/agent-engines/auth/cancel", method: "POST", transport: "http" }),
   adminAgentCreationDefaults: defineEndpoint({

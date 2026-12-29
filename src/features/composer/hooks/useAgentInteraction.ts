@@ -4,6 +4,9 @@ import { getAgent } from "@/shared/data";
 import { pendingInteraction, type InteractionConfig } from "@/shared/contracts/interaction";
 import type { CurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
 
+// External controls come from the current session. Native defaults must never reopen them.
+const externalInteraction: InteractionConfig = { ...pendingInteraction };
+
 export function useAgentInteraction(worker: CurrentWorkerSummary | null): InteractionConfig {
   const { dispatch, stateRef } = useAppContext();
   const key = worker?.type === "agent" ? worker.sourceId : "";
@@ -25,6 +28,7 @@ export function useAgentInteraction(worker: CurrentWorkerSummary | null): Intera
   }, [key, embedded, dispatch, stateRef]);
 
   const config = embedded || (loaded?.key === key ? loaded.config : pendingInteraction);
+  if (worker?.raw?.engine === "acp") return externalInteraction;
   const state = stateRef.current;
   const agent = state.currentAgent?.key === key ? state.currentAgent : null;
   if (String(agent?.mode || worker?.raw?.mode || "").toUpperCase() !== "BOT") return config;

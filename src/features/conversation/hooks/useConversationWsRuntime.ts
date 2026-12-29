@@ -671,6 +671,7 @@ export function registerAttachRunListener(
 		const controller = new AbortController();
 		let session: LiveQuerySession | null = null;
 		const attachHandleEvent = (attachedEvent: AgentEvent) => {
+			if (attachedEvent.type === "request.steer" && (attachedEvent.chatId !== chatId || attachedEvent.runId !== runId)) return;
 			if (session) {
 				session.bufferedEvents.push(attachedEvent);
 				bindAttachSessionIdentity(session, attachedEvent);

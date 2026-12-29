@@ -6,6 +6,8 @@ HITL 由 awaiting ask/answer 事件驱动，前端支持 question、approval、f
 
 Platform 的语音答题草稿可从鉴权后的 `GET /api/chat` 的 `awaiting.questionDraft` 读取。WebClient 读取详情来校准当前等待项，表单目前不使用草稿预填。草稿更新不触发全局 Push。
 
+审批提交使用当前等待项的 `awaitingId` 和对应 `approvals[].id`，两者独立。外部引擎的审批项 ID 可对应工具调用。拒绝未知项或重复项，回执必须明确提供 `accepted`，且返回的 Chat、Run、等待项和提交 ID 必须与请求一致。回执不完整或错配时保留当前审批并提示用户检查结果。
+
 ## 核心职责
 
 - 解析 awaiting ask 事件并创建对应 ActiveAwaiting。
@@ -17,6 +19,8 @@ Platform 的语音答题草稿可从鉴权后的 `GET /api/chat` 的 `awaiting.q
 ## 核心流程
 
 运行事件到达后，action runtime 调用 `reduceActiveAwaiting` 更新 active awaiting。UI 根据 mode 渲染 question、approval、form 或 plan。用户提交后生成 awaiting submit payload，提交成功或收到匹配 answer 后清理 active awaiting。
+
+单选和审批卡片在自动提交前允许改选，只提交最后一次选择。切换待处理项、取消或手动提交会撤销未执行的定时提交。同一 Chat、Run 和待处理项的提交请求在收到响应前去重。失败允许手动重试，切换对话后到达的失败只清除原请求的跟踪记录。
 
 加载历史 chat 时先完整 replay events，再执行权威校准：
 

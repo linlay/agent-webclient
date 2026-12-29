@@ -38,6 +38,7 @@ export function dispatchDesktopAwaitingDigit(
     !awaiting || !renderedAwaiting ||
     awaiting.awaitingId !== renderedAwaiting.awaitingId ||
     awaiting.runId !== renderedAwaiting.runId ||
+    awaiting.mode !== renderedAwaiting.mode || awaiting.agentKey !== renderedAwaiting.agentKey ||
     !awaiting.runId || !awaiting.awaitingId ||
     readAwaitingSubmitId(awaiting.runId, awaiting.awaitingId) || awaiting.resolutionReason ||
     (awaiting.mode === "form" && (awaiting.loading || awaiting.loadError)) ||

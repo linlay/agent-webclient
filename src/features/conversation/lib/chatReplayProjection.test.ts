@@ -6,6 +6,25 @@ import { RUN_ACTIVITY_NODE_ID } from "@/shared/ui/modelRetry";
 const EPOCH = 1_710_000_000_000;
 
 describe("buildChatReplayProjection", () => {
+  it("restores each published file once after duplicated events and Chat snapshot entries", () => {
+    const file = {
+      artifactId: "published-1", type: "file", name: "report.md", mimeType: "text/markdown",
+      sizeBytes: 7, sha256: "content-hash", url: "@chat/artifacts/run_1/report.md",
+    };
+    const event = {
+      type: "artifact.publish", chatId: "chat_1", runId: "run_1", toolId: "publish-1",
+      timestamp: EPOCH, artifacts: [file],
+    };
+    const snapshot = { ...file, publishedAt: EPOCH };
+    const second = { ...snapshot, artifactId: "published-2", publishedAt: EPOCH + 1 };
+    const { state } = buildChatReplayProjection("chat_1", {
+      events: [event, event],
+      artifact: { items: [snapshot, snapshot, second] },
+    });
+    expect(state.artifacts.map(item => item.artifactId)).toEqual(["published-1", "published-2"]);
+    expect(state.artifacts[0]).toMatchObject({ source: "chat", artifact: { url: file.url, name: file.name } });
+  });
+
   it("restores an active Run announcement before attach without adding a history event", () => {
     const events = [{ type: "run.start", chatId: "chat_1", runId: "run_1", timestamp: EPOCH }];
     const { state, events: replayed } = buildChatReplayProjection("chat_1", {

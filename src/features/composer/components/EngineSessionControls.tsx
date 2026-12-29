@@ -1,17 +1,15 @@
 import React from "react";
-import { Button, Dropdown, Modal, Tooltip, type MenuProps } from "antd";
+import { App as AntdApp, Button, Dropdown, Tooltip, type MenuProps } from "antd";
 import type { useEngineSession } from "@/features/composer/hooks/useEngineSession";
-import { TerminalPane } from "@/features/terminal/components/TerminalPane";
+import type { ConfigChoice } from "@/shared/data/api/dto/agentEngine";
 import { useI18n } from "@/shared/i18n";
 
 import { ComposerSettingsMenu } from "./ComposerSettingsMenu";
+import { EngineLoginDialog } from "./EngineLoginDialog";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
-import type { ExternalConfigOption } from "@/shared/data/api/dto/agentEngine";
+import { needsModelChoice, sessionOptions, type SessionSelect } from "../lib/engineSession";
 
 import styles from "./EngineSessionControls.module.css";
-
-const terminalAvailable = { supported: true } as const;
-const ignoreSessionChange = () => {};
 
 interface EngineSessionControlsProps {
   session: ReturnType<typeof useEngineSession>;
@@ -41,18 +39,20 @@ export function EngineSessionControls(props: EngineSessionControlsProps) {
   );
 }
 
-export function EngineSessionNotice({ session, engineId, running, themeMode }: EngineSessionControlsProps) {
+export function EngineSessionNotice({ session, engineId, running, themeMode, disabled }: EngineSessionControlsProps) {
   const { t } = useI18n();
   const errors: Record<string, string> = {
     auth_required: t("acp.authRequired"),
+    account_read_timeout: t("acp.accountReadTimeoutHint"),
     interaction_required: t("acp.interactionRequired"),
     desktop_required: t("acp.desktopRequired"),
+    invalid_config_selection: t("acp.configInvalid"),
     session_configuration_stale: t("acp.configStale"),
     session_restore_failed: t("acp.restoreFailed"),
     engine_busy: t("acp.busy"),
     dependency_missing: t("acp.dependencyMissing"),
   };
-  const locked = session.busy || running || session.auth?.state === "authenticating";
+  const locked = disabled || session.busy || running || session.auth?.state === "authenticating";
   const operationId = session.auth?.authOperationId;
   const loadingConfig = session.previewLoading && !session.prepared && !running && !session.error;
 
@@ -61,7 +61,8 @@ export function EngineSessionNotice({ session, engineId, running, themeMode }: E
 
   const authenticating = session.auth?.state === "authenticating";
   const pending = session.busy || authenticating || loadingConfig;
-  const needsAuth = session.error === "auth_required" || session.auth?.state === "required";
+  const needsAuth = session.error === "auth_required" || (!session.error && session.auth?.state === "required");
+  const retryRefresh = needsAuth || session.refreshFailed;
   const detail = authenticating
     ? t("acp.authenticating")
     : session.busy
@@ -79,7 +80,9 @@ export function EngineSessionNotice({ session, engineId, running, themeMode }: E
         ? t("acp.signInRequired")
         : loadingConfig
           ? t("acp.loadingConfig")
-          : t("acp.connectionFailed");
+          : session.error === "account_read_timeout"
+            ? t("acp.accountReadTimeout")
+            : t("acp.connectionFailed");
 
   return (
     <section aria-label={t("acp.session")} className={styles.notice}>
@@ -97,9 +100,14 @@ export function EngineSessionNotice({ session, engineId, running, themeMode }: E
           <span className={styles.label}>{label}</span>
         </span>
       </Tooltip>
-      {!running && session.error && !locked && (
-        <Button type="text" size="small" disabled={!engineId} onClick={() => void session.prepare()}>
-          {t("acp.retry")}
+      {session.error && !locked && (
+        <Button
+          type="text"
+          size="small"
+          disabled={!engineId}
+          onClick={() => void (retryRefresh ? session.refreshAuth() : session.prepare())}
+        >
+          {retryRefresh ? t("acp.refreshLocalConfig") : t("acp.retry")}
         </Button>
       )}
       {session.auth && session.auth.state !== "authenticated" && !authenticating && (
@@ -128,34 +136,21 @@ export function EngineSessionNotice({ session, engineId, running, themeMode }: E
           {t("acp.cancel")}
         </Button>
       )}
-      <Modal
-        title={t("acp.login")}
-        open={Boolean(session.terminal && operationId)}
-        footer={null}
-        destroyOnHidden
-        onCancel={() => void session.cancelAuth()}
-      >
-        {session.terminal && operationId && (
-          <div style={{ height: 320 }}>
-            <TerminalPane
-              key={operationId}
-              tabId={operationId}
-              agentKey={engineId}
-              terminalKey={"auth-" + operationId}
-              availability={terminalAvailable}
-              isActive
-              themeMode={themeMode}
-              onSessionChange={ignoreSessionChange}
-            />
-          </div>
-        )}
-      </Modal>
+      {session.terminal && operationId && (
+        <EngineLoginDialog
+          key={operationId}
+          operationId={operationId}
+          engineId={engineId}
+          themeMode={themeMode}
+          busy={session.busy}
+          onCancel={() => void session.cancelAuth()}
+        />
+      )}
     </section>
   );
 }
 
-function selectedLabel(option: ExternalConfigOption): string {
-  if (option.type === "boolean") return option.name;
+function selectedLabel(option: SessionSelect): string {
   return option.choices.find((choice) => choice.value === option.currentValue)?.name || option.currentValue;
 }
 
@@ -169,36 +164,75 @@ function EngineSettings({
   compact: boolean;
 }) {
   const { t } = useI18n();
-  const options = session.prepared?.configOptions || [];
+  const { modal } = AntdApp.useApp();
+  const confirmation = React.useRef<{ destroy: () => void }>();
+  React.useEffect(() => () => {
+    confirmation.current?.destroy();
+    confirmation.current = undefined;
+  }, [session.prepared, locked]);
+  const options = sessionOptions(session.prepared);
   const modes = options.filter((option) => option.category === "mode");
   const models = options.filter((option) => option.category === "model" || option.category === "thought_level");
-  const others = options.filter((option) => !modes.includes(option) && !models.includes(option));
-  const menu = (items: ExternalConfigOption[]): MenuProps => ({
+  const chooseModel = models.some(needsModelChoice);
+  const unavailable = models.find(option => option.category === "model" && option.unavailableModel)?.unavailableModel;
+  function select(id: string, choice: ConfigChoice) {
+    if (locked || confirmation.current) return;
+    if (!choice.requiresConfirmation) {
+      void session.configure(id, choice.value);
+      return;
+    }
+    const dialog = modal.confirm({
+      title: t("acp.confirmPermissionTitle", { name: choice.name }),
+      content: t("acp.confirmPermissionHint"),
+      centered: true,
+      okText: t("acp.confirmPermission"),
+      okButtonProps: { danger: true },
+      cancelText: t("acp.cancel"),
+      autoFocusButton: "cancel",
+      onOk: () => {
+        if (confirmation.current !== dialog) return;
+        confirmation.current = undefined;
+        void session.configure(id, choice.value, true);
+      },
+      onCancel: () => { confirmation.current = undefined; },
+    });
+    confirmation.current = dialog;
+  }
+  const menu = (items: SessionSelect[]): MenuProps => ({
     items: items.map((option) => ({
       key: option.id,
       type: "group",
       label: option.name,
-      children:
-        option.type === "boolean"
-          ? [
-              {
-                key: JSON.stringify([option.id, !option.currentValue]),
-                label: option.name,
-                extra: option.currentValue ? <MaterialIcon name="check" /> : null,
-                onClick: () => {
-                  if (!locked) void session.configure(option.id, !option.currentValue);
-                },
-              },
-            ]
-          : option.choices.map((choice) => ({
-              key: JSON.stringify([option.id, choice.value]),
-              label: choice.group ? `${choice.group} / ${choice.name}` : choice.name,
-              extra: choice.value === option.currentValue ? <MaterialIcon name="check" /> : null,
-              onClick: () => {
-                if (!locked) void session.configure(option.id, choice.value);
-              },
-            })),
+      children: option.choices.map((choice) => ({
+        key: JSON.stringify([option.id, choice.value]),
+        label: choice.group ? `${choice.group} / ${choice.name}` : choice.name,
+        extra: choice.value === option.currentValue ? <MaterialIcon name="check" /> : null,
+        onClick: () => select(option.id, choice),
+      })),
     })),
+  });
+  const withRefresh = (items: SessionSelect[]): MenuProps => ({
+    items: [
+      ...(menu(items).items || []),
+      ...(items.length ? [{ type: "divider" as const }] : []),
+      unavailable ? {
+        key: "unavailable-model",
+        disabled: true,
+        label: <span className={styles.modelHint}>
+          {unavailable.minVersion
+            ? t("acp.modelRequiresUpdate", { model: unavailable.value, version: unavailable.minVersion })
+            : t("acp.modelNotListed", { model: unavailable.value })}
+          {unavailable.cliVersion && " " + t("acp.currentCliVersion", { version: unavailable.cliVersion })}
+        </span>,
+      } : null,
+      {
+        key: "refresh-local-config",
+        label: t("acp.refreshLocalConfig"),
+        onClick: () => {
+          if (!locked) void session.refreshAuth();
+        },
+      },
+    ],
   });
   return (
     <>
@@ -219,19 +253,19 @@ function EngineSettings({
           icon="brain"
           compact={compact}
           disabled={locked}
-          label={<span>{models.map(selectedLabel).join(" · ")}</span>}
-          title={models.map((option) => `${option.name}: ${selectedLabel(option)}`).join(" · ")}
-          menu={menu(models)}
+          label={<span>{chooseModel ? t("acp.chooseModel") : models.map(selectedLabel).join(" · ")}</span>}
+          title={chooseModel ? t("acp.chooseModel") : models.map((option) => `${option.name}: ${selectedLabel(option)}`).join(" · ")}
+          menu={withRefresh(models)}
         />
       )}
-      {others.length > 0 && (
+      {models.length === 0 && (
         <ComposerSettingsMenu
           icon="settings"
           compact={compact}
           disabled={locked}
           label={<span>{t("acp.moreSettings")}</span>}
           title={t("acp.moreSettings")}
-          menu={menu(others)}
+          menu={withRefresh([])}
         />
       )}
     </>

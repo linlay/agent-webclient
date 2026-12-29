@@ -78,6 +78,7 @@ import type {
   QueryModelOverride,
 } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
+import { matchesLiveEngineRun } from "@/features/composer/lib/steerSubmission";
 import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import { isChatCompactEvent } from "@/features/runs/lib/contextCompact";
 import { areConversationInteractionsBlocked } from "@/features/conversation/lib/chatTransition";
@@ -208,6 +209,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const inputDisabled = conversationBlocking || (agentExecutionBlocked && agentAvailability.status !== "checking");
   const lastNode = isExternalEngine ? state.timelineNodes.get(state.timelineOrder.at(-1) ?? "") : undefined;
   const engineSession = useEngineSession({
+    dispatch,
     enabled: isExternalEngine && !chatTransitionBlocking,
     active: !chatTransitionBlocking,
     engineId,
@@ -218,7 +220,22 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     authFailureId: lastNode?.errorDetail?.code === "auth_required" ? lastNode.id : undefined,
   });
   const fileDropAllowed = !inputDisabled && !isFrontendActive && !isVoiceMode && interactionConfig.attachment.localFiles;
-  useDesktopAwaitingDigit({ state, stateRef, blocked: chatTransitionBlocking || isAnyOverlayOpen });
+  const awaiting = state.activeAwaiting;
+  const session = engineSession.prepared;
+  const liveCapabilities = isExternalEngine && !engineSession.preview && session &&
+    session.chatId === state.chatId && session.engineId === engineId &&
+    matchesLiveEngineRun(mainChatRuntime, currentAgentKey)
+    ? session.capabilities : undefined;
+  const externalSteer = liveCapabilities?.steer === true && !awaiting && !isFrontendActive
+    ? { chatId: state.chatId, runId: mainChatRuntime.runId, agentKey: currentAgentKey, engineId }
+    : undefined;
+  const awaitingAllowed = !isExternalEngine || Boolean(
+    awaiting?.runId && awaiting.runId === mainChatRuntime.runId &&
+    awaiting.agentKey === currentAgentKey && (!awaiting.owner || awaiting.owner.agentKey === currentAgentKey) &&
+    ((awaiting.mode === "approval" && liveCapabilities?.permission === true) ||
+      (awaiting.mode === "question" && liveCapabilities?.question === true))
+  );
+  useDesktopAwaitingDigit({ state, stateRef, blocked: !awaitingAllowed || chatTransitionBlocking || isAnyOverlayOpen });
   const {
     addContextReference,
     setContextReferences,
@@ -456,7 +473,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     handlePatchActiveAwaiting,
     isAwaitingActive,
   } = useComposerAwaiting({
-    activeAwaiting: state.activeAwaiting,
+    activeAwaiting: awaitingAllowed ? awaiting : null,
     dispatch,
     state,
     stateRef,
@@ -804,6 +821,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     handleSubmitQueuedSteer,
     interruptCurrentRun,
   } = useComposerSend({
+    externalSteer,
     prepareSend: isExternalEngine ? engineSession.verifyBeforeSend : undefined,
     attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
     accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
@@ -871,7 +889,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   }, [activeQuerySessionRequestIdRef, handleSendImmediately, handleSubmitQueuedSteer, querySessionsRef, stateRef]);
 
   const externalSendBlocked = isExternalEngine && (
-    isMainChatRunning || !engineSession.canSend || !engineId || !inputValue.trim() ||
+    (isMainChatRunning ? !externalSteer : !engineSession.canSend) || !engineId || !inputValue.trim() ||
     hasStagedAttachments || nativeShare.pending || combinedSendReferences.length > 0 || displayedForcedSkills.length > 0
   );
   const handleSend = useCallback((directSteer = false) => {
@@ -1077,7 +1095,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     </>
   );
 
-  if (!chatTransitionBlocking && isAwaitingActive && state.activeAwaiting) {
+  if (!chatTransitionBlocking && awaitingAllowed && isAwaitingActive && state.activeAwaiting) {
     if (state.activeAwaiting.mode === "form") {
       return withSelectionSurfaces(
         <AwaitingShell>

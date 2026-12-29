@@ -1,4 +1,4 @@
-import { cancelEngineAuth, getEngineDirectory, getEngineAuthStatus, prepareEngineSession, startEngineAuth } from "./agentEngine";
+import { cancelEngineAuth, getEngineDirectory, getEngineAuthStatus, prepareEngineSession, refreshEngineAuth, startEngineAuth } from "./agentEngine";
 import { getClientDeviceId } from "@/shared/data/clientDeviceId";
 import { requestJson } from "../http";
 
@@ -21,6 +21,12 @@ it("encodes engine ids and does not replay session or login requests after faile
   expect(requestJson).toHaveBeenLastCalledWith(
     "/api/agent-engines/auth/status?engineId=plugin%2Fengine",
     expect.objectContaining(loginOptions),
+  );
+  const { signal } = new AbortController();
+  await refreshEngineAuth("plugin/engine", signal);
+  expect(requestJson).toHaveBeenLastCalledWith(
+    "/api/agent-engines/auth/refresh?engineId=plugin%2Fengine",
+    { ...loginOptions, method: "POST", signal },
   );
   await startEngineAuth("plugin/engine", "login");
   expect(requestJson).toHaveBeenLastCalledWith(

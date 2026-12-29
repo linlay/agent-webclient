@@ -12,7 +12,6 @@ jest.mock("@/features/tools/hooks/useAwaitingTimeoutCountdown", () => ({ useAwai
 jest.mock("@/features/tools/components/buildin/useAwaitingResolutionNotice", () => ({ useAwaitingResolutionNotice: () => {} }));
 jest.mock("@/shared/ui/MaterialIcon", () => ({ MaterialIcon: () => null }));
 jest.mock("@/shared/ui/Pager", () => ({ Pager: ({ panels, index }: any) => panels[index] }));
-jest.mock("lodash/debounce", () => (fn: any) => fn);
 jest.mock("antd", () => {
   const R = require("react");
   const Box = ({ children }: any) => R.createElement("div", null, children);
@@ -79,7 +78,44 @@ test("adds only the reasons disclosure to the existing approval card", async () 
   }
 });
 
+test("switching to reject before submission never sends the previous approval", async () => {
+  jest.useFakeTimers();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const submit = jest.fn().mockResolvedValue(undefined);
+  const request: ApprovalActiveAwaiting = { ...data, approvals: [{
+    id: "tool", command: "Edit notes.md", allowFreeText: false,
+    options: [{ decision: "approve" }, { decision: "reject" }],
+  }] };
+  try {
+    await act(async () => root.render(React.createElement(ApprovalDialog, { data: request, onSubmit: submit })));
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-decision="approve"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-decision="reject"]')!.click());
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(submit.mock.calls).toEqual([[{
+      runId: "run", awaitingId: "wait", params: [{ id: "tool", decision: "reject" }],
+    }]]);
+  } finally { act(() => root.unmount()); jest.useRealTimers(); }
+});
+
+test("switching the awaiting cancels a pending approval even if the next tool has the same id", async () => {
+  jest.useFakeTimers();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const submit = jest.fn().mockResolvedValue(undefined);
+  try {
+    await act(async () => root.render(React.createElement(ApprovalDialog, { data, onSubmit: submit })));
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-decision="approve"]')!.click());
+    await act(async () => root.render(React.createElement(ApprovalDialog, {
+      data: { ...data, key: "run:next", awaitingId: "next" }, onSubmit: submit,
+    })));
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(submit).not.toHaveBeenCalled();
+  } finally { act(() => root.unmount()); jest.useRealTimers(); }
+});
+
 test.each(["returned", "thrown"])("shows %s submit errors and retries with the existing decision", async (failure) => {
+  jest.useFakeTimers();
   const host = document.createElement("div");
   const root = createRoot(host);
   const error = new Error("agentKey does not match run");
@@ -90,6 +126,7 @@ test.each(["returned", "thrown"])("shows %s submit errors and retries with the e
   try {
     await act(async () => root.render(React.createElement(ApprovalDialog, { data, onSubmit: submit })));
     await act(async () => (host.querySelector('[data-decision="approve"]') as HTMLButtonElement).click());
+    await act(async () => { jest.advanceTimersByTime(300); });
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Submit failed: agentKey does not match run");
     const retry = host.querySelector('[data-submit]') as HTMLButtonElement;
     expect(retry.disabled).toBe(false);
@@ -97,5 +134,5 @@ test.each(["returned", "thrown"])("shows %s submit errors and retries with the e
     expect(submit).toHaveBeenCalledTimes(2);
     expect(submit.mock.calls[1][0]).toEqual({ runId: "run", awaitingId: "wait", params: [{ id: "tool", decision: "approve" }] });
     expect(host.querySelector('[role="alert"]')).toBeNull();
-  } finally { act(() => root.unmount()); }
+  } finally { act(() => root.unmount()); jest.useRealTimers(); }
 });

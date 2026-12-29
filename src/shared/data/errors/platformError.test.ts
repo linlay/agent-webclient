@@ -24,6 +24,13 @@ describe("platformError", () => {
   expect(display.message).toContain("触发限流");
   expect(display.message).toContain("已尝试 6 次");
   expect(display.message).not.toContain("额度已用尽");
+  expect(display.technicalText).toContain("insufficient_quota");
+  const repeated = { upstreamCode: "429", upstreamMessage: "429" };
+  expect(formatPlatformErrorForDisplay({ ...payload, diagnostics: repeated }).message).toContain("触发限流");
+  const detail = { ...payload.diagnostics, upstreamMessage: "Request limit reached." };
+  const explained = formatPlatformErrorForDisplay({ ...payload, diagnostics: detail });
+  expect(explained.message).toContain("Request limit reached.");
+  expect(explained.message).toContain("已尝试 6 次");
   expect(formatPlatformErrorForDisplay({...payload, diagnostics: {attempt: 2, maxAttempts: 6}}).message).not.toContain("次数已用尽");
   expect(formatPlatformErrorForDisplay({...payload, diagnostics: {attempt: 1, maxAttempts: 1}}).message).not.toContain("次数已用尽");
  });
@@ -117,7 +124,7 @@ describe("platformError", () => {
 		});
 	});
 
-	it("uses code i18n as the main message and keeps technical details", () => {
+	it.each([undefined, "   ", { message: "unexpected" }])("falls back to code i18n for %p", upstreamMessage => {
 		const display = formatPlatformErrorForDisplay({
 			type: "run.error",
 			payload: {
@@ -131,6 +138,7 @@ describe("platformError", () => {
 					diagnostics: {
 						upstreamStatus: 429,
 						upstreamCode: "insufficient_quota",
+						upstreamMessage,
 					},
 				},
 			},
@@ -144,6 +152,14 @@ describe("platformError", () => {
 		expect(display.technicalText).toContain("insufficient_quota");
 	});
 
+	it("keeps the capability code in details when no readable engine reason was recorded", () => {
+		const display = formatPlatformErrorForDisplay({
+			code: "capability_unsupported", category: "runtime", scope: "run", message: "capability_unsupported",
+		});
+		expect(display.message).toBe("当前引擎无法处理此请求。");
+		expect(display.error.code).toBe("capability_unsupported");
+	});
+
 	it("keeps invalid request copy neutral and specializes disconnected service channels", () => {
 		const invalidRequestDisplay = formatPlatformErrorForDisplay({
 			error: {
@@ -153,6 +169,7 @@ describe("platformError", () => {
 				status: 400,
 				retryable: false,
 				message: "missing run id",
+				diagnostics: { upstreamMessage: "Only for request diagnostics" },
 			},
 		});
 		const channelDisconnectedDisplay = formatPlatformErrorForDisplay({

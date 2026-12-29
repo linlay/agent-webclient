@@ -2,7 +2,7 @@ import { setModelRetryTimeline, setRunActivityTimeline } from "@/features/timeli
 import type { ActiveAwaiting, ToolState } from "@/features/tools/lib/toolsState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { upsertFileChange, type FileChangeSummary } from "@/shared/utils/fileChangeSummary";
-import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
+import { upsertArtifact, type PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
 import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import type { Plan, PlanRuntime } from "@/features/plan/lib/planState";
 import type { TaskItemMeta } from "@/features/tasks/lib/tasksState";
@@ -147,19 +147,6 @@ function clonePlan(plan: Plan | null): Plan | null {
     : null;
 }
 
-function upsertReplayArtifact(
-  artifacts: PublishedArtifact[],
-  nextArtifact: PublishedArtifact,
-): PublishedArtifact[] {
-  const index = artifacts.findIndex((item) => item.artifactId === nextArtifact.artifactId);
-  if (index < 0) {
-    return [...artifacts, nextArtifact];
-  }
-  const next = artifacts.slice();
-  next[index] = nextArtifact;
-  return next;
-}
-
 function cloneArtifacts(artifacts: PublishedArtifact[]): PublishedArtifact[] {
   return artifacts.map((item) => ({
     ...item,
@@ -274,7 +261,7 @@ function applyReplayEventCommand(rs: ReplayState, command: EventCommand): void {
       rs.activeReasoningKey = command.key;
       return;
     case 'UPSERT_ARTIFACT':
-      rs.artifacts = upsertReplayArtifact(rs.artifacts, command.artifact);
+      rs.artifacts = upsertArtifact(rs.artifacts, command.artifact);
       return;
     case 'UPSERT_FILE_CHANGE':
       rs.fileChanges = upsertReplayFileChange(rs.fileChanges, command.fileChange);

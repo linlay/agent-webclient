@@ -33,6 +33,7 @@ import { useOptionalWorkPanelTransport } from "@/features/transport/components/R
 import { DESKTOP_SELECTION_BTW_TARGET } from "@/features/selection/lib/selectionTransfer";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import {
+  matchesLiveEngineRun,
   normalizeSteerSubmissionResponse,
   resolveActiveRunId,
 } from "@/features/composer/lib/steerSubmission";
@@ -69,6 +70,7 @@ type ComposerSendAttachmentMeta = {
 
 interface UseComposerSendInput {
   prepareSend?: () => Promise<boolean>;
+  externalSteer?: { chatId: string; agentKey: string; engineId: string; runId: string };
   attachmentChatId: string;
   accessLevel?: QueryAccessLevel;
   clearComposerAttachments: () => void;
@@ -143,9 +145,7 @@ interface UseComposerSendInput {
 }
 
 export function useComposerSend(input: UseComposerSendInput) {
-  const { prepareSend } = input;
-  const latestDraft = useRef(input.inputValue);
-  latestDraft.current = input.inputValue;
+  const { prepareSend, externalSteer } = input;
   const {
     attachmentChatId,
     accessLevel,
@@ -191,8 +191,9 @@ export function useComposerSend(input: UseComposerSendInput) {
   const pendingSentMessageRef = useRef("");
   const pendingSentReferencesRef = useRef("");
   const referenceSignature = JSON.stringify(sendReferences);
-  const btwDraftRef = useRef({ inputValue, referenceSignature });
-  btwDraftRef.current = { inputValue, referenceSignature };
+  const draftSnapshot = { inputValue, referenceSignature, attachmentChatId, attachmentCount: sendAttachmentMeta.length };
+  const draftRef = useRef(draftSnapshot);
+  draftRef.current = draftSnapshot;
   const interruptSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
     submitCompactCommand,
@@ -305,6 +306,10 @@ export function useComposerSend(input: UseComposerSendInput) {
       return;
     }
 
+    const controller = stateRef.current.abortController;
+    const sameRun = () => stateRef.current.chatId === chatId && resolveCurrentRunId() === runId &&
+      stateRef.current.abortController === controller;
+    if (!sameRun()) return;
     try {
       await runs.interrupt({
         requestId,
@@ -319,15 +324,16 @@ export function useComposerSend(input: UseComposerSendInput) {
         line: `[interrupt] requested for chatId=${chatId}, runId=${runId}, requestId=${requestId}`,
       });
 
-      // 安全超时：如果 5 秒内未收到 run.cancel，强制 abort 流
+      // A late interrupt reply must never cancel a newly selected stream.
+      if (!sameRun() || !controller) return;
+      if (interruptSafetyTimerRef.current) clearTimeout(interruptSafetyTimerRef.current);
       interruptSafetyTimerRef.current = setTimeout(() => {
-        const ac = stateRef.current.abortController;
-        if (ac) {
+        if (sameRun()) {
           dispatch({
             type: "APPEND_DEBUG",
             line: `[interrupt] safety timeout: forcing stream abort`,
           });
-          ac.abort();
+          controller.abort();
         }
         interruptSafetyTimerRef.current = null;
       }, 5000);
@@ -337,7 +343,8 @@ export function useComposerSend(input: UseComposerSendInput) {
         line: `[interrupt] failed: ${(error as Error).message}`,
       });
       // 中断请求失败时立即 abort 流作为回退
-      state.abortController?.abort();
+      if (!sameRun()) return;
+      controller?.abort();
       dispatch({ type: "SET_STREAMING", streaming: false });
       dispatch({ type: "SET_ABORT_CONTROLLER", controller: null });
     }
@@ -359,7 +366,7 @@ export function useComposerSend(input: UseComposerSendInput) {
       return;
     }
     if (openingBtwChats.current.has(chatId)) return;
-    const draft = btwDraftRef.current;
+    const draft = draftRef.current;
     const options: BtwLaunch = {
       accessLevel,
       model: modelOverride,
@@ -393,7 +400,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     } finally {
       openingBtwChats.current.delete(chatId);
     }
-    const latest = btwDraftRef.current;
+    const latest = draftRef.current;
     if (stateRef.current.chatId !== chatId || latest.inputValue !== draft.inputValue ||
       (message && latest.referenceSignature !== draft.referenceSignature)) return;
     setInputValue("");
@@ -430,7 +437,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     }
   }, [state.pendingSteers]);
   const handleSteer = useCallback(async (steerId: string, prepared?: PendingSteer) => {
-    if (resolveCurrentWorkerSummary(stateRef.current)?.raw?.engine === "acp") return;
+    if (resolveCurrentWorkerSummary(stateRef.current)?.raw?.engine === "acp" && (!externalSteer || !prepared)) return;
     if (isAgentExecutionBlocked(stateRef.current)) return;
     const currentState = stateRef.current;
     const chatId = String(currentState.chatId || "").trim();
@@ -475,7 +482,7 @@ export function useComposerSend(input: UseComposerSendInput) {
       // The stream can acknowledge the message before the control response.
       if (!findPendingSteer(stateRef.current.pendingSteers, target)) return;
       const result = normalizeSteerSubmissionResponse(response);
-      if (result.accepted === null) {
+      if (result.accepted === null || result.status === "delivery_unknown") {
         retainForConfirmation(result.detail || result.status);
         return;
       }
@@ -497,10 +504,23 @@ export function useComposerSend(input: UseComposerSendInput) {
       // A lost response does not establish whether the server accepted the steer.
       retainForConfirmation(error instanceof Error ? error.message : String(error));
     }
-  }, [dispatch, resolveCurrentOwner, runs, messageApi, stateRef, t]);
+  }, [dispatch, externalSteer, resolveCurrentOwner, runs, messageApi, stateRef, t]);
 
   const handleSend = useCallback(async (directSteer = false) => {
-    if (prepareSend && (mainChatRunning || directSteer || !inputValue.trim() || sendReferences.length)) return;
+    if (prepareSend) {
+      if (!inputValue.trim() || sendReferences.length || sendAttachmentMeta.length) return;
+      const latest = stateRef.current;
+      const runtime = resolveMainChatRuntime(latest, activeQuerySessionRequestIdRef, querySessionsRef);
+      if (mainChatRunning || runtime.running || directSteer) {
+        // An external message targets this live Run only. Never fall back to a new Query.
+        if (!externalSteer || !matchesLiveEngineRun(runtime, externalSteer.agentKey) ||
+            runtime.runId !== externalSteer.runId || runtime.chatId !== externalSteer.chatId ||
+            latest.currentAgent?.engine !== "acp" || latest.currentAgent.key !== externalSteer.agentKey ||
+            latest.currentAgent.meta?.engineId !== externalSteer.engineId ||
+            resolveCurrentOwner()?.agentKey !== externalSteer.agentKey || latest.activeAwaiting) return;
+        directSteer = true;
+      }
+    }
     directSteer = directSteer || Array.from(stateRef.current.timelineNodes.values()).some(node => node.runId === stateRef.current.runId && node.toolWait && node.status === "running" && !node.result);
     if (isAgentExecutionBlocked(stateRef.current)) return;
     // A BOT Chat queues messages, so only it may send while a question waits.
@@ -533,13 +553,19 @@ export function useComposerSend(input: UseComposerSendInput) {
       if (activeChatId) void messageApi.warning(t("composer.reference.url.newChatOnly"));
       return;
     }
-    if (prepareSend) {
+    if (prepareSend && !directSteer) {
       const agentKey = resolveCurrentWorkerSummary(currentState)?.sourceId;
+      const engineId = currentState.currentAgent?.meta?.engineId;
       const transition = currentState.chatTransition?.seq;
-      if (!(await prepareSend()) || latestDraft.current.trim() !== message ||
-          stateRef.current.chatId !== activeChatId || stateRef.current.chatTransition?.seq !== transition ||
-          resolveCurrentWorkerSummary(stateRef.current)?.sourceId !== agentKey ||
-          resolveMainChatRuntime(stateRef.current, activeQuerySessionRequestIdRef, querySessionsRef).running) return;
+      if (!agentKey || !engineId || !(await prepareSend())) return;
+      const latest = stateRef.current;
+      const draft = draftRef.current;
+      if (draft.inputValue !== inputValue || draft.attachmentChatId !== attachmentChatId ||
+          draft.referenceSignature !== referenceSignature || draft.attachmentCount ||
+          latest.chatId !== activeChatId || latest.chatTransition?.seq !== transition ||
+          latest.currentAgent?.engine !== "acp" || latest.currentAgent.meta?.engineId !== engineId ||
+          resolveCurrentWorkerSummary(latest)?.sourceId !== agentKey ||
+          resolveMainChatRuntime(latest, activeQuerySessionRequestIdRef, querySessionsRef).running) return;
     }
     const compactAction = literalDraft ? null : parseCompactSlashInput(message);
     if (compactAction !== null) {
@@ -699,6 +725,9 @@ export function useComposerSend(input: UseComposerSendInput) {
     );
   }, [
     prepareSend,
+    externalSteer,
+    resolveCurrentOwner,
+    mainChatRunning,
     attachmentChatId,
     accessLevel,
     clearComposerAttachments,

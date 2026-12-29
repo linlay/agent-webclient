@@ -157,6 +157,34 @@ describe("projectCreation", () => {
     expect(resolveProjectCreationModel(options, { ...selection, modelKey: "ghost" })).toBe("default-model");
   });
 
+  it("does not preselect stale engines while the directory is unready or the type is disabled", () => {
+    const options = creationOptions();
+    const acp = options.types.find(type => type.key === "acp")!;
+    const directory = acp.engineDirectory!;
+    const start = initialProjectCreationSelection(options);
+    directory.ready = false;
+    expect(changeProjectCreationType(options, start, "acp").engineId).toBe("");
+    expect(initialProjectCreationSelection({ ...options, types: [acp] }).engineId).toBe("");
+    directory.ready = true;
+    acp.available = false;
+    expect(changeProjectCreationType(options, start, "acp").engineId).toBe("");
+    acp.available = true;
+    directory.engines[0].enabled = false;
+    directory.engines[1].syncState = "pending";
+    expect(changeProjectCreationType(options, start, "acp").engineId).toBe("");
+  });
+
+  it("requires boolean readiness and enablement from the directory before creation", () => {
+    const options = creationOptions();
+    const selection = changeProjectCreationType(options, initialProjectCreationSelection(options), "acp");
+    const directory = options.types.find(type => type.key === "acp")!.engineDirectory!;
+    Object.assign(directory, { ready: "false" });
+    expect(projectCreationProblem(options, selection, "/project")).toBe("engineUnavailable");
+    directory.ready = true;
+    Object.assign(directory.engines[0], { enabled: "false" });
+    expect(projectCreationProblem(options, selection, "/project")).toBe("engineUnavailable");
+  });
+
   it("sends concrete definitions for native types and only the plugin identity for the external engine", () => {
     const options = creationOptions();
     const general = initialProjectCreationSelection(options);

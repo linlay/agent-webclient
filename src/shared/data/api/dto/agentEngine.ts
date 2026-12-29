@@ -1,4 +1,9 @@
 // Platform API data only; runtime and authorization belong to Platform.
+export type ACPProject = {
+  engine: "acp";
+  runtimeConfig: { engineId: string; workspaceRoot: string };
+};
+
 export interface ConfigSelection {
   configId: string;
   value: string | boolean;
@@ -8,6 +13,7 @@ export interface ConfigChoice {
   value: string;
   name: string;
   group?: string;
+  requiresConfirmation?: boolean;
 }
 export type ExternalConfigOption =
   | {
@@ -17,6 +23,7 @@ export type ExternalConfigOption =
       type: "select";
       currentValue: string;
       choices: ConfigChoice[];
+      unavailableModel?: { value: string; cliVersion?: string; minVersion?: string };
     }
   | {
       id: string;
@@ -28,19 +35,23 @@ export type ExternalConfigOption =
 export interface ConfigPreview {
   engineId: string;
   configOptions: ExternalConfigOption[];
+  capabilities?: EngineCapabilities;
 }
 export interface PreparedSession {
   chatId: string;
   engineId: string;
   preparationId: string;
   configRevision: number;
+  forkRunIds?: string[];
   configOptions: ExternalConfigOption[];
+  capabilities?: EngineCapabilities;
 }
 export interface ConfigUpdate {
   chatId: string;
   preparationId: string;
   configRevision: number;
   selections: ConfigSelection[];
+  confirmed?: boolean;
 }
 export interface AuthMethod {
   id: string;
@@ -54,6 +65,20 @@ export interface AuthStatus {
   methods: AuthMethod[];
   authOperationId?: string;
 }
+export interface AuthStart {
+  engineId: string;
+  methodId: string;
+}
+export interface AuthCancel {
+  authOperationId: string;
+}
+// ApiError.data on the engine HTTP endpoints. Query failures use the Run protocol.
+export interface EngineErrorData {
+  errorCode: string;
+  reason?: string;
+  executionState: "not_started" | "started" | "unknown";
+  retryable: false;
+}
 export interface EngineCapabilities {
   question: boolean;
   permission: boolean;
@@ -66,6 +91,8 @@ export interface EngineCapabilities {
   service_tier: boolean;
   steer: boolean;
   boolean_config: boolean;
+  fork_latest?: boolean;
+  fork_at_message?: boolean;
 }
 export interface EngineDirectoryEntry {
   engineId: string;

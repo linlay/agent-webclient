@@ -256,6 +256,12 @@ export function formatPlatformErrorForDisplay(
       ? translated("platformError.retryableHint")
       : "";
   const diagnostics = isObjectRecord(error.diagnostics) ? error.diagnostics : null;
+  const unsupportedRun = error.category === "runtime" && error.scope === "run" && error.code === "capability_unsupported";
+  const upstreamMessage = error.category === "model" || unsupportedRun
+    ? readString(diagnostics?.upstreamMessage) : "";
+  // Some providers repeat a machine code in the message field. Keep it in details.
+  const codeOnly = upstreamMessage === diagnostics?.upstreamCode ||
+    /^[a-z\d]+(?:_[a-z\d]+)+$/i.test(upstreamMessage);
   const streamReason = error.code === "provider_stream_failed"
     ? readString(diagnostics?.reason) : "";
   const streamReasonMessage = ["stream_ended_before_output", "stream_ended_before_completion"].includes(streamReason)
@@ -264,6 +270,7 @@ export function formatPlatformErrorForDisplay(
     [diagnostics?.upstreamCode, diagnostics?.upstreamType].includes("overloaded_error")
     ? translated("platformError.reason.overloaded_error") : "";
   const baseMessage =
+    (!codeOnly && upstreamMessage) ||
     overloadedMessage ||
     streamReasonMessage ||
     (isChannelNotConnectedError(error)

@@ -152,6 +152,7 @@ describe("whole conversation surface navigation", () => {
       context.dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId: "A", agentKey: "demo" });
       context.dispatch({ type: "SET_CURRENT_AGENT", agent: {
         key: "demo", name: "Demo", engine, mode: engine === "acp" ? "" : "CODER",
+        meta: engine === "acp" ? { engineId: "any/engine" } : {},
       } });
     });
     await act(async () => context.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
@@ -180,6 +181,26 @@ describe("whole conversation surface navigation", () => {
     expect(button.disabled).toBe(true);
     await act(async () => button.click());
     expect(deriveChat).not.toHaveBeenCalled();
+  });
+
+  it("only follows a branch receipt for the selected external answer", async () => {
+    const button = await completedRunDeriveButton(false, "acp");
+    expect(button.disabled).toBe(true);
+    await act(async () => context.dispatch({ type: "SET_ENGINE_FORK", fork: {
+      chatId: "A", agentKey: "demo", engineId: "any/engine", latestOnly: false, runIds: new Set(["run_1"]),
+    } }));
+    expect(button.disabled).toBe(false);
+    const failed = jest.spyOn(message, "error").mockImplementation(() => undefined);
+    jest.spyOn(message, "success").mockImplementation(() => undefined);
+    deriveChat.mockResolvedValueOnce({ data: { sourceChatId: "A", sourceRunId: "wrong", chatId: "B" } });
+    await act(async () => button.click());
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(getChat).not.toHaveBeenCalled();
+    expect(context.state.chatId).toBe("A");
+    deriveChat.mockResolvedValueOnce({ data: { sourceChatId: "A", sourceRunId: "run_1", chatId: "B" } });
+    await act(async () => button.click());
+    expect(deriveChat).toHaveBeenLastCalledWith({ sourceChatId: "A", sourceRunId: "run_1" });
+    expect(getChat).toHaveBeenCalledWith("B", false);
   });
 
   it("derives from a historical run while a later run is active and navigates to the branch", async () => {

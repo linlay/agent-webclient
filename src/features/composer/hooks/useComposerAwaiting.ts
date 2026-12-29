@@ -165,6 +165,9 @@ export function buildPlanDecisionPlanningModeAction(input: {
   };
 }
 
+// Persisted submit IDs correlate replies across reloads. Only lock while a request is in flight.
+const submittingAwaitings = new Set<string>();
+
 export async function submitComposerAwaiting(
   input: SubmitComposerAwaitingInput,
 ) {
@@ -180,6 +183,14 @@ export async function submitComposerAwaiting(
   if (!activeAwaiting || state.chatSurfaceBlocked || isAgentExecutionBlocked(state) || input.isCurrent?.() === false) return;
   if (activeAwaiting.resolutionReason || activeAwaiting.awaitingId !== payload.awaitingId ||
     activeAwaiting.runId !== payload.runId) return;
+  if (activeAwaiting.mode === "approval") {
+    // Each decision belongs to a specific tool, independently of the dialog ID.
+    const outstanding = new Set(activeAwaiting.approvals.map(item => item.id));
+    if (payload.params.some(item => !item.id || !outstanding.delete(item.id))) return;
+  }
+  const key = `${state.chatId}#${activeAwaiting.key}`;
+  if (submittingAwaitings.has(key)) return;
+  submittingAwaitings.add(key);
   let trackedRunId = "";
   let trackedAwaitingId = "";
   try {
@@ -214,8 +225,14 @@ export async function submitComposerAwaiting(
       submitId,
       ...toWireAwaitingSubmit(activeAwaiting.mode, payload.params),
     });
-    if (input.isCurrent?.() === false) return;
     const responseData = response.data as Record<string, unknown> | null;
+    if (activeAwaiting.mode === "approval" && (
+      typeof responseData?.accepted !== "boolean" ||
+      (responseData.chatId != null && responseData.chatId !== state.chatId) ||
+      (responseData.runId != null && responseData.runId !== payload.runId) ||
+      (responseData.awaitingId != null && responseData.awaitingId !== payload.awaitingId) ||
+      (responseData.submitId != null && responseData.submitId !== submitId)
+    )) throw new Error(t("composer.awaiting.unconfirmed"));
     const accepted = Boolean(responseData?.accepted ?? true);
     const status = String(responseData?.status || "");
     const detail = String(
@@ -225,6 +242,7 @@ export async function submitComposerAwaiting(
     if (!accepted) {
       if (status === "already_resolved") {
         clearAwaitingSubmitId(trackedRunId, trackedAwaitingId);
+        if (input.isCurrent?.() === false) return;
         void message.info(t("composer.awaiting.alreadyResolved"));
         clearActiveAwaiting();
         dispatch({
@@ -244,6 +262,7 @@ export async function submitComposerAwaiting(
       );
     }
 
+    if (input.isCurrent?.() === false) return;
     const planningModeAction = buildPlanDecisionPlanningModeAction({
       activeAwaiting,
       chatId: state.chatId,
@@ -260,11 +279,11 @@ export async function submitComposerAwaiting(
     });
     return response;
   } catch (error) {
-    if (input.isCurrent?.() === false) return;
-    const terminalCode = readAwaitingTerminalSubmitCode(error);
     if (trackedRunId && trackedAwaitingId) {
       clearAwaitingSubmitId(trackedRunId, trackedAwaitingId);
     }
+    if (input.isCurrent?.() === false) return;
+    const terminalCode = readAwaitingTerminalSubmitCode(error);
     if (terminalCode) {
       if (terminalCode === "already_resolved") {
         void message.info(t("composer.awaiting.alreadyResolved"));
@@ -287,6 +306,8 @@ export async function submitComposerAwaiting(
       return;
     }
     return error;
+  } finally {
+    submittingAwaitings.delete(key);
   }
 }
 

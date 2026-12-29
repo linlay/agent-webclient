@@ -3,7 +3,10 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { AttachmentCard } from './AttachmentCard';
 import { message } from 'antd';
+import { resolveDesktopContextMenuTargetAt } from '@/shared/data/desktop/desktopContextMenu';
+import { saveResponse } from '@/shared/data/saveFile';
 import { useAuthenticatedResourceUrl } from '@/shared/ui/useAuthenticatedResourceUrl';
+jest.mock('@/shared/data/saveFile', () => ({ saveResponse: jest.fn(async () => ({ status: 'saved' })) }));
 const open = jest.fn();
 jest.mock('@/features/surfaces/hooks/useOpenTarget', () => ({ useOpenTarget: () => open }));
 jest.mock('@/app/state/AppContext', () => ({ useAppState: () => ({ chatId: 'chat-1', chats: [] }) }));
@@ -16,6 +19,31 @@ describe('uploaded attachment activation', () => {
   container = document.createElement('div');document.body.appendChild(container);root = createRoot(container);
  });
  afterEach(async () => { await act(async () => root.unmount());container.remove();jest.restoreAllMocks();delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT; });
+ it('opens and downloads the published Markdown copy from the owning Chat', async () => {
+  const url = '@chat/artifacts/run-1/draft.md';
+  const attachment = { name: 'draft.md', type: 'file', mimeType: 'text/markdown', url };
+  await act(async () => root.render(React.createElement(AttachmentCard, {
+   attachment, artifactId: 'published-1', variant: 'composer', surfaceContext: { chatId: 'origin' },
+  })));
+  const card = container.querySelector('[role="button"]') as HTMLElement;
+  await act(async () => card.click());
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({
+   kind: 'artifact', artifactId: 'published-1', chatId: 'origin',
+   resourceTarget: expect.objectContaining({ documentKind: 'document-markdown', url, downloadUrl: url }),
+  }));
+  const response = { ok: true, text: async () => '# Hello' };
+  const previous = globalThis.fetch;
+  const fetch = jest.fn().mockResolvedValue(response);
+  globalThis.fetch = fetch;
+  try {
+   const menu = resolveDesktopContextMenuTargetAt(0, 0, { elementFromPoint: () => card });
+   await act(async () => { await menu?.handlers['download-resource']?.(); });
+   expect(fetch).toHaveBeenCalledWith('/api/resource?file=origin%2Fartifacts%2Frun-1%2Fdraft.md', expect.anything());
+   expect(saveResponse).toHaveBeenCalledWith(response, expect.objectContaining({ filename: 'draft.md' }));
+  } finally {
+   globalThis.fetch = previous;
+  }
+ });
  it('opens the durable reference instead of a thumbnail and never toggles the viewer closed', async () => {
   await act(async () => root.render(React.createElement(AttachmentCard, {
    attachment: { id: 'upload-1', name: '照片.png', url: '照片.png', previewUrl: 'blob:temporary', type: 'image' }, variant: 'timeline',
