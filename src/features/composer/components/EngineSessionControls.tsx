@@ -174,7 +174,6 @@ function EngineSettings({
   const modes = options.filter((option) => option.category === "mode");
   const models = options.filter((option) => option.category === "model" || option.category === "thought_level");
   const chooseModel = models.some(needsModelChoice);
-  const unavailable = models.find(option => option.category === "model" && option.unavailableModel)?.unavailableModel;
   function select(id: string, choice: ConfigChoice) {
     if (locked || confirmation.current) return;
     if (!choice.requiresConfirmation) {
@@ -215,16 +214,6 @@ function EngineSettings({
     items: [
       ...(menu(items).items || []),
       ...(items.length ? [{ type: "divider" as const }] : []),
-      unavailable ? {
-        key: "unavailable-model",
-        disabled: true,
-        label: <span className={styles.modelHint}>
-          {unavailable.minVersion
-            ? t("acp.modelRequiresUpdate", { model: unavailable.value, version: unavailable.minVersion })
-            : t("acp.modelNotListed", { model: unavailable.value })}
-          {unavailable.cliVersion && " " + t("acp.currentCliVersion", { version: unavailable.cliVersion })}
-        </span>,
-      } : null,
       {
         key: "refresh-local-config",
         label: t("acp.refreshLocalConfig"),

@@ -365,7 +365,7 @@ it("does not offer controls when the session omits configuration capability", as
   expect(session.refreshAuth).toHaveBeenCalledTimes(1);
 });
 
-it("offers model selection with a non-selectable version hint for an unavailable local default", async () => {
+it("allows replacing an unavailable default without showing the model or CLI versions", async () => {
   const model = session.prepared!.configOptions[1];
   const unavailableModel = { value: "local-only", cliVersion: "1.7.4", minVersion: "2.3.0" };
   Object.assign(model, { currentValue: unavailableModel.value, unavailableModel });
@@ -373,26 +373,22 @@ it("offers model selection with a non-selectable version hint for an unavailable
   session.canSend = false;
   await render();
   await clickText("button", "acp.chooseModel");
-  const hint = document.querySelector('[role="menuitem"][aria-disabled="true"]');
-  expect(hint?.textContent).toContain(unavailableModel.value);
-  expect(hint?.textContent).toContain(unavailableModel.cliVersion);
-  expect(hint?.textContent).toContain(unavailableModel.minVersion);
+  for (const value of Object.values(unavailableModel)) {
+    expect(document.body.textContent).not.toContain(value);
+  }
   await clickText("menuitem", "Other model");
   expect(session.configure).toHaveBeenCalledWith("vendor-model", "custom-model");
 });
 
-it.each([true, false])("shows a reloadable advisory without guessing a minimum version (empty list=%s)", async empty => {
+it.each([true, false])("keeps refresh accessible without an unlisted model notice (empty list=%s)", async empty => {
   const model = session.prepared!.configOptions[1];
   const unavailableModel = { value: "not-listed", cliVersion: "4.5.0" };
   Object.assign(model, { unavailableModel }, empty && { currentValue: unavailableModel.value, choices: [] });
   session.prepared!.configOptions = [model];
   await render();
   await clickText("button", empty ? "acp.chooseModel" : "6.1 Sol");
-  const hint = document.querySelector('[role="menuitem"][aria-disabled="true"]');
-  expect(hint?.textContent).toContain("acp.modelNotListed");
-  expect(hint?.textContent).toContain(unavailableModel.value);
-  expect(hint?.textContent).toContain(unavailableModel.cliVersion);
-  expect(hint?.textContent).not.toContain("acp.modelRequiresUpdate");
+  expect(document.querySelector('[role="menuitem"][aria-disabled="true"]')).toBeNull();
+  expect(document.body.textContent).not.toContain(unavailableModel.value);
   await clickText("menuitem", "acp.refreshLocalConfig");
   expect(session.refreshAuth).toHaveBeenCalledTimes(1);
 });
