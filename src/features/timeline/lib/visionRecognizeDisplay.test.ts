@@ -89,7 +89,7 @@ describe('vision recognize display', () => {
       { active: true },
     );
     expect(running.images).toEqual([
-      { index: 0, name: 'shot.png', url: '@chat/shot.png', hostPath: undefined },
+      { index: 0, name: 'shot.png', url: undefined, hostPath: undefined },
       { index: 1, name: 'chart.png', url: '@chat/sub/chart.png', hostPath: undefined },
       { index: 2, name: 'private.png', url: undefined, hostPath: '/Users/alice/secret/private.png' },
     ]);
@@ -169,7 +169,7 @@ describe('vision recognize display', () => {
       ),
       { active: false },
     );
-    expect(legacyRef.images[0]?.url).toBe('@chat/1.jpg');
+    expect(legacyRef.images[0]?.url).toBeUndefined();
 
     const resultAlias = buildVisionRecognizeDisplay(
       call('h3', { images: [{ filePath: '/host/fallback.png' }], prompt: 'inspect' }, {
@@ -206,7 +206,7 @@ describe('vision recognize display', () => {
     expect(legacyExternal.images).toEqual([{ index: 0, name: 'crop_lower.png', url: undefined, hostPath: '/private/tmp/crop_lower.png' }]);
   });
 
-  it('previews chat-scoped argument images while analyzing', () => {
+  it('shows only the name until vision resolves the selected upload', () => {
     const running = buildVisionRecognizeDisplay(
       call(
         'p1',
@@ -217,8 +217,16 @@ describe('vision recognize display', () => {
     expect(running.status).toBe('analyzing');
     expect(running.images[0]).toMatchObject({
       name: 'demo.png',
-      url: '@chat/demo.png',
+      url: undefined,
     });
+  });
+
+  it('opens version B after a name-only vision call resolves', () => {
+    const url = '@chat/references/b7d41932fa08/demo.png';
+    const done = buildVisionRecognizeDisplay(call('selected', { images: [{ referenceName: 'demo.png' }] }, {
+      status: 'success', result: { isCode: true, text: JSON.stringify({ ok: true, images: [{ name: 'demo.png', url }] }) },
+    }), { active: false });
+    expect(done.images[0].url).toBe(url);
   });
 
   it('does not fall back to args images for terminal results without result images', () => {

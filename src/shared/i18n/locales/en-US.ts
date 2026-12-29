@@ -1825,6 +1825,8 @@ export const enUSMessages = {
   "contentViewer.localOpen.error.alreadyPending": "An open operation is already in progress for this document. Complete or cancel it before trying again.",
   "contentViewer.localOpen.retry": "Detect again",
   "contentViewer.error.image": "Image preview failed. Download the file to view it.",
+  "contentViewer.error.attachmentChanged": "The attachment has changed. Select the file again.",
+  "contentViewer.error.attachmentMissing": "The original attachment is missing. Upload it again.",
   "contentViewer.error.loadText": "Viewer failed to load",
   "contentViewer.error.video": "Video preview failed. Download the file to view it.",
   "contentViewer.text.empty": "The file is empty",

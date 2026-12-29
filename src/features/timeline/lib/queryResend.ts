@@ -13,7 +13,7 @@ export function referencesForNewChat(references: unknown[], sourceChatId: string
   if (["skill","kbase","chat","selection"].includes(String(ref.type)) || typeof ref.url !== "string") return ref;
   const raw = ref.url.trim();
   if (!raw || /^[a-z][a-z\d+.-]*:/i.test(raw) || raw.startsWith("/") || raw.startsWith("@workspace")) return ref;
-  const relative = raw.startsWith("@chat/") ? raw.slice(6) : raw;
+  const relative = raw.startsWith("@chat/") ? raw.slice(6).split("/").map(encodeURIComponent).join("/") : raw;
   if (relative.startsWith("@")) return ref;
   const {path: _path, ...rest} = ref;
   return {...rest,url:`/api/resource?file=${encodeURIComponent(`${sourceChatId}/${relative}`)}`};

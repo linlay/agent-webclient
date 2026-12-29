@@ -1920,6 +1920,8 @@ export const zhCNMessages = {
   "contentViewer.localOpen.error.alreadyPending": "当前文档已有打开操作进行中，请完成或取消该操作后再试。",
   "contentViewer.localOpen.retry": "重新检测",
   "contentViewer.error.image": "图片加载失败，请下载查看。",
+  "contentViewer.error.attachmentChanged": "附件内容已变更，请重新选择文件。",
+  "contentViewer.error.attachmentMissing": "找不到原附件，请重新上传。",
   "contentViewer.error.loadText": "Viewer 加载失败",
   "contentViewer.error.video": "视频加载失败，请下载查看。",
   "contentViewer.text.empty": "文件内容为空",

@@ -110,7 +110,7 @@ function parseArgsImages(args: Record<string, unknown> | null): VisionRecognized
     let name = `image-${index + 1}`;
     if (refName && isPlainFileName(refName)) {
       name = refName;
-      url = `@chat/${refName}`;
+      // The name can select a nested upload. Wait for the resolved tool URL.
     } else if (rawFilePath) {
       const aliasUrl = safeChatAliasUrl(rawFilePath);
       if (aliasUrl) {

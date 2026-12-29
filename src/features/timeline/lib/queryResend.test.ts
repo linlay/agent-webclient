@@ -18,3 +18,13 @@ it("keeps an external URL intact when resending a first Query in a new Chat", ()
  expect(referencesForNewChat([{type: "url", url, name: "Address", id: "url:seed"}], "source"))
   .toEqual([{type: "url", url}]);
 });
+
+it("preserves the pinned version and literal filename across Chats", () => {
+ const ref = {type:"file", id:"r02", name:"报告 # %20.pdf", sha256:"a".repeat(64), sizeBytes:17,
+  url:"@chat/references/b7d41932fa08/报告 # %20.pdf", path:"/chat/old"};
+ const [copy] = referencesForNewChat(queryResendSnapshot({references:[ref]}).references,"src") as typeof ref[];
+ expect(copy).toMatchObject({id:ref.id, sha256:ref.sha256, name:ref.name, sizeBytes:17});
+ expect(copy).not.toHaveProperty("path");
+ expect(new URL(copy.url,"https://example.test").searchParams.get("file"))
+  .toEqual("src/references/b7d41932fa08/" + encodeURIComponent(ref.name));
+});

@@ -33,7 +33,7 @@ import {
 } from "@/shared/data/conversationExport";
 
 // Keep resource authentication and URL classification identical for reads and downloads.
-function requestResource(
+async function requestResource(
   path: string,
   options: { signal?: AbortSignal; chatId?: string; teamChat?: boolean },
   fallbackMessage: string,
@@ -45,13 +45,21 @@ function requestResource(
     fallbackMessage,
     { teamChat: options.teamChat },
   );
-  return requestWithAuth(target.fetchUrl, {
+  const response = await requestWithAuth(target.fetchUrl, {
     method,
     signal: options.signal,
     jsonContentType: false,
     authFailureSource: "download",
     includePlatformAuth: target.requiresPlatformAuth,
   });
+  if (target.kind === "chat" && (response.status === 404 || response.status === 409)) {
+    const message = response.status === 409
+      ? t("contentViewer.error.attachmentChanged") : t("contentViewer.error.attachmentMissing");
+    const body = method === "HEAD" ? "" : await response.text();
+    const error = getErrorMessageFromText(body, message, response.status);
+    throw new ApiError(message, { status: response.status, code: error.code, data: error.data, platformError: error.platformError });
+  }
+  return response;
 }
 
 async function requireResourceSuccess(
