@@ -30,6 +30,12 @@ export function useSpeechInput(input: {
   const [status, setStatus] = useState<SpeechInputState>("ready");
   const [errorCode, setErrorCode] = useState("");
   const active = useRef<DictationSession | null>(null);
+  const speechListening = status !== "ready" && status !== "error";
+  useEffect(() => {
+    if (!speechListening) return;
+    window.dispatchEvent(new CustomEvent("agent:dictation-active", { detail: true }));
+    return () => { window.dispatchEvent(new CustomEvent("agent:dictation-active", { detail: false })); };
+  }, [speechListening]);
   const latest = useRef(input);
   latest.current = input;
   const draft = useRef(input.inputValue);
@@ -117,7 +123,7 @@ export function useSpeechInput(input: {
 
   return {
     speechSupported,
-    speechListening: status !== "ready" && status !== "error",
+    speechListening,
     speechState,
     readSpeechBands,
     speechStatus,

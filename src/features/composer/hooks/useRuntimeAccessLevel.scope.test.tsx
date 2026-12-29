@@ -16,7 +16,7 @@ it("commits late receipts to their original Chat and Run so each Chat keeps its 
   const root = createRoot(document.createElement("div"));
   const receipts: Array<() => void> = [];
   mockUpdate.mockImplementation(({ runId, accessLevel }) => new Promise(resolve => receipts.push(() => resolve({
-    code: 0, data: { accepted: true, runId, version: 2, accessLevel },
+    code: 0, data: { accepted: true, chatAccessUpdated: true, runId, version: 2, accessLevel },
   }))));
   let state = createInitialState();
   const scope = resolveComposerAccessScope(state.accessToken);
@@ -43,14 +43,14 @@ it("commits late receipts to their original Chat and Run so each Chat keeps its 
       scope, chatId, accessLevel: "ask_for_approval", activeRunId: `run-${chatId}`,
       activeRunOwner: { kind: "agent", agentKey: "agent" }, isRunActive: true,
       setAccessLevel,
-      onConfirmed: (snapshot, committed = true) => {
-        confirmed(chatId, snapshot, committed);
+      onConfirmed: (snapshot, chatAccessUpdated) => {
+        confirmed(chatId, snapshot, chatAccessUpdated);
         state = appReducer(state, {
           type: "SYNC_COMPOSER_ACCESS_LEVEL",
           scope,
           chatId,
           snapshot,
-          mode: committed ? "commit" : "active",
+          chatAccessUpdated,
         });
       },
       messageApi: { warning: jest.fn(), error: jest.fn() }, t: key => key,
@@ -72,10 +72,42 @@ it("commits late receipts to their original Chat and Run so each Chat keeps its 
     ]);
     expect(setAccessLevel).not.toHaveBeenCalled();
     expect(readComposerAccessLevel(state, { scope, chatId: "a", agentKey: "agent" })).toBe("auto_approve");
-    expect(readComposerQueryAccessLevel(state, { scope, chatId: "a", agentKey: "agent" })).toBe("auto_approve");
+    expect(readComposerQueryAccessLevel(state, { scope, chatId: "a", agentKey: "agent" })).toBeUndefined();
     expect(readComposerAccessLevel(state, { scope, chatId: "b", agentKey: "agent" })).toBe("full_access");
-    expect(readComposerQueryAccessLevel(state, { scope, chatId: "b", agentKey: "agent" })).toBe("full_access");
+    expect(readComposerQueryAccessLevel(state, { scope, chatId: "b", agentKey: "agent" })).toBeUndefined();
     expect(readComposerAccessLevel(state, { scope, chatId: "", agentKey: "agent" })).toBe("ask_for_approval");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("unblocks the idle Chat after both an accepted and a rejected change", async () => {
+  const root = createRoot(document.createElement("div"));
+  const setAccessLevel = jest.fn();
+  let control!: ReturnType<typeof useRuntimeAccessLevel>;
+  function Harness() {
+    control = useRuntimeAccessLevel({
+      scope: "scope", chatId: "idle", agentKey: "agent", accessLevel: "ask_for_approval",
+      activeRunId: "", activeRunOwner: null, isRunActive: false,
+      setAccessLevel, onConfirmed: jest.fn(),
+      messageApi: { warning: jest.fn(), error: jest.fn() }, t: key => key,
+    });
+    return null;
+  }
+  try {
+    act(() => root.render(<Harness />));
+    for (const accepted of [true, false]) {
+      let reply!: () => void;
+      mockUpdate.mockImplementationOnce(() => new Promise(resolve => {
+        reply = () => resolve({ code: 0, data: { accepted, accessLevel: "auto_approve" } });
+      }));
+      act(() => { void control.change("auto_approve"); });
+      expect(control.pending).toBe(true);
+      await act(async () => reply());
+      expect(control.pending).toBe(false);
+    }
+    expect(setAccessLevel).toHaveBeenCalledTimes(1);
+    expect(setAccessLevel).toHaveBeenCalledWith("auto_approve");
   } finally {
     act(() => root.unmount());
   }

@@ -1,5 +1,15 @@
+export interface ReadAloudCapabilities {
+  enabled: boolean;
+  version: 1;
+  websocketPath: string;
+  sampleRate: number;
+  cacheBytes: number;
+  timeoutMs: number;
+}
+
 export interface VoiceCapabilities {
   enabled: boolean;
+  readAloud?: ReadAloudCapabilities;
   reason: string;
   version: 1;
   websocketPath: string;

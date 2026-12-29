@@ -140,14 +140,17 @@ describe("Composer model catalog", () => {
     const onChange = jest.fn();
     const agentKey = "~b2~zenmi";
     const config = { agentKey, modelKey: "chosen", reasoningEffort: "MEDIUM", serviceTier: null };
-    mockRequest.mockResolvedValueOnce(response("chosen")).mockResolvedValueOnce({ data: config });
+    const chatModelPayload = { chatId, model: { key: "chosen", reasoningEffort: "MEDIUM" } };
+    mockRequest
+      .mockResolvedValueOnce(response("chosen"))
+      .mockResolvedValueOnce(chatId ? { code: 0, data: chatModelPayload } : { data: config });
     await renderAgent(agentKey, onChange);
     await openMenu();
     await act(async () => document.querySelector<HTMLElement>("[data-model-name]")!.click());
     expect(mockRequest).toHaveBeenNthCalledWith(1, "/api/model-options", { agentKey });
     if (chatId) {
-      expect(mockRequest).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenCalledWith({ key: "chosen", reasoningEffort: "MEDIUM", serviceTier: "STANDARD" });
+      expect(mockRequest).toHaveBeenNthCalledWith(2, "/api/chat/model", chatModelPayload);
+      expect(onChange).toHaveBeenCalledWith({ key: "chosen", reasoningEffort: "MEDIUM" });
     } else {
       expect(mockRequest).toHaveBeenNthCalledWith(2, "/api/agent/model-config", config);
       expect(onChange).not.toHaveBeenCalled();

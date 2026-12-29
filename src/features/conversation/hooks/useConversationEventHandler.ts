@@ -335,7 +335,7 @@ export function useConversationEventHandler(): {
             type: "SYNC_COMPOSER_ACCESS_LEVEL",
             chatId: eventChatId,
             snapshot: nextAccessLevel,
-            mode: type === "run.access_level.changed" ? "commit" : "active",
+            chatAccessUpdated: type === "run.access_level.changed" && event.chatAccessUpdated === true,
           });
           const activeRun = state.currentChatActiveRun;
           if (toText(activeRun?.runId) === nextAccessLevel.runId && activeRun?.chatId === eventChatId) {

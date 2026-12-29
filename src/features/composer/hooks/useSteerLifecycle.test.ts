@@ -607,6 +607,20 @@ it('carries queued images into a query when the run completes', () => {
   }));
 });
 
+it('keeps B pinned when a queued same-name upload becomes a new query', () => {
+  const h = mount();
+  const b = { id: 'r02', type: 'file', name: 'image.png', sha256: 'b'.repeat(64), sizeBytes: 12,
+    url: '@chat/references/b7d41932fa08/image.png' };
+  h.stateRef.current.pendingSteers['chat-a'][0].references = [b];
+  const sendEvent = jest.spyOn(window, 'dispatchEvent');
+  h.setState({ currentChatActiveRun: null, streaming: false,
+    chatTransition: { seq: 1, targetChatId: 'chat-a', phase: 'ready', displayMode: 'background', error: '' } });
+  h.render(false);
+  expect((sendEvent.mock.calls[0][0] as CustomEvent).detail).toMatchObject({
+    chatId: 'chat-a', references: [b], attachments: [{ id: b.id, url: b.url, sha256: b.sha256, size: 12 }],
+  });
+});
+
 const selectionReferences = [{ id: 'selection-a', type: 'selection', name: 'Selected text',
   mimeType: 'text/plain', text: 'selected text', meta: { sourceKind: 'message' } }];
 

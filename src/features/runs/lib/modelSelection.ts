@@ -6,6 +6,10 @@ const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
 
+export function isRemoteModelMode(mode: unknown): boolean {
+  return ["PROXY", "CHANNEL"].includes(String(mode || "").toUpperCase());
+}
+
 export function normalizeRunModel(value: unknown): QueryModelOverride {
   const raw = record(value);
   const key = text(raw.key);

@@ -1,4 +1,4 @@
 import { createContext } from "react";
 
-/** Touch reorder controls use the same order mutations as desktop drag and drop. */
+/** In mobile sort mode a touch grip uses the same order mutation as desktop drag. */
 export const SidebarTouchContext = createContext(false);

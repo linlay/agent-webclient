@@ -8,9 +8,11 @@ import {
   getChatLLMTraceRaw,
   getChatRawJsonl,
   getResourceBlob,
+  getResourceDocumentMetadata,
   getResourceDocumentText,
   getResourceText,
 } from "@/shared/data/api/resources";
+import { prepareDocumentPreview } from "@/shared/data/api/requests/documentPreview";
 import { setAccessToken } from "@/shared/data/api/http";
 import { configureI18nRuntime, getI18nRuntimeConfig } from "@/shared/i18n/runtime";
 
@@ -47,6 +49,31 @@ describe("resource response compatibility", () => {
   afterEach(() => {
     globalThis.fetch = originalFetch;
     setAccessToken("");
+  });
+
+  it("explains a version mismatch or missing Chat file for reads and HEAD", async () => {
+    const path = "@chat/references/b7d41932fa08/report.pdf";
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 409,
+      text: async () => JSON.stringify({ code: 409, data: { code: "file_version_changed" } }) });
+    await expect(getResourceBlob(path, { chatId: "chat_1" })).rejects.toMatchObject({
+      status: 409, message: "The attachment has changed. Select the file again.", data: { code: "file_version_changed" },
+    });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 });
+    await expect(getResourceDocumentMetadata(path, { chatId: "chat_1" })).rejects.toMatchObject({
+      status: 404, message: "The original attachment is missing. Upload it again.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("distinguishes a changed attachment from a preview request ID conflict", async () => {
+    const source = { kind: "chat-resource" as const, chatId: "chat_1", relativePath: "references/b7d41932fa08/report.xlsx" };
+    for (const code of ["file_version_changed", "request_id_conflict"]) {
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 409, text: async () => JSON.stringify({ code: 409, msg: "conflict", data: { code } }) });
+      const result = prepareDocumentPreview({ source, requestId: "preview" });
+      await expect(result).rejects.toMatchObject({ status: 409, data: { code } });
+      if (code === "file_version_changed") await expect(result).rejects.toThrow("The attachment has changed");
+      else await expect(result).rejects.not.toThrow("The attachment has changed");
+    }
   });
 
   it.each(resourceRequests)("preserves status, code, data and diagnostics for %s errors", async (_name, request) => {

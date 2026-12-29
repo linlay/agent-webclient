@@ -100,6 +100,7 @@ interface UseComposerSendInput {
   isAwaitingActive: boolean;
   isVoiceMode: boolean;
   mainChatRunning: boolean;
+  memoryOff?: boolean;
   editingModeAvailable?: boolean;
   modelOverride: QueryModelOverride;
   skillReferenceAgentKey: string;
@@ -161,6 +162,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     isAwaitingActive,
     isVoiceMode,
     mainChatRunning,
+    memoryOff = false,
     editingModeAvailable = false,
     modelOverride,
     skillReferenceAgentKey,
@@ -717,6 +719,7 @@ export function useComposerSend(input: UseComposerSendInput) {
             accessLevel,
             model: modelOverride,
             params: controlParams,
+            ...(memoryOff ? { memoryOff: true } : {}),
             editingMode: editingModeAvailable ? currentState.editingMode ?? false : undefined,
             skillReferenceAgentKey,
           }),
@@ -763,6 +766,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     state.chatId,
     state.chats,
     state.currentChatActiveRun,
+    memoryOff,
     state.editingMode,
     editingModeAvailable,
     handleSteer,

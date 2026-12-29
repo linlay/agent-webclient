@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
-import { ApiError, getMemoryFile, saveMemoryFile, deleteMemoryFile, getMemoryDates, searchMemoryFiles } from "@/shared/data";
-import type { MemoryDocument, MemoryKind, MemoryMatch } from "@/shared/data";
+import { ApiError, getMemoryAgents, removeMemoryAgent, getMemoryFile, saveMemoryFile, deleteMemoryFile, getMemoryDates, searchMemoryFiles } from "@/shared/data";
+import type { MemoryAgent, MemoryDocument, MemoryKind, MemoryMatch } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
 export function useMemoryFiles() {
     const { t } = useI18n();
     const [document, setDocument] = useState<MemoryDocument | null>(null);
     const [draft, setDraft] = useState("");
+    const [agents, setAgents] = useState<MemoryAgent[]>([]);
+    const [agentKey, setAgentKey] = useState("");
+    const dateGeneration = useRef(0);
     const [dates, setDates] = useState<string[]>([]);
     const [today, setToday] = useState("");
     const [nextBefore, setNextBefore] = useState("");
@@ -24,20 +27,37 @@ export function useMemoryFiles() {
     const searchedQuery = useRef("");
     const dirty = document !== null && draft !== document.content;
     const report = useCallback((err: unknown) => {
-        if (err instanceof ApiError && err.status === 409) {
+        const failure = err instanceof ApiError ? (err.data as { error?: { code?: string; details?: Record<string, number> } } | null)?.error : undefined;
+        const reason = failure?.code;
+        if (reason === "over_budget" && failure?.details) {
+            setError(t("memoryFiles.over_budget") + " " + t("memoryFiles.attempt", failure.details));
+            return;
+        }
+        if (reason === "memory_busy" || reason === "legacy_layout" || reason === "unsupported_format" || reason === "over_budget") {
+            setError(t("memoryFiles." + reason));
+        }
+        else if (err instanceof ApiError && err.status === 409) {
             setConflict(true);
             setError(t("memoryFiles.conflict"));
         }
         else
             setError(err instanceof Error ? err.message : t("memoryFiles.error"));
     }, [t]);
-    const refreshDates = useCallback(async (before = "") => {
-        const result = await getMemoryDates(before);
+    const refreshAgents = async () => {
+        const result = await getMemoryAgents();
+        setAgents(result.data.agents);
+        setToday(result.data.today);
+    };
+    const refreshDates = async (key: string, before = "") => {
+        const id = ++dateGeneration.current;
+        if (!key) return;
+        const result = await getMemoryDates(key, before);
+        if (id !== dateGeneration.current) return;
         setDates(old => before ? [...new Set([...old, ...result.data.dates])] : result.data.dates);
         setToday(result.data.today);
         setNextBefore(result.data.nextBefore);
-    }, []);
-    const load = useCallback(async (kind: MemoryKind, date = "") => {
+    };
+    const load = async (kind: MemoryKind, date = "", key = agentKey) => {
         const id = ++generation.current;
         pending.current = true;
         setBusy(true);
@@ -45,15 +65,22 @@ export function useMemoryFiles() {
         setMessage("");
         setConflict(false);
         try {
-            const result = await getMemoryFile(kind, date);
-            if (id === generation.current) {
-                setDocument(result.data);
-                setDraft(result.data.content);
+            const result = await getMemoryFile(kind, date, key);
+            if (id !== generation.current) return;
+            if (key !== agentKey) {
+                setAgentKey(key);
+                setDates([]);
+                setNextBefore("");
+                setQuery("");
+                setMatches(null);
+                setSearchBefore("");
             }
+            setDocument(result.data);
+            setDraft(result.data.content);
+            await refreshDates(key);
         }
         catch (err) {
-            if (id === generation.current)
-                report(err);
+            if (id === generation.current) report(err);
         }
         finally {
             if (id === generation.current) {
@@ -61,8 +88,12 @@ export function useMemoryFiles() {
                 setBusy(false);
             }
         }
-    }, [report]);
-    useEffect(() => { void load("memory"); void refreshDates().catch(report); return () => { generation.current++; }; }, []);
+    };
+    useEffect(() => {
+        void load("summary");
+        void refreshAgents().catch(report);
+        return () => { generation.current++; dateGeneration.current++; };
+    }, []);
     useEffect(() => {
         const guard = (event: BeforeUnloadEvent) => { if (dirty || pending.current) {
             event.preventDefault();
@@ -93,7 +124,7 @@ export function useMemoryFiles() {
             setDraft(result.data.content);
             setConflict(false);
             setMessage(t("memoryFiles.saved"));
-            await refreshDates();
+            await Promise.all([refreshDates(agentKey), refreshAgents()]);
         }
         catch (err) {
             report(err);
@@ -116,7 +147,7 @@ export function useMemoryFiles() {
             setDraft("");
             setConflict(false);
             setMessage(t("memoryFiles.deleted"));
-            await refreshDates();
+            await Promise.all([refreshDates(agentKey), refreshAgents()]);
         }
         catch (err) {
             report(err);
@@ -134,7 +165,7 @@ export function useMemoryFiles() {
         setBusy(true);
         setError("");
         try {
-            const result = await searchMemoryFiles(query, before);
+            const result = await searchMemoryFiles(query, before, agentKey);
             if (queryRef.current === query) {
                 setMatches(old => before ? [...(old || []), ...result.data.matches] : result.data.matches);
                 setSearchBefore(result.data.nextBefore);
@@ -147,7 +178,7 @@ export function useMemoryFiles() {
             pending.current = false;
             setBusy(false);
         }
-    }, [query, report]);
+    }, [query, report, agentKey]);
     useEffect(() => {
         setMatches(null);
         setSearchBefore("");
@@ -163,14 +194,40 @@ export function useMemoryFiles() {
         const timer = setTimeout(() => void search(), 300);
         return () => clearTimeout(timer);
     }, [query, busy, search]);
-    return { document, draft, setDraft, dates, today, nextBefore, matches, query, setQuery, searchBefore, error, message, busy, dirty, conflict,
+    const selectAgent = (key: string) => {
+        if (key !== agentKey && canLeave()) void load("summary", "", key);
+    };
+    const removeAgent = async () => {
+        const agent = agents.find(item => item.agentKey === agentKey);
+        if (!agent || pending.current || dirty || !window.confirm(t("memoryFiles.removeConfirm", { name: agent.name || agentKey, count: agent.dailyFiles }))) return;
+        pending.current = true;
+        setBusy(true);
+        setError("");
+        try {
+            await removeMemoryAgent(agentKey, agent.revision);
+            setDocument(null);
+            setDraft("");
+            setAgentKey("");
+            setDates([]);
+            setQuery("");
+            setMatches(null);
+            setAgents(old => old.filter(item => item.agentKey !== agentKey));
+            await load("summary", "", "");
+        } catch (err) {
+            report(err);
+        } finally {
+            pending.current = false;
+            setBusy(false);
+        }
+    };
+    return { agents, agentKey, selectAgent, removeAgent, document, draft, setDraft, dates, today, nextBefore, matches, query, setQuery, searchBefore, error, message, busy, dirty, conflict,
         select, save, remove, search, canLeave, reload: () => {
             if (!canLeave()) return false;
-            void load(document?.kind || "memory", document?.date);
-            void refreshDates().catch(report);
+            void load(document?.kind || "summary", document?.date);
+            void refreshAgents().catch(report);
             return true;
         },
         moreDates: () => { if (!pending.current)
-            void refreshDates(nextBefore).catch(report); },
+            void refreshDates(agentKey, nextBefore).catch(report); },
         clearSearch: () => { setMatches(null); setQuery(""); setSearchBefore(""); } };
 }

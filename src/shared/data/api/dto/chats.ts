@@ -1,3 +1,20 @@
+import type { QueryReasoningEffort } from "./models";
+
+export interface ChatModel {
+  key: string;
+  reasoningEffort: QueryReasoningEffort;
+}
+
+export interface UpdateChatModelRequest {
+  chatId: string;
+  model: ChatModel;
+}
+
+export interface UpdateChatModelResponse {
+  chatId: string;
+  model: ChatModel;
+}
+
 export interface GetChatsOptions {
  lastRunId?: string;
   openedBy?: string;
@@ -118,6 +135,8 @@ export interface ChatSummaryResponse {
 }
 
 export interface ChatDetailResponse extends ChatSummaryResponse {
+  accessLevel?: "ask_for_approval" | "auto_approve" | "full_access";
+  model?: ChatModel;
   display?: import("@/shared/data/eventDetailLevel").EventDisplay;
   firstAgentKey?: string;
   firstAgentName?: string;

@@ -12,6 +12,7 @@ export interface GroupWorkspace {
   refreshIdentity: () => void;
   rooms: GroupRoom[];
   failed: boolean;
+  loaded?: boolean;
   current?: GroupRoom;
   select: (id: string) => void;
   close: (roomId?: string) => void;

@@ -3,6 +3,7 @@ import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import timelinePresentation from "@/features/timeline/components/TimelinePresentation.module.css";
 import composerPresentation from "@/features/composer/components/ComposerPresentation.module.css";
 import { SkinVisual } from "@/shared/ui/SkinVisual";
+import { ComposerSendIcon } from "./ComposerSendIcon";
 import React, {
   useCallback,
   useEffect,
@@ -99,6 +100,8 @@ interface ComposerActionsProps extends Omit<
   modelOverride: QueryModelOverride;
   planningMode: boolean;
   canUsePlanningMode: boolean;
+  memoryOff?: boolean;
+  onMemoryChange?: (off: boolean) => void;
   editingMode: boolean;
   canUseEditingMode: boolean;
   currentChatId: string;
@@ -154,6 +157,8 @@ const ComposerActionsPure: React.FC<
   modelOverride,
   planningMode,
   canUsePlanningMode,
+  memoryOff,
+  onMemoryChange,
   editingMode,
   canUseEditingMode,
   currentChatId,
@@ -286,9 +291,7 @@ const ComposerActionsPure: React.FC<
           directSteer ? t("composer.steer.submit") : t("composer.actions.send")
         }
       >
-        <SkinVisual slot="chat.send">
-          <MaterialIcon name="arrow_upward" />
-        </SkinVisual>
+        <ComposerSendIcon />
       </UiButton>,
     );
 
@@ -518,6 +521,15 @@ const ComposerActionsPure: React.FC<
                   </ComposerTooltip>
                 )
               )}
+              {onMemoryChange && <Tooltip title={t("composer.memory.hint")}>
+                <UiButton variant={memoryOff ? "secondary" : "ghost"} size="sm"
+                  aria-label={t("composer.memory.off")} aria-pressed={!!memoryOff}
+                  disabled={interactionDisabled || isStreaming || isVoiceMode}
+                  onClick={() => onMemoryChange(!memoryOff)}>
+                  <MaterialIcon name={memoryOff ? "pause_circle" : "psychology"} />
+                  {memoryOff && !compact && <span>{t("composer.memory.off")}</span>}
+                </UiButton>
+              </Tooltip>}
               {editingMode && canUseEditingMode ? (
                 <Tooltip title={t("composer.editingMode.tooltip")}>
                   <UiButton

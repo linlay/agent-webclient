@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { appReducer } from '@/app/state/reducer';
 import { createInitialState } from '@/app/state/state';
 import { readComposerAccessLevel, readComposerQueryAccessLevel, resolveComposerAccessScope, updateComposerAccessLevel } from '@/features/composer/lib/composerAccessLevel';
+import { readComposerModel } from '@/features/composer/lib/composerModelSelection';
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { Chat } from "@/features/chats/lib/chatState";
@@ -769,7 +770,7 @@ describe('replayEvent tool migration', () => {
 
     await actions?.loadChat('chat-usage');
     expect(dispatch).toHaveBeenCalledWith({ type: 'SYNC_COMPOSER_MODEL', chatId: 'chat-usage',
-      value: { key: 'deepseek-chat', serviceTier: 'STANDARD' }, initializeOnly: true });
+      value: undefined });
 
 
     expect(dispatch).toHaveBeenCalledWith({
@@ -1647,7 +1648,7 @@ describe('replayEvent tool migration', () => {
     expect(dispatch).not.toHaveBeenCalledWith({ type: 'RESET_ACTIVE_CONVERSATION' });
   });
 
-  it.each([false, true])('restores chat_send permission on load (active=%s)', async (active) => {
+  it.each([false, true])('loads the Platform preference independently of a Run grant (active=%s)', async (active) => {
     const state = createInitialState();
     const scope = resolveComposerAccessScope(state.accessToken);
     const target = { scope, chatId: 'started-chat', agentKey: '' };
@@ -1655,21 +1656,23 @@ describe('replayEvent tool migration', () => {
     if (active) Object.assign(state, updateComposerAccessLevel(state, target, 'ask_for_approval'));
     const { actions, stateRef } = createConversationIntentHarness(state);
     getChat.mockResolvedValue({ data: {
-      firstAgentKey: 'example-agent',
+      firstAgentKey: 'example-agent', accessLevel: 'full_access',
+      model: { key: 'platform-model', reasoningEffort: 'HIGH' },
       events: [{ type: 'request.query', chatId: 'started-chat', runId: 'started-run', accessLevel: 'auto_approve', timestamp: EPOCH_MS }],
         ...(active ? { activeRun: { runId: 'started-run', agentKey: 'example-agent', lastSeq: 1 } } : {})
     } });
     await actions.loadChat('started-chat');
-    expect(readComposerAccessLevel(stateRef.current, target)).toBe('auto_approve');
-    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBe('auto_approve');
+    expect(readComposerAccessLevel(stateRef.current, target)).toBe('full_access');
+    expect(readComposerModel(stateRef.current, target)).toEqual({ key: 'platform-model', reasoningEffort: 'HIGH' });
+    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBeUndefined();
     expect(stateRef.current.runtimeAccessLevelByRun?.[JSON.stringify([scope, 'started-chat', 'started-run'])]?.accessLevel).toBe('auto_approve');
     expect(readComposerAccessLevel(stateRef.current, { scope, chatId: '', agentKey: 'example-agent' })).toBe('full_access');
   });
 
-  it('preserves an explicit next-Run preference when loading completed Chat history', async () => {
+  it('clears stale session permissions when Platform has no preference after a restart', async () => {
     const state = createInitialState();
     const target = { scope: resolveComposerAccessScope(state.accessToken), chatId: 'completed-chat', agentKey: '' };
-    Object.assign(state, updateComposerAccessLevel(state, target, 'ask_for_approval'));
+    Object.assign(state, updateComposerAccessLevel(state, target, 'full_access'));
     const { actions, stateRef } = createConversationIntentHarness(state);
     getChat.mockResolvedValue({ data: {
       firstAgentKey: 'example-agent',
@@ -1677,7 +1680,7 @@ describe('replayEvent tool migration', () => {
     } });
     await actions.loadChat(target.chatId);
     expect(readComposerAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
-    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBe('ask_for_approval');
+    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBeUndefined();
   });
 
   it('attaches from activeRun.lastSeq instead of replayed chat event seq', async () => {

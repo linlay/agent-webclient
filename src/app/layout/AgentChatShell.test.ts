@@ -5,6 +5,7 @@ import { createInitialState } from "@/app/state/state";
 import { AppShell } from "@/app/layout/AppShell";
 import {
   AgentChatShell,
+  GroupChatShell,
   claimNewChatAgentRefresh,
   consumeLiveSessionPromotion,
   createChatRouteKey,
@@ -423,6 +424,16 @@ describe("AgentChatShell", () => {
     } else {
       delete globalWithDom.localStorage;
     }
+  });
+
+  it("keeps the personal Chat runtime inactive while a Desktop room is being verified", () => {
+    useSearchParams.mockReturnValue([new URLSearchParams("groupUser=alice&roomId=g1")]);
+    useAppState.mockReturnValue({ ...createInitialState(), chatId: "private" });
+    const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: "en-US", persistLocale: false },
+      React.createElement(GroupChatShell)));
+    expect(html).toContain("agent-route-loading-page");
+    expect(html).not.toContain("conversation-stage");
+    expect(useAppRuntimes).not.toHaveBeenCalled();
   });
 
   it("renders a loading page while the route agent is not ready", () => {

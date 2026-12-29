@@ -1,4 +1,5 @@
-import { initializeChatModel, removeChatModel } from "@/features/composer/lib/composerModelSelection";
+import { isRemoteModelMode } from "@/features/runs/lib/modelSelection";
+import { initializeRemoteChatModel, removeChatModel } from "@/features/composer/lib/composerModelSelection";
 import { deleteRightSidebarChatWorkspace } from "@/features/viewers/lib/viewerState";
 import { removeChatAccessLevel, resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
 import { reduceSubmissionDraft } from "@/features/composer/lib/submissionDraft";
@@ -21,7 +22,10 @@ function reduceAppState(state: AppState, action: AppAction): AppState {
 			});
 		case "APPLY_CONVERSATION_REPLAY":
 			return {
-				...initializeChatModel(state, resolveComposerAccessScope(state.accessToken), action.snapshot.chatId, action.snapshot.events),
+				...(isRemoteModelMode(action.agentMode ?? state.currentAgent?.mode)
+					? initializeRemoteChatModel(state, resolveComposerAccessScope(state.accessToken), action.snapshot.chatId,
+						action.modelUsage ? [...action.snapshot.events, action.modelUsage] : action.snapshot.events)
+					: state),
 				chatId: action.snapshot.chatId,
 				currentChatActiveRun: action.snapshot.currentChatActiveRun,
 				runId: action.snapshot.runId,

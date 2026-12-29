@@ -10,7 +10,7 @@ import { t } from "@/shared/i18n";
 import { rejectAgentCheck } from "@/features/agents/lib/agentRefresh";
 import { requestSkillsRefresh } from "@/features/skills/lib/skillRefresh";
 import { getDataSessionRevision } from "@/shared/data/auth/dataSession";
-import { resolveComposerAccessScope, toConcreteAccessLevel } from "@/features/composer/lib/composerAccessLevel";
+import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
 import { isAgentExecutionBlocked } from "@/features/agents/lib/agentAvailability";
 import { canContinueChat, hasQueryHistory, hasSendableQuery } from "@/features/composer/lib/sendEligibility";
 import { usePendingSteerContinuation } from "./usePendingSteerContinuation";
@@ -75,6 +75,7 @@ interface SendMessageEventDetail {
   params?: unknown;
   accessLevel?: unknown;
   model?: unknown;
+  memoryOff?: boolean;
   editingMode?: unknown;
   skillReferenceAgentKey?: unknown;
 }
@@ -300,7 +301,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       submissionRequestId = "",
       planningModeOverride: boolean | undefined = undefined,
       literalDraft = false,
-      options: { background?: boolean } = {},
+      options: { background?: boolean; memoryOff?: boolean } = {},
     ) => {
       const submissionSession = getDataSessionRevision();
       // A background continuation starts a query for a Chat the person is not
@@ -484,6 +485,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         model = undefined;
       }
       const bot = String(selectedAgent?.mode || "").toUpperCase() === "BOT";
+      const remoteModel = ["PROXY", "CHANNEL"].includes(String(selectedAgent?.mode || "").toUpperCase());
       // A leading @mention can change the target Agent, and with it the entry.
       mailboxSend = mailboxMessage && usesMailboxSend(selectedAgent?.mode);
       if (includesUrl && bot) return;
@@ -491,6 +493,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       if (bot) planningMode = false;
       if (botMain) model = undefined;
       if (interaction?.model === false) model = undefined;
+      if (!isNewChatQuery && chatId && !remoteModel && !isExternalEngine) model = undefined;
       if (interaction?.accessLevel === false) accessLevel = undefined;
 
       if (!hasSendableQuery(cleanMessage, normalizedReferences, hasQueryHistory(stateRef.current, chatId), canContinueChat(stateRef.current, chatId))) return;
@@ -548,6 +551,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         const request: SendUserMessageRequest = {
           requestId, message: cleanMessage, chatId: bot && isNewChatQuery && !normalizedReferences.some(ref => ref && typeof ref === "object" && (ref as { type?: unknown }).type === "file") ? undefined : chatId || undefined, agentKey: selectedAgentKey,
           references: normalizedReferences.length ? normalizedReferences : undefined,
+          ...(options.memoryOff ? { memoryOff: true } : {}),
           ...(planningMode ? { planningMode: true } : {}), editingMode, accessLevel,
           model: model ? { key: model.key, reasoningEffort: model.reasoningEffort, serviceTier: model.serviceTier } : undefined,
         };
@@ -575,8 +579,6 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           }
           dispatch({ type: "SET_CHAT_ID", chatId: receipt.chatId });
           dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId: receipt.chatId, agentKey: selectedAgentKey });
-          const concreteAccessLevel = toConcreteAccessLevel(accessLevel);
-          if (isNewChatQuery && concreteAccessLevel) dispatch({ type: "SET_COMPOSER_ACCESS_LEVEL", target: { scope: accessScope, chatId: receipt.chatId, agentKey: "" }, value: concreteAccessLevel, initializeOnly: true });
           if (isNewChatQuery && model?.key) dispatch({ type: "SET_COMPOSER_MODEL", target: { scope: accessScope, chatId: receipt.chatId, agentKey: "" }, value: model, initializeOnly: true });
           if (isNewChatQuery && (!pendingRoute || pendingRoute === readPendingAgentChatRoute())) notifyNewChatCreated({ chatId: receipt.chatId, agentKey: selectedAgentKey });
           if (typeof window !== "undefined" && receipt.runId && receipt.runId !== stateRef.current.currentChatActiveRun?.runId) {
@@ -689,20 +691,9 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           agentKey: session.owner.agentKey,
         });
       };
-      const initializeChatAccess = (nextChatId: string) => {
-        const concreteAccessLevel = toConcreteAccessLevel(accessLevel);
-        if (!isNewChatQuery || !nextChatId || !concreteAccessLevel) return;
-        dispatch({
-          type: "SET_COMPOSER_ACCESS_LEVEL",
-          target: { scope: accessScope, chatId: nextChatId, agentKey: "" },
-          value: concreteAccessLevel,
-          initializeOnly: true,
-        });
-      };
       const bindSessionIdentity = (event: AgentEvent) => {
         const nextChatId = toText(event.chatId);
         if (nextChatId) {
-          initializeChatAccess(nextChatId);
           if (model?.key) {
             dispatch({ type: "SET_COMPOSER_MODEL",
               target: { scope: accessScope, chatId: nextChatId, agentKey: "" },
@@ -851,7 +842,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
             scope: accessScope,
             chatId: backgroundChatId,
             snapshot: incomingAccessLevel,
-            mode: type === "run.access_level.changed" ? "commit" : "active",
+            chatAccessUpdated: type === "run.access_level.changed" && event.chatAccessUpdated === true,
           });
         }
         const steerConfirmation = readSteerConfirmation(event);
@@ -899,13 +890,13 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
             model,
             params: Object.keys(params).length ? params : undefined,
             planningMode,
+            ...(options.memoryOff ? { memoryOff: true } : {}),
             editingMode,
           }),
           signal: abortController.signal,
           onEvent: sessionHandleEvent,
         });
         const identity = await execution.identity;
-        initializeChatAccess(identity.chatId);
         queryAccepted = true;
         dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId, accepted: true });
         notifySelectedTextReferencesAccepted(normalizedReferences);
@@ -1064,7 +1055,7 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
           detail.submissionRequestId,
           typeof detail.planningMode === "boolean" ? detail.planningMode : undefined,
           detail.literalDraft === true,
-          { background: detail.background === true },
+          { background: detail.background === true, memoryOff: detail.memoryOff === true },
         ).finally(() => {
           if (detail.submissionRequestId) dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId: detail.submissionRequestId, accepted: false });
         });

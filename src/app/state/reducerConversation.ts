@@ -1,4 +1,5 @@
-import { initializeChatModel, setPendingAgentModel, updateComposerModel, syncChatModel } from "@/features/composer/lib/composerModelSelection";
+import { isRemoteModelMode } from "@/features/runs/lib/modelSelection";
+import { initializeRemoteChatModel, setPendingAgentModel, updateComposerModel, syncChatModel } from "@/features/composer/lib/composerModelSelection";
 import { resolveComposerAccessScope, syncRunAccessLevel, updateComposerAccessLevel } from "@/features/composer/lib/composerAccessLevel";
 import { switchRightSidebarChat } from "@/features/viewers/lib/viewerState";
 import type { AppAction } from "@/app/state/actions";
@@ -232,8 +233,11 @@ export function reduceConversationState(
 					runId: state.runId,
 				},
 			);
-			return { ...(["request.query", "run.start", "usage.snapshot"].includes(action.event.type)
-				? initializeChatModel(state, resolveComposerAccessScope(state.accessToken), String(action.event.chatId || state.chatId || ""), events)
+			const remote = isRemoteModelMode(state.currentAgent?.mode)
+				&& (!action.event.chatId || action.event.chatId === state.chatId)
+				&& ["request.query", "run.start", "usage.snapshot"].includes(action.event.type);
+			return { ...(remote
+				? initializeRemoteChatModel(state, resolveComposerAccessScope(state.accessToken), state.chatId, events)
 				: state), events, debugEvents };
 		}
 		case "CLEAR_EVENTS":
@@ -276,7 +280,7 @@ export function reduceConversationState(
 		case "SET_PENDING_AGENT_MODEL":
 			return setPendingAgentModel(state, action.target, action.value);
 		case "SET_COMPOSER_ACCESS_LEVEL":
-			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value, action.initializeOnly) };
+			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value) };
 		case "SYNC_COMPOSER_ACCESS_LEVEL": {
 			const scope = resolveComposerAccessScope(state.accessToken);
 			if (action.scope !== undefined && action.scope !== scope) return state;
@@ -284,7 +288,7 @@ export function reduceConversationState(
 				scope,
 				chatId: action.chatId,
 				snapshot: action.snapshot,
-				mode: action.mode,
+				chatAccessUpdated: action.chatAccessUpdated,
 			});
 		}
 		case "SET_COMPOSER_DRAFT": {

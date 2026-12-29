@@ -104,6 +104,7 @@ import { FileDropOverlay, useFileDropTarget, useConversationFileDropReceiver, us
 import { useAgentAvailability } from "@/features/composer/hooks/useAgentAvailability";
 import type { ActiveGroup } from "@/features/chats/hooks/useGroupChat";
 import { GroupComposer } from "./GroupComposer";
+import { ComposerDecoration } from "./ComposerDecoration";
 import { ComposerFrame } from "./ComposerFrame";
 
 interface ComposerAreaProps {
@@ -412,6 +413,8 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const editingModeAvailable =
     currentWorker?.type === "agent" && interactionConfig.showEditingMode === true;
   const editingMode = state.editingMode === true;
+  const [memoryOff, setMemoryOff] = useState(false);
+  useEffect(() => { setMemoryOff(false); }, [state.chatId, currentAgentKey]);
   // Until the Agent detail arrives nothing is known, so choices are kept.
   const interactionPending = isInteractionPending(interactionConfig);
   const currentWorkerMode = String(currentWorker?.raw?.mode || "").trim().toUpperCase();
@@ -822,6 +825,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     interruptCurrentRun,
   } = useComposerSend({
     externalSteer,
+    memoryOff,
     prepareSend: isExternalEngine ? engineSession.verifyBeforeSend : undefined,
     attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
     accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
@@ -880,6 +884,31 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     onRecordMessage: recordSentMessage,
   });
 
+  const isCurrentChatActiveRun =
+    Boolean(state.currentChatActiveRun?.runId) &&
+    state.currentChatActiveRun?.chatId === state.chatId;
+
+  const { change: handleAccessLevelChange, pending: accessPending } = useRuntimeAccessLevel({
+    scope: accessScope,
+    chatId: state.chatId,
+    agentKey: currentAgentKey,
+    accessLevel,
+    activeRunId,
+    activeRunOwner,
+    isRunActive:
+      isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun,
+    setAccessLevel,
+    onConfirmed: (snapshot, chatAccessUpdated) => dispatch({
+      type: "SYNC_COMPOSER_ACCESS_LEVEL",
+      scope: accessScope,
+      chatId: state.chatId,
+      snapshot,
+      chatAccessUpdated,
+    }),
+    messageApi: message,
+    t,
+  });
+
   const submitDraft = useCallback((directSteer: boolean) => {
     if (directSteer && resolveMainChatRuntime(stateRef, activeQuerySessionRequestIdRef, querySessionsRef).running) {
       handleSubmitQueuedSteer();
@@ -893,7 +922,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     hasStagedAttachments || nativeShare.pending || combinedSendReferences.length > 0 || displayedForcedSkills.length > 0
   );
   const handleSend = useCallback((directSteer = false) => {
-    if (chatTransitionBlocking || nativeShare.busy || nativeShare.blocked || externalSendBlocked) return;
+    if (accessPending || chatTransitionBlocking || nativeShare.busy || nativeShare.blocked || externalSendBlocked) return;
     if (hasInvalidSelectedSkills) { void message.error(t("packageComposer.invalidSelection")); return; }
     if (!hasStagedAttachments && !nativeShare.pending) {
       submitDraft(directSteer);
@@ -911,13 +940,13 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
       if (confirmed) setDeferredSendReady(true);
       else deferredSendRequestedRef.current = false;
     })();
-  }, [chatTransitionBlocking, submitDraft, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills,
+  }, [accessPending, chatTransitionBlocking, submitDraft, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills,
       message, t, nativeShare, externalSendBlocked]);
 
   useEffect(() => {
     if (
       !deferredSendRequestedRef.current ||
-      !deferredSendReady ||
+      accessPending || !deferredSendReady ||
       hasStagedAttachments ||
       hasUploadingAttachments
     ) return;
@@ -925,7 +954,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     setDeferredSendReady(false);
     if (chatTransitionBlocking || hasInvalidSelectedSkills) return;
     submitDraft(deferredDirectSteerRef.current);
-  }, [chatTransitionBlocking, submitDraft, hasStagedAttachments, hasUploadingAttachments, hasInvalidSelectedSkills, deferredSendReady]);
+  }, [accessPending, chatTransitionBlocking, submitDraft, hasStagedAttachments, hasUploadingAttachments, hasInvalidSelectedSkills, deferredSendReady]);
 
   const handleSelectSlashItem = useCallback(
     (item: SlashPaletteItem) => {
@@ -937,30 +966,6 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     },
     [executeSlashCommand, handleSelectSlashSkill],
   );
-
-  const isCurrentChatActiveRun =
-    Boolean(state.currentChatActiveRun?.runId) &&
-    state.currentChatActiveRun?.chatId === state.chatId;
-
-  const { change: handleAccessLevelChange, pending: accessPending } = useRuntimeAccessLevel({
-    scope: accessScope,
-    chatId: state.chatId,
-    accessLevel,
-    activeRunId,
-    activeRunOwner,
-    isRunActive:
-      isMainChatRunning || isAwaitingActive || isCurrentChatActiveRun,
-    setAccessLevel,
-    onConfirmed: (snapshot, committed = true) => dispatch({
-      type: "SYNC_COMPOSER_ACCESS_LEVEL",
-      scope: accessScope,
-      chatId: state.chatId,
-      snapshot,
-      mode: committed ? "commit" : "active",
-    }),
-    messageApi: message,
-    t,
-  });
 
   const {
     currentAgentWonders,
@@ -986,6 +991,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   // 运行中的发送按钮（引导当前 Run）只在输入区确实有可引导文本或有效引用时出现。
   const hasSteerableContent = hasSendableContent(inputValue, combinedSendReferences, true);
   const sendDisabled =
+    accessPending ||
     externalSendBlocked ||
     nativeShare.busy || nativeShare.blocked ||
     hasInvalidSelectedSkills ||
@@ -1248,6 +1254,9 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
             />
           )}
       >
+        {enableNewChatContext && !isVoiceMode && !isFrontendActive && !fileDropHighlight && (
+          <ComposerDecoration draftLength={inputValue.length} />
+        )}
         {!fileDropSurfaceHost && fileDropHint}
         <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
           restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
@@ -1372,6 +1381,8 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           modelOverride={modelOverride}
           planningMode={state.planningMode}
           canUsePlanningMode={planningModeAvailable}
+          memoryOff={memoryOff}
+          onMemoryChange={currentWorker?.type === "agent" && !isExternalEngine && currentWorkerMode !== "PROXY" ? setMemoryOff : undefined}
           editingMode={editingMode}
           canUseEditingMode={editingModeAvailable}
           currentChatId={state.chatId}

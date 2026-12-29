@@ -38,7 +38,7 @@ describe('uploaded attachment activation', () => {
   try {
    const menu = resolveDesktopContextMenuTargetAt(0, 0, { elementFromPoint: () => card });
    await act(async () => { await menu?.handlers['download-resource']?.(); });
-   expect(fetch).toHaveBeenCalledWith('/api/resource?file=origin%2Fartifacts%2Frun-1%2Fdraft.md', expect.anything());
+   expect(fetch).toHaveBeenCalledWith('/api/resource?file=origin%2Fartifacts%2Frun-1%2Fdraft.md&download=1', expect.anything());
    expect(saveResponse).toHaveBeenCalledWith(response, expect.objectContaining({ filename: 'draft.md' }));
   } finally {
    globalThis.fetch = previous;

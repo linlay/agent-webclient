@@ -6,9 +6,14 @@ import { I18nProvider } from "@/shared/i18n";
 import { buildWorkerRows } from "../lib/workerListFormatter";
 import { SidebarAgentNavigation } from "./SidebarAgentNavigation";
 import { WorkNavigation } from "./WorkNavigation";
+import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
 import { SidebarTouchContext } from "./SidebarTouchContext";
 
 const mockState = createInitialState();
+const mockUpdatePin = jest.fn();
+jest.mock("@/features/chats/hooks/useChatPinActions", () => ({
+  useChatPinActions: () => ({ update: mockUpdatePin, pending: mockState.chatPinningPending }),
+}));
 jest.mock("@/app/state/AppContext", () => ({ useAppContext: () => ({ state: mockState }) }));
 jest.mock("../hooks/useSidebarChatPreviews", () => ({ useSidebarChatPreviews: () => ({
   fetchedIds: [], limits: {}, pending: {}, moreAvailable: {}, errors: {}, showMore: jest.fn(), retry: jest.fn(),
@@ -36,6 +41,9 @@ const render = async () => {
 
 beforeEach(async () => {
   touchSorting = false;
+  mockState.chatPinningPending = false;
+  mockState.chatPinnedOrder = [];
+  mockUpdatePin.mockReset().mockResolvedValue(undefined);
   localStorage.clear(); select.mockClear();
   mockState.accessToken = "identity-a";
   mockState.agents = [
@@ -54,21 +62,68 @@ beforeEach(async () => {
   await render();
 });
 
-it("reorders with touch controls without opening chats or changing other groups", async () => {
+it("drags the touch grip only within its own list without opening chats or rendering move buttons", async () => {
   touchSorting = true;
   await render();
   const general = host.querySelector('section[aria-label="对话"]')!;
-  const buttons = general.querySelectorAll<HTMLButtonElement>('button[aria-label="下移"]');
-  expect(buttons[buttons.length - 1].disabled).toBe(true);
-  await act(async () => buttons[0].click());
-  expect(chatIds(general)).toEqual(["general-1", "general-0"]);
-  expect(select).not.toHaveBeenCalled();
-  expect([...host.querySelectorAll('[aria-label^="Project "]')].map(item => item.getAttribute("aria-label"))).toEqual(["Project A", "Project B"]);
-  touchSorting = false;
-  await render();
-  expect(general.querySelector('button[aria-label="下移"]')).toBeNull();
-  expect(chatIds(general)).toEqual(["general-1", "general-0"]);
+  const grip = general.querySelector<HTMLElement>('[title="拖动排序"]')!;
+  expect(general.querySelector('button[aria-label="下移"],button[aria-label="上移"]')).toBeNull();
+  const hit = jest.fn();
+  const previous = document.elementFromPoint;
+  document.elementFromPoint = hit;
+  grip.setPointerCapture = jest.fn();
+  grip.hasPointerCapture = () => true;
+  const touch = (type: string) => act(async () => {
+    grip.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY: 1 }));
+  });
+  try {
+    for (const [target, finish] of [["project-a-1", "pointerup"], ["general-1", "pointercancel"], ["general-1", "pointerup"]]) {
+      expect(chatIds(general)).toEqual(["general-0", "general-1"]);
+      hit.mockReturnValue(chat(target));
+      await touch("pointerdown");
+      await touch("pointermove");
+      await touch(finish);
+    }
+    expect(chatIds(general)).toEqual(["general-1", "general-0"]);
+    expect(select).not.toHaveBeenCalled();
+    touchSorting = false;
+    await render();
+    expect(general.querySelector('[title="拖动排序"]')).toBeNull();
+    expect(chatIds(general)).toEqual(["general-1", "general-0"]);
+  } finally { document.elementFromPoint = previous; }
 });
+
+it("keeps the two drag scopes separate in the shared pin section and uses the actual drop edge for Chat moves", async () => {
+  const key = "agent-webclient:sidebar-order:v1:" + JSON.stringify([resolveStorageIdentity(mockState.accessToken), "pinned-work"]);
+  localStorage.setItem(key, JSON.stringify(["bot:bot-a", "bot:bot-b"]));
+  mockState.chatPinnedOrder = ["general-0", "project-a-0", "general-1"];
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await render();
+  const pins = host.querySelector(".pinned-chat-section")!;
+  expect(pins.textContent).toContain("(5)");
+  expect(chatIds(pins)).toEqual(mockState.chatPinnedOrder);
+  expect(host.querySelectorAll("nav [data-work-kind]")).toHaveLength(0);
+  expect(chatIds(host.querySelector('section[aria-label="对话"]')!)).toEqual([]);
+  expect(chatIds(host.querySelector('section[aria-label="项目"]')!)).toEqual(["project-a-1"]);
+  await drag(row("Bot A"), row("Bot B"), true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["bot:bot-b", "bot:bot-a"]);
+  await drag(row("Bot B"), chat("general-0"));
+  await drag(chat("general-0"), row("Bot A"));
+  await drag(chat("general-0"), chat("project-a-1"));
+  expect(mockUpdatePin).not.toHaveBeenCalled();
+  await drag(chat("general-0"), chat("general-1"));
+  expect(mockUpdatePin).toHaveBeenLastCalledWith({ operation: "move", chatId: "general-0", beforeChatId: "general-1" });
+  await drag(chat("project-a-0"), chat("general-1"), true);
+  expect(mockUpdatePin).toHaveBeenLastCalledWith({ operation: "move", chatId: "project-a-0", afterChatId: "general-1" });
+  mockState.chatPinningPending = true;
+  await render();
+  await drag(chat("general-1"), chat("project-a-0"));
+  expect(mockUpdatePin).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["bot:bot-b", "bot:bot-a"]);
+  expect(select).not.toHaveBeenCalled();
+});
+
 it("caps the agent selector menu so a long agent list scrolls instead of overflowing", async () => {
   const trigger = host.querySelector<HTMLButtonElement>('button[title="选择对话智能体"]')!;
   expect(trigger.hasAttribute("data-menu-open")).toBe(false);

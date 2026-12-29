@@ -15,6 +15,7 @@ import {
   AGENT_WEBCLIENT_SELECTION_ACTION,
   AGENT_WEBCLIENT_SELECTION_ACTION_RESULT_PAGE_EVENT,
   AGENT_WEBCLIENT_SELECTION_ACTION_VERSION,
+  type ArtifactDragIdentity,
   type AgentWebclientSelectionAction,
   type AgentWebclientSelectionActionErrorCode,
   type AgentWebclientSelectionActionId,
@@ -55,6 +56,7 @@ export type DesktopContextMenuCommand =
 export type DesktopContextMenuTargetDescriptor = {
   targetId: string;
   kind: DesktopContextMenuTargetKind;
+  artifact?: ArtifactDragIdentity;
   url?: string;
   title?: string;
   name?: string;
@@ -643,6 +645,7 @@ function buildSemanticTarget(descriptor: DesktopContextMenuTargetDescriptor) {
       .filter((command) => typeof descriptor.handlers[command] === "function")
       .map((command) => CAPABILITY_BY_COMMAND[command]),
     ...(url ? { url } : {}),
+    ...(descriptor.kind === "chat-resource" && descriptor.artifact ? { artifact: descriptor.artifact } : {}),
     ...(descriptor.title ? { title: descriptor.title.slice(0, 256) } : {}),
     ...(descriptor.name ? { name: descriptor.name.slice(0, 256) } : {}),
     ...(descriptor.mediaType ? { mediaType: descriptor.mediaType } : {}),

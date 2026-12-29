@@ -77,3 +77,9 @@ describe('normalizeTimelineAttachments', () => {
     ]);
   });
 });
+
+it('keeps distinct Chat versions and their digests on replay', () => {
+  const a = { type: 'image', name: 'same.png', url: '@chat/same.png', sha256: 'a'.repeat(64) };
+  const b = { ...a, url: '@chat/references/b7d41932fa08/same.png', sha256: 'b'.repeat(64) };
+  expect(normalizeTimelineAttachments([a, b, b])).toMatchObject([a, b]);
+});

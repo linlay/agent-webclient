@@ -6,7 +6,6 @@ import { I18nProvider } from "@/shared/i18n";
 import { WorkNavigation } from "./WorkNavigation";
 import { GroupChatContext } from "@/features/chats/components/GroupChatContext";
 import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
-import { PinnedChatSection } from "./PinnedChatSection";
 
 const mockState = createInitialState();
 const mockMarkUnread = jest.fn();
@@ -17,7 +16,10 @@ jest.mock("@/shared/data", () => ({ ...jest.requireActual("@/shared/data"), getC
 jest.mock("@/app/state/AppContext", () => ({ useAppContext: () => ({ state: mockState, stateRef: { current: mockState }, dispatch: jest.fn() }) }));
 jest.mock("@/features/chats/components/ChatActionsMenu", () => ({ ChatActionsMenu: ({ renderTrigger }: any) => renderTrigger(jest.fn()) }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  mockState.chatPinnedOrder = [];
+});
 
 it.each([false, true])("clicking an Agent directly opens its Platform primary chat (collapsed: %s)", async collapsed => {
   mockState.agents = [
@@ -103,7 +105,35 @@ it("binds the unread menu to the primary at open time and never substitutes anot
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
-it("keeps bot pins inside Work, isolated from ordinary pins and bound to identity after remount", async () => {
+it("keeps Chat pins visible without Work and excludes BOT chats even when robots are hidden", async () => {
+  mockState.agents = [
+    { key: "bot", name: "Robot", mode: "BOT" },
+    { key: "project", name: "Project", mode: "CODER", workspaceDir: "/project" },
+  ];
+  mockState.chats = [
+    { chatId: "bot-chat", firstAgentKey: "bot", chatName: "BOT history" },
+    { chatId: "project-chat", agentKey: "project", chatName: "Project pin" },
+  ];
+  mockState.chatPinnedOrder = ["bot-chat", "project-chat"];
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const render = () => act(async () => root.render(<I18nProvider locale="zh-CN" persistLocale={false}>
+    <WorkNavigation showBots={false} onStartPrimary={jest.fn()} onSelectChat={jest.fn()} getChatLoading={() => false} />
+  </I18nProvider>));
+  try {
+    await render();
+    expect(host.querySelector("nav")).toBeNull();
+    expect(host.querySelector('[role="separator"]')).toBeNull();
+    expect(host.textContent).toContain("(1)");
+    expect(host.textContent).toContain("Project pin");
+    expect(host.textContent).not.toContain("BOT history");
+    mockState.chatPinnedOrder = ["bot-chat"];
+    await render();
+    expect(host.querySelector(".pinned-chat-section")).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it("shows work and chat pins once, keeping their identities independent across remounts and the collapsed rail", async () => {
   mockState.agents = [
     { key: "bot", name: "Robot", mode: "BOT", primaryChat: { chatId: "old-primary" } },
     { key: "empty", name: "Empty", mode: "BOT" },
@@ -116,7 +146,6 @@ it("keeps bot pins inside Work, isolated from ordinary pins and bound to identit
   const botActions = { onStartPrimary };
   const render = async (collapsed = false) => {
     await act(async () => root.render(<I18nProvider locale="zh-CN" persistLocale={false}>
-      <PinnedChatSection collapsed={collapsed} onSelectChat={onSelectChat} getChatLoading={() => false} />
       <WorkNavigation {...botActions} collapsed={collapsed} onSelectChat={onSelectChat} getChatLoading={() => false} />
     </I18nProvider>));
   };
@@ -134,20 +163,28 @@ it("keeps bot pins inside Work, isolated from ordinary pins and bound to identit
     await act(async () => heading.click());
     await pin("Robot", "置顶");
     const pinned = host.querySelector('.pinned-chat-section')!;
-    expect(pinned.querySelector('[aria-label^="Robot,"]')).toBeNull();
+    expect(pinned.querySelector('[data-work-pinned] [aria-label^="Robot,"]')).not.toBeNull();
+    expect(pinned.querySelector('[role="separator"]')).not.toBeNull();
+    expect(pinned.textContent!.indexOf("Robot")).toBeLessThan(pinned.textContent!.indexOf("Ordinary pin"));
     expect(pinned.textContent).toContain("Ordinary pin");
-    expect(pinned.textContent).toContain("(1)");
+    expect(pinned.textContent).toContain("(2)");
     expect(host.querySelectorAll('[aria-label^="Robot,"]')).toHaveLength(1);
     expect(pinned.nextElementSibling?.textContent).toContain("工作");
-    expect(pinned.nextElementSibling?.querySelector('[data-work-pinned] [aria-label^="Robot,"]')).not.toBeNull();
+    expect(pinned.nextElementSibling?.querySelector('[aria-label^="Robot,"]')).toBeNull();
+    await act(async () => heading.click());
+    expect(pinned.querySelector('[aria-label^="Robot,"]')).not.toBeNull();
+    await act(async () => heading.click());
     expect(mockState.chatPinnedOrder).toEqual(["ordinary-pin"]);
     // Pinning an empty bot does not create a Chat.
     await pin("Empty", "置顶");
     expect(onStartPrimary).not.toHaveBeenCalled();
+    await render(true);
+    expect(host.querySelector("nav")).toBeNull();
+    expect(host.querySelector('button[aria-label="置顶"]')).not.toBeNull();
     await act(async () => root.unmount()); root = createRoot(host);
     mockState.agents = mockState.agents.map(agent => agent.key === "bot" ? { ...agent, primaryChat: { chatId: "new-primary" } } : agent);
     await render();
-    expect(host.querySelector('.pinned-chat-section')?.textContent).toContain("(1)");
+    expect(host.querySelector('.pinned-chat-section')?.textContent).toContain("(3)");
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Robot,"]')!.click());
     expect(onSelectChat).toHaveBeenCalledWith("new-primary");
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Empty,"]')!.click());
@@ -158,8 +195,10 @@ it("keeps bot pins inside Work, isolated from ordinary pins and bound to identit
     await render(true);
     expect(host.innerHTML.indexOf('aria-label="置顶"')).toBeLessThan(host.innerHTML.indexOf('aria-label="Robot,'));
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="置顶"]')!.click());
-    const emptyPin = host.querySelector<HTMLButtonElement>('nav [data-work-pinned] button[aria-label^="Empty,"]')!;
-    expect(document.querySelector('.ant-popover [aria-label^="Empty,"]')).toBeNull();
+    const emptyPin = document.querySelector<HTMLButtonElement>('.ant-popover [data-work-pinned] button[aria-label^="Empty,"]')!;
+    expect(host.querySelector('nav [aria-label^="Empty,"]')).toBeNull();
+    expect(host.querySelector('nav [aria-label^="Robot,"]')).not.toBeNull();
+    expect(document.querySelector('.ant-popover')?.textContent).toContain("Ordinary pin");
     expect(emptyPin).not.toBeNull();
     await act(async () => emptyPin.click());
     expect(onStartPrimary).toHaveBeenLastCalledWith("agent:empty");
@@ -216,7 +255,14 @@ it("mixes rooms and BOTs by activity, keeps pins scoped to the Link user and nev
     const pin = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent === "置顶");
     await act(async () => pin!.click());
     expect(labels()).toEqual(["Team", "Bot", "Other"]);
+    expect(host.querySelector(".pinned-chat-section")?.textContent).toContain("(1)");
+    expect(host.querySelector('.pinned-chat-section [role="separator"]')).toBeNull();
+    expect(host.querySelector('nav [data-work-kind="group"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('.pinned-chat-section [aria-label^="Team,"]')!.click());
+    expect(personal).not.toHaveBeenCalled();
+    expect(select).toHaveBeenCalledTimes(2);
     await render("bob");
+    expect(host.querySelector(".pinned-chat-section")).toBeNull();
     expect(labels()).toEqual(["Bot", "Team", "Other"]);
     await render("");
     expect(labels()).toEqual(["Bot", "Other"]);

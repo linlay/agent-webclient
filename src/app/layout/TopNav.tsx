@@ -607,7 +607,7 @@ export const TopNav: React.FC<{ mainChat?: MainChat; surface?: "root" | "agent";
             <UiButton className="mobile-header-action" variant="ghost" size="sm" iconOnly aria-label={t("mobile.openNavigation")} onClick={onOpenNavigation}>
               <MaterialIcon name="dock_to_right" />
             </UiButton>
-          ) : group ? (
+          ) : group ? surface !== "agent" && (
             <UiButton variant="ghost" size="sm" iconOnly aria-label={t("groupChats.back")} title={t("groupChats.back")} onClick={() => group.close()}>
               <MaterialIcon name="chevron_left" />
             </UiButton>

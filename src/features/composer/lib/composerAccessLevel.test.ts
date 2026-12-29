@@ -15,12 +15,11 @@ beforeEach(() => sessionStorage.clear());
 
 it("isolates new Chat preferences by Agent, and existing Chats from each other and new Chat", () => {
   let state = createInitialState();
-  const set = (address: ComposerAccessTarget, value: "ask_for_approval" | "auto_approve" | "full_access", initializeOnly = false) => {
-    state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: address, value, initializeOnly });
+  const set = (address: ComposerAccessTarget, value: "ask_for_approval" | "auto_approve" | "full_access") => {
+    state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: address, value });
   };
   set(target(), "auto_approve");
   set(target("", "agent-b"), "full_access");
-  set(target("chat-1"), "auto_approve", true);
   set(target("chat-1"), "full_access");
   state = appReducer(state, { type: "SET_CHAT_ID", chatId: "chat-2" });
   expect(readComposerAccessLevel(state, target("chat-2"))).toBe("ask_for_approval");
@@ -30,14 +29,6 @@ it("isolates new Chat preferences by Agent, and existing Chats from each other a
   expect(readComposerAccessLevel(state, target())).toBe("auto_approve");
   expect(readComposerAccessLevel(state, target("", "agent-b"))).toBe("full_access");
   expect(readComposerAccessLevel(state, target("chat-1", "agent-a", "user-b"))).toBe("ask_for_approval");
-});
-
-it("initializes accepted Chat only once so repeated identity events cannot overwrite a newer choice", () => {
-  let state = restoreComposerAccessLevels();
-  state = updateComposerAccessLevel(state, target("chat-1"), "auto_approve", true);
-  state = updateComposerAccessLevel(state, target("chat-1"), "ask_for_approval");
-  state = updateComposerAccessLevel(state, target("chat-1"), "auto_approve", true);
-  expect(readComposerAccessLevel(state, target("chat-1"))).toBe("ask_for_approval");
 });
 
 it("restores both scopes on reload, without sharing identities", () => {
@@ -102,18 +93,18 @@ it("commits confirmed runtime access changes to the original Chat without leakin
   const chatA = target("chat-a", "agent-a", scope);
   const chatB = target("chat-b", "agent-a", scope);
   state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: newChat, value: "ask_for_approval" });
-  state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: chatA, value: "ask_for_approval", initializeOnly: true });
+  state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: chatA, value: "ask_for_approval" });
   state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: chatB, value: "ask_for_approval" });
   state = appReducer(state, {
     type: "SYNC_COMPOSER_ACCESS_LEVEL",
     scope,
     chatId: "chat-a",
     snapshot: { runId: "run-1", accessLevel: "auto_approve", version: 2 },
-    mode: "commit",
+    chatAccessUpdated: true,
   });
 
   expect(readComposerAccessLevel(state, chatA)).toBe("auto_approve");
-  expect(readComposerQueryAccessLevel(state, chatA)).toBe("auto_approve");
+  expect(readComposerQueryAccessLevel(state, chatA)).toBeUndefined();
   expect(readComposerAccessOverride(state, chatA)).toBe("auto_approve");
   expect(readComposerAccessLevel(state, chatB)).toBe("ask_for_approval");
   expect(readComposerAccessLevel(state, newChat)).toBe("ask_for_approval");
@@ -126,10 +117,9 @@ it("commits confirmed runtime access changes to the original Chat without leakin
     scope,
     chatId: "chat-a",
     snapshot: { runId: "run-1", accessLevel: "ask_for_approval", version: 1 },
-    mode: "history",
   });
   expect(readComposerAccessLevel(reloaded, chatA)).toBe("auto_approve");
-  expect(readComposerQueryAccessLevel(reloaded, chatA)).toBe("auto_approve");
+  expect(readComposerQueryAccessLevel(reloaded, chatA)).toBeUndefined();
 });
 
 it("ignores duplicate or stale versions so late events cannot downgrade or overwrite a later idle choice", () => {
@@ -137,23 +127,23 @@ it("ignores duplicate or stale versions so late events cannot downgrade or overw
   const scope = resolveComposerAccessScope(state.accessToken);
   const chatA = target("chat-a", "agent-a", scope);
   state = syncRunAccessLevel(state, {
-    scope, chatId: "chat-a", snapshot: { runId: "run-1", accessLevel: "full_access", version: 3 }, mode: "commit",
+    scope, chatId: "chat-a", snapshot: { runId: "run-1", accessLevel: "full_access", version: 3 }, chatAccessUpdated: true,
   });
   // Out-of-order older version
   state = syncRunAccessLevel(state, {
-    scope, chatId: "chat-a", snapshot: { runId: "run-1", accessLevel: "ask_for_approval", version: 2 }, mode: "commit",
+    scope, chatId: "chat-a", snapshot: { runId: "run-1", accessLevel: "ask_for_approval", version: 2 }, chatAccessUpdated: true,
   });
   expect(readComposerAccessLevel(state, chatA)).toBe("full_access");
 
   // User later switches while idle, then a duplicate v3 arrives
   state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: chatA, value: "ask_for_approval" });
   state = syncRunAccessLevel(state, {
-    scope, chatId: "chat-a", snapshot: { runId: "run-1", accessLevel: "full_access", version: 3 }, mode: "commit",
+    scope, chatId: "chat-a", snapshot: { runId: "run-1", accessLevel: "full_access", version: 3 }, chatAccessUpdated: true,
   });
   expect(readComposerAccessLevel(state, chatA)).toBe("ask_for_approval");
 });
 
-it("uses history last-run access level when no local preference exists, preserves explicit override, and never stores default", () => {
+it("keeps historical Run grants out of the next Chat request", () => {
   let state = createInitialState();
   const scope = resolveComposerAccessScope(state.accessToken);
   const chatHistory = target("chat-history", "agent-a", scope);
@@ -168,15 +158,14 @@ it("uses history last-run access level when no local preference exists, preserve
     scope,
     chatId: "chat-history",
     snapshot: { runId: "run-1", accessLevel: "auto_approve", version: 1 },
-    mode: "history",
   });
   expect(readComposerAccessOverride(state, chatHistory)).toBeUndefined();
-  expect(readComposerAccessLevel(state, chatHistory, "ask_for_approval")).toBe("auto_approve");
-  expect(readComposerQueryAccessLevel(state, chatHistory)).toBe("auto_approve");
+  expect(readComposerAccessLevel(state, chatHistory, "ask_for_approval")).toBe("ask_for_approval");
+  expect(readComposerQueryAccessLevel(state, chatHistory)).toBeUndefined();
 
-  // Empty chat and New Chat still send "default" and display Agent default.
+  // Only new drafts send the default selector.
   expect(readComposerAccessLevel(state, chatEmpty, "full_access")).toBe("full_access");
-  expect(readComposerQueryAccessLevel(state, chatEmpty)).toBe("default");
+  expect(readComposerQueryAccessLevel(state, chatEmpty)).toBeUndefined();
   expect(readComposerAccessLevel(state, chatNew, "full_access")).toBe("full_access");
   expect(readComposerQueryAccessLevel(state, chatNew)).toBe("default");
 
@@ -184,5 +173,5 @@ it("uses history last-run access level when no local preference exists, preserve
   state = appReducer(state, { type: "SET_COMPOSER_ACCESS_LEVEL", target: chatHistory, value: "full_access" });
   state = appReducer(state, { type: "CHAT_DELETED", chatId: "chat-history" });
   expect(readComposerAccessOverride(state, chatHistory)).toBeUndefined();
-  expect(readComposerQueryAccessLevel(state, chatHistory)).toBe("default");
+  expect(readComposerQueryAccessLevel(state, chatHistory)).toBeUndefined();
 });

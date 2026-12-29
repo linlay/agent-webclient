@@ -798,7 +798,11 @@
 .catalogIcon:has(img) { padding: 3px; }
 
 .importField { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.importIdentity { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.importIdentity { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.importIdRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.importIdRow > :first-child { flex: 1; min-width: 0; }
+.importIdFixBtn { flex: 0 0 auto; white-space: nowrap; cursor: pointer; }
+.importFieldError { color: var(--accent-danger); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .importIconControls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 @media (max-width: 480px) { .importIdentity { grid-template-columns: 1fr; } }
 

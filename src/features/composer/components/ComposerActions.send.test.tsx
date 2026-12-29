@@ -1,6 +1,8 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { SkinVisualContext } from "@/shared/ui/SkinVisual";
+import { ComposerSendIcon } from "./ComposerSendIcon";
 import { ComposerActions } from "./ComposerActions";
 
 const mockHandleSend = jest.fn();
@@ -84,5 +86,32 @@ test("streaming without a usable steer keeps the interrupt button", () => {
     expect(view.container.querySelector("#interrupt-btn")).not.toBeNull();
   } finally {
     view.cleanup();
+  }
+});
+
+test("switches send artwork without requesting a PNG for built-in SVG presets", async () => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  const target = document.createElement("div");
+  const root = createRoot(target);
+  const getAsset = jest.fn(async () => "data:image/png;base64,fixture");
+  const render = async (sendIcon?: "plane" | "kite" | "rocket") => {
+    await act(async () => {
+      root.render(<SkinVisualContext.Provider value={{ identity: sendIcon ?? "png", sendIcon, getAsset }}>
+        <ComposerSendIcon />
+      </SkinVisualContext.Provider>);
+    });
+  };
+  try {
+    for (const icon of ["plane", "kite", "rocket"] as const) {
+      await render(icon);
+      expect(target.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
+      expect(target.querySelector("img")).toBeNull();
+    }
+    expect(getAsset).not.toHaveBeenCalled();
+    await render();
+    expect(getAsset).toHaveBeenCalledWith("chat.send");
+    expect(target.querySelector("img")?.src).toBe("data:image/png;base64,fixture");
+  } finally {
+    act(() => root.unmount());
   }
 });

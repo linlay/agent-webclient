@@ -2,7 +2,7 @@ import { getClientStorage } from "@/shared/utils/clientStorage";
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { QueryModelOverride } from "@/shared/data";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
-import { normalizeRunModel, resolveChatModel, resolveChatModelRunId } from "@/features/runs/lib/modelSelection";
+import { isRemoteModelMode, normalizeRunModel, resolveChatModel, resolveChatModelRunId } from "@/features/runs/lib/modelSelection";
 import { composerAccessKey, type ComposerAccessTarget } from "./composerAccessLevel";
 
 interface ModelOverride {
@@ -13,12 +13,13 @@ interface ModelOverride {
 export interface ComposerModelState {
   /** History and accepted request projections are memory-only. */
   modelByChatId: Record<string, QueryModelOverride>;
+  /** Only PROXY and CHANNEL use replay or browser overrides. */
   modelRunIdByChatId: Record<string, string>;
   modelOverridesByChatId: Record<string, ModelOverride>;
   /** Native New Chat choice shown and sent while its save to the Agent default is in flight. Memory-only. */
   pendingAgentModel: { scope: string; agentKey: string; model: QueryModelOverride } | null;
 }
-const STORAGE_KEY = "agent-webclient.composer-model.v1";
+const STORAGE_KEY = "agent-webclient.remote-composer-model.v1";
 const MAX_OVERRIDES = 100;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -34,13 +35,14 @@ function pruneOverrides(values: Record<string, ModelOverride>, now = Date.now())
 export function readComposerModel(state: ComposerModelState & { currentAgent?: Agent | null }, target: ComposerAccessTarget): QueryModelOverride {
   if (target.chatId) {
     const key = composerAccessKey(target);
-    const override = state.modelOverridesByChatId[key];
+    const override = isRemoteModelMode(state.currentAgent?.mode) && state.currentAgent?.key === target.agentKey
+      ? state.modelOverridesByChatId[key] : undefined;
     if (override && Date.now() - override.updatedAt < MAX_AGE_MS) return override.model;
     return state.modelByChatId[key] || {};
   }
   const agent = state.currentAgent;
   if (!target.agentKey || agent?.key !== target.agentKey) return {};
-  if (["PROXY", "CHANNEL"].includes(String(agent.mode || "").toUpperCase())) {
+  if (isRemoteModelMode(agent.mode)) {
     const draft = state.modelOverridesByChatId[JSON.stringify([target.scope, "new-chat", target.agentKey])];
     if (draft && Date.now() - draft.updatedAt < MAX_AGE_MS) return draft.model;
   }
@@ -59,22 +61,23 @@ export function setPendingAgentModel<S extends ComposerModelState>(state: S, tar
 }
 
 export function updateComposerModel<S extends ComposerModelState & { currentAgent?: Agent | null }>(state: S, target: ComposerAccessTarget,
-  value: QueryModelOverride, initializeOnly = false): S {
-  if (!target.chatId && (!target.agentKey || state.currentAgent?.key !== target.agentKey ||
-    !["PROXY", "CHANNEL"].includes(String(state.currentAgent?.mode || "").toUpperCase()))) return state;
+  value: QueryModelOverride | undefined, initializeOnly = false): S {
+  const remote = Boolean(target.agentKey && state.currentAgent?.key === target.agentKey && isRemoteModelMode(state.currentAgent.mode));
+  if (!target.chatId && !remote) return state;
   const key = target.chatId ? composerAccessKey(target) : JSON.stringify([target.scope, "new-chat", target.agentKey]);
-  const overrides = pruneOverrides(state.modelOverridesByChatId);
+  const model = normalizeRunModel(value);
   if (initializeOnly) {
-    return { ...state, modelOverridesByChatId: overrides, modelByChatId: {
-      ...state.modelByChatId, [key]: state.modelByChatId[key] || normalizeRunModel(value),
-    } };
+    if (!model.key || state.modelByChatId[key]?.key) return state;
+    return { ...state, modelByChatId: { ...state.modelByChatId, [key]: model } };
   }
-  return { ...state, modelOverridesByChatId: pruneOverrides({ ...overrides, [key]: {
-    model: normalizeRunModel(value), updatedAt: Date.now(), runId: state.modelRunIdByChatId[key] || "",
-  } }) };
+  if (!remote) return syncChatModel(state, target, value);
+  const overrides = { ...state.modelOverridesByChatId };
+  if (model.key) overrides[key] = { model, updatedAt: Date.now(), runId: state.modelRunIdByChatId[key] || "" };
+  else delete overrides[key];
+  return { ...state, modelOverridesByChatId: pruneOverrides(overrides) };
 }
 
-export function initializeChatModel<S extends ComposerModelState>(state: S, scope: string, chatId: string, events: AgentEvent[]): S {
+export function initializeRemoteChatModel<S extends ComposerModelState>(state: S, scope: string, chatId: string, events: AgentEvent[]): S {
   if (!chatId) return state;
   const key = composerAccessKey({ scope, chatId, agentKey: "" });
   const runId = resolveChatModelRunId(events, chatId);
@@ -91,10 +94,18 @@ export function initializeChatModel<S extends ComposerModelState>(state: S, scop
     modelRunIdByChatId: runId ? { ...state.modelRunIdByChatId, [key]: runId } : state.modelRunIdByChatId };
 }
 
-/** Detail usage snapshots supplement the replay without creating a manual preference. */
-export function syncChatModel<S extends ComposerModelState>(state: S, target: ComposerAccessTarget, value: QueryModelOverride): S {
+/** Applies the authoritative Chat model returned by Platform's /api/chat. */
+export function syncChatModel<S extends ComposerModelState>(
+  state: S,
+  target: ComposerAccessTarget,
+  value: QueryModelOverride | undefined,
+): S {
   const key = composerAccessKey(target);
-  return { ...state, modelByChatId: { ...state.modelByChatId, [key]: normalizeRunModel(value) } };
+  const normalized = value ? normalizeRunModel(value) : {};
+  const nextModels = { ...state.modelByChatId };
+  if (normalized.key) nextModels[key] = normalized;
+  else delete nextModels[key];
+  return { ...state, modelByChatId: nextModels };
 }
 
 export function removeChatModel<S extends ComposerModelState>(state: S, scope: string, chatId: string): S {
@@ -106,7 +117,7 @@ export function removeChatModel<S extends ComposerModelState>(state: S, scope: s
   return { ...state, modelByChatId: models, modelRunIdByChatId: runs, modelOverridesByChatId: overrides };
 }
 
-export function restoreComposerModels(): ComposerModelState {
+export function createInitialComposerModelState(): ComposerModelState {
   const empty = { modelByChatId: {}, modelRunIdByChatId: {}, modelOverridesByChatId: {}, pendingAgentModel: null };
   try {
     const value = JSON.parse(getClientStorage("session").getItem(STORAGE_KEY) || "{}");
@@ -120,8 +131,11 @@ export function restoreComposerModels(): ComposerModelState {
     return { ...empty, modelOverridesByChatId: pruneOverrides(overrides as Record<string, ModelOverride>) };
   } catch { return empty; }
 }
-export function persistComposerModels(state: ComposerModelState): void {
-  try { getClientStorage("session").setItem(STORAGE_KEY, JSON.stringify({
-    modelOverridesByChatId: pruneOverrides(state.modelOverridesByChatId),
-  })); } catch { /* Keep in-memory choices if storage is unavailable. */ }
+export function persistRemoteComposerModels(state: ComposerModelState): void {
+  try {
+    const storage = getClientStorage("session");
+    const overrides = pruneOverrides(state.modelOverridesByChatId);
+    if (Object.keys(overrides).length) storage.setItem(STORAGE_KEY, JSON.stringify({ modelOverridesByChatId: overrides }));
+    else storage.removeItem(STORAGE_KEY);
+  } catch { /* Keep in-memory choices if storage is unavailable. */ }
 }

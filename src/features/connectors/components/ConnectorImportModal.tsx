@@ -48,8 +48,20 @@ export function ConnectorImportModal({ runtime }: { runtime: ReturnType<typeof u
         </div>
         <div className={styles.importField}>
         <label htmlFor="connector-mcp-id">{t("connectors.import.mcp.id")}</label>
+        <div className={styles.importIdRow}>
         <Input id="connector-mcp-id" required maxLength={64} autoComplete="off" spellCheck={false} placeholder={t("connectors.import.mcp.idPlaceholder")}
+          status={runtime.mcpIdError ? "error" : undefined}
+          aria-invalid={runtime.mcpIdError ? true : undefined}
+          aria-describedby={runtime.mcpIdError ? "connector-mcp-id-error" : undefined}
           value={runtime.mcpId} disabled={runtime.submitting} onChange={event => runtime.setMCPId(event.target.value)} />
+        {runtime.mcpIdError && runtime.mcpIdSuggestion && <button type="button" className={`ui-btn ui-btn-sm ${styles.importIdFixBtn}`}
+          title={t("connectors.import.mcp.fixIdTitle", { id: runtime.mcpIdSuggestion })}
+          aria-label={t("connectors.import.mcp.fixIdTitle", { id: runtime.mcpIdSuggestion })}
+          disabled={runtime.submitting} onClick={runtime.applyMCPIdSuggestion}>
+          {t("connectors.import.mcp.fixId")}
+        </button>}
+        </div>
+        {runtime.mcpIdError && <div id="connector-mcp-id-error" role="alert" className={styles.importFieldError}>{runtime.mcpIdError}</div>}
         </div>
         </div>
         <div className={styles.importField}>

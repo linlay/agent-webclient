@@ -113,6 +113,7 @@ export function buildQueryPayload(options: QueryStreamParams): Record<string, un
   if (options.planningMode === true) {
     body.planningMode = true;
   }
+  if (options.memoryOff) body.memoryOff = true;
   if (typeof options.editingMode === "boolean") {
     body.editingMode = options.editingMode;
   }
@@ -602,6 +603,22 @@ export const dataEndpoints = createEndpointRegistry({
     method: "POST",
     transport: "ws",
   }),
+  chatModelUpdate: defineEndpoint<
+    import("./dto/chats").UpdateChatModelRequest,
+    Record<string, unknown>
+  >({
+    key: "chat.model.update",
+    path: "/api/chat/model",
+    method: "POST",
+    transport: "ws",
+    payload: ({ chatId, model }) => ({
+      chatId,
+      model: {
+        key: model.key,
+        reasoningEffort: model.reasoningEffort,
+      },
+    }),
+  }),
   agentOpenDirectory: defineEndpoint({
     key: "agent.openDirectory",
     path: "/api/agent/open-directory",
@@ -997,6 +1014,15 @@ export const dataEndpoints = createEndpointRegistry({
     wsBackends: PLATFORM_AND_GATEWAY_WS_BACKENDS,
     payload: buildRunControlPayload,
   }),
+  memoryAgents: defineEndpoint({ key: "memory.agents", path: "/api/memory/agents", method: "GET", transport: "http" }),
+  memoryRemoveAgent: defineEndpoint({ key: "memory.agents.delete", path: "/api/memory/agents/delete", method: "POST", transport: "http" }),
+  memoryFollowups: defineEndpoint({ key: "memory.followups", path: "/api/memory/followups", method: "GET", transport: "http" }),
+  changeMemoryFollowup: defineEndpoint({ key: "memory.followups.change", path: "/api/memory/followups", method: "POST", transport: "http" }),
+  memoryConclusions: defineEndpoint({ key: "memory.conclusions", path: "/api/memory/conclusions", method: "GET", transport: "http" }),
+  memoryRevise: defineEndpoint({ key: "memory.revise", path: "/api/memory/revise", method: "POST", transport: "http" }),
+  memoryEntries: defineEndpoint({ key: "memory.global.entries", path: "/api/memory/global/entries", method: "GET", transport: "http" }),
+  memoryReviews: defineEndpoint({ key: "memory.reviews", path: "/api/memory/reviews", method: "GET", transport: "http" }),
+  memoryResolve: defineEndpoint({ key: "memory.reviews.resolve", path: "/api/memory/reviews/resolve", method: "POST", transport: "http" }),
   memoryUpdate: defineEndpoint({ key: "memory.update", path: "/api/memory/update", method: "POST", transport: "http" }),
   memoryStatus: defineEndpoint({ key: "memory.status", path: "/api/memory/status", method: "GET", transport: "http" }),
   memoryCancel: defineEndpoint({ key: "memory.cancel", path: "/api/memory/cancel", method: "POST", transport: "http" }),

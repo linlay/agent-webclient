@@ -3,9 +3,9 @@
 Chat 置顶由 Platform `/api/chats/order` 与 `chat-pinned.json` 管理，WebClient 的 `chatPinnedOrder` 仅为内存投影。`features/chats` 维护协议响应解释、mutation 和状态 reducer，`features/workers` 装配统一 Pinned 列表。导航用 `chatsPinned:false` 请求每个 Worker 的 5 条预览，Pinned 全量独立加载；History 保留全部会话。
 
 
-BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots），BOT 的聊天不进入普通对话、项目和置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
+BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots）。BOT 本身可作为工作项置顶，其聊天不进入普通对话、项目或 Chat 置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
 
-「工作」将 BOT 和群聊同级展示。未置顶项默认按最近活动排列，置顶项始终排在本区前面。两部分可分别拖动排序，支持恢复最近活动顺序。浏览器按后端身份保存偏好，BOT 使用 Agent key，群使用群账号和群 ID。无主聊天的 BOT 也可置顶。普通对话置顶继续使用 Platform 的 `/api/chats/order`。
+侧栏顶部「置顶」先显示 BOT 和群聊，再显示普通与项目对话。两组分别拖动排序，不跨组，原列表不重复显示置顶项。浏览器按后端身份保存工作项的置顶和排序偏好，BOT 使用 Agent key，群使用群账号和群 ID。无主聊天的 BOT 也可置顶。未置顶工作项默认按最近活动排列，支持恢复最近活动顺序。普通与项目对话的置顶和排序继续使用 Platform 的 `/api/chats/order`。
 
 BOT 聊天沿用普通对话布局，不增加主聊天／分身标识、返回主聊天按钮或分身历史入口。BOT 所有聊天隐藏规划和终端入口，主聊天另隐藏模型及编辑开关；其余 mode 仍使用后端 interactionConfig。空闲的 BOT 主聊天可确认「重置上下文」。后续模型从重置位置开始读取历史，Chat ID、主指针和可见记录保持不变。运行中或等待确认时禁用重置。
 
@@ -265,7 +265,7 @@ TEAM 与普通 Agent 共用 agentKey 身份、目录、管理和运行控制。�
 Mailbox 位于 `features/mailbox`，`/mailbox` 直达页面按收件 Agent、类型与状态过滤收件箱，使用 `/api/mails` 与 `/api/mails/action`；侧栏 Settings 菜单与 Quick Actions 均不再提供入口。仅 suspended 的 letter/reply 提供人工重投或丢弃，确认界面显示消费证据与冻结权限。`mail.updated` 刷新收件箱。实时、attach 与历史 request.query/request.steer 只按 Platform 写入的 `origin.type` 区分来源，不依赖 Chat 是否 Primary：无 origin 或 user 为用户输入，完整显示（长文折叠）；所有 Agent 的 letter（含同一 Agent 的不同 Chat、跨 Agent 和 BOT 主聊天向分身派活）均显示“收到{发信人名称}的来信”，正文与附件默认折叠，点击展开；同一 Agent 的 reply/notify 是分身内部回信，时间线不显示提示行、不保留正文与附件，不生成空白消息或问题锚点；其他 Agent 的 reply/notify 显示可展开的回信或即时消息。发信方可点击跳转（BOT 到主聊天，其余到发信 Chat）。ask 保留交互请示。自动化触发的 query 或 steer 按任务名显示折叠来信。Agent 投递不覆盖导航摘要、不进入问题锚点与文本搜索，Run Query 导出不含其正文；收件箱保留全部邮件；普通 wait 支持 reason=mail。
 
 
-Agent 默认权限由 `accessConfig.default` 持久化，使用目录返回 `defaultAccessLevel`。New Chat 及无历史/本地权限的 Chat 未显式选择时发送 default（后台默认选择器），界面只显示三个具体权限，不显示跟随默认；明确请求审批发送 ask_for_approval；运行中经服务端确认的切档（`/api/access-level` 回执/对账或 `run.access_level.changed`）同时更新 `runtimeAccessLevelByRun`、`lastRunAccessLevelByChatId` 与该原 Chat 的 `accessLevelByChatId`，Run 结束后不弹回旧档位；历史已完成 Chat 在无本地偏好时沿用最近根 Run 的有效权限，有本地偏好时保留本地偏好。v3 偏好读取 v2 时将旧显式 default 映射为 ask_for_approval，不恢复旧 v1，切档不保存 Agent 配置。编辑器清除默认与重置 interactionConfig 独立。
+Agent 默认权限由 `accessConfig.default` 持久化，使用目录返回 `defaultAccessLevel`。已有 Chat 的权限偏好由 Platform 进程内保存。空闲和运行中切档均等候 Platform 确认，详情 `chatAccessLevel` 缺失时清除本地旧缓存，普通消息省略 accessLevel。活动 Run 按版本展示实时权限，历史权限不用于下轮授权。New Chat 草稿按 Agent 隔离，初次发送携带具体选择或 default。切档不保存 Agent 配置。详见[运行参数模型与访问级别](docs/23-对话输入-运行参数模型与访问级别.md)。
 
 
 主要对话（primaryChat）导航仅作用于显式 `mode=BOT`（见 `features/chats/lib/primaryChatIntent.ts`），不显示“主要对话”标题；其余模式保持普通导航、置顶、预览和新建会话，文字／语音创建均不发送 `primary:true`。

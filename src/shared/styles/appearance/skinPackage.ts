@@ -1,5 +1,5 @@
 import type { DesktopSkinToken, ResolvedThemeMode } from "./skinDefinition";
-import { parseAgentWebclientAppearanceTokens, parseSkinVisuals, type SkinVisuals } from "@/shared/contracts/generated/agentWebclientBridge";
+import { parseAgentWebclientAppearanceTokens, parseSkinVisuals, isComposerDecoration, type SkinVisuals } from "@/shared/contracts/generated/agentWebclientBridge";
 
 export const SKIN_PACKAGE_LIMITS = Object.freeze({
   archiveBytes: 32 * 1024 * 1024, expandedBytes: 48 * 1024 * 1024,
@@ -59,9 +59,9 @@ export function parseSkinPackageManifest(value: unknown): SkinPackageManifest {
   function variant(mode: ResolvedThemeMode): SkinPackageManifest["variants"][ResolvedThemeMode] {
     const variant = object(variants[mode]);
     keys(variant, ["tokens", "background", "visuals"]);
-    const visuals = variant.visuals === undefined ? undefined : parseSkinVisuals(variant.visuals, raw => {
+    const visuals = variant.visuals === undefined ? undefined : parseSkinVisuals(variant.visuals, (raw, slot) => {
       const path = validateSkinResourcePath(raw);
-      return /\.png$/i.test(path) ? path : null;
+      return (isComposerDecoration(slot) ? /\.svg$/i : /\.png$/i).test(path) ? path : null;
     });
     if (visuals === null) invalid();
     const tokens = parseAgentWebclientAppearanceTokens(variant.tokens ?? {});

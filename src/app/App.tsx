@@ -16,7 +16,7 @@ import {
 import { AppShell } from "@/app/layout/AppShell";
 import { MobileShell } from "@/app/layout/MobileShell";
 import { CopilotShell } from "@/app/layout/CopilotShell";
-import { AgentChatShell } from "@/app/layout/AgentChatShell";
+import { AgentChatShell, GroupChatShell } from "@/app/layout/AgentChatShell";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import { readProductBrand } from "@/shared/config/runtimeConfig";
 import {
@@ -444,6 +444,14 @@ const router = createBrowserRouter(
               </InteractiveRoute>
             </DocumentTitleRoute>
           ),
+        },
+        {
+          path: "/group-chat",
+          element: isDesktopAppMode() ? (
+            <DocumentTitleRoute titleKey="groupChats.title">
+              <InteractiveRoute btwEnabled={false}><GroupChatShell /></InteractiveRoute>
+            </DocumentTitleRoute>
+          ) : <Navigate to="/" replace />,
         },
         ...standaloneRoutes,
         {

@@ -12,7 +12,13 @@ jest.mock('@/shared/data', () => ({
   extractUploadChatId: (data: any) => data.chatId,
   extractUploadReferences: (data: any) => [data.upload],
 }));
-jest.mock('@/shared/data/desktop/desktopScreenshot', () => ({ canUseDesktopScreenshotBridge: () => false }));
+const mockCapture = jest.fn();
+const mockConvert = jest.fn(() => new File(['png'], 'capture.png', {type: 'image/png'}));
+jest.mock('@/shared/data/desktop/desktopScreenshot', () => ({
+  canUseDesktopScreenshotBridge: () => true,
+  captureDesktopScreenshot: () => mockCapture(),
+  desktopScreenshotToFile: () => mockConvert(),
+}));
 const upload = uploadFile as jest.Mock;
 const references = [{ id: 'upload-restored', type: 'file', name: 'restored.png', url: 'restored.png', mimeType: 'image/png' }];
 
@@ -156,5 +162,56 @@ it('restores the New Chat upload identity with references after history uploads,
     act(() => actions.clearComposerAttachments());
     expect(state.composerUploadChatId).toBe('');
     expect(actions.sendReferences).toEqual([]);
+  } finally { act(() => root.unmount()); }
+});
+
+it('shares first upload across batches and staged files, ignores switched owners and releases failed attempts', async () => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  const state = { ...createInitialState(), pendingNewChatAgentKey: '~a~one', accessToken: 'owner' };
+  const dispatch = jest.fn((action: any) => {
+    if (action.type === 'SET_COMPOSER_UPLOAD_CHAT_ID') state.composerUploadChatId = action.chatId;
+  });
+  let actions!: ReturnType<typeof useComposerAttachments>;
+  const Harness = () => { actions = useComposerAttachments({dispatch,state,mainChatRunning:false,isFrontendActive:false,isVoiceMode:false}); return null; };
+  const root = createRoot(document.createElement('div'));
+  const render = () => act(() => root.render(React.createElement(Harness)));
+  const select = (name: string) => actions.handleFileSelection({target:{files:[new File(['x'],name)],value:''}} as any);
+  const result = (name: string) => ({data:{chatId:'~a~chat',upload:{id:name,name,url:'@chat/'+name,type:'file'}}});
+  let resolve!: (value:any) => void;
+  upload.mockReset().mockImplementationOnce(() => new Promise(r => {resolve=r;}))
+    .mockImplementation(async ({filename}:any) => result(filename));
+  try {
+    render();
+    act(() => { select('one'); select('two'); actions.stageFiles([new File(['x'],'three')]); });
+    let staged!: Promise<boolean>;
+    act(() => { staged = actions.uploadStagedAttachments(); });
+    expect(upload).toHaveBeenCalledTimes(1);
+    state.pendingNewChatAgentKey = '~a~other'; render();
+    await act(async () => { resolve(result('one')); await staged; });
+    expect(upload.mock.calls.map(([p]) => p.chatId)).toEqual([undefined,'~a~chat','~a~chat']);
+    expect(actions.sendReferences).toHaveLength(3);
+    expect(state.composerUploadChatId).toBe('~a~chat');
+    upload.mockImplementationOnce(() => new Promise(r => {resolve=r;}));
+    act(() => select('late'));
+    let finishCapture!: (value: object) => void;
+    mockCapture.mockReturnValueOnce(new Promise(r => { finishCapture = r; }));
+    let captured!: Promise<boolean>;
+    act(() => { captured = actions.captureDesktopScreenshot(); });
+    expect(actions.isCapturingDesktopScreenshot).toBe(true);
+    state.pendingNewChatAgentKey = '~b~agent'; render();
+    await act(async () => resolve(result('late')));
+    await act(async () => { finishCapture({}); expect(await captured).toBe(false); });
+    expect(mockConvert).not.toHaveBeenCalled();
+    expect(actions.isCapturingDesktopScreenshot).toBe(false);
+    expect(actions.attachments).toHaveLength(0);
+    expect(state.composerUploadChatId).toBe('');
+    state.pendingNewChatAgentKey = '~a~one'; render();
+    upload.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => select('retry'));
+    expect(actions.hasFailedAttachments).toBe(true);
+    await act(async () => select('retry'));
+    expect(actions.sendReferences).toHaveLength(1);
+    state.accessToken = 'different'; render();
+    expect(actions.sendReferences).toHaveLength(0);
   } finally { act(() => root.unmount()); }
 });

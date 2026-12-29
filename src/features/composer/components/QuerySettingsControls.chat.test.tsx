@@ -14,7 +14,7 @@ import type { QueryModelOverride } from "@/shared/data";
 import { readComposerModel } from "../lib/composerModelSelection";
 import { resolveComposerAccessScope } from "../lib/composerAccessLevel";
 import { interactionDefaults } from "@/shared/contracts/interaction";
-import { updateAgentModelConfig } from "@/shared/data";
+import { updateAgentModelConfig, updateChatModel } from "@/shared/data";
 
 const mockSuccess = jest.fn();
 const mockError = jest.fn();
@@ -32,6 +32,7 @@ jest.mock("@/shared/data", () => ({
     { key: "old-model", name: "Old Model" }, { key: "new-model", name: "New Model" },
   ], reasoningEfforts: [{ key: "LOW", label: "Low" }, { key: "HIGH", label: "High" }] } })),
   updateAgentModelConfig: jest.fn(),
+  updateChatModel: jest.fn(),
 }));
 function findMenuItem(items: any[] | undefined, key: string): any {
   for (const item of items || []) {
@@ -115,6 +116,7 @@ beforeEach(() => {
   mockSuccess.mockClear(); mockError.mockClear();
   sessionStorage.clear();
   (updateAgentModelConfig as jest.Mock).mockReset().mockImplementation(async input => ({ data: { agentKey: "agent", ...input } }));
+  (updateChatModel as jest.Mock).mockReset().mockImplementation(async input => ({ code: 0, data: { chatId: input.chatId, model: input.model } }));
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.useRealTimers(); });
@@ -123,10 +125,13 @@ async function advance(ms: number) { await act(async () => { jest.advanceTimersB
 const modelButton = () => container.querySelector<HTMLButtonElement>(".query-model-btn")!;
 const modelDropdown = () => modelButton().closest<HTMLElement>("[data-dropdown-open]")!;
 const modelLabelSlot = () => modelButton().querySelector<HTMLElement>(".query-model-label")!;
-async function loadOld() {
-  await act(async () => mockContext.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
-    ...createInitialState(), chatId: "old-chat", events: [{ type: "request.query", chatId: "old-chat", runId: "old-run", model: { key: "old-model", reasoningEffort: "LOW" } }],
-  } }));
+async function loadOld(model: { key: string; reasoningEffort: "LOW" | "HIGH" } = { key: "old-model", reasoningEffort: "LOW" }) {
+  await act(async () => {
+    mockContext.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
+      ...createInitialState(), chatId: "old-chat", events: [],
+    } });
+    mockContext.dispatch({ type: "SYNC_COMPOSER_MODEL", chatId: "old-chat", value: model });
+  });
 }
 function deferredSave() {
   let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
@@ -134,6 +139,16 @@ function deferredSave() {
   (updateAgentModelConfig as jest.Mock).mockImplementationOnce(() => promise);
   return {
     resolve: (data: object) => act(async () => resolve({ data: { agentKey: "agent", ...data } })),
+    reject: (message: string) => act(async () => reject(new Error(message))),
+  };
+}
+function deferredChatSave() {
+  let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  (updateChatModel as jest.Mock).mockImplementationOnce(() => promise);
+  return {
+    resolve: (model: { key: string; reasoningEffort: "LOW" | "HIGH" }) =>
+      act(async () => resolve({ code: 0, data: { chatId: "old-chat", model } })),
     reject: (message: string) => act(async () => reject(new Error(message))),
   };
 }
@@ -165,14 +180,38 @@ it("keeps old Chat model/effort after New Chat changes, and edits old Chat witho
   await loadOld();
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).toContain("composer.query.reasoning.LOW");
+  await click("open-model-menu");
   await click("reasoning");
   expect(updateAgentModelConfig).toHaveBeenCalledTimes(2);
+  expect(updateChatModel).toHaveBeenCalledWith({
+    chatId: "old-chat",
+    model: { key: "old-model", reasoningEffort: "HIGH" },
+  });
   expect(container.textContent).toContain("composer.query.reasoning.HIGH");
+  expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
   await act(async () => mockContext.dispatch({ type: "SET_CHAT_ID", chatId: "" }));
   expect(container.textContent).toContain("New Model");
-  await loadOld();
+  await loadOld({ key: "old-model", reasoningEffort: "HIGH" });
   expect(container.textContent).toContain("Old Model");
   expect(container.textContent).toContain("composer.query.reasoning.HIGH");
+});
+
+it("retains the original Chat model and shows an error when /api/chat/model fails", async () => {
+  const save = deferredChatSave();
+  await act(async () => root.render(<Harness />));
+  await loadOld({ key: "old-model", reasoningEffort: "LOW" });
+  await click("open-model-menu");
+  await click("model");
+  expect(updateChatModel).toHaveBeenCalledWith({
+    chatId: "old-chat",
+    model: { key: "new-model", reasoningEffort: "LOW" },
+  });
+  expect(modelButton().textContent).toContain("Old Model");
+  await save.reject("active run found for chat");
+  expect(mockError).toHaveBeenCalledWith("active run found for chat");
+  expect(modelButton().textContent).toContain("Old Model");
+  expect(container.textContent).toContain("composer.query.reasoning.LOW");
+  expect(updateAgentModelConfig).not.toHaveBeenCalled();
 });
 
 it("a late New Chat save cannot overwrite the old Chat selected while it was pending", async () => {
@@ -244,7 +283,7 @@ describe("New Chat in-menu loading and saved-to-model vertical roll", () => {
     await click("reasoning");
     expect(updateAgentModelConfig).toHaveBeenCalledTimes(1);
 
-    // Server confirms save: menu closes, no saved tooltip pops up, label shows green check + saved text
+    // Server confirms save: menu closes, no saved tooltip pops up, label shows saved text
     await save.resolve({ modelKey: "new-model", reasoningEffort: "LOW" });
     expect(modelDropdown().dataset.dropdownOpen).toBe("false");
     expect(clickedModel.getAttribute("aria-busy")).toBeNull();
@@ -253,7 +292,7 @@ describe("New Chat in-menu loading and saved-to-model vertical roll", () => {
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     expect(modelLabelSlot().dataset.modelRollPhase).toBe("saved");
     expect(modelLabelSlot().textContent).toContain("composer.query.model.savedAsDefault");
-    expect(modelLabelSlot().querySelector('[data-material-icon="check"]')).not.toBeNull();
+    expect(modelLabelSlot().querySelector('[data-material-icon="check"]')).toBeNull();
     expect(mockSuccess).not.toHaveBeenCalled();
 
     // After hold, rolls vertically from saved label into the new model name

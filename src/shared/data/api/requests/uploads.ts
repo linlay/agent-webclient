@@ -1,3 +1,6 @@
+import { linkRequest, linkIdentities, parseRemoteIdentity } from "../linkIdentity";
+import { chatAliasToResourceKey } from "../resources/urls";
+import { t } from "@/shared/i18n";
 import {
   isObjectRecord,
   createRequestId,
@@ -67,7 +70,10 @@ export async function uploadFile(
   const requestId = String(
     params.requestId || createRequestId("upload"),
   ).trim();
-  const chatId = String(params.chatId || "").trim();
+  const { targetDeviceId } = linkRequest({ chatId: params.chatId, agentKey: params.agentKey });
+  const owner = params.chatId?.trim() || "";
+  const chatId = parseRemoteIdentity(owner)?.id ?? owner;
+  if (chatId.startsWith("~")) throw new Error(t("attachments.error.noFileRef"));
   const formData = new FormData();
   formData.append("requestId", requestId);
   if (chatId) {
@@ -78,10 +84,33 @@ export async function uploadFile(
   }
   formData.append("file", params.file, filename);
 
-  return requestJson(dataEndpoints.upload.path, {
+  const query = targetDeviceId ? `?targetDeviceId=${targetDeviceId}` : "";
+  const response = await requestJson(dataEndpoints.upload.path + query, {
     method: "POST",
     body: formData,
     signal: params.signal,
     jsonContentType: false,
   });
+  const data = response.data;
+  const saved = extractUploadChatId(data);
+  const refs = extractUploadReferences(data);
+  const validReference = (ref: unknown) => {
+    if (!isObjectRecord(ref) || typeof ref.id !== "string" || !ref.id.trim() ||
+        ref.name !== filename || typeof ref.url !== "string") return false;
+    if (ref.url.startsWith("@chat/")) {
+      const dir = ref.url.slice(0, ref.url.lastIndexOf("/") + 1);
+      return !!chatAliasToResourceKey(ref.url) && ref.url === dir + filename &&
+        (dir === "@chat/" || /^@chat\/references\/(?:[a-f0-9]{12}|u-[a-f0-9]{32})\/$/.test(dir));
+    }
+    if (targetDeviceId || !ref.url.startsWith("/api/resource?file=")) return false;
+    const key = new URLSearchParams(ref.url.split("?")[1]).get("file");
+    return key === saved + "/" + encodeURIComponent(filename);
+  };
+  if (!isObjectRecord(data) || (data.targetDeviceId ?? "") !== (targetDeviceId ?? "") ||
+      !saved || saved.startsWith("~") || (chatId && saved !== chatId) ||
+      (data.requestId != null && data.requestId !== requestId) ||
+      !refs.length || !refs.every(validReference)) {
+    throw new Error(t("attachments.error.noFileRef"));
+  }
+  return targetDeviceId ? { ...response, data: linkIdentities(data, targetDeviceId) } : response;
 }

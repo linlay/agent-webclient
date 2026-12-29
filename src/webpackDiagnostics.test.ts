@@ -27,13 +27,13 @@ describe('private production source maps', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  function build(entry = './entry.js') {
+  function build() {
     return new Promise<webpack.Stats>((resolve, reject) => {
       webpack({
         context: root,
         mode: 'production',
-        entry,
-        output: { path: path.join(root, 'dist'), filename: 'bundle.js' },
+        entry: './entry.js',
+        output: { path: path.join(root, 'dist'), filename: 'js/[name].[contenthash:8].js' },
         optimization: { minimize: false },
         devtool: false,
         plugins: diagnosticPlugins(root, true),
@@ -79,9 +79,14 @@ describe('private production source maps', () => {
     expect(added).toHaveLength(1);
     const current = path.join(diagnostics, added[0]);
     expect(fs.existsSync(path.join(current, '.local-build'))).toBe(true);
-    expect(fs.existsSync(path.join(current, 'bundle.js.map'))).toBe(true);
-    expect(fs.readdirSync(path.join(root, 'dist'))).toEqual(['bundle.js']);
-    expect(fs.readFileSync(path.join(root, 'dist/bundle.js'), 'utf8')).not.toContain('sourceMappingURL');
+    const dist = path.join(root, 'dist');
+    const inventory = JSON.parse(fs.readFileSync(path.join(dist, 'desktop-error-build.json'), 'utf8'));
+    expect(inventory).toEqual({ buildId: added[0], files: [expect.stringMatching(/^js\/main\.[0-9a-f]{8}\.js$/)] });
+    const [script] = inventory.files;
+    expect(JSON.parse(fs.readFileSync(path.join(current, script + '.map'), 'utf8')).file).toBe(script);
+    expect(fs.readdirSync(dist).sort()).toEqual(['desktop-error-build.json', 'js']);
+    expect(fs.readdirSync(path.join(dist, 'js'))).toEqual([path.basename(script)]);
+    expect(fs.readFileSync(path.join(dist, script), 'utf8')).not.toContain('sourceMappingURL');
     expect(fs.existsSync(oldest)).toBe(false);
     for (const dir of [...retained, legacy, pinned, broken, changed, extra, linked, alias]) {
       expect(fs.existsSync(path.join(dir, 'js/main.js.map'))).toBe(true);
@@ -99,7 +104,9 @@ describe('private production source maps', () => {
       if (scenario === 'release environment') process.env.AGENT_WEBCLIENT_BUILD_SOURCE_ROOT = root;
       if (scenario === 'release workspace') fs.writeFileSync(path.join(root, '.webclient-build-source.json'), '{}');
       if (scenario === 'CI') process.env.CI = 'true';
-      const stats = await build(scenario === 'failed' ? './missing.js' : './entry.js');
+      // Keep the entry in the script inventory even when compilation fails.
+      if (scenario === 'failed') fs.writeFileSync(path.join(root, 'entry.js'), 'import "./missing.js";');
+      const stats = await build();
       expect(stats.hasErrors()).toBe(scenario === 'failed');
       const marked = fs.readdirSync(diagnostics)
         .map(id => path.join(diagnostics, id))

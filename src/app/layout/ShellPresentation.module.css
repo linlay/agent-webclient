@@ -172,6 +172,16 @@
     z-index: 2;
 }
 
+/* History has no context tab. Allow the decoration above the editor
+   to paint outside the dock, without reserving space or adding scrollbars. */
+.bottom-dock-inner:has([data-composer-decoration="composer.top"], [data-composer-particle]),
+.bottom-dock-composer-rail:has([data-composer-decoration="composer.top"], [data-composer-particle]) {
+    min-height: 0;
+    overflow: visible;
+    --composer-top-limit: 64px;
+    clip-path: inset(calc(-1 * var(--composer-top-limit)) 0 0);
+}
+
 /* In WorkPanel the host supplies the title bar. Keep the existing timeline and
    composer mounted, including the editor's IME state and attachment drafts. */
 .top-nav[data-floating-chat] {

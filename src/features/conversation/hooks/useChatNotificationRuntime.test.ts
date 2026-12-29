@@ -59,7 +59,8 @@ it("delivers pushes once and refreshes the latest observed chat only after recon
     stateRef.current = { chatId: "chat_idle" } as AppState;
     mockOnStatus("disconnected");
     mockOnStatus("connected");
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(reload.mock.calls[1][0].detail).toEqual({ chatId: "chat_idle", backgroundRefresh: true });
     mockOnStatus("disposed");
     expect(dispatch).toHaveBeenLastCalledWith({ type: "SET_WS_STATUS", status: "disconnected" });
   } finally {

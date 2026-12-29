@@ -27,7 +27,8 @@ export const WorkerChatPreviewItem: React.FC<{
   ownerPosition?: "before" | "after";
   dragProps?: SidebarDragProps;
   pinnedLayout?: boolean;
-}> = ({ chat, isActive, loading, onClick, ownerLabel, ownerType, ownerIcon, ownerPosition = "after", dragProps, pinnedLayout = false }) => {
+  project?: boolean;
+}> = ({ chat, isActive, loading, onClick, ownerLabel, ownerType, ownerIcon, ownerPosition = "after", dragProps, pinnedLayout = false, project }) => {
   const { t } = useI18n();
   const previewText = chat.chatName || chat.lastRunContent || t("leftSidebar.noPreview");
   const source = String(chat.source || "").trim();
@@ -78,12 +79,15 @@ export const WorkerChatPreviewItem: React.FC<{
           }}
         >
           {pinnedLayout ? <>
-            <span className={styles.pinnedHead}><SidebarOverflowText text={previewText} /></span>
-            <span className={styles.pinnedMeta}>
-              {owner}
-              <span className={styles.pinnedMetaRight}>
-                {status}
-                <span className={styles.time}>{formatChatTimeLabel(chat.updatedAt)}</span>
+            <MaterialIcon name={project ? "folder" : "message"} className={styles.kind} />
+            <span className={styles.pinnedBody}>
+              <span className={styles.pinnedHead}><SidebarOverflowText text={previewText} /></span>
+              <span className={styles.pinnedMeta}>
+                {owner}
+                <span className={styles.pinnedMetaRight}>
+                  {status}
+                  <span className={styles.time}>{formatChatTimeLabel(chat.updatedAt)}</span>
+                </span>
               </span>
             </span>
           </> : <>

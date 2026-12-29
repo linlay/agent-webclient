@@ -82,12 +82,17 @@ function usePlatformIdentity(enabled: boolean) {
 }
 
 // The selection belongs to the shell, so collapsing the sidebar never unmounts a group.
-export function GroupChatProvider({ children, targetChatId }: { children: ReactNode; targetChatId?: string }) {
+export function GroupChatProvider({ children, targetChatId, targetRoom }: {
+  children: ReactNode;
+  targetChatId?: string;
+  targetRoom?: { userId: string; roomId: string };
+}) {
   const gateway = isGatewayBackendMode();
   const session = gateway ? getGatewaySession() : undefined;
   const [local, refreshIdentity] = usePlatformIdentity(!gateway);
   const user = gateway ? (session?.features?.groupChats ? session.user?.subject ?? null : null) : local;
   const [rooms, setRooms] = useState<GroupRoom[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [selected, select] = useState("");
   const [account, setAccount] = useState(user);
@@ -96,6 +101,7 @@ export function GroupChatProvider({ children, targetChatId }: { children: ReactN
   if (user && user !== account) {
     setAccount(user);
     setRooms([]);
+    setLoaded(false);
     select("");
     setDrafts(new Map());
     setFailed(false);
@@ -109,6 +115,7 @@ export function GroupChatProvider({ children, targetChatId }: { children: ReactN
       const visible = new Set(data.map(room => room.chatId));
       for (const id of drafts.keys()) if (!visible.has(id)) drafts.delete(id);
       setRooms(data);
+      setLoaded(true);
       setFailed(false);
     } catch {
       if (active()) setFailed(true);
@@ -128,8 +135,12 @@ export function GroupChatProvider({ children, targetChatId }: { children: ReactN
     return () => events.forEach(name => window.removeEventListener(name, leaveGroup));
   }, [close]);
 
+  // A Desktop route is only a selection hint. Membership comes from this Link account.
+  const current = targetRoom
+    ? user && user === targetRoom.userId ? rooms.find(r => r.chatId === targetRoom.roomId) : undefined
+    : rooms.find(r => r.chatId === selected);
   return (
-    <GroupChatContext.Provider value={{ user, refreshIdentity, rooms, failed, current: rooms.find(r => r.chatId === selected), select, close, drafts }}>
+    <GroupChatContext.Provider value={{ user, refreshIdentity, rooms, failed, loaded, current, select, close, drafts }}>
       {children}
     </GroupChatContext.Provider>
   );

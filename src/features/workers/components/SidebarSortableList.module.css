@@ -5,7 +5,17 @@
 .after::after { bottom: 0; }
 .touchRow { display: flex; align-items: flex-start; min-width: 0; }
 .touchContent { flex: 1; min-width: 0; }
-.touchActions { display: flex; flex-shrink: 0; }
-.touchActions button { width: 36px; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-main); cursor: pointer; }
-.touchActions button:disabled { opacity: 0.3; cursor: default; }
-.touchActions button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.touchGrip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-height: 44px;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.touchGrip:active { cursor: grabbing; color: var(--accent); }
+.touchGrip svg { width: 20px; height: 20px; }

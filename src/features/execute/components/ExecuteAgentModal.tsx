@@ -31,8 +31,10 @@ export function ExecuteAgentModal({ agentKey, agentName, defaultAccessLevel = "a
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => { controller.current?.abort(); controller.current = null; }, []);
 
+  const remoteChat = requestChatId.trim().startsWith("~");
   const run = async () => {
     if (controller.current) return;
+    if (remoteChat) return setError(t("execute.remoteChat"));
     setError(""); setResult(null); setChatId(requestChatId.trim());
     let request: ExecuteRequest;
     try {
@@ -61,6 +63,7 @@ export function ExecuteAgentModal({ agentKey, agentName, defaultAccessLevel = "a
   };
   const uploadReferences = async (selected: File[]) => {
     if (!selected.length || controller.current || files.length) return;
+    if (remoteChat) return setError(t("execute.remoteChat"));
     let appended: unknown[];
     try { appended = parseExecuteReferences(references); }
     catch { setError(t("execute.validation.references")); return; }
@@ -73,7 +76,6 @@ export function ExecuteAgentModal({ agentKey, agentName, defaultAccessLevel = "a
         const response = await uploadFile({ file, chatId: currentChatId || undefined, signal: active.signal });
         if (controller.current !== active || active.signal.aborted) return;
         currentChatId = extractUploadChatId(response.data);
-        if (!currentChatId) throw new Error(t("execute.uploadFailed"));
         appended = [...appended, ...extractUploadReferences(response.data)];
         setRequestChatId(currentChatId);
         setReferences(JSON.stringify(appended, null, 2));
