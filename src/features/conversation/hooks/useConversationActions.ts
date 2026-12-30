@@ -1,6 +1,6 @@
+import { isRemoteModelMode } from "@/features/runs/lib/modelSelection";
 import { normalizeEventDetailLevel, type EventDetailLevel } from "@/shared/data/eventDetailLevel";
 import { hasUrlReference, queryReferences } from "@/shared/contracts/references";
-import { resolveChatModel } from "@/features/runs/lib/modelSelection";
 import { useCallback, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { readSteerConfirmation } from "@/features/events/lib/eventFields";
@@ -861,13 +861,14 @@ export function useConversationActions() {
               if (finished) dispatch({ type: "MARK_STEER_RUN_FINISHED", chatId, runId: finished });
             }
 
-            const restoredModel = resolveChatModel(
-              usageSnapshot ? [...rs.events, usageSnapshot] : rs.events, chatId,
-            );
-
+            const mode = String(chatData.mode || (chatData.agentKey && stateRef.current.currentAgent?.key === chatData.agentKey
+              ? stateRef.current.currentAgent.mode : "") || "");
+            const isRemoteChat = isRemoteModelMode(mode);
             /* Dispatch the complete replay result as a single replay transaction */
             dispatch({
               type: "APPLY_CONVERSATION_REPLAY",
+              ...(mode ? { agentMode: mode } : {}),
+              ...(isRemoteChat && usageSnapshot ? { modelUsage: usageSnapshot } : {}),
               snapshot: {
                 chatId: rs.chatId,
                 currentChatActiveRun,
@@ -895,14 +896,17 @@ export function useConversationActions() {
                 downvotedRunKeys,
               },
             });
-            if (restoredModel) {
-              dispatch({ type: "SYNC_COMPOSER_MODEL", chatId,
-                value: restoredModel, initializeOnly: true });
+            if (!isRemoteChat) {
+              dispatch({
+                type: "SYNC_COMPOSER_MODEL",
+                chatId,
+                value: chatData.model,
+              });
             }
             dispatch({
               type: "SET_COMPOSER_ACCESS_LEVEL",
               target: { scope: resolveStorageIdentity(stateRef.current.accessToken), chatId, agentKey: "" },
-              value: chatData.chatAccessLevel,
+              value: chatData.accessLevel,
             });
             if (runAccessLevel) {
               dispatch({

@@ -56,6 +56,8 @@ describe("endpoint payload builders", () => {
       expect(buildQueryPayload({ ...base, editingMode })).toMatchObject({ editingMode });
     }
     expect(buildQueryPayload(base)).not.toHaveProperty("editingMode");
+    expect(buildQueryPayload(base)).not.toHaveProperty("memoryOff");
+    expect(buildQueryPayload({ ...base, memoryOff: true })).toMatchObject({ memoryOff: true });
   });
 
   it("normalizes query model overrides and preserves BTW MAX effort", () => {

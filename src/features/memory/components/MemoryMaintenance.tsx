@@ -38,6 +38,16 @@ export function MemoryMaintenance({ today, onReload, mobile = false }: { today: 
       <UiButton size="sm" variant="ghost" onClick={() => setOpen(false)}>{t("memoryMaintenance.close")}</UiButton>
       <UiButton size="sm" variant="primary" type="submit" form={formId} disabled={invalid || m.active || !m.status?.enabled} loading={m.submitting}>{t("memoryMaintenance.startAction")}</UiButton>
     </div>}>
+      {m.status?.summaries && <details className={styles.taskDetails}>
+        <summary>{t("memoryFiles.report", { date: m.status.summaries.through })}</summary>
+        {[m.status.summaries.global, ...m.status.summaries.agents].map(layer => <p key={layer.agentKey ? "agent/" + layer.agentKey : "global"}>
+          <strong>{layer.agentKey || t("memoryFiles.personal")}</strong> · {t("memoryFiles.usage", { ...layer.budget, tokens: layer.tokens, lines: layer.lines })} · {t("memoryFiles.omitted", { count: layer.omitted })}
+          {!layer.agentKey && " · " + t("memoryFiles.reviews", { count: layer.openReviews || 0 })}
+          {layer.error && " · " + (layer.error === "revision_conflict" ? t("memoryFiles.paused") : layer.error)}
+          {layer.manualOverBudget && " · " + t("memoryFiles.over_budget")}
+          {layer.inputTruncated && " · " + t("memoryFiles.truncated")}
+        </p>)}
+      </details>}
       <p className={styles.dialogHint}>{t("memoryMaintenance.hint")}</p>
       <form id={formId} className={styles.rangeForm} onSubmit={e => {
         e.preventDefault();

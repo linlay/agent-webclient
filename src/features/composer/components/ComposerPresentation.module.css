@@ -758,6 +758,10 @@ html[data-theme="dark"] .composer-pill {
     box-shadow: none;
 }
 
+.composer-pill:has([data-composer-decoration], [data-composer-particle]) {
+    isolation: isolate;
+}
+
 .composer-pill[data-file-drag-active="true"] {
     border-color: transparent;
 }

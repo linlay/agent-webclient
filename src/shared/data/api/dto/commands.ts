@@ -86,6 +86,7 @@ export interface QueryStreamParams {
   requestId: string;
   message: string;
   planningMode?: boolean;
+  memoryOff?: boolean;
   editingMode?: boolean;
   accessLevel?: QueryAccessLevel;
   model?: QueryModelOverride;

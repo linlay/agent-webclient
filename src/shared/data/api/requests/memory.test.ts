@@ -15,5 +15,5 @@ describe("Markdown file protocol",()=>{
   expect(fetchMock.mock.calls[0][0]).toBe("/api/memory/update");expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual(range);
   expect(fetchMock.mock.calls[1][0]).toBe("/api/memory/status");expect(fetchMock.mock.calls[2][0]).toBe("/api/memory/cancel");expect(JSON.parse(String(fetchMock.mock.calls[2][1].body))).toEqual({id:"job-1"});
  });
- it("passes date cursors for bounded literal lookup",async()=>{await getMemoryDates("2026-10-03");await searchMemoryFiles("中文","2026-10-03");expect(fetchMock.mock.calls[0][0]).toBe("/api/memory/daily?before=2026-10-03");expect(fetchMock.mock.calls[1][0]).toBe("/api/memory/search?query=%E4%B8%AD%E6%96%87&before=2026-10-03");});
+ it("passes date cursors for bounded literal lookup",async()=>{await getMemoryDates("a","opaque");await searchMemoryFiles("中文","opaque","a");expect(fetchMock.mock.calls[0][0]).toBe("/api/memory/daily?agentKey=a&before=opaque");expect(fetchMock.mock.calls[1][0]).toBe("/api/memory/search?query=%E4%B8%AD%E6%96%87&before=opaque&scope=agent&agentKey=a");});
 });

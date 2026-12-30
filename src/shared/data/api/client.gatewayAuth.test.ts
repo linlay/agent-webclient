@@ -56,7 +56,19 @@ describe("API client backend authentication modes", () => {
 				}),
 			)
 			.mockResolvedValueOnce(
-				jsonResponse({ code: 0, msg: "success", data: { accepted: true } }),
+				jsonResponse({
+					code: 0,
+					msg: "success",
+					data: {
+						chatId: "chat-1",
+						upload: {
+							id: "r01",
+							type: "file",
+							name: "hello.txt",
+							url: "@chat/references/b7d41932fa08/hello.txt",
+						},
+					},
+				}),
 			);
 		global.fetch = fetchMock as typeof fetch;
 		await initializeGatewaySession();

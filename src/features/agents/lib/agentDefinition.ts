@@ -246,6 +246,10 @@ export function contextOptionPresentation(key: string): {
       return { icon: "article", descriptionKey: "agentConsole.context.systemHint" };
     case "session":
       return { icon: "history", descriptionKey: "agentConsole.context.sessionHint" };
+    case "memory-global":
+      return { icon: "psychology", descriptionKey: "agentConsole.context.globalMemory" };
+    case "memory-agent":
+      return { icon: "history", descriptionKey: "agentConsole.context.agentMemory" };
     case "owner":
       return { icon: "person", descriptionKey: "agentConsole.context.ownerHint" };
     default:

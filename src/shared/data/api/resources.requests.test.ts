@@ -39,6 +39,19 @@ describe("resources request contracts", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([413, 429])("preserves %s for remote HEAD and GET", async status => {
+    for (const load of [getResourceDocumentMetadata, getResourceBlob]) {
+      fetchMock.mockResolvedValueOnce({ ok: false, status });
+      await expect(load("@chat/a.pdf", {chatId:"~a~c"})).rejects.toMatchObject({
+        status, message: expect.stringContaining(status === 413 ? "上限" : "繁忙"),
+      });
+      const [url, options] = fetchMock.mock.calls.at(-1)!;
+      expect(options.method).toBe(load === getResourceBlob ? "GET" : "HEAD");
+      expect(decodeURIComponent(url)).toMatch(/targetDeviceId=a|~a~c/);
+      expect(url).not.toContain("download=");
+    }
+  });
+
   it("reads authoritative resource document metadata and size from HEAD", async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
@@ -393,7 +406,7 @@ describe("resources request contracts", () => {
     });
 
     const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("/api/resource?file=chat_1%2Fdemo.txt");
+    expect(url).toBe("/api/resource?file=chat_1%2Fdemo.txt&download=1");
     expect(options.method).toBe("GET");
     expect(options.headers).toEqual({
       "X-Locale": "zh-CN",
@@ -452,8 +465,12 @@ describe("resources request contracts", () => {
       RequestInit,
     ];
     expect(logicalUrl).toBe(
-      "/api/resource?file=chat_01%2Fartifacts%2Frun_01%2Fimage.png",
+      "/api/resource?file=chat_01%2Fartifacts%2Frun_01%2Fimage.png&download=1",
     );
+    await downloadResource("@chat/a.pdf", { chatId: "~a~c" });
+    const remote = new NodeURL(fetchMock.mock.calls.at(-1)![0], "https://example.com");
+    expect(remote.searchParams.getAll("download")).toEqual(["1"]);
+    expect(decodeURIComponent(remote.search)).toMatch(/targetDeviceId=a|~a~c/);
     expect(logicalOptions.headers).toEqual({
       "X-Locale": "zh-CN",
       Authorization: "Bearer private-platform-token",
@@ -461,7 +478,7 @@ describe("resources request contracts", () => {
     expect(externalUrl).toBe("https://cdn.example.com/public.png");
     expect(externalOptions.headers).toEqual({});
     expect(externalOptions.credentials).toBeUndefined();
-    expect(click).toHaveBeenCalledTimes(2);
+    expect(click).toHaveBeenCalledTimes(3);
   });
 
   it("shows the failure reason when resource downloads fail without structured codes", async () => {

@@ -1,6 +1,7 @@
 import { bindCssModuleClasses } from "@/shared/utils/cssModuleClasses";
 import sharedPresentation from "@/shared/ui/Presentation.module.css";
 import React from "react";
+import { ApiError } from "@/shared/data/api/http";
 import { useDesktopArtifactDrag } from "@/shared/ui/useDesktopArtifactDrag";
 import {
   commitDocument,
@@ -528,7 +529,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   });
   const mediaUrl = authenticatedResource.url;
   const mediaErrorMessage = authenticatedResource.error
-    ? t("contentViewer.error.loadText")
+    ? resolveContentViewerErrorMessage(authenticatedResource.error, t("contentViewer.error.loadText"))
     : mediaError;
   const handleMediaReady = (event: React.SyntheticEvent<HTMLMediaElement>) => {
     if (!event.currentTarget.error) setMediaError("");
@@ -579,11 +580,12 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
     targetId: `viewer-resource:${contextTargetId}`,
     kind: "chat-resource" as const,
     name: viewerName,
+    artifact: artifactDrag.identity,
     mediaType: contentKind === "image" ? "image" as const : "file" as const,
     handlers: {
       "download-resource": handleDownload,
     },
-  }), [contentKind, contextTargetId, handleDownload, viewerName]);
+  }), [artifactDrag.identity, contentKind, contextTargetId, handleDownload, viewerName]);
   const contextTargetRef = useDesktopContextMenuTarget<HTMLDivElement>(contextTarget);
   const setPanelElement = React.useCallback((element: HTMLDivElement | null) => {
     panelRef.current = element;
@@ -672,6 +674,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
 
     void readViewerResourceDocument(target.url, chatId, controller.signal, teamChat)
       .then((document) => {
+        if (controller.signal.aborted) return;
         const limitedText = limitViewerText(document.content);
         setDocumentRevision(document.revision || target.revision || "");
         setResourceDocumentKind(document.documentKind);
@@ -711,6 +714,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   React.useEffect(() => {
     if (target.type !== "resource") return;
     const controller = new AbortController();
+    let readingText = false;
     void readViewerResourceMetadata(target.url, chatId, controller.signal, teamChat)
       .then(async (metadata) => {
         if (controller.signal.aborted) return;
@@ -723,6 +727,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
           metadata.documentKind === "document-text" ||
           metadata.documentKind === "document-code";
         if (!textKind || target.contentKind === "text" || target.contentKind === "html") return;
+        readingText = true;
         setTextLoading(true);
         const document = await readViewerResourceDocument(target.url, chatId, controller.signal, teamChat);
         if (controller.signal.aborted) return;
@@ -732,9 +737,17 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
         setTextTruncated(limited.truncated);
         if (document.documentKind === "document-html") setResourceHtmlContent(limited.content);
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (readingText) {
+          setTextError(resolveContentViewerErrorMessage(error, t("contentViewer.error.loadText")));
+        } else if (!isViewerContentSupported(target.contentKind) && error instanceof ApiError &&
+          (error.status === 413 || error.status === 429)) {
+          setTextError(error.message);
+        }
+      })
       .finally(() => {
-        if (!controller.signal.aborted) setTextLoading(false);
+        if (readingText && !controller.signal.aborted) setTextLoading(false);
       });
     return () => controller.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1186,7 +1199,9 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
           />
         ) : null}
 
-        {mediaErrorMessage ? (
+        {metadataOnly && !isViewerContentSupported(contentKind) && textError ? (
+          <div className={CONTENT_VIEWER_STATUS_CLASS_NAME}>{textError}</div>
+        ) : contentKind !== "html" && mediaErrorMessage ? (
           <div className={CONTENT_VIEWER_STATUS_CLASS_NAME}>
             {mediaErrorMessage}
           </div>

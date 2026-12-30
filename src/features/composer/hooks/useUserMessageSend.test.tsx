@@ -35,12 +35,12 @@ function setup(mode = "BOT") {
   return {stateRef, dispatch, actions: actions!, scope: resolveStorageIdentity(state.accessToken)};
 }
 beforeEach(() => { jest.clearAllMocks(); localStorage.clear(); });
-it("sends text to an active BOT Chat without starting a Query stream", async () => {
-  mockSend.mockResolvedValue({data: {mailId: "m-one", chatId: "chat-a", delivery: "inserted", runId: "run-a", ignoredOptions: ["model"]}});
+it("sends text to an active BOT Chat without starting a Query stream and omits model for existing native Chat", async () => {
+  mockSend.mockResolvedValue({data: {mailId: "m-one", chatId: "chat-a", delivery: "inserted", runId: "run-a", ignoredOptions: ["editingMode"]}});
   const h = setup();
   await h.actions.sendMessage("next input", [], [], {}, "full_access", {key: "new-model"}, "chat-a", "agent-a", true, "", "req-one");
-  // Platform decides the Run's detail level; the send carries none.
-  expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({requestId: "req-one", message: "next input", model: {key: "new-model"}, editingMode: true}));
+  // Platform resolves existing Native Chat model and detail level; the send omits model.
+  expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({requestId: "req-one", message: "next input", model: undefined, editingMode: true}));
   expect(mockQuery).not.toHaveBeenCalled();
   expect(readUserOutbox(h.scope)).toContainEqual(expect.objectContaining({mailId: "m-one", delivery: "inserted"}));
   expect(h.stateRef.current.timelineNodes.has("user_req-one")).toBe(false);
@@ -84,9 +84,9 @@ it.each(["GENERAL", "CODER", "KBASE", "TEAM", "EXECUTOR"])("keeps the Query path
   });
   const h = setup(agentMode);
   h.stateRef.current = {...h.stateRef.current, streaming: false, currentChatActiveRun: null};
-  await h.actions.sendMessage("idle input", [], [], {}, undefined, undefined, "chat-a", "agent-a", false, "", "req-query");
+  await h.actions.sendMessage("idle input", [], [], {}, undefined, {key: "model-b", reasoningEffort: "HIGH"}, "chat-a", "agent-a", false, "", "req-query");
   expect(mockSend).not.toHaveBeenCalled();
-  expect(mockQuery).toHaveBeenCalledWith(expect.objectContaining({message: "idle input", requestId: "req-query"}));
+  expect(mockQuery).toHaveBeenCalledWith(expect.objectContaining({message: "idle input", requestId: "req-query", model: undefined}));
   expect(readUserOutbox(h.scope)).toEqual([]);
   // A running Chat is steered by the composer; a stray send does not open another Run.
   mockQuery.mockClear();

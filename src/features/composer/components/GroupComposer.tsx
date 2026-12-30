@@ -7,7 +7,7 @@ import { useAppMessage } from "@/shared/ui/useAppMessage";
 import { useI18n } from "@/shared/i18n";
 import { UiButton } from "@/shared/ui/UiButton";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
-import { SkinVisual } from "@/shared/ui/SkinVisual";
+import { ComposerSendIcon } from "./ComposerSendIcon";
 import { isMobilePath } from "@/shared/utils/mobileRoutes";
 import type { GroupComposerProps, GroupDraft } from "@/features/chats/components/GroupChatContext";
 import { ComposerInput } from "./ComposerInput";
@@ -230,7 +230,7 @@ export function GroupComposer({ roomId, user, members, drafts, canMention, onSen
           }}>@</UiButton>
         <UiButton variant="primary" size="sm" iconOnly aria-label={sendLabel} title={sendLabel}
           className={SEND_BUTTON_CLASS} disabled={sendDisabled} onClick={send}>
-          <SkinVisual slot="chat.send"><MaterialIcon name="arrow_upward" /></SkinVisual>
+          <ComposerSendIcon />
         </UiButton>
       </div>
     </ComposerFrame>

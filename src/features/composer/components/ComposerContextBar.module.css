@@ -21,6 +21,11 @@
   line-height: 20px;
 }
 
+/* Keep the agent selector in front of artwork extending above the pill. */
+.bar:has(+ :global(.composer-pill) :is([data-composer-decoration="composer.top"], [data-composer-particle])) {
+  z-index: 1;
+}
+
 .agent,
 .branch {
   display: inline-flex;

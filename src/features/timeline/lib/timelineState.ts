@@ -68,6 +68,7 @@ export interface TimelineAttachment {
 	type?: string;
 	mimeType?: string;
 	url?: string;
+	sha256?: string;
 	previewUrl?: string;
 	meta?: Record<string, unknown>;
 }

@@ -125,3 +125,18 @@ it("schedules the final buffered frame as soon as resume resolves, without anoth
   expect(drained).toHaveBeenCalledTimes(1);
   player.close();
 });
+
+it("replays a complete cached answer larger than the network queue and stops scheduled audio", async () => {
+  const failed = jest.fn(), player = new VoiceAudioPlayer(jest.fn(), failed);
+  await player.prepare();
+  player.start(24000);
+  const frames = Array.from({ length: 600 }, () => new ArrayBuffer(960));
+  player.replay(frames);
+  expect(Context.current.sources.length).toBeGreaterThan(0);
+  expect(Context.current.sources.length).toBeLessThan(100);
+  expect(frames).toHaveLength(600);
+  player.close();
+  expect(Context.current.sources[0].stop).toHaveBeenCalled();
+  expect(player.playing).toBe(false);
+  expect(failed).not.toHaveBeenCalled();
+});

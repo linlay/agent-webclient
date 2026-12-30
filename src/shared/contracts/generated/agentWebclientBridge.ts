@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:9fd3bdde5f4ec4ba73fac5fd14305673629ec65e479edc196847c07e169551ee
+// sha256:4467932200ae5cf87b826c0bfdd83b1f9121a1ec4a0e11c05a4c67e46c6aeaec
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -819,13 +819,138 @@ export interface ConnectorAuthBrowserDialog extends ConnectorAuthBrowserIdentity
   partition: string;
 }
 
-// Appearance 1.1 transfers visual metadata separately from on-demand PNG bytes.
+// A small, closed SVG grammar shared by the installer, preload and WebClient.
+// Consume the entire input and rebuild tags. No generic XML, text, entities,
+// CSS, external references, event handlers or arbitrary animation targets.
+export const COMPOSER_DECORATION_SLOTS = ["composer.top", "composer.topRight", "composer.bottomLeft"] as const;
+export const COMPOSER_SVG_BYTES = 32768;
+export function isComposerDecoration(slot: string) {
+  return (COMPOSER_DECORATION_SLOTS as readonly string[]).includes(slot);
+}
+const decorationGeometry: Record<string, readonly string[]> = {
+  path: ["d"], circle: ["cx", "cy", "r"], ellipse: ["cx", "cy", "rx", "ry"],
+  rect: ["x", "y", "width", "height", "rx", "ry"], g: []
+};
+const decorationPaint = ["fill", "stroke", "stroke-width", "stroke-linecap", "opacity", "fill-opacity", "stroke-opacity"];
+function decorationNumber(value: string, min = -4096, max = 4096) {
+  return /^-?(?:\d{1,4}(?:\.\d{1,5})?|\.\d{1,5})$/.test(value) && Number(value) >= min && Number(value) <= max;
+}
+function decorationAttribute(key: string, value: string) {
+  switch (key) {
+    case "xmlns": return value === "http://www.w3.org/2000/svg";
+    case "viewBox": {
+      const parts = value.split(" ");
+      return parts.length === 4 && parts.every((n, i) => i < 2 ? decorationNumber(n) : decorationNumber(n, 1, 2048));
+    }
+    case "preserveAspectRatio": return /^(none|x(Min|Mid|Max)Y(Min|Mid|Max) meet)$/.test(value);
+    case "d": return value.length <= 4096 && /^[Mm][MmLlHhVvCcSsQqTtAaZz0-9., \-]+$/.test(value) && !/\d{6}/.test(value);
+    case "id": return /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(value);
+    case "fill": case "stroke": case "stop-color":
+      return /^(none|#[\da-fA-F]{3}(?:[\da-fA-F]{3})?|url\(#[A-Za-z][A-Za-z0-9_-]{0,31}\))$/.test(value);
+    case "clip-path": return /^url\(#[A-Za-z][A-Za-z0-9_-]{0,31}\)$/.test(value);
+    case "stroke-linecap": return /^(round|butt|square)$/.test(value);
+    case "opacity": case "fill-opacity": case "stroke-opacity": case "stop-opacity": case "offset":
+      return decorationNumber(value, 0, 1);
+    case "r": case "rx": case "ry": case "width": case "height": case "stroke-width":
+      return decorationNumber(value, 0);
+    default: return decorationNumber(value);
+  }
+}
+function validDecorationMotion(tag: string, attrs: Record<string, string>) {
+  const { attributeName, type, values, dur, begin = "0s", repeatCount } = attrs;
+  if (!dur?.endsWith("s") || !decorationNumber(dur.slice(0, -1), 0.5, 120) ||
+      !begin.endsWith("s") || !decorationNumber(begin.slice(0, -1), -120, 120) ||
+      (repeatCount !== undefined && repeatCount !== "indefinite")) return false;
+  const transform = tag === "animateTransform";
+  if (transform ? attributeName !== "transform" || !["translate", "rotate", "scale"].includes(type)
+    : !["opacity", "cx", "cy", "x", "y"].includes(attributeName)) return false;
+  const frames = values?.split(";");
+  if (!frames || frames.length < 2 || frames.length > 16) return false;
+  const arity = frames[0].split(" ").length;
+  if (arity !== 1 && !(transform && arity === (type === "rotate" ? 3 : 2))) return false;
+  return frames.every(frame => {
+    const numbers = frame.split(" ");
+    return numbers.length === arity && numbers.every(n => attributeName === "opacity" ? decorationNumber(n, 0, 1)
+      : type === "scale" ? decorationNumber(n, -8, 8) : decorationNumber(n));
+  });
+}
+
+export function parseComposerDecorationSvg(source: string, still = false): string | null {
+  if (!source || source.length > COMPOSER_SVG_BYTES || /[^\x20-\x7e\t\n\r]|[&!?]/.test(source)) return null;
+  const start = /<([a-zA-Z]+)/y, attr = /\s+([a-zA-Z0-9-]+)="([^"<>]*)"/y, end = /\s*(\/?)>/y;
+  const stack: string[] = [], output: string[] = [];
+  let cursor = 0, nodes = 0, animations = 0;
+  while (cursor < source.length) {
+    if (/\s/.test(source[cursor])) { cursor++; continue; }
+    const parent = stack.at(-1);
+    if (parent && source.startsWith("</" + parent + ">", cursor)) {
+      stack.pop(); output.push("</" + parent + ">"); cursor += parent.length + 3; continue;
+    }
+    start.lastIndex = cursor;
+    const name = start.exec(source)?.[1];
+    if (!name || ++nodes > 384 || stack.length >= 10) return null;
+    const motion = name === "animate" || name === "animateTransform";
+    let keys: string[];
+    if (!parent) {
+      if (nodes !== 1 || name !== "svg") return null;
+      keys = ["xmlns", "viewBox", "preserveAspectRatio"];
+    } else if (name === "defs" && parent === "svg") keys = [];
+    else if (name === "clipPath" && parent === "defs") keys = ["id"];
+    else if (name === "linearGradient" && parent === "defs") keys = ["id", "x1", "y1", "x2", "y2"];
+    else if (name === "radialGradient" && parent === "defs") keys = ["id", "cx", "cy", "r"];
+    else if (name === "stop" && (parent === "linearGradient" || parent === "radialGradient")) keys = ["offset", "stop-color", "stop-opacity"];
+    else if (motion && Object.hasOwn(decorationGeometry, parent)) {
+      if (++animations > 40) return null;
+      keys = ["attributeName", "values", "dur", "begin", "repeatCount"];
+      if (name === "animateTransform") keys.push("type");
+    } else if (Object.hasOwn(decorationGeometry, name) && (parent === "svg" || parent === "g" || (parent === "clipPath" && name !== "g"))) {
+      keys = [...decorationGeometry[name], ...decorationPaint];
+      if (name === "g") keys.push("clip-path");
+    } else return null;
+    const attrs: Record<string, string> = Object.create(null);
+    cursor = start.lastIndex;
+    for (;;) {
+      attr.lastIndex = cursor;
+      const match = attr.exec(source);
+      if (!match) break;
+      const [, key, value] = match;
+      if (!keys.includes(key) || key in attrs || (!motion && !decorationAttribute(key, value))) return null;
+      attrs[key] = value;
+      cursor = attr.lastIndex;
+    }
+    end.lastIndex = cursor;
+    const finish = end.exec(source);
+    if (!finish || (name === "svg" && (!attrs.xmlns || !attrs.viewBox || finish[1]))) return null;
+    cursor = end.lastIndex;
+    if (motion) {
+      if (!finish[1] || !validDecorationMotion(name, attrs)) return null;
+      if (still) continue;
+    }
+    if (!finish[1]) stack.push(name);
+    output.push("<" + name + Object.entries(attrs).map(([k, v]) => ' ' + k + '="' + v + '"').join("") + finish[1] + ">");
+  }
+  return nodes && !stack.length ? output.join("") : null;
+}
+export const COMPOSER_SVG_PREFIX = "data:image/svg+xml;base64,";
+export function composerDecorationDataUrl(value: unknown, still = false): string | null {
+  if (typeof value !== "string" || !value.startsWith(COMPOSER_SVG_PREFIX) ||
+      value.length > COMPOSER_SVG_PREFIX.length + Math.ceil(COMPOSER_SVG_BYTES / 3) * 4) return null;
+  try {
+    const svg = parseComposerDecorationSvg(atob(value.slice(COMPOSER_SVG_PREFIX.length)), still);
+    return svg ? COMPOSER_SVG_PREFIX + btoa(svg) : null;
+  } catch { return null; }
+}
+
+// Appearance 1.1 transfers metadata separately from on-demand image bytes.
 // Only current trusted documents may read the active skin resources.
 export const SKIN_VISUAL_SLOTS = [
+  ...COMPOSER_DECORATION_SLOTS,
+  "composer.particle",
   "navigation.search", "navigation.back", "navigation.forward", "navigation.sidebar_left", "navigation.sidebar_right",
-  "navigation.refresh", "navigation.more_actions", "entry.kanban", "entry.automation", "entry.new_chat", "entry.new_project",
+  "navigation.refresh", "navigation.more_actions", "entry.kanban", "entry.automation",
   "entry.chat", "entry.project", "entry.website", "chat.send", "chat.stop", "chat.attach", "chat.expand", "chat.collapse", "chat.voice",
   "heading.pinned.zh-CN", "heading.pinned.en-US",
+  "heading.work.zh-CN", "heading.work.en-US",
   "heading.chats.zh-CN", "heading.projects.zh-CN", "heading.websites.zh-CN",
   "heading.chats.en-US", "heading.projects.en-US", "heading.websites.en-US"
 ] as const;
@@ -837,23 +962,41 @@ export type SkinVisualStyles = {
   unreadOutline?: [number, number][];
   badgeShape?: "round" | "pill";
   headingStyle?: "default" | "rounded";
+  /** Client-drawn artwork. Packages never supply executable SVG. */
+  sendIcon?: "plane" | "kite" | "rocket";
 };
 export type SkinVisuals = { images: Partial<Record<SkinVisualSlot, string>>; styles: SkinVisualStyles };
 export const SKIN_VISUAL_LIMITS = { assetBytes: 256 * 1024, totalBytes: 4 * 1024 * 1024, maxDimension: 1024 } as const;
 function isDiscardedSkinVisualSlot(key: string) {
-  return key === "chat.screenshot" || key.startsWith("agent.");
+  return key === "chat.screenshot" || key === "entry.new_chat" || key === "entry.new_project" || key.startsWith("agent.");
 }
-export function parseSkinVisuals(value: unknown, parseImage: (value: unknown) => string | null): SkinVisuals | null {
+// Only allow the original, exact PNG references in archives. They never become runtime resources.
+export function discardedSkinPackageResources(value: unknown, validatePath: (path: unknown) => string): string[] {
+  if (!appearanceRecord(value) || !appearanceRecord(value.variants)) return [];
+  const paths = new Set<string>();
+  for (const mode of ["light", "dark"]) {
+    const variant = value.variants[mode];
+    if (!appearanceRecord(variant) || !appearanceRecord(variant.visuals) || !appearanceRecord(variant.visuals.images)) continue;
+    for (const [slot, raw] of Object.entries(variant.visuals.images)) {
+      if (!isDiscardedSkinVisualSlot(slot)) continue;
+      try {
+        const path = validatePath(raw);
+        if (/\.png$/i.test(path)) paths.add(path);
+      } catch { /* Invalid ignored fields cannot authorize any archive entry. */ }
+    }
+  }
+  return [...paths];
+}
+export function parseSkinVisuals(value: unknown, parseImage: (value: unknown, slot: SkinVisualSlot) => string | null): SkinVisuals | null {
   if (!appearanceRecord(value) || Object.keys(value).some(key => !["images", "styles"].includes(key))) return null;
   const images = value.images ?? {}, styles = value.styles ?? {};
   if (!appearanceRecord(images) || !appearanceRecord(styles) || Object.keys(images).filter(key => !isDiscardedSkinVisualSlot(key)).length > SKIN_VISUAL_SLOTS.length) return null;
   const result: SkinVisuals = { images: {}, styles: {} };
   for (const [key, raw] of Object.entries(images)) {
-    // Native screenshots and Agent identities do not belong to skin resources.
     // Discard legacy declarations before reading or validating any image.
     if (isDiscardedSkinVisualSlot(key)) continue;
     if (!(SKIN_VISUAL_SLOTS as readonly string[]).includes(key)) return null;
-    const image = parseImage(raw);
+    const image = parseImage(raw, key as SkinVisualSlot);
     if (!image) return null;
     result.images[key as SkinVisualSlot] = image;
   }
@@ -871,6 +1014,7 @@ export function parseSkinVisuals(value: unknown, parseImage: (value: unknown) =>
     }
     else if (key === "badgeShape" && typeof raw === "string" && ["round", "pill"].includes(raw)) result.styles.badgeShape = raw as "round" | "pill";
     else if (key === "headingStyle" && typeof raw === "string" && ["default", "rounded"].includes(raw)) result.styles.headingStyle = raw as "default" | "rounded";
+    else if (key === "sendIcon" && (raw === "plane" || raw === "kite" || raw === "rocket")) result.styles.sendIcon = raw;
     else return null;
   }
   return result;
@@ -906,7 +1050,8 @@ export function parseAgentWebclientVisualSnapshot(value: unknown): AgentWebclien
   if (!visuals || Object.entries(visuals.images).some(([slot, id]) => slot !== id)) return null;
   return { schemaVersion: "1.1", revision: Number(value.revision), resourceSet: value.resourceSet, visuals };
 }
-export function isSkinVisualDataUrl(value: unknown): value is string {
+export function isSkinVisualDataUrl(value: unknown, slot?: string): value is string {
+  if (slot && isComposerDecoration(slot)) return typeof value === "string" && composerDecorationDataUrl(value) === value;
   if (typeof value !== "string" || value.length > Math.ceil(SKIN_VISUAL_LIMITS.assetBytes / 3) * 4 + 22 ||
     (value.length - 22) % 4 !== 0 || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
   try {

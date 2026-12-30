@@ -661,7 +661,11 @@ function VisionRecognizeCall({ node }: { node: TimelineNode }) {
                 title={pathOverflowing ? primaryPath : ""}
                 overlayClassName={styles.pathTooltip}
               >
-                {!firstImage.url && firstImage.hostPath ? (
+                {!firstImage.url && !firstImage.hostPath ? (
+                  <span ref={pathRef as React.RefObject<HTMLSpanElement>} className={styles.filePathText} dir="ltr">
+                    {primaryPath}
+                  </span>
+                ) : !firstImage.url && firstImage.hostPath ? (
                   <a
                     ref={pathRef as React.RefObject<HTMLAnchorElement>}
                     href={firstImage.hostPath}

@@ -103,6 +103,7 @@ import { FileDropOverlay, useFileDropTarget, useConversationFileDropReceiver, us
 import { useAgentAvailability } from "@/features/composer/hooks/useAgentAvailability";
 import type { ActiveGroup } from "@/features/chats/hooks/useGroupChat";
 import { GroupComposer } from "./GroupComposer";
+import { ComposerDecoration } from "./ComposerDecoration";
 import { ComposerFrame } from "./ComposerFrame";
 
 interface ComposerAreaProps {
@@ -395,9 +396,13 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const editingModeAvailable =
     currentWorker?.type === "agent" && interactionConfig.showEditingMode === true;
   const editingMode = state.editingMode === true;
+  const [memoryOff, setMemoryOff] = useState(false);
+  useEffect(() => { setMemoryOff(false); }, [state.chatId, currentAgentKey]);
   // Until the Agent detail arrives nothing is known, so choices are kept.
   const interactionPending = isInteractionPending(interactionConfig);
   const currentWorkerMode = String(currentWorker?.raw?.mode || "").trim().toUpperCase();
+  const canPauseMemory = !isDesktopAppMode() && currentWorker?.type === "agent" &&
+    !isExternalEngine && currentWorkerMode !== "PROXY";
 
   useEffect(() => {
     if (shouldClearPlanningMode({ pending: interactionPending, available: planningModeAvailable, planningMode: state.planningMode })) {
@@ -804,6 +809,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     handleSubmitQueuedSteer,
     interruptCurrentRun,
   } = useComposerSend({
+    memoryOff,
     prepareSend: isExternalEngine ? engineSession.verifyBeforeSend : undefined,
     attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
     accessLevel: interactionConfig.accessLevel ? queryAccessLevel : "default",
@@ -1232,6 +1238,9 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
             />
           )}
       >
+        {enableNewChatContext && !isVoiceMode && !isFrontendActive && !fileDropHighlight && (
+          <ComposerDecoration draftLength={inputValue.length} />
+        )}
         {!fileDropSurfaceHost && fileDropHint}
         <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
           restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
@@ -1356,6 +1365,8 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           modelOverride={modelOverride}
           planningMode={state.planningMode}
           canUsePlanningMode={planningModeAvailable}
+          memoryOff={memoryOff}
+          onMemoryChange={canPauseMemory ? setMemoryOff : undefined}
           editingMode={editingMode}
           canUseEditingMode={editingModeAvailable}
           currentChatId={state.chatId}

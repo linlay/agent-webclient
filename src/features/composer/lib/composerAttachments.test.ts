@@ -81,17 +81,9 @@ describe("composerAttachments", () => {
 			files: [fileNamed("report.pdf")],
 			nextAttachments: [staleAttachment],
 			attachmentChatId: "",
-			state: {
-				chatId: "",
-				chatAgentById: {},
-				pendingNewChatAgentKey: "",
-				workerSelectionKey: "",
-				workerIndexByKey: {},
-			},
-			dispatch: jest.fn(),
 			setAttachments,
 			setAttachmentChatId,
-			isLatestAttachment: () => false,
+			isLatestAttachment: jest.fn().mockReturnValueOnce(true).mockReturnValue(false),
 		});
 
 		expect(setAttachmentChatId).not.toHaveBeenCalled();
@@ -138,14 +130,6 @@ describe("composerAttachments", () => {
 			files: [fileNamed("photo.png")],
 			nextAttachments: [imageAttachment],
 			attachmentChatId: "",
-			state: {
-				chatId: "chat_1",
-				chatAgentById: {},
-				pendingNewChatAgentKey: "",
-				workerSelectionKey: "",
-				workerIndexByKey: {},
-			},
-			dispatch: jest.fn(),
 			setAttachments,
 			setAttachmentChatId: jest.fn(),
 		});
@@ -189,15 +173,7 @@ describe("composerAttachments", () => {
 		await uploadComposerAttachments({
 			files: [file],
 			nextAttachments: [pendingAttachment],
-			attachmentChatId: "",
-			state: {
-				chatId: "chat_1",
-				chatAgentById: {},
-				pendingNewChatAgentKey: "",
-				workerSelectionKey: "",
-				workerIndexByKey: {},
-			},
-			dispatch: jest.fn(),
+			attachmentChatId: "chat_1",
 			setAttachments,
 			setAttachmentChatId: jest.fn(),
 		});
@@ -220,14 +196,6 @@ describe("composerAttachments", () => {
 			files: [{ name: "annotated.png" } as File],
 			nextAttachments: [pendingAttachment],
 			attachmentChatId: "chat_1",
-			state: {
-				chatId: "chat_1",
-				chatAgentById: {},
-				pendingNewChatAgentKey: "",
-				workerSelectionKey: "",
-				workerIndexByKey: {},
-			},
-			dispatch: jest.fn(),
 			setAttachments: jest.fn(),
 			setAttachmentChatId: jest.fn(),
 		});

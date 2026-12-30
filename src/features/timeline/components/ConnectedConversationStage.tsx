@@ -2,6 +2,9 @@ import type { MainChat } from "@/features/chats/hooks/useMainChat";
 import { useConversationFileDropTarget } from "@/shared/ui/ConversationFileDrop";
 import { AgentIcon } from "@/shared/icons/agent";
 import { isDesktopAppMode } from "@/shared/utils/routing";
+import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
+import { useReadAloud } from "@/features/voice/hooks/useReadAloud";
+import { readableContentId } from "../lib/readableContent";
 import { useRunActivityTimeline } from "../hooks/useRunActivityTimeline";
 import { resolveRunActivityAppearance } from "../lib/runActivityAppearance";
 import { chatDetailLevel } from "@/features/chats/lib/chatDetailLevel";
@@ -163,7 +166,7 @@ const LOCAL_LAYOUT_TOGGLE_SELECTOR = ".ant-collapse-header, [aria-expanded]";
 // 视口容器（height:100%）限制，滚动一屏后就会跟着内容走。这里把它固定在
 // conversation-stage 自身的定位层里，Footer 只保留列表末尾的留白。
 const CONVERSATION_STAGE_SCROLL_TO_BOTTOM_DOCK_CLASS_NAME =
-  "conversation-stage-scroll-to-bottom-dock tw:pointer-events-none tw:absolute tw:inset-x-0 tw:bottom-3 tw:z-10 tw:flex tw:justify-center";
+  "conversation-stage-scroll-to-bottom-dock tw:pointer-events-none tw:absolute tw:inset-x-0 tw:bottom-3 tw:z-10 tw:flex tw:justify-center tw:gap-2";
 const CONVERSATION_STAGE_BOTTOM_SPACER_CLASS_NAME =
   "conversation-stage-bottom-spacer";
 const CONVERSATION_TRANSITION_OVERLAY_CLASS_NAME =
@@ -546,6 +549,17 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
   const { t } = useI18n();
   const message = useAppMessage();
   const state = useAppState();
+  const reading = useReadAloud(state.chatId, !readOnly && state.inputMode !== "voice"
+    ? state.voiceChat?.capabilities?.readAloud : undefined, () => message.error(t("timeline.run.readAloudFailed")),
+    resolveStorageIdentity(state.accessToken));
+  const [readingButton, setReadingButton] = useState<HTMLButtonElement | null>(null);
+  const [readingOffscreen, setReadingOffscreen] = useState(false);
+  useEffect(() => {
+    if (!readingButton || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setReadingOffscreen(!entry.isIntersecting));
+    observer.observe(readingButton);
+    return () => observer.disconnect();
+  }, [readingButton]);
   useViewPreviewPublisher(isDesktopAppMode() || surfaceMode === "main" ? state.chatId : "", state.timelineNodes);
   const dispatch = useAppDispatch();
   const appContext = useOptionalAppContext();
@@ -1020,7 +1034,10 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
         preserveWorkerContext: true,
         focusComposerOnComplete: false,
       };
-      const sendDetail: Record<string, unknown> = { message: messageText, references: referencesForNewChat(snapshot.references,state.chatId) };
+      let references: unknown[];
+      try { references = referencesForNewChat(snapshot.references, state.chatId, currentWorker?.type === "agent" ? currentWorker.sourceId : ""); }
+      catch { message.error(t("timeline.query.resendInNewChatFailed")); return; }
+      const sendDetail: Record<string, unknown> = { message: messageText, references };
       if (currentWorker?.type === "agent" && currentWorker.sourceId) {
         workerDetail.agentKey = currentWorker.sourceId;
         sendDetail.agentKey = currentWorker.sourceId;
@@ -1035,7 +1052,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
         new CustomEvent("agent:send-message", { detail: sendDetail }),
       );
     },
-    [agentExecutionBlocked, currentWorker, isMainChatRunning, onResendInNewChat],
+    [agentExecutionBlocked, currentWorker, isMainChatRunning, onResendInNewChat, state.chatId, message, t],
   );
 
   const handleDeriveChat = useCallback(
@@ -2059,13 +2076,19 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
   const showScrollToBottomControl = Boolean(state.chatId) && scrollToBottomVisible;
 
   const renderScrollToBottomControl = () => {
-    // 已在底部时不展示：内容还在视口里时这个按钮没有意义。
-    if (!showScrollToBottomControl) {
-      return null;
-    }
+    // The active row can scroll out of view or be unmounted by Virtuoso.
+    const showStop = reading.active && (!readingButton || readingOffscreen);
+    if (!showScrollToBottomControl && !showStop) return null;
+    const stopLabel = reading.active?.loading ? t("timeline.run.cancelReading") : t("timeline.run.stopReading");
     return (
       <div className={CONVERSATION_STAGE_SCROLL_TO_BOTTOM_DOCK_CLASS_NAME}>
-        <Tooltip
+        {showStop && <Tooltip title={stopLabel} placement="top">
+          <UiButton className={CONVERSATION_STAGE_SCROLL_TO_BOTTOM_CLASS_NAME} iconOnly size="sm"
+            aria-label={stopLabel} onClick={reading.stop}>
+            <MaterialIcon name="stop_circle_filled" />
+          </UiButton>
+        </Tooltip>}
+        {showScrollToBottomControl && <Tooltip
           title={
             scrollToBottomRunning ? (
               <RunElapsedTime startTimeMs={runStartedAt} />
@@ -2091,7 +2114,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
               <MaterialIcon name="arrow_downward" />
             )}
           </UiButton>
-        </Tooltip>
+        </Tooltip>}
       </div>
     );
   };
@@ -2212,6 +2235,11 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
   const renderRunMeta = (item: Extract<TimelineDisplayItem, { kind: "run" }>, duration: string) => {
     const time = formatTimelineTime(item.completedAt);
     const runId = String(item.runId || "").trim();
+    const contentId = reading.enabled && runId && item.terminalType === "run.complete"
+      ? readableContentId(item.nodes) : "";
+    const active = reading.active?.runId === runId;
+    const readLabel = !active ? t("timeline.run.readAloud")
+      : reading.active?.loading ? t("timeline.run.cancelReading") : t("timeline.run.stopReading");
     const isDownvoted = Boolean(runId && state.downvotedRunKeys.has(runId));
     const copyKey = `${item.key}:copy`;
     const copyStatus = actionStatus[copyKey] || t("timeline.toolPill.copy.action");
@@ -2236,6 +2264,14 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
             <MaterialIcon name="thumb_down" />
           </UiButton>
         </Popover>)}
+      {contentId && <Tooltip title={readLabel} placement="top">
+        <UiButton className={TIMELINE_RUN_ACTION_BUTTON_CLASS_NAME} variant="ghost" size="sm" iconOnly
+          ref={active ? setReadingButton : undefined}
+          aria-label={readLabel} onClick={() => reading.toggle(runId, contentId)}>
+          <MaterialIcon name={!active ? "volume_up" : reading.active?.loading ? "progress_activity" : "stop_circle_filled"}
+            className={active && reading.active?.loading ? timelineStyles.readingSpinner : undefined} />
+        </UiButton>
+      </Tooltip>}
       {!readOnly && item.terminalType === "run.complete" && <UiButton className={TIMELINE_RUN_ACTION_BUTTON_CLASS_NAME} variant="ghost" size="sm" iconOnly
         loading={derivingRunId === runId} title={t("timeline.run.deriveChat")}
         aria-label={t("timeline.run.deriveChat")} disabled={deriveChatAction.isDisabled(runId)}
@@ -2244,11 +2280,11 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     // 精简过程不显示结束图标，操作按钮在前，时间与耗时排在按钮右侧；
     // 整行默认透明，由样式在悬停或键盘聚焦该 Run 时显示。
     if (detailLevel === "simple") {
-      return <div className={TIMELINE_RUN_META_CLASS_NAME} data-meta-variant="simple">
+      return <div className={TIMELINE_RUN_META_CLASS_NAME} data-meta-variant="simple" data-reading={active || undefined}>
         {actionsNode}{timeNode}{durationNode}
       </div>;
     }
-    return <div className={TIMELINE_RUN_META_CLASS_NAME}>
+    return <div className={TIMELINE_RUN_META_CLASS_NAME} data-reading={active || undefined}>
       <div className={TIMELINE_RUN_INFO_CLASS_NAME}>
         <MaterialIcon name="stop_circle" aria-hidden="true" className="tw:shrink-0 tw:leading-none tw:text-ink-muted" />
         {timeNode}{durationNode}

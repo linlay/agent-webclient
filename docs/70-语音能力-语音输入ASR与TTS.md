@@ -9,6 +9,15 @@ WebClient 已切换 Platform 实时语音 v1，并通过隔离协议、音频与
 
 capabilities 通过现有认证 HTTP 客户端读取标准 `{code,msg,data}`，包含声音列表；不请求独立 voices 端点，不兼容旧裸响应。HTTP 与 `/api/voice/ws` 都指向同一 `BASE_URL`。请求失败后在主连接恢复或浏览器 online 时重试，合并在途请求并忽略旧身份响应；明确的 `enabled:false` 不重试。能力刷新保留仍有效的音色选择，不自动开启媒体。
 
+## 回复朗读
+
+Platform 模式通过同一次能力请求检查 `readAloud.enabled`。服务端开启 `voice.read-aloud-enabled` 并配置实时 TTS 后可用，无需开启 `VOICE_ENABLED` 或授权麦克风。Gateway 模式暂不提供。
+
+- 成功结束的回复在点踩与派生新对话之间显示朗读。只读最后一块主正文，跳过代码块、VIEW、表格、图片和裸网址。无可读内容时隐藏按钮。
+- 点击后新建同源 `/api/voice/read-aloud/ws`，只发会话、运行、正文和请求标识。收到 `read.ready` 后流式播放 PCM。`read.end` 后断开连接，剩余音频播完才复原按钮。
+- 准备和播放时可原位取消或按 Esc。滚出视口后底部保留停止入口。切换回复、会话、听写或语音通话会停止播放，不影响运行任务。
+- 采样率、等待超时和缓存上限由 Platform 的 `readAloud.sampleRate`、`timeoutMs` 和 `cacheBytes` 下发。当前会话内存仅保留最近一次完整接收且未超过上限的音频，设为零可关闭缓存。重播从头开始。切换身份、会话或离开页面后释放，未命中时按需重新合成。无自动重试或系统语音回退。
+
 ## 唯一职责
 
 浏览器只负责采集、必要重采样、PCM 播放及当前媒体控制。`useVoiceChatRuntime` 装配一个 `VoiceSession`；它只发送 hello/listen/abort 和二进制 PCM，不调用 Query、TTS append/commit，不生成时间线节点。Platform 完成 ASR→普通 Query→已持久化完整最终正文→TTS，权限和编辑状态沿用 Agent 默认，不从 Composer 覆盖。

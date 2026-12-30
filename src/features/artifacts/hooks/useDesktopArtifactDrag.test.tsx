@@ -7,7 +7,7 @@ let root: Root, container: HTMLDivElement;
 const prepare = jest.fn(), start = jest.fn(), notify = jest.fn();
 function Probe({ chat = "chat", artifact = "artifact" }: { chat?: string; artifact?: string }) {
   const drag = useDesktopArtifactDrag(chat, artifact || undefined, "@chat/artifacts/run/a.txt", true, notify);
-  return <div data-state={drag.status} {...drag.props} />;
+  return <div data-source={drag.identity?.relativePath} data-state={drag.status} {...drag.props} />;
 }
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +21,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); Reflect.deleteP
 async function hover() { await act(async () => { container.firstChild!.dispatchEvent(new Event("pointerover", { bubbles: true })); }); }
 async function drag() { const event = new Event("dragstart", { bubbles: true, cancelable: true }); await act(async () => { container.firstChild!.dispatchEvent(event); }); return event; }
 it("prepares an identity before dragstart and starts synchronously with an opaque token", async () => {
+  expect(container.firstElementChild?.getAttribute("data-source")).toBe("artifacts/run/a.txt");
   await hover(); expect(prepare).toHaveBeenCalledWith({ chatId: "chat", artifactId: "artifact", runId: "run", relativePath: "artifacts/run/a.txt" });
   expect((await drag()).defaultPrevented).toBe(true); expect(start).toHaveBeenCalledWith("lease");
   expect(container.firstElementChild!.getAttribute("data-state")).toBe("idle");
@@ -43,6 +44,7 @@ it("supports path-bound artifacts without IDs and leaves standalone browser unch
   act(() => root.render(<Probe artifact="" />)); await hover(); await drag(); expect(prepare).toHaveBeenCalledWith({ chatId: "chat", runId: "run", relativePath: "artifacts/run/a.txt" });
   Reflect.deleteProperty(window, ARTIFACT_DRAG_GLOBAL);
   act(() => root.render(<Probe />)); expect(container.firstElementChild!.hasAttribute("draggable")).toBe(false);
+  expect(container.firstElementChild!.hasAttribute("data-source")).toBe(false);
 });
 it("reports failed preparation and retries instead of exporting a URL", async () => {
   prepare.mockResolvedValueOnce({ ok: false }); await hover(); await drag();

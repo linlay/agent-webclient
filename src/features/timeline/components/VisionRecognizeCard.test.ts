@@ -160,10 +160,18 @@ const runningCall: TimelineNode = {
   runId: 'run-1',
   ts: 1,
   argsText: JSON.stringify({
-    images: [{ referenceName: 'demo.png' }, { filePath: '/private/outside.png' }],
+    images: [{ filePath: '@chat/demo.png' }, { filePath: '/private/outside.png' }],
     prompt: 'describe',
   }),
 };
+
+it('does not fetch a root file while a bare name is unresolved', async () => {
+  render([{ ...runningCall, argsText: JSON.stringify({ images: [{ referenceName: 'demo.png' }] }) }], true);
+  await flushPromises();
+  expect(panelHeader().textContent).toContain('demo.png');
+  expect(container.querySelector('[data-vision-open-path]')).toBeNull();
+  expect(mockGetResourceBlob).not.toHaveBeenCalled();
+});
 
 it('shows tool name, status, dot and clickable path in the header and keeps details collapsed by default', async () => {
   render([runningCall], true);

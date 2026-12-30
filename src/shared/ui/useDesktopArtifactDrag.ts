@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useMemo, useEffect, useRef, useState, type DragEvent } from "react";
 import { ARTIFACT_DRAG_GLOBAL, type ArtifactDragBridge } from "@/shared/contracts/generated/agentWebclientBridge";
 
 function getBridge(): ArtifactDragBridge | undefined {
@@ -16,6 +16,9 @@ export function useDesktopArtifactDrag(chatId: string, artifactId: string | unde
   }
   const runId = /^artifacts\/([^/]+)\//u.exec(relativePath)?.[1];
   const available = Boolean(bridge && enabled && chatId && runId);
+  const identity = useMemo(() => available ? {
+    chatId, ...(artifactId && !artifactId.startsWith("resource:") ? { artifactId } : {}), runId, relativePath,
+  } : undefined, [available, chatId, artifactId, runId, relativePath]);
   const lease = useRef<{ token: string; expiresAt: number } | null>(null);
   const generation = useRef(0), pending = useRef(false);
   const [status, setStatus] = useState<"idle" | "preparing" | "ready" | "failed">("idle");
@@ -24,17 +27,17 @@ export function useDesktopArtifactDrag(chatId: string, artifactId: string | unde
     return () => { generation.current++; };
   }, [chatId, artifactId, source, available]);
   function prepare() {
-    if (!available || !bridge || pending.current) return;
+    if (!identity || !bridge || pending.current) return;
     const version = generation.current;
     pending.current = true; setStatus("preparing");
-    void bridge.prepare({ chatId, ...(artifactId && !artifactId.startsWith("resource:") ? { artifactId } : {}), runId, relativePath }).then(result => {
+    void bridge.prepare(identity).then(result => {
       if (version !== generation.current) return;
       lease.current = result.ok ? result : null; setStatus(result.ok ? "ready" : "failed");
     }).catch(() => { if (version === generation.current) setStatus("failed"); })
       .finally(() => { if (version === generation.current) pending.current = false; });
   }
   return {
-    available, status,
+    available, status, identity,
     props: available ? {
       draggable: true,
       onPointerEnter: prepare, onPointerDown: prepare, onFocus: prepare,

@@ -403,6 +403,21 @@ describe("ComposerArea", () => {
     expect(Boolean(mockComposerActionsProps[0].renderSettings)).toBe(engine === "acp");
   });
 
+  it.each([true, false])("only offers the memory toggle outside Desktop (DESKTOP_APP=%s)", desktop => {
+    const config = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+    try {
+      globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { ...config, DESKTOP_APP: String(desktop) };
+      mockResolveCurrentWorkerSummary.mockReturnValue({
+        type: "agent", sourceId: "agent", relatedChats: [], raw: { engine: "native", mode: "REACT" },
+      });
+      renderToStaticMarkup(React.createElement(ComposerArea));
+      expect(Boolean(mockComposerActionsProps[0].onMemoryChange)).toBe(!desktop);
+      expect(mockComposerSendInputs[0].memoryOff).toBe(false);
+    } finally {
+      globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = config;
+    }
+  });
+
   it("handles file drops only on the composer frame", () => {
     mockResolveCurrentWorkerSummary.mockReturnValue({
       type: "agent", sourceId: "agent", relatedChats: [],

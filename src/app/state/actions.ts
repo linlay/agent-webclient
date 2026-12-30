@@ -48,7 +48,7 @@ export type ConversationReplaySnapshot = Pick<AppState,
 export type AppCoordinationAction =
   | { type: "RESET_CONVERSATION"; preserveVoiceSession?: boolean }
   | { type: "RESET_ACTIVE_CONVERSATION"; preserveVoiceSession?: boolean }
-  | { type: "APPLY_CONVERSATION_REPLAY"; snapshot: ConversationReplaySnapshot };
+  | { type: "APPLY_CONVERSATION_REPLAY"; snapshot: ConversationReplaySnapshot; agentMode?: string; modelUsage?: AppState["usageSnapshot"] };
 
 export type AppAction =
   | AgentsAction

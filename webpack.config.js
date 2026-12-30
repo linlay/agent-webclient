@@ -333,6 +333,7 @@ module.exports = (env, argv) => {
         },
         createSameOriginWsProxyRule('/api/dictation/ws', apiTarget),
         createSameOriginWsProxyRule('/api/voice/ws', apiTarget),
+        createSameOriginWsProxyRule('/api/voice/read-aloud/ws', apiTarget),
         createSameOriginWsProxyRule('/api/terminal/ws', apiTarget),
         {
           context: ['/api'],

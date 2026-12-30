@@ -53,6 +53,7 @@ export function normalizeTimelineAttachments(items: unknown): TimelineAttachment
       ...(type ? { type } : {}),
       ...(mimeType ? { mimeType } : {}),
       ...(url ? { url } : {}),
+      ...(typeof item.sha256 === 'string' && item.sha256.trim() ? { sha256: item.sha256.trim() } : {}),
       ...(isObjectRecord(item.meta) ? { meta: { ...item.meta } } : {}),
     });
     return acc;
@@ -62,7 +63,9 @@ export function normalizeTimelineAttachments(items: unknown): TimelineAttachment
   const latestAttachments: TimelineAttachment[] = [];
   for (let index = attachments.length - 1; index >= 0; index -= 1) {
     const attachment = attachments[index];
-    const identity = `${attachment.type || ''}\u0000${attachment.id || attachment.name}`;
+    const identity = attachment.url?.startsWith('@chat/')
+      ? JSON.stringify([attachment.type, attachment.id, attachment.url, attachment.sha256])
+      : `${attachment.type || ''}\u0000${attachment.id || attachment.name}`;
     if (seenNames.has(identity)) {
       continue;
     }

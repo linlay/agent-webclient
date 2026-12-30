@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, Dispatch, DragEvent } from "react";
 import type { AppAction } from "@/app/state/AppContext";
 import type { AppState } from "@/app/state/AppContext";
@@ -8,9 +8,13 @@ import {
   desktopScreenshotToFile,
 } from "@/shared/data/desktop/desktopScreenshot";
 import { normalizeTimelineAttachments } from "@/features/events/lib/timelineAttachments";
+import { parseRemoteIdentity } from "@/shared/data/api/linkIdentity";
+import { resolveStorageIdentity } from "@/shared/data/auth/storageIdentity";
+import { resolvePreferredAgentKey } from "../lib/queryRouting";
 import { t } from "@/shared/i18n";
 import {
   type ComposerAttachment,
+  type ComposerUploadDraft,
   type ComposerContextReferenceInput,
   createComposerContextAttachment,
   createPendingComposerAttachments,
@@ -33,7 +37,7 @@ interface UseComposerAttachmentsInput {
     | "pendingNewChatAgentKey"
     | "workerIndexByKey"
     | "workerSelectionKey"
-  > & Partial<Pick<AppState, "restoredSteerReferencesByChatId" | "composerUploadChatId">>;
+  > & Partial<Pick<AppState, "accessToken" | "restoredSteerReferencesByChatId" | "composerUploadChatId">>;
   onError?: (message: string) => void;
 }
 
@@ -67,9 +71,19 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
   const stagedFilesByAttachmentIdRef = useRef(new Map<string, File>());
   const [localAttachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [attachmentResetVersion, setAttachmentResetVersion] = useState(0);
-  const attachmentScopeRef = useRef(state.chatId);
-  const sameAttachmentScope = attachmentScopeRef.current === state.chatId;
-  const restoredReferences = state.restoredSteerReferencesByChatId?.[state.chatId];
+  const agentKey = resolvePreferredAgentKey(state);
+  const device = parseRemoteIdentity(state.chatId || agentKey)?.deviceId || "";
+  const account = resolveStorageIdentity(state.accessToken || "");
+  const scope = JSON.stringify([account, device, state.chatId]);
+  const attachmentScopeRef = useRef(scope);
+  const sameAttachmentScope = attachmentScopeRef.current === scope;
+  const draft = useRef<ComposerUploadDraft>({});
+  const currentAgent = useRef(agentKey);
+  const accountRef = useRef(account);
+  const wrongDraft = !state.chatId && !!state.composerUploadChatId &&
+    (parseRemoteIdentity(state.composerUploadChatId)?.deviceId || "") !== device;
+  const resetOwner = accountRef.current !== account || wrongDraft;
+  const restoredReferences = resetOwner ? undefined : state.restoredSteerReferencesByChatId?.[state.chatId];
   const restoredAttachments = useMemo<ComposerAttachment[]>(
     () => (restoredReferences || []).flatMap((reference, index) => {
       const [item] = normalizeTimelineAttachments([reference]);
@@ -92,13 +106,13 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     [localAttachments, restoredAttachments, sameAttachmentScope],
   );
   const hasFailedAttachments = attachments.some(attachment => attachment.status === "error");
-  const attachmentChatId = state.chatId ? "" : state.composerUploadChatId || "";
-  const setAttachmentChatId = useCallback((value: string | ((current: string) => string)) => {
-    // Historical uploads already belong to state.chatId. They must not replace
-    // the upload shell retained by the shared New Chat draft.
+  const attachmentChatId = state.chatId || resetOwner ? "" : state.composerUploadChatId || "";
+  const setAttachmentChatId = useCallback((chatId: string) => {
     if (state.chatId) return;
-    dispatch({ type: "SET_COMPOSER_UPLOAD_CHAT_ID", chatId: typeof value === "function" ? value(attachmentChatId) : value });
-  }, [dispatch, state.chatId, attachmentChatId]);
+    if (!chatId) draft.current = {};
+    dispatch({ type: "SET_COMPOSER_UPLOAD_CHAT_ID", chatId });
+    if (chatId && currentAgent.current) dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId, agentKey: currentAgent.current });
+  }, [dispatch, state.chatId]);
   const [isCapturingDesktopScreenshot, setIsCapturingDesktopScreenshot] =
     useState(false);
 
@@ -118,15 +132,24 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     () => readyAttachments.flatMap((attachment) => attachment.references),
     [readyAttachments],
   );
-  useEffect(() => {
-    if (attachmentScopeRef.current === state.chatId) return;
+  useLayoutEffect(() => {
+    currentAgent.current = agentKey;
+    accountRef.current = account;
+    if (state.composerUploadChatId) delete draft.current.first;
+    if (resetOwner) {
+      if (state.chatId) dispatch({ type: "SET_RESTORED_STEER_REFERENCES", chatId: state.chatId, references: [] });
+      dispatch({ type: "SET_COMPOSER_UPLOAD_CHAT_ID", chatId: "" });
+      dispatch({ type: "SET_RESTORED_STEER_REFERENCES", chatId: "", references: [] });
+    }
+    if (attachmentScopeRef.current === scope) return;
     localAttachments.forEach(item => revokeAttachmentPreviewUrl(item.previewUrl));
-    attachmentScopeRef.current = state.chatId;
+    attachmentScopeRef.current = scope;
+    draft.current = {};
     latestAttachmentIdByNameRef.current.clear();
     stagedFilesByAttachmentIdRef.current.clear();
     setAttachments([]);
     setAttachmentResetVersion(version => version + 1);
-  }, [state.chatId, localAttachments]);
+  }, [account, agentKey, dispatch, localAttachments, resetOwner, scope, state.chatId, state.composerUploadChatId]);
   const sendAttachmentMeta = useMemo(
     () =>
       readyAttachments.map((attachment) => {
@@ -256,6 +279,15 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     [state.chatId, dispatch, restoredReferences, setAttachmentChatId],
   );
 
+  const uploadBatch = useCallback((files: File[], nextAttachments: ComposerAttachment[]) =>
+    uploadComposerAttachments({
+      files, nextAttachments, agentKey, draft: draft.current,
+      attachmentChatId: state.chatId || attachmentChatId,
+      setAttachments, setAttachmentChatId,
+      isLatestAttachment: item => attachmentScopeRef.current === scope &&
+        latestAttachmentIdByNameRef.current.get(getComposerAttachmentNameKey(item)) === item.id,
+    }), [agentKey, attachmentChatId, scope, setAttachmentChatId, state.chatId]);
+
   const uploadFiles = useCallback(
     (files: File[]) => {
       if (!localFilesAllowed || files.length === 0 || isFrontendActive || isVoiceMode) {
@@ -292,43 +324,10 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
         return [...retainedAttachments, ...nextAttachments];
       });
 
-      void (async () => {
-        await uploadComposerAttachments({
-          files: latestFiles,
-          nextAttachments,
-          attachmentChatId,
-          state: {
-            chatId: state.chatId,
-            chatAgentById: state.chatAgentById,
-            pendingNewChatAgentKey: state.pendingNewChatAgentKey,
-            workerSelectionKey: state.workerSelectionKey,
-            workerIndexByKey: state.workerIndexByKey,
-          },
-          dispatch,
-          setAttachments,
-          setAttachmentChatId,
-          isLatestAttachment: (attachment) =>
-            latestAttachmentIdByNameRef.current.get(
-              getComposerAttachmentNameKey(attachment),
-            ) === attachment.id,
-        });
-      })();
-
+      void uploadBatch(latestFiles, nextAttachments);
       return true;
     },
-    [
-      attachmentChatId,
-      setAttachmentChatId,
-      dispatch,
-      localFilesAllowed,
-      isFrontendActive,
-      isVoiceMode,
-      state.chatAgentById,
-      state.chatId,
-      state.pendingNewChatAgentKey,
-      state.workerIndexByKey,
-      state.workerSelectionKey,
-    ],
+    [dispatch, uploadBatch, localFilesAllowed, isFrontendActive, isVoiceMode],
   );
 
   const captureDesktopScreenshot = useCallback(async () => {
@@ -348,7 +347,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     setIsCapturingDesktopScreenshot(true);
     try {
       const screenshot = await captureDesktopScreenshotFromBridge();
-      if (!screenshot) {
+      if (!screenshot || attachmentScopeRef.current !== scope) {
         return false;
       }
       return uploadFiles([desktopScreenshotToFile(screenshot)]);
@@ -365,6 +364,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     isVoiceMode,
     mainChatRunning,
     onError,
+    scope,
     uploadFiles,
   ]);
 
@@ -443,25 +443,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
         ? { ...attachment, status: "uploading", error: "" }
         : attachment,
     ));
-    const succeeded = await uploadComposerAttachments({
-      files: files as File[],
-      nextAttachments: staged.map((attachment) => ({ ...attachment, status: "uploading" })),
-      attachmentChatId,
-      state: {
-        chatId: state.chatId,
-        chatAgentById: state.chatAgentById,
-        pendingNewChatAgentKey: state.pendingNewChatAgentKey,
-        workerSelectionKey: state.workerSelectionKey,
-        workerIndexByKey: state.workerIndexByKey,
-      },
-      dispatch,
-      setAttachments,
-      setAttachmentChatId,
-      isLatestAttachment: (attachment) =>
-        latestAttachmentIdByNameRef.current.get(
-          getComposerAttachmentNameKey(attachment),
-        ) === attachment.id,
-    });
+    const succeeded = await uploadBatch(files as File[], staged);
     if (succeeded) {
       staged.forEach((attachment) => {
         stagedFilesByAttachmentIdRef.current.delete(attachment.id);
@@ -475,16 +457,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
       ));
     }
     return succeeded;
-  }, [
-    attachmentChatId,
-    setAttachmentChatId,
-    dispatch,
-    state.chatAgentById,
-    state.chatId,
-    state.pendingNewChatAgentKey,
-    state.workerIndexByKey,
-    state.workerSelectionKey,
-  ]);
+  }, [uploadBatch]);
 
   const handleFileSelection = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -541,6 +514,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
         revokeAttachmentPreviewUrl(attachment.previewUrl);
       });
       stagedFilesByAttachmentIdRef.current.clear();
+      latestAttachmentIdByNameRef.current.clear();
     },
     [],
   );

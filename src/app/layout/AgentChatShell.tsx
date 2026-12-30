@@ -626,12 +626,15 @@ const AgentChatShellContent: React.FC = () => {
       return;
     }
 
+    let references: unknown[];
+    try { references = referencesForNewChat(snapshot?.references || [], sourceChatId, agentKey); }
+    catch { message.error(t("timeline.query.resendInNewChatFailed")); return; }
     const pending: PendingNewChatResend = {
       agentKey,
       sourceChatId,
       newChat,
       message: resendMessage,
-      references: referencesForNewChat(snapshot?.references || [], sourceChatId),
+      references,
       routePrepared: false,
       sent: false,
       failed: false,

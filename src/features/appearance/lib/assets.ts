@@ -1,4 +1,4 @@
-import { SKIN_VISUAL_LIMITS } from "@/shared/contracts/generated/agentWebclientBridge";
+import { COMPOSER_SVG_BYTES, parseComposerDecorationSvg, discardedSkinPackageResources, SKIN_VISUAL_LIMITS } from "@/shared/contracts/generated/agentWebclientBridge";
 import JSZip from "jszip";
 import { skinPackageResources, parseSkinPackageManifest, SKIN_PACKAGE_LIMITS, validateSkinResourcePath, type SkinPackageManifest } from "@/shared/styles/appearance/skinPackage";
 
@@ -19,10 +19,12 @@ export function normalizeAppearanceAssets(value: unknown): AppearanceAssets {
       for (const path of skinPackageResources(manifest)) {
         if (!path) continue;
         const image = entry.images?.[path];
-        if (!(image instanceof Blob) || !["image/png", "image/jpeg"].includes(image.type) || image.size > SKIN_PACKAGE_LIMITS.fileBytes) throw new Error("storage");
+        const svg = /\.svg$/i.test(path);
+        if (!(image instanceof Blob) || image.size > SKIN_PACKAGE_LIMITS.fileBytes ||
+            (svg ? image.type !== "image/svg+xml" || image.size > COMPOSER_SVG_BYTES : !["image/png", "image/jpeg"].includes(image.type))) throw new Error("storage");
         if (visualPaths.has(path)) {
           visualBytes += image.size;
-          if (image.type !== "image/png" || image.size > SKIN_VISUAL_LIMITS.assetBytes || visualBytes > SKIN_VISUAL_LIMITS.totalBytes) throw new Error("storage");
+          if ((!svg && image.type !== "image/png") || image.size > SKIN_VISUAL_LIMITS.assetBytes || visualBytes > SKIN_VISUAL_LIMITS.totalBytes) throw new Error("storage");
         }
         images[path] = image;
       }
@@ -136,7 +138,8 @@ export function inspectSkinZip(buffer: ArrayBuffer) {
     if (size > SKIN_PACKAGE_LIMITS.fileBytes || expanded > SKIN_PACKAGE_LIMITS.expandedBytes ||
         (path === "skin.json" && size > SKIN_PACKAGE_LIMITS.manifestBytes)) throw new Error("package");
     if (!name.endsWith("/")) {
-      if (path !== "skin.json" && !/\.(png|jpe?g)$/i.test(path)) throw new Error("package");
+      if (path !== "skin.json" && !/\.(png|jpe?g|svg)$/i.test(path)) throw new Error("package");
+      if (/\.svg$/i.test(path) && size > COMPOSER_SVG_BYTES) throw new Error("package");
       entries.set(path, size);
     }
     cursor = next;
@@ -177,12 +180,22 @@ export async function importSkinArchive(file: File): Promise<InstalledSkin> {
       stream.resume();
     });
   }
-  const manifest = parseSkinPackageManifest(JSON.parse(new TextDecoder().decode(await bytes("skin.json"))));
+  const rawManifest: unknown = JSON.parse(new TextDecoder().decode(await bytes("skin.json")));
+  const manifest = parseSkinPackageManifest(rawManifest);
+  const ignored = new Set(discardedSkinPackageResources(rawManifest, validateSkinResourcePath));
   const paths = new Set(skinPackageResources(manifest).filter((p): p is string => Boolean(p)));
   const images: Record<string, Blob> = {};
   const visualPaths = new Set(Object.values(manifest.variants).flatMap(variant => Object.values(variant.visuals?.images ?? {})));
   let visualBytes = 0;
   for (const path of paths) {
+    if (/\.svg$/i.test(path)) {
+      const svg = parseComposerDecorationSvg(new TextDecoder("utf-8", { fatal: true }).decode(await bytes(path)));
+      if (!svg) throw new Error("package");
+      visualBytes += svg.length;
+      if (visualBytes > SKIN_VISUAL_LIMITS.totalBytes) throw new Error("package");
+      images[path] = new Blob([svg], { type: "image/svg+xml" });
+      continue;
+    }
     const image = await validateBackground(new Blob([await bytes(path) as Uint8Array<ArrayBuffer>]));
     if (visualPaths.has(path)) {
       const bitmap = await createImageBitmap(image);
@@ -197,6 +210,6 @@ export async function importSkinArchive(file: File): Promise<InstalledSkin> {
       } finally { bitmap.close(); }
     } else images[path] = image;
   }
-  if ([...entries.keys()].some(path => path !== "skin.json" && !paths.has(path))) throw new Error("package");
+  if ([...entries.keys()].some(path => path !== "skin.json" && !paths.has(path) && !ignored.has(path))) throw new Error("package");
   return { manifest, images };
 }

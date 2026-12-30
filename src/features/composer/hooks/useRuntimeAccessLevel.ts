@@ -101,14 +101,14 @@ export async function applyRuntimeAccessLevelChange({
     // A lost reply can follow a committed update. Reconcile without replaying the mutation.
     try {
       const { data } = await getChat(chatId);
-      if (!isRunActive && data?.chatId === chatId && data.chatAccessLevel === nextAccessLevel) {
+      if (!isRunActive && data?.chatId === chatId && data.accessLevel === nextAccessLevel) {
         setAccessLevel(nextAccessLevel);
         return true;
       }
       if (isRunActive && data?.activeRun?.runId === activeRunId) {
         const snapshot = resolveRunAccessLevel({ chatId, runId: activeRunId, activeRun: data.activeRun, events: [] });
         if (snapshot) {
-          onConfirmed(snapshot, data.chatAccessLevel === snapshot.accessLevel);
+          onConfirmed(snapshot, data.accessLevel === snapshot.accessLevel);
           if (snapshot.accessLevel === nextAccessLevel) return true;
         }
       }

@@ -198,6 +198,7 @@ export const AgentEditor: React.FC<AgentEditorProps> = (props) => {
   };
   const promptEditorFile = promptEditorField === "soulPrompt" ? "SOUL.md" : "AGENTS.md";
   const interaction = interactionDefaults(form.mode);
+  const memoryConfig = JSON.parse(form.memoryConfigText || "{}") || {};
   const interactionFields = [
     "model",
     "accessLevel",
@@ -640,6 +641,29 @@ export const AgentEditor: React.FC<AgentEditorProps> = (props) => {
         icon="hub"
         title={t("agentConsole.section.capabilities")}
       >
+        {form.mode !== "PROXY" && form.mode !== "CHANNEL" && (
+          <label className="agent-choice-card">
+            <Switch size="small" checked={memoryConfig.enabled === true}
+              onChange={enabled => updateForm({ memoryConfigText: JSON.stringify({ ...memoryConfig, enabled }) })} />
+            <span className="agent-choice-card-copy">
+              <span className="agent-choice-card-title">{t("agentConsole.context.collectMemory")}</span>
+              <span className="agent-choice-card-description">{t("agentConsole.context.collectHint")}</span>
+            </span>
+          </label>
+        )}
+        {form.mode !== "PROXY" && form.mode !== "CHANNEL" && (
+          <label className="agent-choice-card">
+            <span className="agent-choice-card-copy">
+              <span className="agent-choice-card-title">{t("agentConsole.context.memoryProject")}</span>
+              <Input value={memoryConfig.projectId || ""} allowClear maxLength={128}
+                aria-label={t("agentConsole.context.memoryProject")}
+                onChange={event => updateForm({ memoryConfigText: JSON.stringify({
+                  ...memoryConfig, projectId: event.target.value.trim() || undefined,
+                }) })} />
+              <span className="agent-choice-card-description">{t("agentConsole.context.memoryProjectHint")}</span>
+            </span>
+          </label>
+        )}
         <AgentCapabilitiesEditor
           connectors={props.connectors}
           toolsManagementDisabled={props.toolsManagementDisabled}

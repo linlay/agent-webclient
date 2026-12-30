@@ -56,6 +56,21 @@ export class VoiceAudioPlayer {
     if (buffered > MAX_BUFFERED_SECONDS) { this.fail(t("voice.error.playbackBuffer")); return; }
     this.pending.push(bytes);
     this.pendingBytes += bytes.byteLength;
+    this.startPump();
+  }
+
+  // Cached frames were validated on receipt. Queue references and let the
+  // regular playback clock schedule them, without a second network buffer.
+  replay(frames: readonly ArrayBuffer[]): void {
+    this.pending = frames.slice();
+    this.pendingBytes = frames.reduce((sum, frame) => sum + frame.byteLength, 0);
+    this.startPump();
+    this.finish();
+  }
+
+  private startPump(): void {
+    const context = this.context;
+    if (!context) return;
     if (!this.timer) {
       this.lastClock = context.currentTime;
       this.lastProgress = performance.now();
