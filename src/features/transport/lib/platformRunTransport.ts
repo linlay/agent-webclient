@@ -15,7 +15,6 @@ import type {
   RunExecution,
   RunSubscribeInput,
   RunTransport,
-  RunTransportPurpose,
   StartBtwInput,
   StartQueryInput,
 } from "@/features/transport/contracts/realtimeTransport";
@@ -317,21 +316,20 @@ export class PlatformRunTransport implements RunTransport {
     private readonly options: {
       supportsBtw?: boolean;
       ensureBtwClient?: () => Promise<RunStreamClient>;
-      ensureSelectionExplainClient?: () => Promise<RunStreamClient>;
     } = {},
   ) {}
 
   private getRunClient(
-    purpose?: RunTransportPurpose,
+    input: object,
     fallback: () => Promise<RunStreamClient> = this.ensureClient,
   ): Promise<RunStreamClient> {
-    if (purpose === undefined) return fallback();
-    if (purpose !== "selection-explain" || !this.options.ensureSelectionExplainClient) {
+    // Never reroute a stale caller's explicit transport to the active conversation.
+    if ("transportPurpose" in input || "_desktopTransportPurpose" in input) {
       return Promise.reject(new RealtimeTransportError(
-        "unsupported_in_current_view", "Selection explanation requires its Desktop transport",
+        "unsupported_in_current_view", "Run transport cannot be overridden",
       ));
     }
-    return this.options.ensureSelectionExplainClient();
+    return fallback();
   }
 
   setSurfaceActive(active: boolean): void {
@@ -359,7 +357,7 @@ export class PlatformRunTransport implements RunTransport {
       onEvent: input.onEvent,
       signal: input.signal,
       detachRemote: true,
-      ensureClient: this.ensureClient,
+      ensureClient: () => this.getRunClient(input),
       registerLifecycle: this.registerLifecycle,
     });
   }
@@ -381,7 +379,7 @@ export class PlatformRunTransport implements RunTransport {
       onEvent: input.onEvent,
       signal: input.signal,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input.transportPurpose, this.options.ensureBtwClient || this.ensureClient),
+      ensureClient: () => this.getRunClient(input, this.options.ensureBtwClient),
       registerLifecycle: this.registerLifecycle,
     });
   }
@@ -404,13 +402,13 @@ export class PlatformRunTransport implements RunTransport {
       signal: input.signal,
       acceptOnStart: true,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input.transportPurpose),
+      ensureClient: () => this.getRunClient(input),
       registerLifecycle: this.registerLifecycle,
     });
   }
 
   interrupt: RunTransport["interrupt"] = async (input) =>
-    (await this.getRunClient(input.transportPurpose)).request({
+    (await this.getRunClient(input)).request({
       type: dataEndpoints.interrupt.path,
       payload: buildRunControlPayload(input),
     });

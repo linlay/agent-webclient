@@ -291,13 +291,17 @@ describe("Standalone BTW HTTP/SSE transport", () => {
     client.dispose();
   });
 
-  it("rejects a forged browser explanation purpose without HTTP or WebSocket requests", async () => {
+  it("rejects retired transport overrides without HTTP or WebSocket requests", async () => {
     const value = transport();
-    const execution = start(value, { transportPurpose: "selection-explain" });
+    const input = {
+      requestId: "stale", chatId: "chat-1", runId: "run-1", message: "stale", owner, onEvent: jest.fn(),
+      transportPurpose: "selection-explain",
+    };
+    const execution = start(value, input);
     await expect(execution.identity).rejects.toMatchObject({ code: "unsupported_in_current_view" });
-    const subscription = value.runs.subscribe({ chatId: "chat-1", runId: "run-1", owner, transportPurpose: "selection-explain", onEvent: jest.fn() });
+    const subscription = value.runs.subscribe(input);
     await expect(subscription.identity).rejects.toMatchObject({ code: "unsupported_in_current_view" });
-    await expect(value.runs.interrupt({ runId: "run-1", owner, transportPurpose: "selection-explain" })).rejects.toMatchObject({ code: "unsupported_in_current_view" });
+    await expect(value.runs.interrupt(input)).rejects.toMatchObject({ code: "unsupported_in_current_view" });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mockEnsureWs).not.toHaveBeenCalled();
   });

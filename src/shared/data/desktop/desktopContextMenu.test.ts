@@ -243,27 +243,25 @@ describe("Desktop context menu semantic bridge", () => {
       configurable: true,
       value: { elementFromPoint: () => target },
     });
-    const handler = jest.fn(async () => ({
-      ok: true,
-      handoff: { chatId: "chat-1", runId: "run-1" },
-    }));
+    const handler = jest.fn(async () => ({ ok: true }));
     const unregister = registerDesktopSelectionActionHandler(handler);
     initializeDesktopContextMenuBridge();
-    hostListener?.({}, {
+    const payload = {
       action: AGENT_WEBCLIENT_SELECTION_ACTION,
       version: AGENT_WEBCLIENT_SELECTION_ACTION_VERSION,
       requestId: "selection-request-1",
       selectionId: "selection-1",
-      operation: "more-details",
+      operation: "ask-in-side-chat",
       targetId: "message:live",
       targetKind: "message",
       start: { x: 10, y: 20 },
       end: { x: 30, y: 40 },
-    });
+    };
+    hostListener?.({}, payload);
     await Promise.resolve();
     await Promise.resolve();
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({
-      action: "more-details",
+      action: "ask-in-side-chat",
       fragment: expect.objectContaining({
         targetId: "message:live",
         reference: expect.objectContaining({
@@ -278,8 +276,29 @@ describe("Desktop context menu semantic bridge", () => {
         version: AGENT_WEBCLIENT_SELECTION_ACTION_VERSION,
         requestId: "selection-request-1",
         ok: true,
-        handoff: { chatId: "chat-1", runId: "run-1" },
       },
+    });
+    for (const [index, operation] of ["more-details", "unknown", ["add-to-chat"]].entries()) {
+      const requestId = `invalid-${index}`;
+      hostListener?.({}, { ...payload, operation, requestId });
+      await Promise.resolve();
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(dispatched.at(-1)?.detail).toEqual({
+        version: AGENT_WEBCLIENT_SELECTION_ACTION_VERSION,
+        requestId,
+        ok: false,
+        code: "stale_selection",
+      });
+    }
+    handler.mockRejectedValueOnce(new Error("private diagnostics"));
+    hostListener?.({}, { ...payload, operation: "add-to-chat", requestId: "failed" });
+    await Promise.resolve();
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(dispatched.at(-1)?.detail).toEqual({
+      version: AGENT_WEBCLIENT_SELECTION_ACTION_VERSION,
+      requestId: "failed",
+      ok: false,
+      code: "surface_not_ready",
     });
     expect(JSON.stringify(dispatched)).not.toContain("selected text");
     unregister();

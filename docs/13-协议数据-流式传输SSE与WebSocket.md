@@ -8,9 +8,7 @@ WebClient 业务层只依赖 `RealtimeTransport`，门面固定提供 `runs`、`
 
 全局 Run 终态 Push 可先于已受理 attach 的回放到达；它更新运行事实，但不能截断仍在接收的 attach。该观察者由自己的 stream completion 释放，避免快 Run 的正文在时间线丢失，不新增结果查询或补发 Query。
 
-Desktop 的“详细解释”在 macOS 和 Windows 上都使用独立的 `selection-explain` WebSocket lane，普通 WorkPanel BTW 保持原 lane。主 Chat 发起首次解释前就声明 `transportPurpose=selection-explain`，解释窗口的 attach、续问、interrupt 和执行对象内建 detach 沿用相同 purpose；不能先在普通 BTW lane 启动，再跨 lane 接管。Desktop adapter 只在 Frame Port payload 中附带 `_desktopTransportPurpose`；宿主根据可信 Surface 校验并移除此元数据后路由，不把它作为 Platform BTW 业务参数转发。关闭解释观察者不取消主 Chat 或 WorkPanel BTW，也不自动 interrupt 后台 Run。
-
-Standalone 不提供详细解释，不配置解释 transport；即使调用者直接传入解释 purpose，start、attach 和 interrupt 都在发送前拒绝，不能回退到普通 BTW SSE 或主 WebSocket。浏览器的“添加到对话”和“在顺便问中提问”继续可用。
+Desktop 的旁聊通过独立的 BTW 连接发送。浏览器沿用普通 BTW SSE。客户端与宿主拒绝携带已停用传输用途的请求，避免将它们作为主对话或普通旁聊发送。
 
 ## 领域接口
 
@@ -70,7 +68,6 @@ Desktop 收到 `reconnecting` 时保留已接受 stream 和原订阅者，不 re
 - `../src/features/transport/lib/terminalStatusSubscriber.ts`
 - `../src/features/transport/lib/desktopRealtimeTransport.ts`
 - `../src/features/transport/lib/platformFrameClient.ts`
-- `../src/features/transport/lib/desktopSelectionExplainClient.ts`
 - `../src/features/transport/lib/desktopFramePortDriver.ts`
 - `../src/features/transport/lib/desktopPlatformFrameClientRegistry.ts`
 - `../src/features/transport/lib/wsClient.ts`

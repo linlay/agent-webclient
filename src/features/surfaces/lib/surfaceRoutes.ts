@@ -12,7 +12,6 @@ export const SURFACE_ROUTE_PATHS = {
   overview: "/overview/:chatId",
   debug: "/debug/:chatId",
   btw: "/btw/:chatId",
-  selectionExplain: "/explain/:chatId",
   source: "/source-viewer/:sourceId",
   planning: "/planning-viewer/:planningId",
   view: "/view-viewer/:sourceId",

@@ -15,8 +15,8 @@ import {
   AGENT_WEBCLIENT_SELECTION_ACTION,
   AGENT_WEBCLIENT_SELECTION_ACTION_RESULT_PAGE_EVENT,
   AGENT_WEBCLIENT_SELECTION_ACTION_VERSION,
+  isAgentWebclientSelectionActionId,
   type ArtifactDragIdentity,
-  type AgentWebclientSelectionAction,
   type AgentWebclientSelectionActionErrorCode,
   type AgentWebclientSelectionActionId,
   type AgentWebclientWorkPanelBtwAction,
@@ -88,7 +88,6 @@ let currentFileLocationHandler: ((action: AgentWebclientWorkPanelFileLocationAct
 type DesktopSelectionActionHandlerResult = {
   ok: boolean;
   code?: AgentWebclientSelectionActionErrorCode;
-  handoff?: { chatId: string; runId: string };
 };
 type DesktopSelectionActionHandler = (input: {
   action: AgentWebclientSelectionActionId;
@@ -521,11 +520,9 @@ function readSelectionAction(payload: Record<string, unknown>) {
     !payload.requestId ||
     typeof payload.selectionId !== "string" ||
     !payload.selectionId ||
-    !["add-to-chat", "more-details", "ask-in-side-chat"].includes(
-      String(payload.operation || ""),
-    ) ||
+    !isAgentWebclientSelectionActionId(payload.operation) ||
     typeof payload.targetId !== "string" ||
-    !["message", "code"].includes(String(payload.targetKind || ""))
+    (payload.targetKind !== "message" && payload.targetKind !== "code")
   ) {
     return null;
   }
@@ -571,12 +568,12 @@ function readSelectionAction(payload: Record<string, unknown>) {
   const fragment = createSelectedTextFragment({
     text,
     targetId: payload.targetId,
-    sourceKind: payload.targetKind as "message" | "code",
+    sourceKind: payload.targetKind,
   });
   if (!fragment) return null;
   if (typeof selection.getRangeAt === "function") rememberSelectedTextAnchor(fragment.reference.id, selection.getRangeAt(0), text);
   return {
-    action: payload as unknown as AgentWebclientSelectionAction,
+    action: payload.operation,
     fragment,
   };
 }
@@ -591,7 +588,6 @@ function emitSelectionActionResult(
       requestId,
       ok: result.ok,
       ...(result.code ? { code: result.code } : {}),
-      ...(result.handoff ? { handoff: result.handoff } : {}),
     },
   }));
 }
@@ -613,13 +609,10 @@ async function handleSelectionAction(payload: Record<string, unknown>) {
     return;
   }
   try {
-    const result = await currentSelectionActionHandler({
-      action: selectionAction.action.operation,
-      fragment: selectionAction.fragment,
-    });
+    const result = await currentSelectionActionHandler(selectionAction);
     emitSelectionActionResult(requestId, result);
   } catch {
-    emitSelectionActionResult(requestId, { ok: false, code: "run_start_failed" });
+    emitSelectionActionResult(requestId, { ok: false, code: "surface_not_ready" });
   }
 }
 
