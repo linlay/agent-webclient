@@ -44,6 +44,10 @@ it.each([true, false])("preserves unsent selections while the pending request is
     const numberedLater = { ...later, reference: { ...later.reference, annotationIndex: 2 } };
     expect(btw.getSession("chat-a")?.draftSelections).toEqual(accepted ? [numberedLater] : [annotated, numberedLater]);
     if (accepted) {
+      act(() => mockRuns.startBtw.mock.calls.at(-1)![0].onEvent({
+        type: "request.query", chatId: "chat-a", runId: "run-a", lane: "btw", sideId: "side-a",
+      }));
+      expect(btw.getSession("chat-a")?.btwId).toBe("side-a");
       act(() => mockRuns.startBtw.mock.calls.at(-1)![0].onEvent({ type: "run.complete", chatId: "chat-a", runId: "run-a" }));
       expect(btw.getSession("chat-a")?.draftSelections[0].reference.annotationIndex).toBe(1);
       act(() => btw.removeDraftSelection("chat-a", later.reference.id));

@@ -1,3 +1,4 @@
+import { isMainRunEvent } from "@/features/runs/lib/runAgentIdentity";
 import type { QueryModelOverride } from "@/shared/data";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { normalizeQueryReasoningEffort } from "@/shared/data/api/reasoningEffort";
@@ -23,9 +24,7 @@ export function normalizeRunModel(value: unknown): QueryModelOverride {
 // Only the latest root Run supplies history defaults. Child/BTW/other Chat
 // events must never replace the main conversation's model selection.
 function rootEvents(events: AgentEvent[], chatId: string): AgentEvent[] {
-  return events.filter(event =>
-    (!event.chatId || event.chatId === chatId) && !event.taskId && !event.subAgentKey && !event.btwId &&
-    !["btw", "explain"].includes(text(event.lane)) && !["btw", "explain"].includes(text(event.kind)));
+  return events.filter(event => isMainRunEvent(event, chatId));
 }
 
 export function resolveChatModelRunId(events: AgentEvent[], chatId: string): string {

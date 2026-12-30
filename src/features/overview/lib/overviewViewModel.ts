@@ -1,3 +1,4 @@
+import { isMainRunEvent } from "@/features/runs/lib/runAgentIdentity";
 import type { FileChangeSummary } from "@/features/overview/lib/overviewState";
 import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
@@ -138,11 +139,7 @@ export function buildOverviewFileChangeRunGroups(input: {
   let nextTurnIndex = 1;
 
   for (const event of input.events || []) {
-    if (!event) continue;
-    if (chatId && event.chatId && event.chatId !== chatId) continue;
-    if (event.lane === "btw" || event.lane === "explain") continue;
-    if (event.hidden === true) continue;
-    if (event.subAgentKey || event.taskId) continue;
+    if (!event || !isMainRunEvent(event, chatId) || event.hidden === true) continue;
     if (event.type !== "request.query" && event.type !== "run.start") continue;
 
     const runId = String(event.runId || "").trim();

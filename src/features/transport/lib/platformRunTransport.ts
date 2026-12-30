@@ -15,7 +15,6 @@ import type {
   RunExecution,
   RunSubscribeInput,
   RunTransport,
-  RunTransportPurpose,
   StartBtwInput,
   StartQueryInput,
 } from "@/features/transport/contracts/realtimeTransport";
@@ -300,14 +299,6 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
   return { identity, completion, detach };
 }
 
-function failedExecution(error: Error): RunExecution {
-  return {
-    identity: Promise.reject(error),
-    completion: Promise.resolve({ reason: "error", lastSeq: 0, error }),
-    detach: async () => undefined,
-  };
-}
-
 export class PlatformRunTransport implements RunTransport {
   private readonly lifecycleControls = new Set<RunSurfaceLifecycleControl>();
   private surfaceActive = true;
@@ -315,24 +306,9 @@ export class PlatformRunTransport implements RunTransport {
   constructor(
     private readonly ensureClient: () => Promise<PlatformFrameClient> = ensureStandaloneWsClient,
     private readonly options: {
-      supportsBtw?: boolean;
       ensureBtwClient?: () => Promise<RunStreamClient>;
-      ensureSelectionExplainClient?: () => Promise<RunStreamClient>;
     } = {},
   ) {}
-
-  private getRunClient(
-    purpose?: RunTransportPurpose,
-    fallback: () => Promise<RunStreamClient> = this.ensureClient,
-  ): Promise<RunStreamClient> {
-    if (purpose === undefined) return fallback();
-    if (purpose !== "selection-explain" || !this.options.ensureSelectionExplainClient) {
-      return Promise.reject(new RealtimeTransportError(
-        "unsupported_in_current_view", "Selection explanation requires its Desktop transport",
-      ));
-    }
-    return this.options.ensureSelectionExplainClient();
-  }
 
   setSurfaceActive(active: boolean): void {
     if (this.surfaceActive === active) return;
@@ -365,12 +341,6 @@ export class PlatformRunTransport implements RunTransport {
   }
 
   startBtw(input: StartBtwInput): RunExecution {
-    if (this.options.supportsBtw === false) {
-      return failedExecution(new RealtimeTransportError(
-        "unsupported_in_current_view",
-        "BTW is not supported by the Desktop Platform Frame Port",
-      ));
-    }
     return startStreamExecution({
       requestId: input.requestId,
       chatId: input.chatId,
@@ -381,7 +351,7 @@ export class PlatformRunTransport implements RunTransport {
       onEvent: input.onEvent,
       signal: input.signal,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input.transportPurpose, this.options.ensureBtwClient || this.ensureClient),
+      ensureClient: this.options.ensureBtwClient ?? this.ensureClient,
       registerLifecycle: this.registerLifecycle,
     });
   }
@@ -404,13 +374,13 @@ export class PlatformRunTransport implements RunTransport {
       signal: input.signal,
       acceptOnStart: true,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input.transportPurpose),
+      ensureClient: this.ensureClient,
       registerLifecycle: this.registerLifecycle,
     });
   }
 
   interrupt: RunTransport["interrupt"] = async (input) =>
-    (await this.getRunClient(input.transportPurpose)).request({
+    (await this.ensureClient()).request({
       type: dataEndpoints.interrupt.path,
       payload: buildRunControlPayload(input),
     });

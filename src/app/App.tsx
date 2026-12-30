@@ -70,7 +70,6 @@ const OverviewViewerPage = lazyPage(() => import("./pages/surfaces/OverviewViewe
 const ViewViewerPage = lazyPage(() => import("./pages/surfaces/ViewViewerPage"), (m) => m.ViewViewerPage);
 const PlanningViewerPage = lazyPage(() => import("./pages/surfaces/PlanningViewerPage"), (m) => m.PlanningViewerPage);
 const ResourceViewerPage = lazyPage(() => import("./pages/surfaces/ResourceViewerPage"), (m) => m.ResourceViewerPage);
-const SelectionExplainPage = lazyPage(() => import("./pages/surfaces/SelectionExplainPage"), (m) => m.SelectionExplainPage);
 const SkillViewerPage = lazyPage(() => import("./pages/surfaces/SkillViewerPage"), (m) => m.SkillViewerPage);
 const SourceViewerPage = lazyPage(() => import("./pages/surfaces/SourceViewerPage"), (m) => m.SourceViewerPage);
 const WebViewerPage = lazyPage(() => import("./pages/surfaces/WebViewerPage"), (m) => m.WebViewerPage);
@@ -281,14 +280,6 @@ const standaloneRoutes = [
           ),
         },
         {
-          path: SURFACE_ROUTE_PATHS.selectionExplain,
-          element: isDesktopAppMode() ? (
-            <DocumentTitleRoute titleKey="selection.explain.title">
-              <SelectionExplainPage />
-            </DocumentTitleRoute>
-          ) : <Navigate to="/" replace />,
-        },
-        {
           path: SURFACE_ROUTE_PATHS.source,
           element: (
             <DocumentTitleRoute titleKey="copilot.panel.sourceDetail">
@@ -457,7 +448,7 @@ const router = createBrowserRouter(
         {
           path: "/mobile",
           element: <InteractiveRoute><MobileShell /></InteractiveRoute>,
-          children: standaloneRoutes.filter(route => route.path !== SURFACE_ROUTE_PATHS.agent && route.path !== SURFACE_ROUTE_PATHS.selectionExplain)
+          children: standaloneRoutes.filter(route => route.path !== SURFACE_ROUTE_PATHS.agent)
             .map(route => ({ ...route, path: route.path.slice(1) })),
         },
       ],

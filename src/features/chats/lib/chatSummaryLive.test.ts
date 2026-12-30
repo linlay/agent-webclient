@@ -219,7 +219,7 @@ it.each([
  expect(resolveChatCanContinue({ type, runId: 'r', finishReason } as AgentEvent)).toBe(expected);
 });
 it('does not grant continuation from child, hidden, side-lane or unidentified errors', () => {
- for (const flags of [{ taskId: 'child' }, { hidden: true }, { lane: 'btw' }, { lane: 'explain' }]) {
+ for (const flags of [{ taskId: 'child' }, { hidden: true }, { lane: 'btw' }, { lane: 'unknown' }]) {
   expect(resolveChatCanContinue({ type: 'run.error', runId: 'r', ...flags } as AgentEvent)).toBeUndefined();
  }
  expect(resolveChatCanContinue({ type: 'run.error' } as AgentEvent)).toBe(false);

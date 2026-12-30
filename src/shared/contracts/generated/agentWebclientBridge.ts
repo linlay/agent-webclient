@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:4b68db6fcf5258c92bfb1c9296ce6b998e6a6cc82414efd4d2de57211982967b
+// sha256:ba91e7dc69382d6ebf6b12bfb6d8b637da2a4361fb2c1ed3f1c346fda431b0d6
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -197,10 +197,11 @@ export const AGENT_WEBCLIENT_SELECTION_ACTION_VERSION = 1 as const;
 export const AGENT_WEBCLIENT_SELECTION_ACTION_RESULT_PAGE_EVENT =
   "__agentWebclientSelectionActionResult" as const;
 
-export type AgentWebclientSelectionActionId =
-  | "add-to-chat"
-  | "more-details"
-  | "ask-in-side-chat";
+export type AgentWebclientSelectionActionId = "add-to-chat" | "ask-in-side-chat";
+
+export function isAgentWebclientSelectionActionId(value: unknown): value is AgentWebclientSelectionActionId {
+  return value === "add-to-chat" || value === "ask-in-side-chat";
+}
 
 export type AgentWebclientSelectionTargetKind = "message" | "code";
 
@@ -225,18 +226,13 @@ export type AgentWebclientSelectionActionErrorCode =
   | "stale_selection"
   | "chat_required"
   | "selection_too_large"
-  | "surface_not_ready"
-  | "run_start_failed";
+  | "surface_not_ready";
 
 export type AgentWebclientSelectionActionResult = {
   version: typeof AGENT_WEBCLIENT_SELECTION_ACTION_VERSION;
   requestId: string;
   ok: boolean;
   code?: AgentWebclientSelectionActionErrorCode;
-  handoff?: {
-    chatId: string;
-    runId: string;
-  };
 };
 
 export type AgentWebclientWorkPanelResourceDownloadAction = {
@@ -371,7 +367,6 @@ export type AgentWebclientSurfaceKind =
   | "agent-overview"
   | "agent-debug"
   | "agent-btw"
-  | "agent-selection-explain"
   | "agent-project"
   | "agent-management";
 
@@ -783,7 +778,6 @@ export function isAgentWebclientSurfaceKind(value: unknown): value is AgentWebcl
     "agent-overview",
     "agent-debug",
     "agent-btw",
-    "agent-selection-explain",
     "agent-project",
     "agent-management",
   ].includes(String(value));

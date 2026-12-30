@@ -2,6 +2,15 @@ import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { Chat } from "@/features/chats/lib/chatState";
 import { toText } from "@/shared/utils/eventUtils";
 
+// Only primary query, run and usage events may supply main Chat metadata.
+export function isMainRunEvent(event: Record<string, unknown>, chatId = ""): boolean {
+	const lane = toText(event.lane);
+	const kind = toText(event.kind);
+	return (!chatId || !event.chatId || toText(event.chatId) === chatId)
+		&& !event.taskId && !event.subAgentKey && !event.sideId && !event.btwId
+		&& (!lane || lane === "main") && (!kind || kind === "main");
+}
+
 export function bindRunAgentKey(
 	source: Map<string, string>,
 	runId: string,

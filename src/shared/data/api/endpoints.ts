@@ -145,7 +145,7 @@ export function buildBTWPayload(options: BTWStreamParams): Record<string, unknow
   };
 
   if (options.runId) body.runId = options.runId;
-  if (options.btwId) body.btwId = options.btwId;
+  if (options.btwId) body.sideId = options.btwId;
   if (options.accessLevel) body.accessLevel = options.accessLevel;
   const model = compactQueryModelOverride(options.model);
   if (model) body.model = model;
