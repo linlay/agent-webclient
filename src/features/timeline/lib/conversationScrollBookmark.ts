@@ -11,6 +11,8 @@ export interface ConversationScrollBookmark {
   anchorOffset: number;
   atBottom: boolean;
   dataSignature: string;
+  /** 仅用于快速排除流式增长后的旧快照，长度相同仍须核对完整签名。 */
+  textLength?: number;
   layoutSignature: string;
   snapshot?: StateSnapshot;
   savedAt: number;
