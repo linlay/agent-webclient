@@ -94,6 +94,10 @@ export interface EngineCapabilities {
   fork_latest?: boolean;
   fork_at_message?: boolean;
 }
+export interface DependencyIssue {
+  kind: "command" | "runtime";
+  name: string;
+}
 export interface EngineDirectoryEntry {
   engineId: string;
   pluginId: string;
@@ -101,6 +105,7 @@ export interface EngineDirectoryEntry {
   enabled: boolean;
   syncState: "pending" | "applied";
   dependencyState: "unknown" | "missing" | "ready";
+  dependencyIssue?: DependencyIssue;
   authState: "unknown" | "required" | "authenticating" | "authenticated" | "error";
   runtimeState: "stopped" | "starting" | "ready" | "busy" | "draining" | "failed";
   capabilities: EngineCapabilities;

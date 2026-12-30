@@ -2260,7 +2260,7 @@ export const enUSMessages = {
   "acp.configInvalid": "The selected settings are unavailable. Check the model, provider, and reasoning effort in your local CLI, then retry.",
   "acp.restoreFailed": "Could not restore this chat. Check that you are using the original account and provider, then retry or start a new chat.",
   "acp.busy": "The engine is busy. Try again shortly.",
-  "acp.dependencyMissing": "Install and configure the corresponding CLI on the engine host, then retry. The plugin does not include the CLI.",
+  "acp.dependencyMissing": "Engine dependencies are missing. Check the plugin environment and retry.",
   "acp.unavailable": "The engine is unavailable. Check the plugin and connection, then retry.",
   "acp.connecting": "Connecting…",
   "acp.loadingConfig": "Loading settings…",

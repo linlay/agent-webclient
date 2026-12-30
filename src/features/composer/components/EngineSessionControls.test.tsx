@@ -6,6 +6,8 @@ import { EngineSessionControls, EngineSessionNotice } from "./EngineSessionContr
 import { useEngineSession } from "../hooks/useEngineSession";
 import { copyWebText } from "@/shared/utils/webClipboard";
 import { ApiError } from "@/shared/data/api/http";
+import { zhCNMessages } from "@/shared/i18n/locales/zh-CN";
+import { enUSMessages } from "@/shared/i18n/locales/en-US";
 
 jest.mock("@/shared/data/api/requests/agentEngine", () => ({
   previewEngineConfig: jest.fn(),
@@ -681,13 +683,16 @@ it("retains confirmed mode and model while a pending prepare overlaps Run hydrat
   expect(container.querySelector('[role="status"]')).toBeNull();
 });
 
-it("explains missing local CLI and offers the existing retry action", async () => {
+it("does not guess a CLI for a generic dependency error and offers retry", async () => {
   session.prepared = null;
   session.error = "dependency_missing";
   await act(async () =>
     root.render(<EngineSessionNotice session={session} engineId="any/plugin" running={false} themeMode="light" />),
   );
   expect(container.querySelector('[role="alert"]')?.getAttribute("aria-label")).toBe("acp.dependencyMissing");
+  for (const messages of [zhCNMessages, enUSMessages]) {
+    expect(messages["acp.dependencyMissing"]).not.toMatch(/CLI|PATH/);
+  }
   await clickText("button", "acp.retry");
   expect(session.prepare).toHaveBeenCalledTimes(1);
 });

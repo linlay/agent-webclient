@@ -2362,7 +2362,7 @@ export const zhCNMessages = {
   "acp.configInvalid": "所选配置不可用。请检查本机 CLI 的模型、服务商和推理强度设置后重试。",
   "acp.restoreFailed": "无法恢复原会话。请确认仍在使用原账号和模型服务商后重试，或新建对话。",
   "acp.busy": "引擎正在处理其他操作，请稍后重试。",
-  "acp.dependencyMissing": "请先在运行引擎的电脑上安装并配置对应 CLI，然后重试。插件不包含 CLI。",
+  "acp.dependencyMissing": "引擎缺少依赖，请检查插件的运行环境后重试。",
   "acp.unavailable": "引擎暂不可用，请检查插件和连接后重试。",
   "acp.connecting": "连接中…",
   "acp.loadingConfig": "加载配置…",
