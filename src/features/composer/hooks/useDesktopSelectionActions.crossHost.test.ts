@@ -217,10 +217,10 @@ it("cancels a Desktop transfer when WorkPanel refuses the target", async () => {
   expect(mockBtw.openBTW).not.toHaveBeenCalled();
 });
 
-it.each([false, true])("rejects retired selection actions without starting a run or touching a draft, desktopMode=%s", async desktopMode => {
+it.each([false, true])("rejects unknown selection actions without starting a run or touching a draft, desktopMode=%s", async desktopMode => {
   mockDesktopMode = desktopMode;
   const h = mount();
-  const action = "more-details" as AgentWebclientSelectionActionId;
+  const action = "unknown" as AgentWebclientSelectionActionId;
   await expect(h.actions.handleAction({ action, fragment })).resolves.toEqual({ ok: false, code: "stale_selection" });
   expect(mockAddMainFragment).not.toHaveBeenCalled();
   expect(mockStartBtw).not.toHaveBeenCalled();

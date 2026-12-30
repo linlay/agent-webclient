@@ -278,7 +278,7 @@ describe("Desktop context menu semantic bridge", () => {
         ok: true,
       },
     });
-    for (const [index, operation] of ["more-details", "unknown", ["add-to-chat"]].entries()) {
+    for (const [index, operation] of ["unknown", ["add-to-chat"]].entries()) {
       const requestId = `invalid-${index}`;
       hostListener?.({}, { ...payload, operation, requestId });
       await Promise.resolve();

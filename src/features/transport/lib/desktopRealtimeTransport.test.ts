@@ -738,13 +738,15 @@ describe("DesktopRealtimeTransport", () => {
     const btw = transport.runs.startBtw({
       requestId: "btw-1",
       chatId: "chat-1",
+      btwId: "btw-branch-1",
       message: "side question",
       owner: { kind: "agent", agentKey: "agent-1" },
       onEvent: () => undefined,
     });
     await flush();
     const btwFrame = socket.sent.find((item) => item.type === "/api/btw");
-    expect(btwFrame).toMatchObject({ frame: "request", type: "/api/btw" });
+    expect(btwFrame).toMatchObject({ frame: "request", type: "/api/btw", payload: { sideId: "btw-branch-1" } });
+    expect(btwFrame?.payload).not.toHaveProperty("btwId");
     socket.frame({
       frame: "stream",
       id: btwFrame?.id,
@@ -753,7 +755,6 @@ describe("DesktopRealtimeTransport", () => {
         type: "run.start",
         requestId: "btw-1",
         chatId: "chat-1",
-        btwId: "btw-branch-1",
         runId: "btw-run-1",
         agentKey: "agent-1",
         seq: 1,
@@ -768,31 +769,6 @@ describe("DesktopRealtimeTransport", () => {
     socket.frame({ frame: "stream", id: btwFrame?.id, streamId: "btw-stream-1", reason: "complete", lastSeq: 1 });
     await expect(btw.completion).resolves.toMatchObject({ reason: "complete" });
     transport.dispose();
-  });
-
-  it.each(["transportPurpose", "_desktopTransportPurpose"])("rejects retired %s without forwarding to Desktop", async key => {
-    const socket = new FakeDesktopPlatformSession();
-    const transport = new DesktopRealtimeTransport({
-      transportVersion: 2,
-      createSession: () => { queueMicrotask(() => socket.connected()); return socket; },
-    });
-    const owner = { kind: "agent" as const, agentKey: "agent-a" };
-    try {
-      const input = {
-        requestId: "stale", chatId: "chat-a", runId: "run-a", message: "stale", owner, onEvent: jest.fn(),
-        [key]: "selection-explain",
-      };
-      const expected = { code: "unsupported_in_current_view" };
-      await Promise.all([
-        expect(transport.runs.startQuery(input).identity).rejects.toMatchObject(expected),
-        expect(transport.runs.startBtw(input).identity).rejects.toMatchObject(expected),
-        expect(transport.runs.subscribe(input).identity).rejects.toMatchObject(expected),
-        expect(transport.runs.interrupt(input)).rejects.toMatchObject(expected),
-      ]);
-      expect(socket.sent).toHaveLength(0);
-    } finally {
-      transport.dispose();
-    }
   });
 
   it("keeps main and side streams independent of BTW attach, interrupt and detach", async () => {
@@ -814,11 +790,8 @@ describe("DesktopRealtimeTransport", () => {
       expect(starts).toHaveLength(2);
       const mainFrame = starts.find((item) => (item.payload as Record<string, unknown>).requestId === "main")!;
       const sideFrame = starts.find((item) => (item.payload as Record<string, unknown>).requestId === "side")!;
-      expect(mainFrame.payload).not.toHaveProperty("_desktopTransportPurpose");
-      expect(sideFrame.payload).not.toHaveProperty("_desktopTransportPurpose");
       for (const item of starts) {
         const payload = item.payload as Record<string, unknown>;
-        expect(payload).not.toHaveProperty("transportPurpose");
         socket.frame({ frame: "stream", id: item.id, event: {
           type: "run.start", chatId: "chat-a", runId: `run-${payload.requestId}`, agentKey: "agent-a", seq: 1,
           timestamp: 1_786_890_000_001,
@@ -854,9 +827,6 @@ describe("DesktopRealtimeTransport", () => {
       expect(onMain).toHaveBeenLastCalledWith(expect.objectContaining({ delta: "still active" }));
       expect(onSide).toHaveBeenLastCalledWith(expect.objectContaining({ delta: "still active" }));
       expect(onViewer).not.toHaveBeenCalled();
-      for (const item of [attachFrame, interruptFrame, detachFrame]) {
-        expect(item.payload).not.toHaveProperty("_desktopTransportPurpose");
-      }
       for (const item of starts) socket.frame({ frame: "stream", id: item.id, reason: "complete", lastSeq: 2 });
       await Promise.all([main.completion, side.completion]);
       expect(fetchSpy).not.toHaveBeenCalled();

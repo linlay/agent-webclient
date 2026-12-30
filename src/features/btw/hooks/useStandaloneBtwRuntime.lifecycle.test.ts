@@ -47,11 +47,11 @@ it("only sends on explicit submit and keeps follow-up and interrupt on the same 
 
   act(() => { current.setDraft("first"); current.send(); });
   const input = mockRuns.startBtw.mock.calls[0][0];
-  expect(input).not.toHaveProperty("transportPurpose");
   await act(async () => {
     initial.identity.resolve(identity("run-initial"));
     await Promise.resolve();
-    input.onEvent({ type: "run.start", runId: "run-initial", btwId: "branch-initial" });
+    input.onEvent({ type: "request.query", runId: "run-initial", lane: "btw", sideId: "branch-initial" });
+    input.onEvent({ type: "run.start", runId: "run-initial" });
     input.onEvent({ type: "run.complete", runId: "run-initial" });
     initial.completion.resolve({ reason: "done", lastSeq: 2 });
   });

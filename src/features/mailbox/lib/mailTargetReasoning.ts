@@ -1,3 +1,4 @@
+import { isMainRunEvent } from "@/features/runs/lib/runAgentIdentity";
 import type { ChatDetailResponse } from "@/shared/data/api/dto/chats";
 import { normalizeQueryReasoningEffort } from "@/shared/data/api/reasoningEffort";
 
@@ -5,9 +6,7 @@ const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
 function targetRunEvents(chat: ChatDetailResponse, runId?: string) {
-  const events = (chat.events || []).map(record).filter(event =>
-    (!event.chatId || event.chatId === chat.chatId) && !event.taskId && !event.subAgentKey && !event.btwId &&
-    !["btw", "explain"].includes(String(event.lane)) && !["btw", "explain"].includes(String(event.kind)));
+  const events = (chat.events || []).map(record).filter(event => isMainRunEvent(event, chat.chatId));
   const latest = [...events].reverse();
   const targetRun = runId || chat.activeRun?.runId || latest.find(event =>
     ["request.query", "run.start"].includes(String(event.type)) && event.runId)?.runId;

@@ -8,11 +8,15 @@ export function canonicalChatSourceRef(value: string): string | null {
   const raw = literal ? value.slice(6) : value;
   if (!raw || raw.length > 2_048 || raw !== raw.trim() || /[\\?#:]/u.test(raw) || raw.startsWith("@")) return null;
   try {
-    return raw.split("/").map((part) => {
+    const parts = raw.split("/");
+    let hiddenDirectory = false;
+    return parts.map((part, index) => {
       const decoded = literal ? part : decodeURIComponent(part);
       let check = decoded;
       for (let depth = 0; ; depth += 1) {
-        if (!check || [".", "..", ".tools", ".btw", ".explain"].includes(check) || /[\\/:\u0000-\u001f\u007f]/u.test(check)) throw new Error("invalid path");
+        if (!check || [".", "..", ".tools", ".btw"].includes(check.toLowerCase()) || /[\\/:\u0000-\u001f\u007f]/u.test(check)) throw new Error("invalid path");
+        if (index < parts.length - 1 && check.startsWith(".")) hiddenDirectory = true;
+        if (index === parts.length - 1 && hiddenDirectory && check.toLowerCase().endsWith(".jsonl")) throw new Error("private Chat history");
         let next: string;
         try { next = decodeURIComponent(check); } catch { break; }
         if (next === check) break;

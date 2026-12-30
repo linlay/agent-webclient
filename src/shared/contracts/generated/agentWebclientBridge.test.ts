@@ -81,8 +81,8 @@ describe("generated Agent WebClient bridge contract", () => {
     expect(parseAgentWebclientVisualSnapshot(snapshot)).toEqual(snapshot);
   });
 
-  it("rejects the retired selection window role and accepts ordinary side chat", () => {
-    expect(isAgentWebclientSurfaceKind("agent-selection-explain")).toBe(false);
+  it("accepts the BTW surface and rejects unknown roles", () => {
+    expect(isAgentWebclientSurfaceKind("agent-unknown")).toBe(false);
     expect(isAgentWebclientSurfaceKind("agent-btw")).toBe(true);
   });
 

@@ -8,7 +8,7 @@ WebClient 业务层只依赖 `RealtimeTransport`，门面固定提供 `runs`、`
 
 全局 Run 终态 Push 可先于已受理 attach 的回放到达；它更新运行事实，但不能截断仍在接收的 attach。该观察者由自己的 stream completion 释放，避免快 Run 的正文在时间线丢失，不新增结果查询或补发 Query。
 
-Desktop 的旁聊通过独立的 BTW 连接发送。浏览器沿用普通 BTW SSE。客户端与宿主拒绝携带已停用传输用途的请求，避免将它们作为主对话或普通旁聊发送。
+Desktop 的旁聊通过独立的 BTW 连接发送。浏览器沿用普通 BTW SSE。客户端不能覆盖连接用途。两种模式都从 `request.query.sideId` 取得分支标识，后续问题通过 `sideId` 续接。`btwId` 仅用于页面状态、路由和宿主面板。
 
 ## 领域接口
 

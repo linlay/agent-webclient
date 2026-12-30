@@ -152,7 +152,7 @@ export function useStandaloneBtwRuntime(input: {
     if (generationRef.current !== generation) return;
     const current = sessionRef.current;
     const type = toText(event.type);
-    const eventBtwId = toText((event as Record<string, unknown>).btwId);
+    const eventBtwId = event.type === "request.query" ? toText(event.sideId) : "";
     if (eventBtwId && eventBtwId !== current.btwId) {
       current.btwId = eventBtwId;
       onBtwIdRef.current?.(eventBtwId);

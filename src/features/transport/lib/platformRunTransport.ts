@@ -299,14 +299,6 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
   return { identity, completion, detach };
 }
 
-function failedExecution(error: Error): RunExecution {
-  return {
-    identity: Promise.reject(error),
-    completion: Promise.resolve({ reason: "error", lastSeq: 0, error }),
-    detach: async () => undefined,
-  };
-}
-
 export class PlatformRunTransport implements RunTransport {
   private readonly lifecycleControls = new Set<RunSurfaceLifecycleControl>();
   private surfaceActive = true;
@@ -314,23 +306,9 @@ export class PlatformRunTransport implements RunTransport {
   constructor(
     private readonly ensureClient: () => Promise<PlatformFrameClient> = ensureStandaloneWsClient,
     private readonly options: {
-      supportsBtw?: boolean;
       ensureBtwClient?: () => Promise<RunStreamClient>;
     } = {},
   ) {}
-
-  private getRunClient(
-    input: object,
-    fallback: () => Promise<RunStreamClient> = this.ensureClient,
-  ): Promise<RunStreamClient> {
-    // Never reroute a stale caller's explicit transport to the active conversation.
-    if ("transportPurpose" in input || "_desktopTransportPurpose" in input) {
-      return Promise.reject(new RealtimeTransportError(
-        "unsupported_in_current_view", "Run transport cannot be overridden",
-      ));
-    }
-    return fallback();
-  }
 
   setSurfaceActive(active: boolean): void {
     if (this.surfaceActive === active) return;
@@ -357,18 +335,12 @@ export class PlatformRunTransport implements RunTransport {
       onEvent: input.onEvent,
       signal: input.signal,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input),
+      ensureClient: this.ensureClient,
       registerLifecycle: this.registerLifecycle,
     });
   }
 
   startBtw(input: StartBtwInput): RunExecution {
-    if (this.options.supportsBtw === false) {
-      return failedExecution(new RealtimeTransportError(
-        "unsupported_in_current_view",
-        "BTW is not supported by the Desktop Platform Frame Port",
-      ));
-    }
     return startStreamExecution({
       requestId: input.requestId,
       chatId: input.chatId,
@@ -379,7 +351,7 @@ export class PlatformRunTransport implements RunTransport {
       onEvent: input.onEvent,
       signal: input.signal,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input, this.options.ensureBtwClient),
+      ensureClient: this.options.ensureBtwClient ?? this.ensureClient,
       registerLifecycle: this.registerLifecycle,
     });
   }
@@ -402,13 +374,13 @@ export class PlatformRunTransport implements RunTransport {
       signal: input.signal,
       acceptOnStart: true,
       detachRemote: true,
-      ensureClient: () => this.getRunClient(input),
+      ensureClient: this.ensureClient,
       registerLifecycle: this.registerLifecycle,
     });
   }
 
   interrupt: RunTransport["interrupt"] = async (input) =>
-    (await this.getRunClient(input)).request({
+    (await this.ensureClient()).request({
       type: dataEndpoints.interrupt.path,
       payload: buildRunControlPayload(input),
     });
