@@ -9,7 +9,6 @@ import {
 } from "@/features/composer/lib/slashCommands";
 import { useSettingsOverlayActions } from "@/features/settings/components/SettingsOverlayProvider";
 import { useOpenTarget } from "@/features/surfaces/hooks/useOpenTarget";
-import type { CompactLevel } from "@/shared/data";
 
 export function useSlashCommandExecution(input: {
 	slashAvailability: SlashCommandAvailability;
@@ -18,7 +17,8 @@ export function useSlashCommandExecution(input: {
 	resetForNewConversation: () => void;
 	dispatch: (action: AppAction) => void;
 	toggleVoiceMode: () => void;
-	submitCompactCommand: (level?: CompactLevel) => Promise<void>;
+	submitCompactCommand: () => Promise<void>;
+	inputValue?: string;
 	setInputValue: (value: string) => void;
 	setSlashDismissed: (dismissed: boolean) => void;
 	openBTW: () => void | Promise<void>;
@@ -38,6 +38,7 @@ export function useSlashCommandExecution(input: {
 		dispatch,
 		toggleVoiceMode,
 		submitCompactCommand,
+		inputValue,
 		setInputValue,
 		setSlashDismissed,
 		openBTW,
@@ -61,6 +62,12 @@ export function useSlashCommandExecution(input: {
 			}
 
 			setSlashDismissed(true);
+			if (commandId === "compact" && inputValue?.startsWith("/") && inputValue.trim().toLowerCase() !== "/compact") {
+				// Completing a partial command leaves room to type a focus.
+				setInputValue("/compact ");
+				closeMention();
+				return;
+			}
 			setInputValue("");
 			closeMention();
 
@@ -122,6 +129,7 @@ export function useSlashCommandExecution(input: {
 			slashAvailability,
 			state,
 			submitCompactCommand,
+			inputValue,
 			toggleVoiceMode,
 			openOverlay,
 			openBTW,

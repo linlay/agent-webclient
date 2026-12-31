@@ -407,6 +407,7 @@ describe("routedClient capability routing", () => {
 		await expect(routed.compactChat({
 			requestId: "compact_request",
 			chatId: "chat-1",
+			focus: "  保留时间线  ",
 		})).resolves.toEqual(compactResponse);
 
 		expect(mockRequestPlatformData).toHaveBeenCalledWith("/api/compact", {
@@ -414,7 +415,12 @@ describe("routedClient capability routing", () => {
 			chatId: "chat-1",
 			trigger: "manual",
 			level: "summary",
+			focus: "保留时间线",
 		});
+		const params = { chatId: "chat-1", action: "set" as const, modelKey: "m", threshold: "50%" };
+		mockRequestPlatformData.mockResolvedValueOnce(ok({ threshold: "50%" }));
+		await routed.compactSettings(params);
+		expect(mockRequestPlatformData).toHaveBeenCalledWith("/api/compact/settings", params);
 		expect(mockCompactChat).not.toHaveBeenCalled();
 
 		mockGetBackendMode.mockReturnValue("gateway");

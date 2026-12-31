@@ -38,11 +38,14 @@ describe('slashCommands', () => {
     expect(shouldShowSlashCommandPalette('/re')).toBe(true);
   });
 
-  it('parses compact chooser and direct level arguments', () => {
-    expect(parseCompactSlashInput('/compact')).toBe('chooser');
-    expect(parseCompactSlashInput('/compact tools')).toBe('l1_tools');
+  it('accepts optional free text without interpreting level names', () => {
+    expect(parseCompactSlashInput('/compact')).toBe('');
+    expect(parseCompactSlashInput('/compact   ')).toBe('');
+    expect(parseCompactSlashInput('/compact tools')).toBe('tools');
     expect(parseCompactSlashInput('/compact summary')).toBe('summary');
-    expect(parseCompactSlashInput('/compact other')).toBeNull();
+    expect(parseCompactSlashInput('/COMPACT  保留接口变更 和测试结果  ')).toBe('保留接口变更 和测试结果');
+    expect(parseCompactSlashInput('/compaction')).toBeNull();
+    expect(shouldShowSlashCommandPalette('/compact ')).toBe(false);
   });
 
   it('filters the command list by slash query', () => {

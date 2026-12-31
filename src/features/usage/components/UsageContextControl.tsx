@@ -509,7 +509,7 @@ export const UsageContextControl: React.FC<{
     afterClose: () => triggerRef.current?.focus(),
   });
 
-  const openCompactChooser = useCompactChooser(submitCompactCommand);
+  const openCompactChooser = useCompactChooser(submitCompactCommand, state.chatId);
   const handleOpenCompactChooser = React.useCallback(() => {
     handleCloseUsagePopover();
     void openCompactChooser();

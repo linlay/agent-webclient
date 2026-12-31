@@ -10,6 +10,7 @@ import type {
   AttachStreamParams,
   AccessLevelUpdateParams,
   CompactChatParams,
+  CompactSettingsRequest,
   QueryLikeParams,
   SteerParams,
   QueryStreamParams,
@@ -889,12 +890,20 @@ export const dataEndpoints = createEndpointRegistry({
     method: "POST",
     transport: "auto",
     wsBackends: PLATFORM_WS_BACKENDS,
-    payload: ({ requestId, chatId, level }) => ({
+    payload: ({ requestId, chatId, level, focus }) => ({
       requestId,
       chatId,
       trigger: "manual",
       level: level || "summary",
+      ...(focus?.trim() ? { focus: focus.trim() } : {}),
     }),
+  }),
+  compactSettings: defineEndpoint<CompactSettingsRequest>({
+    key: "chat.compactSettings",
+    path: "/api/compact/settings",
+    method: "POST",
+    transport: "auto",
+    wsBackends: PLATFORM_WS_BACKENDS,
   }),
   detach: defineEndpoint({
     key: "runs.detach",

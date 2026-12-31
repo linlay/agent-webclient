@@ -49,6 +49,7 @@ interface RunBackgroundCommandInput {
   texts: BackgroundCommandTexts;
   usageSnapshot: AIUsageSnapshotEvent | null;
   compactLevel?: CompactLevel;
+  focus?: string;
 }
 
 function isCompactCompleted(data: CompactChatResponse): boolean {
@@ -267,7 +268,7 @@ export async function runBackgroundCommand(
   });
 
   try {
-    const response = await compactChat({ requestId, chatId, level: compactLevel });
+    const response = await compactChat({ requestId, chatId, level: compactLevel, ...(input.focus ? { focus: input.focus } : {}) });
     if (input.isCurrentChat && !input.isCurrentChat()) return;
     let successText = texts.pending;
     let completedCompact: CompactChatResponse | undefined;
@@ -400,7 +401,7 @@ export function useBackgroundCommandActions(input: {
   }, [dispatch]);
 
   const submitBackgroundCommand = useCallback(
-    async (commandType: BackgroundCommandType, compactLevel: CompactLevel = "summary") => {
+    async (commandType: BackgroundCommandType, compactLevel: CompactLevel = "summary", focus?: string) => {
       const chatId = String(state.chatId || "").trim();
       if (!chatId || submittingCommandRef.current) {
         return;
@@ -431,6 +432,7 @@ export function useBackgroundCommandActions(input: {
           texts: text[commandType],
           usageSnapshot: state.usageSnapshot,
           compactLevel,
+          focus,
         });
       } finally {
         if (commandType === "compact") {
@@ -456,7 +458,7 @@ export function useBackgroundCommandActions(input: {
 
   return {
     submitBackgroundCommand,
-    submitCompactCommand: (level: CompactLevel = "summary") => submitBackgroundCommand("compact", level),
+    submitCompactCommand: (level: CompactLevel = "summary", focus?: string) => submitBackgroundCommand("compact", level, focus?.trim()),
     submittingCommand,
   };
 }

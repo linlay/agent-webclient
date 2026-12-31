@@ -117,9 +117,9 @@ describe("requests/chats request contracts", () => {
   });
 
   it("posts compact to its dedicated endpoint", async () => {
-    await compactChat({ requestId: "req_compact", chatId: "chat_1" });
+    await compactChat({ requestId: "req_compact", chatId: "chat_1", focus: " keep this " });
     expect(fetchMock.mock.calls[0][0]).toBe("/api/compact");
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ requestId: "req_compact", chatId: "chat_1", level: "summary", trigger: "manual" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ requestId: "req_compact", chatId: "chat_1", level: "summary", trigger: "manual", focus: "keep this" });
   });
 
   it("supports filtering getChats by agentKey", async () => {

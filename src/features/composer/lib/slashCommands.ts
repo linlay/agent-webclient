@@ -331,13 +331,10 @@ export function parseBTWSlashInput(input: string): string | null {
   return String(match[1] || "").trim();
 }
 
-export type CompactSlashAction = "chooser" | "l1_tools" | "summary";
-
-export function parseCompactSlashInput(input: string): CompactSlashAction | null {
-  const match = String(input || "").match(/^\/compact(?:\s+(tools|summary))?\s*$/i);
-  if (!match) return null;
-  if (!match[1]) return "chooser";
-  return match[1].toLowerCase() === "tools" ? "l1_tools" : "summary";
+// Empty focus is a valid direct compaction. Only a non-command returns null.
+export function parseCompactSlashInput(input: string): string | null {
+  const match = input.match(/^\/compact(?:\s+([\s\S]*))?$/i);
+  return match ? (match[1] || "").trim() : null;
 }
 
 export function getLatestQueryText(nodes: TimelineNode[]): string {

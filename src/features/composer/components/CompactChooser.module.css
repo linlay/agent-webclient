@@ -1,5 +1,6 @@
 /* 与全局模态框保持同一面板、标题与密度：不再单独放大内边距和标题字级。 */
 .dialog :global(.ant-modal-content) {
+    max-height: calc(100dvh - 40px);
     padding: 16px;
     background: var(--desktop-overlay-panel-bg);
 }
@@ -46,9 +47,10 @@
 }
 
 .options {
+    margin-top: 10px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 2px;
 }
 
 .option {
@@ -59,6 +61,8 @@
     min-width: 0;
     padding: 12px;
     border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
     color: var(--ink-1);
     font: inherit;
     text-align: start;
@@ -163,20 +167,51 @@
     transform: translateX(2px);
 }
 
-.hint {
-    margin: 14px 0 0;
+.field {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--ink-1);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.controls input {
+    flex: 1 1 100px;
+    width: auto;
+    min-width: 88px;
+    font-family: var(--font-mono);
+}
+
+.automatic {
+    margin-top: 10px;
     padding-top: 12px;
     border-top: 1px solid color-mix(in srgb, var(--line-soft) 75%, transparent);
-    color: var(--ink-muted);
+}
+
+.scope,
+.hint {
+    overflow-wrap: anywhere;
+    color: var(--ink-2);
     font-size: 11px;
     line-height: 1.6;
-    text-align: center;
+}
+
+.hint strong {
+    color: var(--accent-electric);
 }
 
 @media (max-width: 480px) {
     .dialog :global(.ant-modal-content) { padding: 14px; }
     .dialog :global(.ant-modal-close) { top: 10px; inset-inline-end: 10px; }
-    .option { gap: 10px; padding: 11px 12px; }
+    .option { gap: 10px; padding: 10px 6px; }
     .icon { flex-basis: 30px; height: 30px; }
 
     .icon :global(.material-icon) { font-size: 16px; }
