@@ -28,6 +28,15 @@ export function referenceIds(references: unknown, type: ResourceReferenceType): 
  });
 }
 export function queryReferences(references: unknown): unknown[] {
+ return normalizeReferences(references, false);
+}
+
+// A chat title helps identify a removable draft chip. Only the ID goes on the wire.
+export function draftReferences(references: unknown): unknown[] {
+ return normalizeReferences(references, true);
+}
+
+function normalizeReferences(references: unknown, preserveChatName: boolean): unknown[] {
  if (!Array.isArray(references)) return [];
  const seen = new Set<string>();
  return references.flatMap(ref => {
@@ -42,6 +51,9 @@ export function queryReferences(references: unknown): unknown[] {
   if (typeof ref.id !== "string" || !ref.id.trim()) return [];
   const id = ref.type === "skill" ? ref.id.trim().toLowerCase() : ref.id.trim();
   const identity = `${ref.type}:${id}`; if (seen.has(identity)) return [];seen.add(identity);
+  if (preserveChatName && ref.type === "chat" && typeof ref.name === "string") {
+   return [{type: ref.type, id, name: ref.name}];
+  }
   return [{type: ref.type, id}];
  });
 }

@@ -21,6 +21,7 @@ export interface AgentControl {
 }
 
 export interface Agent {
+  chatRecordsDisabledInPlanning?: boolean;
   engine?: "native" | "acp";
   deviceName?: string;
   deviceId?: string;

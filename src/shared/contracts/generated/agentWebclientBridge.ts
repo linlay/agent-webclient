@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:44dbdf59d5b69e80f8e6c58c33945d23419cf8fb2e8a6f8a225629317a652386
+// sha256:ee5cc9578d0c6494ab1c175fa4ca2df7587eed2e1556e04c4c3d21f575fb88a1
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -38,10 +38,12 @@ export const SHARED_CONVERSATION_CHANNEL = "agent-webclient:shared-conversation:
 export type SharedConversationContext = {
   title: string;
   turns: { role: "user" | "assistant"; text: string }[][];
-  hasAttachments: boolean;
 };
+export type SharedConversationPointer = { chatId: string; chatName: string };
+export type SharedConversationFailure = { error: "unavailable" | "too_large" | "failed" | "empty" };
 export interface SharedConversationBridge {
-  readSharedConversationContext(): Promise<SharedConversationContext | { error: "unavailable" | "too_large" | "failed" }>;
+  readSharedConversationContext(): Promise<SharedConversationContext | SharedConversationFailure>;
+  importSharedConversation(): Promise<SharedConversationPointer | SharedConversationFailure>;
 }
 
 // Native share files are read only by the active Main Chat, scoped to the

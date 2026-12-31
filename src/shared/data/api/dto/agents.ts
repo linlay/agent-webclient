@@ -38,6 +38,7 @@ export interface AgentToolBinding {
 }
 
 export interface AgentDetailResponse {
+  chatRecordsDisabledInPlanning?: boolean;
   engine?: "native" | "acp";
   primaryChat?: { chatId: string; [key: string]: unknown };
   teamConfig?: { members: string[]; maxParallel?: number };

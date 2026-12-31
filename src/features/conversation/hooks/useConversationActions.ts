@@ -1,6 +1,6 @@
 import { isRemoteModelMode } from "@/features/runs/lib/modelSelection";
 import { normalizeEventDetailLevel, type EventDetailLevel } from "@/shared/data/eventDetailLevel";
-import { hasUrlReference, queryReferences } from "@/shared/contracts/references";
+import { draftReferences, hasUrlReference } from "@/shared/contracts/references";
 import { useCallback, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { readSteerConfirmation } from "@/features/events/lib/eventFields";
@@ -102,7 +102,7 @@ export function normalizeStartNewConversationDetail(
       : {}),
     ...(detail.literalComposerDraft === true ? { literalComposerDraft: true as const } : {}),
     ...(Object.prototype.hasOwnProperty.call(detail, "references")
-      ? { references: queryReferences(detail.references) }
+      ? { references: draftReferences(detail.references) }
       : {}),
   };
 }

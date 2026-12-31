@@ -1,3 +1,4 @@
+import { queryReferences } from "@/shared/contracts/references";
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { appReducer } from '@/app/state/reducer';
@@ -1336,6 +1337,16 @@ describe('replayEvent tool migration', () => {
       .toEqual({ ...base, composerDraft: '' });
     expect(normalizeStartNewConversationDetail({ ...base, references: [] }))
       .toEqual({ ...base, references: [] });
+  });
+
+  it("keeps a shared chat name on the draft chip and sends only its pointer", () => {
+    const id = "shared/" + "b".repeat(64);
+    const detail = normalizeStartNewConversationDetail({
+      preserveWorkerContext: true, focusComposerOnComplete: true, composerDraft: "",
+      references: [{ type: "chat", id, name: "Project", text: "untrusted" }],
+    });
+    expect(detail?.references).toEqual([{ type: "chat", id, name: "Project" }]);
+    expect(queryReferences(detail?.references)).toEqual([{ type: "chat", id }]);
   });
 
   it('normalizes one-shot Composer draft and required Skills', () => {

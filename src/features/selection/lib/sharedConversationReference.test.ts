@@ -4,7 +4,7 @@ import { selectedTextFragmentFromAttachment, SELECTED_TEXT_MAX_CHARACTERS } from
 import { sharedConversationReference } from "./sharedConversationReference";
 
 const reference = (...turns: string[]) => sharedConversationReference({
-  title: "月费", hasAttachments: true,
+  title: "月费",
   turns: turns.map(text => [{ role: "user", text }, { role: "assistant", text: "收到" }]),
 }, t);
 

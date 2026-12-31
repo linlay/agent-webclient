@@ -856,7 +856,7 @@ describe("AgentChatShell", () => {
   });
 
 
-  it("drops interrupted and superseded share reads, retries and initializes exactly one quoted draft", async () => {
+  it("waits for the share choice, ignores stale reads and stages only the chosen draft", async () => {
     const { createRoot } = require("react-dom/client") as typeof import("react-dom/client");
     const { JSDOM } = require("jsdom");
     const dom = new JSDOM("<main></main>", { url: "http://localhost/agent/demo-agent" });
@@ -868,9 +868,21 @@ describe("AgentChatShell", () => {
     const root = createRoot(host);
     const reads: ((value: unknown) => void)[] = [];
     const read = jest.fn(() => new Promise(resolve => reads.push(resolve)));
-    dom.window.__AGENT_WEBCLIENT_SHARED_CONVERSATION__ = { readSharedConversationContext: read };
-    useAppState.mockReturnValue({ ...createInitialState(), chatId: "old", composerDraft: "keep",
-      currentAgent: { key: "demo-agent", ...routeReadyModelSelection }, workerSelectionKey: "agent:demo-agent" });
+    const pointer = { chatId: "shared/" + "a".repeat(64), chatName: "月费" };
+    const importChat = jest.fn().mockResolvedValue(pointer);
+    dom.window.__AGENT_WEBCLIENT_SHARED_CONVERSATION__ = {
+      readSharedConversationContext: read, importSharedConversation: importChat,
+    };
+    const click = async (label: string) => React.act(async () => {
+      const button = Array.from(host.querySelectorAll("button") as NodeListOf<HTMLButtonElement>)
+        .find(item => item.textContent?.includes(label));
+      expect(button).toBeDefined();
+      button!.click();
+    });
+    const agent = { key: "demo-agent", interactionConfig: { attachment: { chatRecords: true } }, ...routeReadyModelSelection };
+    const initial = { ...createInitialState(), chatId: "old", composerDraft: "keep",
+      currentAgent: agent, workerSelectionKey: "agent:demo-agent" };
+    useAppState.mockReturnValue(initial);
     const visit = async (id: string) => {
       useSearchParams.mockReturnValue([new URLSearchParams({ newChat: id, composerDraft: "",
         composerDesktopLink: "true", composerShare: "https://hub.test/share/" + id })]);
@@ -882,25 +894,69 @@ describe("AgentChatShell", () => {
     try {
       await visit("1783680000000");
       expect(host.querySelector(".bottom-dock")).toBeNull();
+      expect(host.textContent).toContain("继续聊天");
+      expect(host.textContent).toContain("引用聊天");
+      expect(read).not.toHaveBeenCalled();
+      expect(importChat).not.toHaveBeenCalled();
+      expect(startNewConversation).not.toHaveBeenCalled();
+      await click("继续聊天");
       expect(read.mock.calls).toEqual([[]]);
       await React.act(async () => { active(false); active(true); reads[0](data); });
       expect(host.textContent).toContain("中断");
-      await React.act(async () => host.querySelector("button").click());
+      await click("继续聊天");
       await visit("1783680000001");
+      await click("继续聊天");
       await React.act(async () => { reads[1](data); reads[2]({ error: "unavailable" }); });
       expect(host.textContent).toContain("失效");
       expect(startNewConversation).not.toHaveBeenCalled();
-      await React.act(async () => host.querySelector("button").click());
+      await click("继续聊天");
       await React.act(async () => reads[3](data));
       expect(startNewConversation).toHaveBeenCalledTimes(1);
       expect(startNewConversation.mock.calls[0][0]).toMatchObject({ composerDraft: "",
         references: [{ type: "selection", text: "来自分享《月费》\n\n用户：180 元" }] });
       expect(navigateMock).toHaveBeenCalledWith("/agent/demo-agent?newChat=1783680000001", { replace: true });
       await visit("1783680000002");
-      await React.act(async () => host.querySelector("button").click());
-      await React.act(async () => reads[4](data));
-      expect(startNewConversation).toHaveBeenCalledTimes(2);
-      expect(startNewConversation.mock.calls[1][0].references).toBeUndefined();
+      await click("不带入");
+      expect(startNewConversation.mock.calls[1][0]).toMatchObject({ composerDraft: "", references: [] });
+      await visit("1783680000003");
+      await click("引用聊天");
+      expect(importChat.mock.calls).toEqual([[]]);
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(startNewConversation).toHaveBeenCalledTimes(3);
+      expect(startNewConversation.mock.calls[2][0].references).toEqual([
+        { type: "chat", id: pointer.chatId, name: pointer.chatName },
+      ]);
+      await visit("1783680000004");
+      await click("继续聊天");
+      await React.act(async () => reads[4]({ title: "长", turns: [[{ role: "user", text: "x".repeat(50001) }]] }));
+      expect(host.textContent).toContain("50,000");
+      importChat.mockResolvedValueOnce(data);
+      await click("引用聊天");
+      expect(startNewConversation).toHaveBeenCalledTimes(3);
+      expect(host.textContent).toContain("读取失败");
+      await click("引用聊天");
+      expect(importChat).toHaveBeenCalledTimes(3);
+      expect(startNewConversation).toHaveBeenCalledTimes(4);
+      for (const [index, state] of [
+        { ...initial, currentAgent: { ...agent, tools: ["chat_query"], interactionConfig: { attachment: { chatRecords: false } } } },
+        { ...initial, currentAgent: { ...agent, interactionConfig: undefined } },
+        { ...initial, planningMode: true, currentAgent: { ...agent, chatRecordsDisabledInPlanning: true } },
+      ].entries()) {
+        useAppState.mockReturnValue(state);
+        await visit(String(1783680000005 + index));
+        await click("引用聊天");
+        expect(host.textContent).toContain("不支持");
+        expect(importChat).toHaveBeenCalledTimes(3);
+      }
+      useAppState.mockReturnValue({ ...initial, currentAgent: { ...agent, chatRecordsDisabledInPlanning: true } });
+      await visit("1783680000008");
+      let complete!: (result: typeof pointer) => void;
+      importChat.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+      await click("引用聊天");
+      await click("不带入");
+      await React.act(async () => complete(pointer));
+      expect(startNewConversation).toHaveBeenCalledTimes(5);
+      expect(startNewConversation.mock.calls[4][0].references).toEqual([]);
     } finally {
       React.act(() => root.unmount());
       dom.window.close();

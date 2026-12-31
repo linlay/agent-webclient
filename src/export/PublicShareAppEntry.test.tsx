@@ -130,19 +130,9 @@ it("keeps the original direct app link behavior when no download page is configu
   expect(host.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it("lets a reader opt out without opening the app or persisting the choice", () => {
+it("passes only the share URL and leaves both choices to Desktop", () => {
   renderEntry();
-  const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  const link = host.querySelector("a")!;
-  expect(checkbox.checked).toBe(true);
-  expect(checkbox.closest("a")).toBeNull();
-  expect(link.href).toBe("sample-a://chat?share=" + encodeURIComponent(window.location.origin + "/share/share_1"));
+  expect(host.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(host.querySelector("a")!.href).toBe("sample-a://chat?share=" + encodeURIComponent(window.location.origin + "/share/share_1"));
   expect(host.textContent).toContain("仅带文字，图片和文件不会带入");
-  act(() => checkbox.click());
-  expect(link.href).toBe(brand.openUrl);
-  expect(link.textContent).toContain("打开 Sample A");
-  expect(host.querySelector('[role="dialog"]')).toBeNull();
-  act(() => root.render(null));
-  renderEntry();
-  expect(host.querySelector<HTMLInputElement>("input")?.checked).toBe(true);
 });

@@ -75,7 +75,7 @@ it("uses each run's assistant identity and falls back for an older turn", () => 
 it("uses only the public page path, excluding the selected attachment and fragment", () => {
   window.history.replaceState({}, "", "/share/share-1?attachment=abc#detail");
   const html = renderToStaticMarkup(React.createElement(ConversationExportDocument, {
-    snapshot, publicBrand: { id: "sample-b", productName: "Sample B", openUrl: "sample-b://open" },
+    snapshot, canReshare: true, publicBrand: { id: "sample-b", productName: "Sample B", openUrl: "sample-b://open" },
   }));
   expect(html).toContain(`href="sample-b://chat?share=${encodeURIComponent(window.location.origin + "/share/share-1")}"`);
   expect(html).not.toContain("仅带文字");
@@ -227,4 +227,13 @@ it("does not enable online attachment actions in a local export", () => {
   expect(html).toContain("仅在线分享页面可预览");
   expect(html).not.toContain("<iframe");
   expect(html).not.toContain("/attachments/");
+});
+
+it("does not offer a context link for a single-use share", () => {
+  window.history.replaceState({}, "", "/share/share-1");
+  const html = renderToStaticMarkup(React.createElement(ConversationExportDocument, {
+    snapshot, canReshare: false, publicBrand: { id: "sample-b", productName: "Sample B", openUrl: "sample-b://open" },
+  }));
+  expect(html).toContain('href="sample-b://open"');
+  expect(html).not.toContain("chat?share=");
 });
