@@ -139,7 +139,8 @@ export const ConversationExportDocument: React.FC<ConversationExportDocumentProp
       </section>}
       <footer className={styles.footer}>{copy.readOnly}</footer>
     </div>
-    {publicBrand && <PublicShareAppEntry brand={publicBrand} locale={snapshot.locale} />}
+    {publicBrand && <PublicShareAppEntry brand={publicBrand} locale={snapshot.locale}
+      sharePath={sharePath} hasAttachments={snapshot.attachments.length > 0} />}
     {selected && <div className={styles.previewBackdrop} data-share-scroll-lock="" role="presentation" onClick={close}>
       <aside className={`${styles.previewPanel} ${expanded ? styles.previewExpanded : ""}`} role="dialog" aria-modal="true" aria-label={selected.name}
         onClick={(event) => event.stopPropagation()}>

@@ -1,7 +1,6 @@
 import type { ActiveGroup } from "@/features/chats/hooks/useGroupChat";
 import type { GroupPost } from "@/shared/data/api/requests/groupChats";
-import { GroupMessage } from "@/features/chats/components/GroupMessage";
-import { refreshGroups } from "@/features/chats/components/GroupChats";
+import type { GroupMessage } from "@/features/chats/components/GroupMessage";
 import groupStyles from "@/features/chats/components/GroupChats.module.css";
 import React from "react";
 import { Button, Collapse, Flex, Spin } from "antd";
@@ -186,9 +185,9 @@ function chatRenderer({
   return renderItem;
 }
 
-export function ConversationStage(props: ConversationStageProps | { group: ActiveGroup }): React.ReactElement {
+export function ConversationStage(props: ConversationStageProps | { group: ActiveGroup; refreshGroups: () => void; GroupMessage: typeof GroupMessage }): React.ReactElement {
   const { t } = useI18n();
-  const group = "group" in props ? props.group : undefined;
+  const { group, refreshGroups, GroupMessage } = "group" in props ? props : {};
   const chat = "items" in props ? props : undefined;
   const { viewport, detailLevel, pointerSurface } = chat ?? {};
   const renderChat = chat && chatRenderer(chat, t);
@@ -207,7 +206,7 @@ export function ConversationStage(props: ConversationStageProps | { group: Activ
   }, [posts, older]);
   const items = chat?.items ?? groupItems;
   const renderItem = (index: number, item: ConversationListItem | GroupListItem) => {
-    if (item.kind === "post") return <GroupMessage post={item.post} user={group?.user ?? ""} question={item.question} />;
+    if (item.kind === "post") return GroupMessage && <GroupMessage post={item.post} user={group?.user ?? ""} question={item.question} />;
     if (item.kind === "earlier") return (
       <div className={groupStyles.history}>
         <Button type="link" loading={group?.loadingOlder} onClick={group?.earlier}>{t("groupChats.loadingOlder")}</Button>

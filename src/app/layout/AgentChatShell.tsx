@@ -43,6 +43,10 @@ import {
   prepareDesktopNewChat,
 } from "@/shared/data/desktop/desktopNewChat";
 import { initializeDesktopWorkspaceArrowKeys } from "@/shared/data/desktop/desktopWorkspaceArrowKeys";
+import { DESKTOP_COMPOSER_PARAMS } from "@/shared/contracts/generated/agentWebclientBridge";
+import { readSharedConversationContext } from "@/shared/data/desktop/sharedConversation";
+import { DESKTOP_LIVE_SURFACE_ACTIVE_EVENT } from "@/shared/data/desktop/desktopSurfaceLifecycle";
+import { sharedConversationReference } from "@/features/selection/lib/sharedConversationReference";
 import { readReferenceUrl } from "@/shared/contracts/references";
 const presentationClasses = bindCssModuleClasses({ ...appPresentation });
 
@@ -56,6 +60,7 @@ export type ComposerPrefillPayload = {
   draft: string;
   skillId?: string;
   url?: string;
+  share?: boolean;
 };
 
 export function parseComposerPrefillPayload(
@@ -64,6 +69,11 @@ export function parseComposerPrefillPayload(
 ): ComposerPrefillPayload | null {
   if (searchParams.getAll("composerDraft").length !== 1) return null;
   const rawDraft = String(searchParams.get("composerDraft") || "");
+  if (searchParams.has("composerShare")) {
+    return desktopLink && searchParams.getAll("composerShare").length === 1 && searchParams.get("composerShare") &&
+      !rawDraft && !searchParams.has("composerUrl") && !searchParams.has("composerSkill")
+      ? { draft: "", share: true } : null;
+  }
   const draft = rawDraft.trim();
   const skillId = String(searchParams.get("composerSkill") || "").trim();
   const url = readReferenceUrl(searchParams.get("composerUrl"));
@@ -235,11 +245,11 @@ const AGENT_ROUTE_ROW_CLASS_BY_STATE = {
   empty: "timeline-empty-layout tw:grid-rows-[auto_minmax(0,2fr)_minmax(0,3fr)_auto]",
 } as const;
 
-const AgentRouteLoadingPage: React.FC<{ title: string }> = ({ title }) => (
+const AgentRouteLoadingPage: React.FC<React.PropsWithChildren<{ title: string }>> = ({ title, children }) => (
   <main className={AGENT_ROUTE_LOADING_PAGE_CLASS} aria-busy="true">
     <div className={AGENT_ROUTE_LOADING_CARD_CLASS}>
       <div className={AGENT_ROUTE_LOADING_SPINNER_CLASS} aria-hidden="true" />
-      <div className={AGENT_ROUTE_LOADING_COPY_CLASS}><strong>{title}</strong></div>
+      <div className={AGENT_ROUTE_LOADING_COPY_CLASS}><strong>{title}</strong>{children}</div>
     </div>
   </main>
 );
@@ -273,7 +283,8 @@ const AgentRouteErrorPage: React.FC<{
   description: string;
   retryLabel: string;
   onRetry: () => void;
-}> = ({ message, description, retryLabel, onRetry }) => (
+  children?: React.ReactNode;
+}> = ({ message, description, retryLabel, onRetry, children }) => (
   <main className={AGENT_ROUTE_LOADING_PAGE_CLASS}>
     <div className={AGENT_ROUTE_ERROR_CARD_CLASS}>
       <div className={AGENT_ROUTE_ERROR_ICON_CLASS} aria-hidden="true">
@@ -307,6 +318,7 @@ const AgentRouteErrorPage: React.FC<{
         </svg>
         {retryLabel}
       </button>
+      {children}
     </div>
   </main>
 );
@@ -418,6 +430,40 @@ const AgentChatShellContent: React.FC = () => {
   const routeAgentReady =
     routeAgentHydrated &&
     (!agentKey || state.workerSelectionKey === routeWorkerKey);
+  const shareKey = composerPrefillPayload?.share ? createNewChatRouteKey(agentKey, routeNewChatTimestamp) : "";
+  const [loadedShare, setLoadedShare] = useState<{
+    key: string; result: ReturnType<typeof sharedConversationReference> | string | null;
+  }>();
+  const shared = loadedShare?.key === shareKey ? loadedShare.result : undefined;
+  useEffect(() => {
+    if (!shareKey) { if (loadedShare) setLoadedShare(undefined); return; }
+    if (!routeAgentReady || shared !== undefined) return;
+    let cancelled = false;
+    const onActive = (event: Event) => {
+      if ((event as CustomEvent).detail?.active !== false) return;
+      cancelled = true;
+      setLoadedShare({ key: shareKey, result: "interrupted" });
+    };
+    window.addEventListener(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, onActive);
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      try {
+        const context = await readSharedConversationContext();
+        if (cancelled) return;
+        const result = "error" in context
+          ? (typeof context.error === "string" ? context.error : "failed")
+          : sharedConversationReference(context, t);
+        setLoadedShare({ key: shareKey, result });
+      } catch {
+        if (!cancelled) setLoadedShare({ key: shareKey, result: "failed" });
+      }
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener(DESKTOP_LIVE_SURFACE_ACTIVE_EVENT, onActive);
+    };
+  }, [shareKey, routeAgentReady, shared, t]);
+
   const { loadAgents, startNewConversation } = useAppRuntimes({
     initialWorkerRefreshEnabled: false,
     targetChatId: chatId,
@@ -799,6 +845,7 @@ const AgentChatShellContent: React.FC = () => {
       return;
     }
     if (!agentKey || !routeAgentHydrated) return;
+    if (shareKey && (shared === undefined || typeof shared === "string")) return;
 
     dispatch({ type: "SET_WORKER_PRIORITY_KEY", workerKey: routeWorkerKey });
     dispatch({ type: "SET_PENDING_NEW_CHAT_AGENT_KEY", agentKey });
@@ -848,11 +895,12 @@ const AgentChatShellContent: React.FC = () => {
       agentKey,
       preserveWorkerContext: true,
       focusComposerOnComplete: !resendAction.matches,
-      ...(composerPrefillPayload
+      ...(composerPrefillPayload && shared !== null
         ? {
             composerDraft: composerPrefillPayload.draft,
             ...(desktopLink ? { literalComposerDraft: true } : {}),
             references: [
+              ...(shared ? [shared] : []),
               ...(composerPrefillPayload.url ? [{ type: "url", url: composerPrefillPayload.url }] : []),
               ...(composerPrefillPayload.skillId ? [{ id: composerPrefillPayload.skillId, type: "skill" }] : []),
             ],
@@ -861,17 +909,8 @@ const AgentChatShellContent: React.FC = () => {
     };
     if (composerPrefillPayload) {
       startNewConversation(startDetail);
-    } else {
-      window.dispatchEvent(
-        new CustomEvent("agent:start-new-conversation", { detail: startDetail }),
-      );
-    }
-    if (composerPrefillPayload) {
       const nextSearchParams = new URLSearchParams(searchParams);
-      nextSearchParams.delete("composerDraft");
-      nextSearchParams.delete("composerSkill");
-      nextSearchParams.delete("composerUrl");
-      nextSearchParams.delete("composerDesktopLink");
+      for (const key of DESKTOP_COMPOSER_PARAMS) nextSearchParams.delete(key);
       const nextRoute = createExplicitNewChatRoute(
         agentKey,
         nextSearchParams,
@@ -880,9 +919,13 @@ const AgentChatShellContent: React.FC = () => {
       if (nextRoute) {
         navigate(nextRoute, { replace: true });
       }
+    } else {
+      window.dispatchEvent(new CustomEvent("agent:start-new-conversation", { detail: startDetail }));
     }
     sendPreparedResend();
   }, [
+    shareKey,
+    shared,
     agentKey,
     chatId,
     composerPrefillPayload,
@@ -913,6 +956,15 @@ const AgentChatShellContent: React.FC = () => {
     return desktopNewChat
       ? <DesktopNewChatSkeleton label={label} />
       : <AgentRouteLoadingPage title={label} />;
+  }
+
+  if (shareKey) {
+    const skip = <button type="button" className="tw:cursor-pointer tw:text-sm tw:text-ink-muted tw:underline"
+      onClick={() => setLoadedShare({ key: shareKey, result: null })}>{t("sharedConversation.skip")}</button>;
+    return typeof shared === "string"
+      ? <AgentRouteErrorPage message={t("sharedConversation.error")} description={t(`sharedConversation.${shared}`)}
+          retryLabel={t("agentRoute.error.retry")} onRetry={() => setLoadedShare(undefined)}>{skip}</AgentRouteErrorPage>
+      : <AgentRouteLoadingPage title={t("sharedConversation.loading")}>{skip}</AgentRouteLoadingPage>;
   }
 
   const rowClass = isTimelineEmpty

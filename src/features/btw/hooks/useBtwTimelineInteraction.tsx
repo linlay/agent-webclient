@@ -1,4 +1,6 @@
 import { copyText } from "@/shared/utils/copy";
+import { getAbsoluteResourceBlob, getResourceBlob } from "@/shared/data";
+import { resolveWorkspaceFileIntent } from "@/features/surfaces/lib/openTarget";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
 import { useI18n } from "@/shared/i18n";
 import React, { useMemo } from "react";
@@ -83,6 +85,7 @@ export function useBtwTimelineInteraction({
         />
       ),
       renderMarkdown: (props) => <MarkdownContent {...props} />,
+      vision: { getAbsoluteResourceBlob, getResourceBlob, resolveWorkspaceFileIntent, warning: text => message.warning(text) },
       renderAttachment: (attachment, options) => (
         <TimelineAttachmentView
           attachment={attachment}

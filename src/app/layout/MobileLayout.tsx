@@ -1,3 +1,4 @@
+import { CLIENT_ROUTE_PARAMS } from "@/shared/utils/mobileRoutes";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Drawer } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -36,7 +37,7 @@ export function MobileLayout({ children, conversationSearch, overlays, mainChat 
     if (!changed || !group || location.pathname !== "/mobile") return;
     const params = new URLSearchParams(location.search);
     if (!params.has("chatId") && !params.has("agentKey")) return;
-    for (const key of ["chatId", "agentKey", "newChat", "composerDraft", "composerSkill", "composerUrl"]) params.delete(key);
+    for (const key of CLIENT_ROUTE_PARAMS) params.delete(key);
     void navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
   }, [group?.key, location.pathname, location.search, navigate]);
   const [navigationOpen, setNavigationOpen] = useState(false);

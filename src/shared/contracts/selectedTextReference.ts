@@ -12,6 +12,7 @@ export type SelectedTextReferenceV1 = {
   annotationIndex?: number;
   meta: {
     sourceKind: SelectedTextSourceKind;
+    sharedTitle?: string;
   };
 };
 

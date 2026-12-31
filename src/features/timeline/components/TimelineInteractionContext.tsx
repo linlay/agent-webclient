@@ -42,6 +42,10 @@ export interface TimelineInteractionValue {
   renderMarkdown?: (props: MarkdownContentProps) => React.ReactNode;
   /** Interactive ask card; metadata lets the header render before the body loads. */
   renderMailAsk?: (mailId: string, metadata?: import("@/shared/data/api/dto/mailbox").MailMetadata) => React.ReactNode;
+  vision?: Pick<typeof import("@/shared/data"), "getAbsoluteResourceBlob" | "getResourceBlob"> & {
+    resolveWorkspaceFileIntent: typeof import("@/features/surfaces/lib/openTarget").resolveWorkspaceFileIntent;
+    warning: (text: string) => void;
+  };
   renderAttachment?: (attachment: TimelineAttachment, options: {
     displayMode?: "auto" | "file" | "preview";
     subtitle?: string;

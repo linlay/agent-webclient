@@ -54,9 +54,11 @@ export const SelectedTextFragmentsPill: React.FC<{
     () => (
       <div className={withModuleClasses("selected-text-fragments-popover")}>
         {fragments.map((fragment, index) => {
+          const shared = fragment.reference.meta.sharedTitle;
+          const canLocate = locatable && onLocate && !shared;
           const label = fragment.reference.annotationIndex ?? index + 1;
           // 定位收在同一处行属性里：不可定位时整行退回普通展示，连 role / title 都不再声明。
-          const locateProps: React.HTMLAttributes<HTMLDivElement> = locatable && onLocate
+          const locateProps: React.HTMLAttributes<HTMLDivElement> = canLocate
             ? {
                 role: "button",
                 tabIndex: 0,
@@ -75,7 +77,7 @@ export const SelectedTextFragmentsPill: React.FC<{
             <div
               className={withModuleClasses(
                 "selected-text-fragment-row",
-                locatable && onLocate ? "" : "selected-text-fragment-row-static",
+                canLocate ? "" : "selected-text-fragment-row-static",
               )}
               key={fragment.reference.id}
               {...locateProps}
@@ -87,11 +89,9 @@ export const SelectedTextFragmentsPill: React.FC<{
                 {label}.
               </span>
               <div className={withModuleClasses("selected-text-fragment-text")}>
-                <span
-                  className={withModuleClasses("selected-text-fragment-label")}
-                >
+                {!shared && <span className={withModuleClasses("selected-text-fragment-label")}>
                   {t("selection.fragment.item")}
-                </span>
+                </span>}
                 <span>{fragment.reference.text}</span>
                 {fragment.reference.annotation ? (
                   <>
@@ -109,7 +109,7 @@ export const SelectedTextFragmentsPill: React.FC<{
               {onRemove ? (
                 <button
                   type="button"
-                  aria-label={t("selection.fragment.remove", { index: label })}
+                  aria-label={shared ? t("sharedConversation.remove") : t("selection.fragment.remove", { index: label })}
                   className={withModuleClasses("selected-text-fragment-remove")}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -128,6 +128,8 @@ export const SelectedTextFragmentsPill: React.FC<{
   );
 
   if (fragments.length === 0) return null;
+  const title = fragments.length === 1 && fragments[0].reference.meta.sharedTitle;
+  const dismiss = t(title ? "sharedConversation.remove" : "selection.fragment.removeAnnotations");
   const pill = (
     <Popover
       content={content}
@@ -153,7 +155,7 @@ export const SelectedTextFragmentsPill: React.FC<{
       >
         <MaterialIcon name="question_answer" />
         <span>
-          {t(
+          {title || t(
             variant === "annotations"
               ? "selection.fragment.annotations"
               : "selection.fragment.segments",
@@ -175,8 +177,8 @@ export const SelectedTextFragmentsPill: React.FC<{
         <button
           type="button"
           className={withModuleClasses("selected-text-fragments-pill-dismiss")}
-          aria-label={t("selection.fragment.removeAnnotations")}
-          title={t("selection.fragment.removeAnnotations")}
+          aria-label={dismiss}
+          title={dismiss}
           onClick={handleDismissAnnotations}
         >
           <MaterialIcon name="close" />

@@ -21,11 +21,11 @@ function setVisibility(value: DocumentVisibilityState): void {
 }
 
 function renderEntry(value: PublicShareBrand = brand): void {
-  act(() => root.render(<PublicShareAppEntry brand={value} locale="zh-CN" />));
+  act(() => root.render(<PublicShareAppEntry brand={value} sharePath="/share/share_1" hasAttachments locale="zh-CN" />));
 }
 
 function clickAppEntry(): void {
-  const entry = host.querySelector<HTMLAnchorElement>('a[href="sample-a://open"]')!;
+  const entry = host.querySelector<HTMLAnchorElement>('a[href^="sample-a://chat?share="]')!;
   entry.addEventListener("click", (event) => event.preventDefault(), { capture: true, once: true });
   act(() => entry.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
 }
@@ -106,7 +106,7 @@ it.each(["visibilitychange", "pagehide"])("closes the prompt when the page leave
 
 it("closes through Escape and after the explicit download action", () => {
   renderEntry();
-  const trigger = host.querySelector<HTMLAnchorElement>('a[href="sample-a://open"]')!;
+  const trigger = host.querySelector<HTMLAnchorElement>('a[href^="sample-a://chat?share="]')!;
   const restoreFocus = jest.spyOn(trigger, "focus");
   clickAppEntry();
   expect(host.querySelector('[data-share-scroll-lock]')).not.toBeNull();
@@ -128,4 +128,21 @@ it("keeps the original direct app link behavior when no download page is configu
   clickAppEntry();
   act(() => jest.advanceTimersByTime(2_000));
   expect(host.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("lets a reader opt out without opening the app or persisting the choice", () => {
+  renderEntry();
+  const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  const link = host.querySelector("a")!;
+  expect(checkbox.checked).toBe(true);
+  expect(checkbox.closest("a")).toBeNull();
+  expect(link.href).toBe("sample-a://chat?share=" + encodeURIComponent(window.location.origin + "/share/share_1"));
+  expect(host.textContent).toContain("仅带文字，图片和文件不会带入");
+  act(() => checkbox.click());
+  expect(link.href).toBe(brand.openUrl);
+  expect(link.textContent).toContain("打开 Sample A");
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  act(() => root.render(null));
+  renderEntry();
+  expect(host.querySelector<HTMLInputElement>("input")?.checked).toBe(true);
 });

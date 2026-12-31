@@ -358,3 +358,23 @@ it("restarts numbering after each completed run while keeping unsent comments", 
     expect(current.references.map(ref => ref.annotationIndex)).toEqual([1, 2]);
   } finally { act(() => root.unmount()); }
 });
+
+it("shows the share title and allows removal without trying to locate the quote", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const quote = createSelectedTextFragment({ text: "A\nB", targetId: "share", sourceKind: "message" })!;
+  quote.reference.meta.sharedTitle = "来自分享《月费》";
+  const onLocate = jest.fn(), onRemove = jest.fn();
+  try {
+    act(() => root.render(React.createElement(SelectedTextFragmentsPill, {
+      fragments: [quote], variant: "annotations", onLocate, onRemove,
+    })));
+    expect(host.querySelector(".selected-text-fragments-pill")?.textContent).toContain("月费");
+    const row = host.querySelector<HTMLElement>(".selected-text-fragment-row")!;
+    expect(row.getAttribute("role")).toBeNull();
+    act(() => row.click());
+    expect(onLocate).not.toHaveBeenCalled();
+    act(() => row.querySelector("button")!.click());
+    expect(onRemove).toHaveBeenCalledWith(quote.reference.id);
+  } finally { act(() => root.unmount()); }
+});

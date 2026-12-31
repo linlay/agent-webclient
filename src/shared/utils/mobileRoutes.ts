@@ -1,3 +1,7 @@
+import { DESKTOP_COMPOSER_PARAMS } from "@/shared/contracts/generated/agentWebclientBridge";
+
+export const CLIENT_ROUTE_PARAMS = ["chatId", "agentKey", "newChat", ...DESKTOP_COMPOSER_PARAMS];
+
 /** Mobile is a full client presentation, independent of Agent mode and transport. */
 export function isMobilePath(pathname: string | undefined): boolean {
   return pathname === "/mobile" || Boolean(pathname?.startsWith("/mobile/"));
@@ -25,7 +29,7 @@ export function buildClientLayoutHref(
   agentKey?: string,
 ): string {
   const params = new URLSearchParams(search);
-  for (const key of ["chatId", "agentKey", "newChat", "composerDraft", "composerSkill", "composerUrl"]) {
+  for (const key of CLIENT_ROUTE_PARAMS) {
     params.delete(key);
   }
   if (chatId) params.set("chatId", chatId);

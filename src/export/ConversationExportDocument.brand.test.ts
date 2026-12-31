@@ -72,11 +72,13 @@ it("uses each run's assistant identity and falls back for an older turn", () => 
   expect(html).not.toContain("复制对话");
 });
 
-it("renders a dismissible app entry only when a public brand is supplied", () => {
+it("uses only the public page path, excluding the selected attachment and fragment", () => {
+  window.history.replaceState({}, "", "/share/share-1?attachment=abc#detail");
   const html = renderToStaticMarkup(React.createElement(ConversationExportDocument, {
     snapshot, publicBrand: { id: "sample-b", productName: "Sample B", openUrl: "sample-b://open" },
   }));
-  expect(html).toContain('href="sample-b://open"');
+  expect(html).toContain(`href="sample-b://chat?share=${encodeURIComponent(window.location.origin + "/share/share-1")}"`);
+  expect(html).not.toContain("仅带文字");
   expect(html).toContain("在 Sample B 继续聊");
   expect(html).toContain("关闭应用入口");
   expect(html).toContain("<main data-agent-pointer-disabled");

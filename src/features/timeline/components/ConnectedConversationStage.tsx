@@ -82,7 +82,9 @@ import { MailAskCard } from "./MailAskCard";
 import { MarkdownContent } from "@/features/viewers/components/MarkdownContent";
 import { TimelineAttachmentView } from "@/features/timeline/components/TimelineAttachmentView";
 import { useI18n } from "@/shared/i18n";
-import { createRequestId } from "@/shared/data";
+import { createRequestId, getAbsoluteResourceBlob, getResourceBlob } from "@/shared/data";
+import { GroupMessage } from "@/features/chats/components/GroupMessage";
+import { refreshGroups } from "@/features/chats/components/GroupChats";
 import { resolvePreferredRunOwner, resolveRunOwner } from "@/features/runs/lib/runOwner";
 import {
   Button,
@@ -98,6 +100,7 @@ import type { TimelineNode } from "@/features/timeline/lib/timelineState";
 import { LogoLoading } from "@/shared/components/logo-loading";
 import { DotLoading } from "@/shared/components/dot-loading";
 import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
+import { resolveWorkspaceFileIntent } from "@/features/surfaces/lib/openTarget";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
 import type {
   VirtuosoHandle,
@@ -548,7 +551,7 @@ export const ConnectedConversationStage: React.FC<ConversationStageProps> = ({ m
   const group = mainChat?.group;
   return (
     <div className={CONVERSATION_STAGE_CLASS_NAME} ref={containerRef} {...(group ? {} : fileDrop.handlers)}>
-      {group ? <ConversationStage group={group} /> : <ChatTimeline {...props} mainChat={mainChat} containerRef={containerRef} />}
+      {group ? <ConversationStage group={group} refreshGroups={refreshGroups} GroupMessage={GroupMessage} /> : <ChatTimeline {...props} mainChat={mainChat} containerRef={containerRef} />}
     </div>
   );
 };
@@ -2384,6 +2387,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
       <ViewEmbed allowSidebar={surfaceMode === "main"} chatId={chatId} view={binding.view} viewError={binding.viewError} payloadRaw={segment.payloadRaw || "{}"} rawData={segment.payloadRaw} runId={runId} sourceId={sourceId} viewIndex={String(segment.index)} />,
     renderMarkdown: (props) => <MarkdownContent {...props} htmlPreview externalProtocolLinks />,
     renderMailAsk: (mailId, metadata) => <MailAskCard mailId={mailId} metadata={metadata} />,
+    vision: { getAbsoluteResourceBlob, getResourceBlob, resolveWorkspaceFileIntent, warning: text => message.warning(text) },
     renderAttachment: (attachment, options) => <TimelineAttachmentView
       attachment={attachment}
       surfaceContext={{ chatId: surfaceChatId, agentKey: timelineAgentKey }}

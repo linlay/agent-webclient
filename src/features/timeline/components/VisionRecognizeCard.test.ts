@@ -8,6 +8,7 @@ import {
 } from './VisionRecognizeCard';
 import { TimelineInteractionProvider } from './TimelineInteractionContext';
 import type { TimelineNode } from '../lib/timelineState';
+import { resolveWorkspaceFileIntent } from '@/features/surfaces/lib/openTarget';
 import { ApiError } from '@/shared/data/api/http';
 import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from '@/shared/contracts/generated/agentWebclientBridge';
 
@@ -51,6 +52,7 @@ function render(calls: TimelineNode[], active = true, chatId = 'owner', extra: R
             conversationActive: active,
             surfaceContext: { chatId },
             openTarget: mockOpen,
+            vision: { getResourceBlob: mockGetResourceBlob, getAbsoluteResourceBlob: mockGetAbsoluteResourceBlob, resolveWorkspaceFileIntent, warning: mockWarning },
             renderAttachment: (attachment, options) =>
               React.createElement(TimelineAttachmentView, {
                 attachment,
