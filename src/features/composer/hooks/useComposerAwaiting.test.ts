@@ -1,6 +1,7 @@
 import type { AppAction } from "@/app/state/AppContext";
 import { createInitialState } from "@/app/state/state";
 import type { ActiveAwaiting } from "@/features/tools/lib/toolsState";
+import { readAwaitingSubmitId } from "@/features/tools/lib/awaitingSubmitTracker";
 import { ApiError } from "@/shared/data";
 import {
 	buildPlanDecisionPlanningModeAction,
@@ -132,16 +133,33 @@ describe("resolveAwaitingSubmitAgentKey", () => {
 });
 
 describe("submitComposerAwaiting", () => {
+  it.each([{}, { accepted: "false" }, { accepted: true, runId: "other" }, { accepted: true, awaitingId: "other" },
+    { accepted: true, chatId: "other" }, { accepted: true, submitId: "other" }])(
+    "keeps an approval open on an unconfirmed response %j", async data => {
+      const clearActiveAwaiting = jest.fn();
+      const result = await submitComposerAwaiting({
+        activeAwaiting: { key: "run#dialog", runId: "run", awaitingId: "dialog", agentKey: "project", timeout: null,
+          mode: "approval", approvals: [{ id: "tool", command: "read" }] },
+        payload: { runId: "run", awaitingId: "dialog", params: [{ id: "tool", decision: "approve" }] },
+        clearActiveAwaiting, dispatch: jest.fn(), message: { info: jest.fn(), warning: jest.fn() },
+        state: { ...createInitialState(), chatId: "chat" }, t: key => key,
+        submitAwaitingImpl: jest.fn().mockResolvedValue({ data }),
+      });
+      expect(clearActiveAwaiting).not.toHaveBeenCalled();
+      expect(result).toBeInstanceOf(Error);
+    },
+  );
+
   it.each(["approve", "reject"] as const)("routes only the current engine approval with decision %s", async decision => {
     const submitAwaitingImpl = jest.fn().mockResolvedValue({ data: { accepted: true } });
     const activeAwaiting: ActiveAwaiting = {
       key: "run_1#external_A", runId: "run_1", awaitingId: "external_A", agentKey: "project",
       timeout: 300, mode: "approval", approvals: [{
-        id: "external_A", command: '{"toolCallId":"call-1","title":"Change file"}', allowFreeText: false,
+        id: "call-1", command: '{"toolCallId":"call-1","title":"Change file"}', allowFreeText: false,
         options: [{ decision: "approve" }, { decision: "reject" }],
       }],
     };
-    const payload = { runId: "run_1", awaitingId: "external_A", params: [{ id: "external_A", decision }] };
+    const payload = { runId: "run_1", awaitingId: "external_A", params: [{ id: "call-1", decision }] };
     const input = {
       activeAwaiting, payload, clearActiveAwaiting: jest.fn(), dispatch: jest.fn(),
       message: { info: jest.fn(), warning: jest.fn() }, state: { ...createInitialState(), chatId: "A" },
@@ -149,9 +167,12 @@ describe("submitComposerAwaiting", () => {
     };
     await submitComposerAwaiting({ ...input, payload: { ...payload, runId: "old" } });
     await submitComposerAwaiting({ ...input, payload: { ...payload, awaitingId: "old" } });
+    await submitComposerAwaiting({ ...input, payload: { ...payload, params: [{ id: "other-tool", decision }] } });
     await submitComposerAwaiting({ ...input, activeAwaiting: { ...activeAwaiting, resolutionReason: "remote_answered" } });
     expect(submitAwaitingImpl).not.toHaveBeenCalled();
-    await submitComposerAwaiting(input);
+    // A click and a shortcut can arrive before React disables the control.
+    await Promise.all([submitComposerAwaiting(input), submitComposerAwaiting(input)]);
+    expect(submitAwaitingImpl).toHaveBeenCalledTimes(1);
     expect(submitAwaitingImpl).toHaveBeenCalledWith(expect.objectContaining({
       ...payload, chatId: "A", owner: { kind: "agent", agentKey: "project" },
     }));
@@ -183,7 +204,7 @@ describe("submitComposerAwaiting", () => {
     });
     expect(submitAwaitingImpl).not.toHaveBeenCalled();
   });
-	it("does not let a late awaiting response clear the new conversation", async () => {
+	it.each(["accepted", "failed"])("ignores a late %s result after switching chats and unlocks failed attempts", async outcome => {
 		let resolve!: (response: any) => void;
 		let current = true;
 		const dispatch = jest.fn(), clearActiveAwaiting = jest.fn();
@@ -197,10 +218,11 @@ describe("submitComposerAwaiting", () => {
 		});
 		current = false;
 		dispatch.mockClear();
-		resolve({ data: { accepted: true } });
+		resolve({ data: { accepted: outcome === "accepted" } });
 		await pending;
 		expect(clearActiveAwaiting).not.toHaveBeenCalled();
 		expect(dispatch).not.toHaveBeenCalled();
+		if (outcome === "failed") expect(readAwaitingSubmitId("run_1", "await_1")).toBe("");
 	});
 	afterEach(() => {
 		delete (globalThis as { window?: unknown }).window;

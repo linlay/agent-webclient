@@ -1,6 +1,7 @@
 import { ACCESS_TOKEN_STORAGE_KEY } from "@/shared/data/auth/accessTokenStorage";
 import { APP_AUTH_RESPONSE_TYPE } from "@/shared/data/auth/appAuth";
 import { getAdminAgents, getAgents } from "@/shared/data/api/requests/agents";
+import { prepareEngineSession } from "@/shared/data/api/requests/agentEngine";
 import { createRequestId, setAccessToken } from "@/shared/data/api/http";
 import { getAdminRegistries } from "@/shared/data/api/requests/admin";
 import { setupRequestHarness, installWindow, installStandaloneLocalStorage } from "@/shared/data/__testUtils__/requestHarness";
@@ -115,6 +116,23 @@ describe("http request contracts", () => {
     ).toMatchObject({
       Authorization: "Bearer bridge-token-2",
     });
+  });
+
+  it.each([
+    [401, "auth_required"],
+    [409, "engine_busy"],
+    [503, "engine_unavailable"],
+  ] as const)("preserves an engine %i error without retrying the operation", async (status, errorCode) => {
+    const { parent } = installWindow({ storedToken: "bridge-token" });
+    const data = { errorCode, executionState: "not_started", retryable: false };
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status,
+      text: async () => JSON.stringify({ code: status, msg: errorCode, data }),
+    });
+    await expect(prepareEngineSession({ chatId: "chat_one" })).rejects.toMatchObject({ status, data });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(parent.postMessage).not.toHaveBeenCalled();
   });
 
   it("refreshes the bridge token once after a 401 response", async () => {

@@ -53,7 +53,7 @@ export function isDeriveChatActionDisabled(input: {
 export async function deriveChatFromRun(
   sourceChatId: string,
   sourceRunId: string,
-  options?: { chatName?: string },
+  options?: { chatName?: string; verifySource?: boolean },
 ): Promise<{ chatId: string; agentKey?: string; unavailableResources: string[] }> {
   const chatName = String(options?.chatName || "").trim();
   const response = await deriveChat({
@@ -64,6 +64,10 @@ export async function deriveChatFromRun(
   const derivedChatId = String(response.data?.chatId || "").trim();
   if (!derivedChatId) {
     throw new Error("derive response missing chatId");
+  }
+  if (options?.verifySource && (derivedChatId === sourceChatId || response.data.sourceChatId !== sourceChatId ||
+      response.data.sourceRunId !== sourceRunId)) {
+    throw new Error("derive response does not match the selected answer");
   }
   const derivedAgentKey = String(response.data?.agentKey || "").trim();
   return {

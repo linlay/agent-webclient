@@ -3,13 +3,17 @@
 ## 当前状态
 Artifact 是运行中后端通过 `artifact.publish` 事件发布的资源文件。前端把事件中的 artifacts 归一为 `PublishedArtifact`，显示在底部浮动 Artifact 面板和右侧 Overview 中，并复用 `AttachmentCard` 与统一的 Content Viewer。
 
+外部引擎沿用同一事件。要发布工作区文件，在消息开头输入 `/artifact ` 和具体任务，例如 `/artifact 生成 report.md`。工作区写入和发布到聊天分别确认。工具完成、文本中的路径和审批答复本身都不生成产物卡片。只消费 Platform 成功发布的 `artifact.publish`，不依赖具体工具名或插件名。用户拒绝发布时保留工作区文件。
+
+实时事件按 `artifactId` 合并。重开聊天时，以 `/api/chat` 的 `artifact.items` 为准，同一 ID 只显示一份。历史产物在右侧「概览」查看，重连收到相同副本不会再次弹出底部卡片。预览和下载都使用原 Chat 的 `@chat/artifacts/...` 副本。
+
 右侧 Overview 的产物时间对 live 与历史使用同一显示规则：live 取 `artifact.publish.timestamp`，历史优先取 `/api/chat.data.artifact.items[].publishedAt`，兼容旧 `timestamp`，统一保存为 `PublishedArtifact.timestamp`。历史时间须为有效 epoch 毫秒整数；缺失或非法时保留产物并隐藏时间，不使用当前时间或 artifactId 推测。按本地时区，当天显示 `HH:mm`，同年显示 `MM-DD HH:mm`，跨年显示 `YYYY-MM-DD HH:mm`。
 
 ## 核心职责
 - 解析 `artifact.publish` 事件中的文件名、URL、mimeType、size、sha256。
 - 维护 `state.artifacts`，按 artifactId upsert。
 - 把资源归一为 DocumentTarget，支持文本编辑、只读预览和明确的元信息/下载状态，不把 Office、压缩包或未知二进制伪装为文本。
-- 识别当前 Chat 的 `<relativePath>` ChatScope URL，并只在统一 API client 内加入当前 chatId，通过实际 `/api/resource?file=...` 鉴权 fetch 下载或读取资源。
+- 识别当前 Chat 的 `@chat/<relativePath>` 资源地址，并只在统一 API client 内加入当前 chatId，通过实际 `/api/resource?file=...` 鉴权 fetch 下载或读取资源。
 
 ## 核心流程
 Timeline tool processor 识别 `artifact.publish`，调用 `normalizePublishedArtifacts` 生成命令，reducer 写入 artifacts。UI 层由 `ArtifactPanel`、`OverviewTab`、`AttachmentCard` 和 `ContentViewerPanel` 渲染列表、内容与下载动作。
@@ -22,7 +26,7 @@ Markdown、文本与代码使用 Monaco，PDF 使用 PDF.js，音视频使用浏
 
 Standalone 的文件标签右键菜单按“刷新、全屏 / 在文件管理器中显示、用默认应用打开 / 关闭”分组，以分隔线区分；打开菜单时隐藏标签悬浮提示，提示只保留文件名和大小。元信息卡展示名称、易读的文件大小与 MIME，大小按十进制单位换算（如 36,800 字节显示为 36.8 kB），不显示“Office 文档（只读）”副标题或本地副本说明。MIME 标签与值同行，值保持单行，超长时省略并可悬停查看完整值。四个按钮位于信息卡片内的下方，以适中宽度居中排列，不撑满卡片，依次为“在线预览”、下载、Finder（其他系统使用相应文件管理器）、默认应用，每行一个；在线预览按 Platform 能力、文件格式和大小启用，禁用时显示原因。两个本机操作复用 WebClient 本机文件服务，不依赖 Desktop 桥接。刷新重新读取文件与元信息，并更新媒体 Blob；存在未保存的编辑或批注时先确认丢弃，取消则保留当前内容。
 
-Artifact、普通附件和回答 Markdown 中的受保护图片、PDF、音视频先使用 Bearer/Cookie fetch 获得后端原始 MIME Blob，再创建短生命周期 object URL 交给媒体元素；卸载或 URL 变化时通过 effect cleanup revoke，同时用 AbortController 取消过期请求。HTML Resource Viewer 则通过同一鉴权 API 读取完整文本并以不带 `allow-same-origin` 的 sandbox `srcDoc` 展示，使 Desktop 可注入受限的元素批注消息桥而不放宽 iframe 隔离；HTML iframe 使用无内边距内容槽贴边展示，页面本身的 body margin 仍按原文保留。受 CORS 限制而无法读取文本的外部 HTML 仍可回退到原 sandbox URL 只读预览，但不声明批注 capability。新 `publishedArtifacts[].url` 形如 `artifacts/run_01/poster.png`。历史 `/api/resource?file=...` Markdown 被分类为非法，不再预览或下载；外部 HTTP(S) 图片继续直接使用外链，跨域下载不发送平台 Bearer，`data:` 与 `blob:` 原样展示。
+Artifact、普通附件和回答 Markdown 中的受保护图片、PDF、音视频先使用 Bearer/Cookie fetch 获得后端原始 MIME Blob，再创建短生命周期 object URL 交给媒体元素；卸载或 URL 变化时通过 effect cleanup revoke，同时用 AbortController 取消过期请求。HTML Resource Viewer 则通过同一鉴权 API 读取完整文本并以不带 `allow-same-origin` 的 sandbox `srcDoc` 展示，使 Desktop 可注入受限的元素批注消息桥而不放宽 iframe 隔离；HTML iframe 使用无内边距内容槽贴边展示，页面本身的 body margin 仍按原文保留。受 CORS 限制而无法读取文本的外部 HTML 仍可回退到原 sandbox URL 只读预览，但不声明批注 capability。新 `publishedArtifacts[].url` 形如 `@chat/artifacts/run_01/poster.png`。历史 `/api/resource?file=...` Markdown 被分类为非法，不再预览或下载；外部 HTTP(S) 图片继续直接使用外链，跨域下载不发送平台 Bearer，`data:` 与 `blob:` 原样展示。
 
 回答 Markdown 兼容 `![说明](@chat/artifacts/run_01/demo.mp4)`、`![说明](@chat/artifacts/run_01/voice.mp3)` 类输出：当图片语法的资源名以 `.m4v`、`.mov`、`.mp4`、`.mpeg`、`.mpg`、`.ogv` 或 `.webm` 结尾时，`MarkdownContent` 将其升级为带 controls 的鉴权 video 渲染；以 `.aac`、`.m4a`、`.mp3`、`.oga`、`.ogg`、`.opus`、`.wav` 或 `.weba` 结尾时升级为带 controls 的鉴权 audio 渲染。音视频共用同一媒体组件，鉴权 Blob、加载占位、失败文案与宿主右键下载语义一致。普通图片改用 antd `Image` 承载，鉴权 Blob URL 同时作为预览源，点击图片放大查看，宿主右键语义仍作用在同一张图上。若受保护资源的 Blob MIME 为空或 `application/octet-stream`，则按已识别的扩展名补齐 `video/*` 或 `audio/*`，已有具体 MIME 不会被覆盖。该后缀判断仅用于兼容 Markdown 无标准音视频语法的边界，`[文字](voice.mp3)` 等链接语法仍是普通资源链接；Artifact 面板仍优先按自身的 MIME/扩展名规则识别预览类型。
 

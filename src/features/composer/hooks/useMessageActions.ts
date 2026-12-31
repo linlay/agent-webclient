@@ -472,9 +472,11 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
       }
       const interaction = selectedAgent?.interactionConfig as import("@/shared/contracts/interaction").InteractionConfig | undefined;
       const isExternalEngine = selectedAgent?.engine === "acp";
-      if (background && (isExternalEngine || usesMailboxSend(selectedAgent?.mode))) return;
+      if (background && usesMailboxSend(selectedAgent?.mode)) return;
       if (isExternalEngine) {
-        if (!cleanMessage.trim() || normalizedReferences.length || timelineAttachments.length) {
+        // A queued Native continuation can outlive its original Agent selection.
+        if (background || stateRef.current.submissionDrafts[submissionRequestId]?.fromSteerQueue ||
+            !cleanMessage.trim() || normalizedReferences.length || timelineAttachments.length) {
           if (submissionRequestId) dispatch({ type: "SETTLE_COMPOSER_SUBMISSION", requestId: submissionRequestId, accepted: false });
           return;
         }
@@ -811,6 +813,8 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         }
       };
       const sessionHandleEvent = (event: AgentEvent) => {
+        // A steer acknowledges an existing Run. It cannot establish or change its identity.
+        if (event.type === "request.steer" && (event.chatId !== session.chatId || event.runId !== session.runId)) return;
         session.bufferedEvents.push(event);
         // A terminal frame can carry a later run id. Only the query's own
         // previously observed run may release an older queue in that case.

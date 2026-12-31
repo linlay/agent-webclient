@@ -16,6 +16,7 @@ import { appReducer } from "@/app/state/reducer";
 import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
 import { ComposerArea } from "@/features/composer/components/ComposerArea";
 import * as mobileRoutes from "@/shared/utils/mobileRoutes";
+import * as engineSessions from "@/features/composer/hooks/useEngineSession";
 
 const mockAntdMessage = {
   warning: jest.fn(),
@@ -403,6 +404,19 @@ describe("ComposerArea", () => {
     expect(Boolean(mockComposerActionsProps[0].renderSettings)).toBe(engine === "acp");
   });
 
+  it("keeps native attachments, skills and planning off for external engines even with stale native metadata", () => {
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent", sourceId: "project", relatedChats: [],
+      raw: { engine: "acp", meta: { engineId: "fixture/agent" }, interactionConfig: interactionDefaults("CODER") },
+    });
+    renderToStaticMarkup(React.createElement(ComposerArea));
+    expect(mockComposerActionsProps[0].interactionConfig.attachment).toEqual({
+      localFiles: false, skills: false, kbases: false, chatRecords: false,
+    });
+    expect(mockComposerActionsProps[0].canUsePlanningMode).toBe(false);
+    expect(mockComposerActionsProps[0].referenceSelectionDisabled).toBe(true);
+  });
+
   it.each([true, false])("only offers the memory toggle outside Desktop (DESKTOP_APP=%s)", desktop => {
     const config = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
     try {
@@ -539,6 +553,64 @@ describe("ComposerArea", () => {
     expect(mockComposerInputProps[0].disabled).toBe(true);
     expect(mockComposerActionsProps[0].interactionDisabled).toBe(true);
     expect(mockComposerActionsProps[0].sendDisabled).toBe(true);
+  });
+
+  it.each([
+    ["approval", "run", "project", true, false, true],
+    ["approval", "run", "project", undefined, false, false],
+    ["approval", "previous", "project", true, false, false],
+    ["approval", "run", "other", true, false, false],
+    ["approval", "run", "project", true, true, false],
+    ["question", "run", "project", false, false, false],
+    ["question", "run", "project", true, false, true],
+  ] as const)("gates %s by current Run %s, agent %s, capability %s and preview %s", (mode, runId, agentKey, available, preview, shown) => {
+    const state = {
+      ...createInitialState(), chatId: "chat",
+      currentChatActiveRun: { chatId: "chat", runId: "run", agentKey: "project" },
+      activeAwaiting: { mode, runId, agentKey, awaitingId: "pending" },
+    };
+    useAppState.mockReturnValue(state);
+    useAppContext.mockReturnValue({ stateRef: { current: state } });
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent", sourceId: "project", relatedChats: [],
+      raw: { engine: "acp", meta: { engineId: "example" } },
+    });
+    mockComposerAwaitingState.isAwaitingActive = true;
+    const session = jest.spyOn(engineSessions, "useEngineSession").mockReturnValue({
+      preview, prepared: { engineId: "example", chatId: "chat", capabilities: {
+        permission: mode === "approval" ? available : true, question: mode === "question" ? available : true,
+      } },
+    } as ReturnType<typeof engineSessions.useEngineSession>);
+    try {
+      const html = renderToStaticMarkup(React.createElement(ComposerArea));
+      expect(html.includes("awaiting-shell")).toBe(shown);
+    } finally {
+      session.mockRestore();
+    }
+  });
+
+  it("hides running ACP steer even with stale capabilities and pending entries", () => {
+    const state = {
+      ...createInitialState(), chatId: "chat",
+      currentChatActiveRun: { chatId: "chat", runId: "run", agentKey: "project" },
+      pendingSteers: { chat: [{ status: "sending", steerId: "pending", runId: "run" }] },
+    };
+    useAppState.mockReturnValue(state);
+    useAppContext.mockReturnValue({ stateRef: { current: state } });
+    mockResolveCurrentWorkerSummary.mockReturnValue({
+      type: "agent", sourceId: "project", relatedChats: [],
+      raw: { engine: "acp", meta: { engineId: "example" } },
+    });
+    const session = jest.spyOn(engineSessions, "useEngineSession").mockReturnValue({
+      preview: false, canSend: true, prepared: { engineId: "example", chatId: "chat", capabilities: { steer: true } },
+    } as ReturnType<typeof engineSessions.useEngineSession>);
+    try {
+      const html = renderToStaticMarkup(React.createElement(ComposerArea));
+      expect(html).not.toContain(">steer<");
+      expect(mockComposerActionsProps[0].sendDisabled).toBe(true);
+    } finally {
+      session.mockRestore();
+    }
   });
 
   it("keeps runtime permission controls visible while awaiting approval", () => {

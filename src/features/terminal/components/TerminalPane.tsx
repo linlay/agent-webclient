@@ -91,6 +91,7 @@ export type TerminalPaneProps = {
     session: TerminalExecution | null,
   ) => void;
   readonly onMetaChange?: (meta: TerminalMeta) => void;
+  readonly onScreenText?: (text: string) => void;
   readonly onProfilesChange?: (profiles: readonly TerminalProfileOption[]) => void;
 };
 
@@ -200,6 +201,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   hostAdapter: hostAdapterProp,
   onSessionChange,
   onMetaChange,
+  onScreenText,
   onProfilesChange,
 }) => {
   const resolvedHostAdapter = hostAdapterProp ?? getTerminalHostAdapter();
@@ -243,6 +245,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   macOptionIsMetaRef.current = Boolean(macOptionIsMeta);
   const onSessionChangeRef = useRef(onSessionChange);
   onSessionChangeRef.current = onSessionChange;
+  const onScreenTextRef = useRef(onScreenText);
+  onScreenTextRef.current = onScreenText;
   const onMetaChangeRef = useRef(onMetaChange);
   onMetaChangeRef.current = onMetaChange;
   const onProfilesChangeRef = useRef(onProfilesChange);
@@ -583,6 +587,17 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       }
       return true;
     });
+    // Read rendered text only on request. xterm handles UTF-8 chunks, ANSI
+    // escapes and replay for both binary and text transports.
+    const screenSubscription = onScreenTextRef.current && terminal.onWriteParsed(() => {
+      const buffer = terminal.buffer.active;
+      let text = "";
+      for (let i = Math.max(0, buffer.length - 48); i < buffer.length; i++) {
+        const line = buffer.getLine(i);
+        if (line) text += (line.isWrapped ? "" : "\n") + line.translateToString(true);
+      }
+      onScreenTextRef.current?.(text.trim());
+    });
     const dataSubscription = terminal.onData(queueInput);
     const fileLinkProvider = terminal.registerLinkProvider?.({
       provideLinks: (bufferLineNumber, callback) => {
@@ -664,6 +679,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     return () => {
       disposed = true;
       window.removeEventListener("resize", handleResize);
+      screenSubscription?.dispose();
       dataSubscription.dispose();
       fileLinkProvider?.dispose();
       if (resizeTimerRef.current) {

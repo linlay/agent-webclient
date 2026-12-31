@@ -78,6 +78,7 @@ import type {
   QueryModelOverride,
 } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
+import { matchesLiveEngineRun } from "@/features/composer/lib/engineSession";
 import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import { isChatCompactEvent } from "@/features/runs/lib/contextCompact";
 import { areConversationInteractionsBlocked } from "@/features/conversation/lib/chatTransition";
@@ -209,6 +210,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const inputDisabled = conversationBlocking || (agentExecutionBlocked && agentAvailability.status !== "checking");
   const lastNode = isExternalEngine ? state.timelineNodes.get(state.timelineOrder.at(-1) ?? "") : undefined;
   const engineSession = useEngineSession({
+    dispatch,
     enabled: isExternalEngine && !chatTransitionBlocking,
     active: !chatTransitionBlocking,
     engineId,
@@ -219,7 +221,19 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     authFailureId: lastNode?.errorDetail?.code === "auth_required" ? lastNode.id : undefined,
   });
   const fileDropAllowed = !inputDisabled && !isFrontendActive && !isVoiceMode && interactionConfig.attachment.localFiles;
-  useDesktopAwaitingDigit({ state, stateRef, blocked: chatTransitionBlocking || isAnyOverlayOpen });
+  const awaiting = state.activeAwaiting;
+  const session = engineSession.prepared;
+  const liveCapabilities = isExternalEngine && !engineSession.preview && session &&
+    session.chatId === state.chatId && session.engineId === engineId &&
+    matchesLiveEngineRun(mainChatRuntime, currentAgentKey)
+    ? session.capabilities : undefined;
+  const awaitingAllowed = !isExternalEngine || Boolean(
+    awaiting?.runId && awaiting.runId === mainChatRuntime.runId &&
+    awaiting.agentKey === currentAgentKey && (!awaiting.owner || awaiting.owner.agentKey === currentAgentKey) &&
+    ((awaiting.mode === "approval" && liveCapabilities?.permission === true) ||
+      (awaiting.mode === "question" && liveCapabilities?.question === true))
+  );
+  useDesktopAwaitingDigit({ state, stateRef, blocked: !awaitingAllowed || chatTransitionBlocking || isAnyOverlayOpen });
   const {
     addContextReference,
     setContextReferences,
@@ -461,7 +475,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     handlePatchActiveAwaiting,
     isAwaitingActive,
   } = useComposerAwaiting({
-    activeAwaiting: state.activeAwaiting,
+    activeAwaiting: awaitingAllowed ? awaiting : null,
     dispatch,
     state,
     stateRef,
@@ -966,7 +980,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const hasPendingSteers =
     (state.pendingSteers[String(state.chatId || "")] || []).length > 0;
   const shouldShowSteerBar =
-    !isFrontendActive && !isAwaitingActive && hasPendingSteers;
+    !isExternalEngine && !isFrontendActive && !isAwaitingActive && hasPendingSteers;
   const showSpeechHint =
     dictationEnabled &&
     !isVoiceMode &&
@@ -1085,7 +1099,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     </>
   );
 
-  if (!chatTransitionBlocking && isAwaitingActive && state.activeAwaiting) {
+  if (!chatTransitionBlocking && awaitingAllowed && isAwaitingActive && state.activeAwaiting) {
     if (state.activeAwaiting.mode === "form") {
       return withSelectionSurfaces(
         <AwaitingShell>

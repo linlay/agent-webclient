@@ -56,6 +56,7 @@ export interface SubmissionDraft {
 }
 
 export interface ComposerState extends ComposerAccessState, ComposerModelState {
+  engineFork: { chatId: string; agentKey: string; engineId: string; runIds: ReadonlySet<string>; latestOnly: boolean } | null;
   /** Upload shell owned by the shared blank-chat draft, never by the active history Chat. */
   composerUploadChatId: string;
   composerEditVersion: number;
@@ -80,6 +81,7 @@ export type ComposerDraftState = Pick<
 >;
 
 export type ComposerInteractionAction =
+  | { type: "SET_ENGINE_FORK"; fork: ComposerState["engineFork"] }
   | { type: "SET_COMPOSER_UPLOAD_CHAT_ID"; chatId: string }
   | { type:"SET_COMPOSER_REFERENCES"; references:unknown[] }
   | { type: "SET_EDITING_MODE"; enabled: boolean | undefined }
@@ -108,6 +110,7 @@ export function createInitialComposerState(): ComposerState {
     ...restoreComposerAccessLevels(),
     ...createInitialComposerModelState(),
     composerUploadChatId: "",
+    engineFork: null,
     composerEditVersion: 0,
     composerReferences: [],
     submissionDrafts: {},
@@ -130,6 +133,7 @@ export function reduceComposerInteractionState<S extends ComposerState>(state: S
 export function reduceComposerInteractionState<S extends ComposerState>(state: S, input: { type: string }): S | null {
   const action = input as ComposerInteractionAction;
   switch (action.type) {
+    case "SET_ENGINE_FORK": return { ...state, engineFork: action.fork };
     case "SET_COMPOSER_UPLOAD_CHAT_ID": return { ...state, composerUploadChatId: action.chatId };
     case "SET_COMPOSER_REFERENCES": return { ...state, composerReferences: action.references };
     case "SET_EDITING_MODE": return { ...state, editingMode: action.enabled };

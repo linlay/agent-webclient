@@ -59,13 +59,10 @@ import {
 
 const FREE_TEXT_OPTION_VALUE = "freeText";
 
-interface QuestionDialogProps extends CallbackData {
+interface QuestionDialogProps {
   data: QuestionActiveAwaiting;
+  onSubmit?: (payload: AIAwaitSubmitPayloadData) => Promise<unknown>;
   onResolved?: () => void;
-}
-
-interface CallbackData {
-  onSubmit?: (paylod: AIAwaitSubmitPayloadData) => Promise<any>;
 }
 
 export const QuestionDialog: React.FC<QuestionDialogProps> = ({
@@ -76,7 +73,6 @@ export const QuestionDialog: React.FC<QuestionDialogProps> = ({
   const { t } = useI18n();
   const message = useAppMessage();
   const [form] = Form.useForm<AIAwaitSubmitPayloadData>();
-  const callbackRef = useRef<CallbackData>({});
   const questionsRef = useRef<QuestionRef[]>([]);
   const total = useRef(0);
   const [loading, setLoading] = useState(false);
@@ -86,19 +82,24 @@ export const QuestionDialog: React.FC<QuestionDialogProps> = ({
   const currentQuestion = questions[curIndex];
   const ready = useMemo(() => hasAwaitingQuestions(questions), [questions]);
   const resolved = Boolean(data?.resolutionReason);
+  const autoAdvance = useMemo(() => debounce((enter: () => void) => enter(), 150), []);
+  useEffect(() => () => autoAdvance.cancel(), [autoAdvance, data.key, resolved, curIndex]);
 
-  const submitPayload = useCallback((payload: AIAwaitSubmitPayloadData) => {
-    if (resolved) {
-      return Promise.resolve(undefined);
-    }
+  const submitPayload = useCallback(async (payload: AIAwaitSubmitPayloadData) => {
+    autoAdvance.cancel();
+    if (!onSubmit || loading || resolved) return;
     setLoading(true);
-    const pending = callbackRef.current?.onSubmit?.(payload);
-    if (!pending) {
+    try {
+      const result = await onSubmit(payload);
+      if (result instanceof Error || (typeof result === "string" && result.trim())) throw result;
+    } catch (error) {
+      void message.warning(t("awaiting.submit.failedWithDetail", {
+        detail: error instanceof Error ? error.message : String(error),
+      }));
+    } finally {
       setLoading(false);
-      return Promise.resolve(undefined);
     }
-    return pending.finally(() => setLoading(false));
-  }, [resolved]);
+  }, [autoAdvance, loading, message, onSubmit, resolved, t]);
 
   const doSubmit = useCallback(() => {
     const params = form.getFieldValue("params") as
@@ -212,12 +213,6 @@ export const QuestionDialog: React.FC<QuestionDialogProps> = ({
     }, 300);
     return () => window.clearTimeout(timer);
   }, [curIndex, data.awaitingId, data.runId, ready, resolved]);
-
-  useEffect(() => {
-    callbackRef.current = {
-      onSubmit,
-    };
-  }, [onSubmit]);
 
   useAwaitingResolutionNotice({
     resolutionReason: data?.resolutionReason,
@@ -359,9 +354,8 @@ export const QuestionDialog: React.FC<QuestionDialogProps> = ({
                         </Flex>
                       ) : null
                     }
-                    onEnter={() => {
-                      void moveForward();
-                    }}
+                    onEnter={moveForward}
+                    onEnterDebounce={() => autoAdvance(moveForward)}
                   />
                 </Form.Item>
               ))}
@@ -475,10 +469,11 @@ const Question = forwardRef<
     data: AIAwaitQuestion;
     pagination?: React.ReactNode;
     onEnter: () => void;
+    onEnterDebounce: () => void;
     value?: AIAwaitQuestionSubmitParamData;
     onChange?: (value: AIAwaitQuestionSubmitParamData) => void;
   }
->(({ data, pagination, value, onChange, onEnter }, ref) => {
+>(({ data, pagination, value, onChange, onEnter, onEnterDebounce }, ref) => {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const checkboxsRef = useRef<CheckboxRef[]>([]);
@@ -488,7 +483,6 @@ const Question = forwardRef<
   const options = getSelectOptions(data);
   const freeTextAnswer = getSelectFreeTextAnswer(data, value);
   const selectedOptionAnswers = getSelectedOptionAnswers(data, value);
-  const onEnterDebounce = useCallback(debounce(onEnter, 150), [onEnter]);
 
   useImperativeHandle(
     ref,

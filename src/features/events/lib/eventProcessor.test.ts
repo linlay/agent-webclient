@@ -387,6 +387,35 @@ describe('processStreamEvent', () => {
     expect(process({ origin: { type: "automation" }, lane: "btw", hidden: true })).toEqual([]);
   });
 
+  it.each(['live', 'replay'] as const)('shows the upstream model failure in %s while preserving platform details', mode => {
+    const state = createState();
+    const upstreamMessage = 'Your current subscription does not have access to this model.';
+    const error = {
+      category: 'model', code: 'provider_permission_denied', scope: 'model',
+      status: 403, retryable: false, message: 'Model permission denied',
+      diagnostics: { upstreamMessage },
+    };
+    processAndApply(state, { type: 'run.error', error, timestamp: 123 }, mode, false);
+
+    expect(state.timelineNodes.get(state.timelineOrder[0])).toMatchObject({
+      role: 'system', text: upstreamMessage, errorDetail: error,
+    });
+  });
+
+  it.each(['live', 'replay'] as const)('shows the safe approval failure reason in %s without losing its code', mode => {
+    const state = createState();
+    const upstreamMessage = 'Approval request has no single-use option.';
+    const error = {
+      category: 'runtime', code: 'capability_unsupported', scope: 'run',
+      message: 'capability_unsupported', diagnostics: { upstreamMessage },
+    };
+    processAndApply(state, { type: 'run.error', error, timestamp: 123 }, mode, false);
+
+    expect(state.timelineNodes.get(state.timelineOrder[0])).toMatchObject({
+      role: 'system', text: upstreamMessage, errorDetail: error,
+    });
+  });
+
   it('renders run.error with platform i18n text and technical details', () => {
     const state = createState();
 

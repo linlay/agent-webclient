@@ -76,6 +76,8 @@ export const ApprovalDialog: React.FC<ApprovalDialogProps> = ({
     : undefined;
   const ready = approvals.length > 0;
   const defaultRejectReason = t("approvalDialog.rejectDefaultReason");
+  const autoAdvance = useMemo(() => debounce((enter: () => void) => enter(), 300), []);
+  useEffect(() => () => autoAdvance.cancel(), [autoAdvance, data.key, resolved, curIndex]);
 
   const hasAllDecisions = useCallback(
     (
@@ -128,6 +130,7 @@ export const ApprovalDialog: React.FC<ApprovalDialogProps> = ({
 
   const submitPayload = useCallback(
     async (params: AIAwaitSubmitPayloadData["params"]) => {
+      autoAdvance.cancel();
       if (!onSubmit || submitting || resolved) {
         return;
       }
@@ -151,7 +154,7 @@ export const ApprovalDialog: React.FC<ApprovalDialogProps> = ({
         setSubmitting(false);
       }
     },
-    [data.awaitingId, data.runId, onSubmit, resolved, submitting, t],
+    [autoAdvance, data.awaitingId, data.runId, onSubmit, resolved, submitting, t],
   );
 
   const submitDecision = useCallback(
@@ -383,9 +386,7 @@ export const ApprovalDialog: React.FC<ApprovalDialogProps> = ({
                 [approval.id]: nextReason,
               }));
             }}
-            onEnter={(nextDecision) => {
-              void moveForward(nextDecision);
-            }}
+            onEnter={(decision) => autoAdvance(() => void moveForward(decision))}
             pagnation={
               <Flex
                 className={hitlDialogClassNames.headerSide}
@@ -519,7 +520,6 @@ const ApprovalQuestion = forwardRef<
       [approval, locale, t],
     );
     const reasons = presentApprovalReasons(approval, t);
-    const onEnterDebounce = useCallback(debounce(onEnter, 300), [onEnter]);
 
     useImperativeHandle(
       ref,
@@ -593,7 +593,7 @@ const ApprovalQuestion = forwardRef<
               onClick={() => {
                 const val = option?.decision as ApprovalDialogDecision;
                 onDecisionChange(val);
-                onEnterDebounce(val);
+                onEnter(val);
               }}
             >
               <Flex
@@ -638,7 +638,7 @@ const ApprovalQuestion = forwardRef<
                 }}
                 onClick={() => {
                   onDecisionChange("reject");
-                  onEnterDebounce("reject");
+                  onEnter("reject");
                 }}
               >
                 <Flex gap={10} align="center">
@@ -665,7 +665,7 @@ const ApprovalQuestion = forwardRef<
                       if (!nextReason) {
                         return;
                       }
-                      onEnterDebounce("reject");
+                      onEnter("reject");
                     }}
                     className="tw:p-0 tw:text-xs"
                   />

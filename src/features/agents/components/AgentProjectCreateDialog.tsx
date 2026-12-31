@@ -4,6 +4,7 @@ import type { AgentProjectCreateRuntime } from "@/features/agents/hooks/useAgent
 import {
   findProjectCreationType,
   isProjectEngineAvailable,
+  projectEngines,
   projectEngineStatus,
   resolveProjectCreationModel,
 } from "@/features/agents/lib/projectCreation";
@@ -54,7 +55,7 @@ export const AgentProjectCreateDialog: React.FC<{
   const { creationOptions: options, selection } = runtime;
   const type = options && selection ? findProjectCreationType(options, selection.typeKey) : undefined;
   const effectiveModelKey = options && selection ? resolveProjectCreationModel(options, selection) : "";
-  const engines = type?.engineDirectory?.engines ?? [];
+  const engines = projectEngines(type);
 
   const capabilityGroups = useMemo(() => {
     const defaults = new Set(type?.defaultGroups ?? []);

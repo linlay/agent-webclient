@@ -35,7 +35,7 @@ interface MockTerminalRecord {
   hasSelection: jest.Mock;
   getSelection: jest.Mock;
   registerLinkProvider: jest.Mock;
-  setBufferLine: (index: number, text: string) => void;
+  setBufferLine: (index: number, text: string, wrapped?: boolean) => void;
   focus: jest.Mock;
   refresh: jest.Mock;
   emitData: (data: string) => void;
@@ -99,11 +99,18 @@ jest.mock("@xterm/xterm", () => ({
       provider: { provideLinks: (lineNumber: number, callback: (links: Array<{ range: { start: { x: number; y: number }; end: { x: number; y: number } }; text: string; activate: (event: MouseEvent, text: string) => void }> | undefined) => void) => void };
       dispose: jest.Mock;
     }> = [];
+    private wrapped = new Set<number>();
+    private parsed?: () => void;
+    onWriteParsed(listener: () => void) {
+      this.parsed = listener;
+      return { dispose: () => { this.parsed = undefined; } };
+    }
     buffer = {
       active: {
+        length: 24,
         getLine: (index: number) =>
           this.bufferLines.has(index)
-            ? { translateToString: () => this.bufferLines.get(index) ?? "" }
+            ? { isWrapped: this.wrapped.has(index), translateToString: () => this.bufferLines.get(index) ?? "" }
             : undefined,
       },
     };
@@ -118,7 +125,8 @@ jest.mock("@xterm/xterm", () => ({
       this.linkProviders.push(entry);
       return { dispose: entry.dispose };
     });
-    setBufferLine(index: number, text: string) {
+    setBufferLine(index: number, text: string, wrapped = false) {
+      if (wrapped) this.wrapped.add(index);
       this.bufferLines.set(index, text);
     }
     focus = jest.fn();
@@ -164,6 +172,7 @@ jest.mock("@xterm/xterm", () => ({
 
     write(data: string | Uint8Array, callback?: () => void) {
       this.writes.push(data);
+      this.parsed?.();
       callback?.();
     }
 
@@ -821,6 +830,29 @@ describe("TerminalPane", () => {
 
     expect(fitAddon.fit).not.toHaveBeenCalled();
     expect(session.resize).not.toHaveBeenCalled();
+  });
+
+  it("reports parsed terminal text with soft wraps joined for an opt-in consumer without reopening", async () => {
+    const onScreenText = jest.fn();
+    const show = (isActive: boolean) => act(async () => root.render(
+      <TerminalPane tabId="one" agentKey="example" terminalKey="auth-example" isActive={isActive}
+        themeMode="light" availability={{ supported: true }} onSessionChange={jest.fn()} onScreenText={onScreenText} />,
+    ));
+    await show(false);
+    const terminal = mockTerminals[0];
+    const session = mockSessions[0];
+    terminal.setBufferLine(0, "https://example.invalid/lo");
+    terminal.setBufferLine(1, "gin", true);
+    const written = jest.fn();
+    await act(async () => session.input.onOutput?.(Uint8Array.of(1), written));
+    expect(written).toHaveBeenCalledTimes(1);
+    expect(onScreenText).toHaveBeenLastCalledWith("https://example.invalid/login");
+    await show(true);
+    terminal.setBufferLine(2, "Next instruction");
+    await act(async () => session.emitEvent({ type: "terminal.output", data: "Next instruction" }));
+    expect(onScreenText).toHaveBeenLastCalledWith("https://example.invalid/login\nNext instruction");
+    expect(mockSessions).toHaveLength(1);
+    expect(session.detach).not.toHaveBeenCalled();
   });
 
   it("writes binary output chunks directly to xterm with ack callback and resets xterm only on reconnect replay", async () => {

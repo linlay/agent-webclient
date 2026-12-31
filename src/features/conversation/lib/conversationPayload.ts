@@ -1,5 +1,5 @@
 import type { AgentEvent, AIUsageSnapshotEvent, AIUsageStats } from "@/shared/contracts/agentEvents";
-import type { ArtifactFile, PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
+import type { PublishedArtifact } from "@/features/artifacts/lib/artifactsState";
 import type { Plan } from "@/features/plan/lib/planState";
 import { AIUsageEventTypeEnum } from "@/shared/contracts/agentEvents";
 import {
@@ -84,9 +84,12 @@ export function normalizeChatArtifactItems(
   if (value.items == null) return [];
   if (!Array.isArray(value.items)) return undefined;
 
-  return value.items
-    .map((item) => normalizeArtifactFile(item as ArtifactFile))
-    .filter((item): item is PublishedArtifact => Boolean(item));
+  const byId = new Map<string, PublishedArtifact>();
+  for (const item of value.items) {
+    const published = normalizeArtifactFile(item);
+    if (published) byId.set(published.artifactId, published);
+  }
+  return [...byId.values()];
 }
 
 /**

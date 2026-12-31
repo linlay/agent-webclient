@@ -47,6 +47,8 @@ test.each([
   { state: { ...state, activeAwaiting: null } },
   { renderedAwaiting: { ...awaiting, awaitingId: "older" } },
   { renderedAwaiting: { ...awaiting, runId: "older" } },
+  { renderedAwaiting: { ...awaiting, mode: "approval" as const, approvals: [] } },
+  { state: { ...state, activeAwaiting: { ...awaiting, agentKey: "other" } } },
   { state: { ...state, activeAwaiting: { ...awaiting, resolutionReason: "remote_answered" as const } } },
 ])("drops keys during navigation, resolution, or overlays %j", (patch) => {
   expect(dispatchDesktopAwaitingDigit(request, { ...input, ...patch })).toBe(false);

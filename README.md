@@ -133,6 +133,14 @@ BASE_URL=http://localhost:11949
 - `BASE_URL`：Platform 或 Bot Gateway地址，前端会把 `/api/*` 和 `/ws` 代理到这里。
 - `BACKEND_MODE`：默认 `platform`，保留 Bearer Token；官网 Bot 部署设置为 `gateway`，使用 Bot Gateway 的同源 Session Cookie，并在最终 401 后进入 SSO 登录流程。
 
+### 通过本地 Platform 使用外部引擎
+
+1. 在运行 Platform 的机器上，使用同一系统账号安装对应 CLI，确认能在终端对话。在 Desktop 的「设置 → 插件」导入与系统和架构匹配的引擎 ZIP 并启动。独立部署请由管理员在 Platform 主机上安装插件。WebClient 无需安装 CLI 或保管密钥。
+2. 进入「创建项目 → 外部 ACP」，选择可信目录，在「外部引擎」按[完整引擎 ID](docs/51-Worker管理-Agent管理台.md#外部引擎项目)选择。每个项目只绑定一个 ACP 引擎。
+3. 在新对话发送「记住代号 X17，只回复收到」。若提示「需要登录」，按[会话配置与认证说明](docs/23-对话输入-运行参数模型与访问级别.md#acp-引擎会话)恢复后手动发送。重新打开同一对话并询问代号，检查回答是否为 X17。
+
+停用插件前，等当前运行结束或手动停止。已创建的项目保留原绑定，不自动改用其他引擎。详见[并存与回滚验收](docs/92-质量验证-手工测试用例.md#外部引擎并存与回滚)。
+
 ### 通过本地 Platform 使用群聊
 
 保持默认 `BACKEND_MODE=platform` 和本地 `BASE_URL`。WebClient 只向当前 Platform 请求 `/api/group-chats` 及其子路径。Platform 的个人 Device Link 连上支持群聊的 Gateway 后，`GET /api/group-chats/session` 返回群成员身份 `data.userId`，群聊和 BOT 在侧栏「工作」里同级显示。当前身份不可用时显示「群聊 · 未连接」，点击可查看提示。旧 Platform 未提供该接口时隐藏群聊操作。Link 切换和主 WebSocket 重连后重新读取身份。群聊账号与本地登录主体可以不同。

@@ -2,6 +2,8 @@ import { requestJson } from "@/shared/data/api/http";
 import { getClientDeviceId } from "@/shared/data/clientDeviceId";
 import { dataEndpoints } from "@/shared/data/api/endpoints";
 import type {
+  AuthCancel,
+  AuthStart,
   AuthStatus,
   EngineDirectory,
   ConfigPreview,
@@ -50,17 +52,24 @@ export function getEngineAuthStatus(engineId: string, signal?: AbortSignal) {
     ...authRequestOptions(),
   });
 }
+export function refreshEngineAuth(engineId: string, signal?: AbortSignal) {
+  return requestJson<AuthStatus>(`${dataEndpoints.engineAuthRefresh.path}?engineId=${encodeURIComponent(engineId)}`, {
+    method: "POST",
+    signal,
+    ...authRequestOptions(),
+  });
+}
 export function startEngineAuth(engineId: string, methodId: string) {
   return requestJson<AuthStatus>(dataEndpoints.engineAuthStart.path, {
     method: "POST",
-    body: JSON.stringify({ engineId, methodId }),
+    body: JSON.stringify({ engineId, methodId } satisfies AuthStart),
     ...authRequestOptions(),
   });
 }
 export function cancelEngineAuth(authOperationId: string) {
   return requestJson<{ cancelled: boolean }>(dataEndpoints.engineAuthCancel.path, {
     method: "POST",
-    body: JSON.stringify({ authOperationId }),
+    body: JSON.stringify({ authOperationId } satisfies AuthCancel),
     ...authRequestOptions(),
   });
 }

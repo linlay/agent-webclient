@@ -52,6 +52,12 @@ export function upsertArtifact(
   if (index < 0) {
     return [...artifacts, artifact];
   }
+  // Attach may redeliver a publication already restored from the Chat manifest.
+  const previous = artifacts[index];
+  if (previous.source === "chat" && previous.artifact.url === artifact.artifact.url &&
+    previous.artifact.sha256 === artifact.artifact.sha256) {
+    return artifacts;
+  }
   const next = artifacts.slice();
   next[index] = artifact;
   return next;

@@ -51,3 +51,162 @@
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
 }
+
+.login:global(.ant-modal) :global(.ant-modal-content) {
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  background: var(--desktop-overlay-panel-bg);
+  border-radius: 16px;
+}
+
+.login :global(.ant-modal-header) {
+  margin-bottom: 16px;
+  background: transparent;
+}
+
+.login :global(.ant-modal-footer) {
+  margin-top: 0;
+}
+
+.heading, .badge, .deviceCode, .actions, .waiting {
+  display: flex;
+  align-items: center;
+}
+
+.heading {
+  outline: none;
+  gap: 12px;
+  margin-right: 26px;
+  color: var(--ink-1);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.badge {
+  flex: none;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--accent-electric);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 11px;
+  font-size: 21px;
+}
+
+.loginBody {
+  min-width: 0;
+  color: var(--ink-1);
+}
+
+.instructions {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.deviceCode {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 12px 14px 18px;
+  background: color-mix(in srgb, var(--accent-electric) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-electric) 17%, transparent);
+  border-radius: 12px;
+}
+
+.deviceCode code {
+  font: 600 clamp(20px, 5vw, 26px)/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .085em;
+  color: var(--ink-1);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.deviceCode :global(.ant-btn) {
+  color: var(--accent-electric);
+}
+
+.loginBody [role="alert"] {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.waiting {
+  gap: 7px;
+  margin-top: 14px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.waiting .spinner {
+  flex: none;
+  font-size: 15px;
+  color: var(--accent-electric);
+}
+
+.terminalFrame {
+  margin-top: 14px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+}
+
+/* xterm needs the final column width before the first prompt arrives. */
+.terminalFrame[aria-hidden="true"] {
+  visibility: hidden;
+  overflow: hidden;
+  height: 0;
+  margin: 0;
+  border-block: 0;
+  padding-block: 0;
+}
+
+.terminalViewport :global(.xterm .xterm-viewport) {
+  background-color: transparent;
+}
+
+.terminalViewport {
+  position: relative;
+  overflow: hidden;
+  height: clamp(128px, 26dvh, 208px);
+}
+
+.actions {
+  margin-top: 22px;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.actions :global(.ant-btn) {
+  height: 36px;
+  padding-inline: 14px;
+  border-radius: 9px;
+}
+
+.actions :global(.ant-btn-text) {
+  gap: 3px;
+  padding-inline: 0 6px;
+  margin-right: auto;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.login :global(.ant-btn) :global(.material-icon) {
+  font-size: 16px;
+}
+
+@media (max-width: 480px), (max-height: 400px) {
+  .login:global(.ant-modal) :global(.ant-modal-content) { padding: 18px; }
+  .actions { margin-top: 16px; }
+  .actions :global(.ant-btn) { padding-inline: 10px; }
+  .actions :global(.ant-btn-text) { padding-inline: 0; }
+  .deviceCode { padding: 10px 6px 10px 12px; }
+}
+
+@media (max-width: 374px) {
+  .actions :global(.ant-btn-text) { flex-basis: 100%; justify-content: flex-start; }
+}

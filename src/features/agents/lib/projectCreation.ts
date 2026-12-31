@@ -1,4 +1,4 @@
-import type { EngineDirectoryEntry } from "@/shared/data/api/dto/agentEngine";
+import type { ACPProject, EngineDirectoryEntry } from "@/shared/data/api/dto/agentEngine";
 import { defaultAgentIconName } from "@/shared/icons/agentAppearance";
 import { selectedCreationDefinition } from "@/shared/creation/creation-profile";
 import type {
@@ -58,7 +58,7 @@ export function initialProjectCreationSelection(options: AgentCreationOptionsRes
     groups: defaultGroups(options, typeKey),
     groupsTouched: false,
     modelKey: "",
-    engineId: type?.engineDirectory?.engines.find(isProjectEngineAvailable)?.engineId ?? "",
+    engineId: projectEngines(type).find(isProjectEngineAvailable)?.engineId ?? "",
   };
 }
 
@@ -77,12 +77,11 @@ export function changeProjectCreationType(
   const groups = selection.groupsTouched
     ? selection.groups.filter((key) => selectable.has(key))
     : defaultGroups(options, typeKey);
-  const engines = type?.engineDirectory?.engines ?? [];
   return {
     ...selection,
     typeKey,
     groups,
-    engineId: selection.engineId || engines.find(isProjectEngineAvailable)?.engineId || "",
+    engineId: selection.engineId || projectEngines(type).find(isProjectEngineAvailable)?.engineId || "",
   };
 }
 
@@ -127,10 +126,9 @@ export function projectCreationProblem(
   if (type.key === "acp" && !selection.engineId) return "engineRequired";
   if (
     type.key === "acp" &&
-    (!type.engineDirectory?.ready ||
-      !type.engineDirectory.engines.some(
-        (engine) => engine.engineId === selection.engineId && isProjectEngineAvailable(engine),
-      ))
+    !projectEngines(type).some(
+      (engine) => engine.engineId === selection.engineId && isProjectEngineAvailable(engine),
+    )
   )
     return "engineUnavailable";
   if (type.modelRequired && !resolveProjectCreationModel(options, selection)) {
@@ -146,21 +144,23 @@ export function buildProjectCreateRequest(
   name = "",
 ): CreateAgentRequest {
   const type = findProjectCreationType(options, selection.typeKey);
-  const runtimeConfig: Record<string, unknown> = { workspaceRoot: workspaceDir.trim() };
-  const definition: Record<string, unknown> = {};
+  const workspaceRoot = workspaceDir.trim();
   const trimmedName = name.trim();
-  if (trimmedName) definition.name = trimmedName;
   if (selection.typeKey === "acp") {
     // The plugin manages its model and capabilities after session preparation.
-    definition.engine = "acp";
-    runtimeConfig.engineId = selection.engineId;
-    definition.runtimeConfig = runtimeConfig;
+    const definition: ACPProject & { name?: string } = {
+      ...(trimmedName ? { name: trimmedName } : {}),
+      engine: "acp",
+      runtimeConfig: { workspaceRoot, engineId: selection.engineId },
+    };
     return { isProject: true, definition };
   }
+  const definition: Record<string, unknown> = {};
+  if (trimmedName) definition.name = trimmedName;
   Object.assign(definition, selectedCreationDefinition(options, selection.typeKey, selection.groups));
   definition.mode = type?.mode ?? selection.typeKey.toUpperCase();
   definition.icon ??= { name: defaultAgentIconName(String(definition.mode)) };
-  definition.runtimeConfig = runtimeConfig;
+  definition.runtimeConfig = { workspaceRoot };
   // Only a model that differs from the type default is sent; otherwise Agent
   // Platform applies its own configured default.
   const modelKey = resolveProjectCreationModel(options, selection);
@@ -173,10 +173,17 @@ export function buildProjectCreateRequest(
   };
 }
 
+export function projectEngines(type?: AgentCreationTypeOption): EngineDirectoryEntry[] {
+  const directory = type?.engineDirectory;
+  return type?.available === true && directory?.ready === true && Array.isArray(directory.engines)
+    ? directory.engines
+    : [];
+}
+
 // A freshly installed plugin has not probed its CLI yet. Platform verifies it on first use.
 export function isProjectEngineAvailable(engine: EngineDirectoryEntry): boolean {
   return (
-    engine.enabled &&
+    engine.enabled === true &&
     engine.syncState === "applied" &&
     (engine.dependencyState === "ready" || engine.dependencyState === "unknown")
   );
@@ -184,7 +191,7 @@ export function isProjectEngineAvailable(engine: EngineDirectoryEntry): boolean 
 
 /** Directory states are observations from Platform; unknown authentication is not a failure. */
 export function projectEngineStatus(engine: EngineDirectoryEntry) {
-  if (!engine.enabled) return "disabled";
+  if (engine.enabled !== true) return "disabled";
   if (engine.syncState !== "applied") return "syncPending";
   if (engine.dependencyState === "missing") return "dependencyMissing";
   if (engine.dependencyState !== "ready") return "dependencyUnknown";

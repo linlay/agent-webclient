@@ -9,8 +9,9 @@ import { AIAwaitQuestionType } from "@/shared/contracts/agentEvents";
 import type { QuestionActiveAwaiting } from "@/features/tools/lib/toolsState";
 
 jest.mock("antd/es", () => jest.requireActual("antd"));
-jest.mock("@/shared/i18n", () => ({ t: (key: string) => key, useI18n: () => ({ t: (key: string) => key }) }));
-jest.mock("@/shared/ui/useAppMessage", () => ({ useAppMessage: () => ({ warning: jest.fn(), info: jest.fn() }) }));
+jest.mock("@/shared/i18n", () => ({ t: (key: string) => key, useI18n: () => ({ t: (key: string, vars?: {detail: string}) => vars?.detail ?? key }) }));
+const mockWarning = jest.fn();
+jest.mock("@/shared/ui/useAppMessage", () => ({ useAppMessage: () => ({ warning: mockWarning, info: jest.fn() }) }));
 jest.mock("@/shared/ui/MaterialIcon", () => ({ MaterialIcon: () => null }));
 jest.mock("@/features/tools/hooks/useAwaitingTimeoutCountdown", () => ({ useAwaitingTimeoutCountdown: () => ({ label: "" }) }));
 
@@ -36,6 +37,7 @@ const digit = async (key: string) => {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockWarning.mockClear();
   jest.spyOn(document, "hasFocus").mockReturnValue(true);
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {} }) });
   global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -106,6 +108,39 @@ test("a digit on the focused shell submits a single-choice answer once", async (
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({
     awaitingId: "ask", params: [{ id: "choice", answer: "Two" }],
   }));
+});
+
+test("changing a single choice before submit sends only the final answer", async () => {
+  await render({ ...data, questions: [{
+    id: "q1", question: "A or B?", type: AIAwaitQuestionType.Select,
+    allowFreeText: false, options: [{ label: "A" }, { label: "B" }],
+  }] });
+  await settle();
+  await digit("1");
+  await digit("2");
+  await settle();
+  expect(submit.mock.calls).toEqual([[{
+    runId: "run", awaitingId: "ask", params: [{ id: "q1", answer: "B" }],
+  }]]);
+});
+
+test("dismissing a pending choice submits only the cancellation", async () => {
+  await render({ ...data, questions: [{ ...data.questions[0], type: AIAwaitQuestionType.Select }] });
+  await settle();
+  await digit("1");
+  await digit("Escape");
+  await settle();
+  expect(submit.mock.calls).toEqual([[{ runId: "run", awaitingId: "ask", params: [] }]]);
+});
+
+test("a failed answer reports the error and leaves the selected answer available for retry", async () => {
+  submit.mockResolvedValueOnce(new Error("Invalid option"));
+  await render({ ...data, questions: [{ ...data.questions[0], type: AIAwaitQuestionType.Select }] });
+  await settle();
+  await digit("2"); await settle();
+  expect(mockWarning).toHaveBeenCalledWith("Invalid option");
+  expect(checkboxes()[1].checked).toBe(true);
+  expect(submit).toHaveBeenCalledTimes(1);
 });
 
 test("changing questions focuses the new panel after its animation", async () => {

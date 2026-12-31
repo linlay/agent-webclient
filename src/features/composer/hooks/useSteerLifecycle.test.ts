@@ -106,7 +106,7 @@ function mount(sendOverrides: Record<string, unknown> = {}, connectQuery = false
   });
   // Fixture setup bypasses application actions; production events still use the real reducer.
   const setState = (updates: Partial<typeof state>) => { stateRef.current = { ...stateRef.current, ...updates }; };
-  return { stateRef, dispatch, setState, setInputValue, send: () => send.handleSend(), submitQueued: () => send.handleSubmitQueuedSteer(), submit: () => send.handleSteer('steer-a'), cancel: () => send.handleCancelSteer('steer-a'), ack, render, event: (event: AgentEvent) => events.handleEvent(event) };
+  return { stateRef, dispatch, setState, setInputValue, interrupt: () => send.interruptCurrentRun(), send: () => send.handleSend(), submitQueued: () => send.handleSubmitQueuedSteer(), submit: () => send.handleSteer('steer-a'), cancel: () => send.handleCancelSteer('steer-a'), ack, render, event: (event: AgentEvent) => events.handleEvent(event) };
 }
 
 it.each([
@@ -156,6 +156,16 @@ it('keeps an unknown transport outcome pending until a stream acknowledgement ar
   expect(h.stateRef.current.pendingSteers['chat-a'][0]).toMatchObject({ status: 'sending', submissionError: 'response connection lost' });
   expect(h.stateRef.current.composerDraft).toBe('');
   expect(h.setInputValue).not.toHaveBeenCalled();
+  h.ack();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+});
+
+it('keeps a Native steer pending when delivery is unknown even if accepted is false', async () => {
+  mockSteer.mockResolvedValue({ data: { accepted: false, status: 'delivery_unknown' } });
+  const h = mount();
+  await h.submit();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toMatchObject([{ status: 'sending', submissionError: 'delivery_unknown' }]);
+  expect(h.stateRef.current.composerDraft).toBe('');
   h.ack();
   expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
 });
@@ -513,6 +523,9 @@ it('resumes a background attach without projecting its completion or clearing th
     mockContext.querySessionsRef.current.set('other', { requestId: 'other', chatId: 'chat-b', streaming: true, runId: 'run-b' });
     h.setState({ chatId: 'chat-b', runId: 'run-b', currentChatActiveRun: {chatId:'chat-b', runId:'run-b', agentKey:'agent-b'} });
     h.render(true);
+    // A stale attach frame cannot consume an unrelated queue by rewriting its IDs.
+    emit({ type: 'request.steer', chatId: 'chat-b', runId: 'run-b', steerId: 'steer-a', message: 'other', timestamp: Date.now() });
+    expect(h.stateRef.current.pendingSteers['chat-a']).toHaveLength(1);
     emit({ type: 'run.complete', chatId: 'chat-a', runId: 'run-a', timestamp: Date.now() });
     complete();
     await flush();
@@ -1008,15 +1021,137 @@ it('sends Enter input in a running BOT Chat through the mailbox without staging 
   expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
 });
 
+const externalAgent = { key: 'agent-a', name: 'Agent', mode: '', engine: 'acp', meta: { engineId: 'engine' } };
+
+it('rejects a delayed steer continuation when its owner resolves to an external engine', async () => {
+  const h = mount({}, true);
+  h.setState({ currentAgent: externalAgent, pendingSteers: {}, currentChatActiveRun: null, streaming: false, runId: '' });
+  const draft = { requestId: 'late', chatId: 'chat-a', agentKey: 'agent-a', message: 'keep',
+    references: [], schemaVersion: 2, fromSteerQueue: true };
+  h.dispatch({ type: 'BEGIN_COMPOSER_SUBMISSION', draft });
+  backgroundQueries();
+  window.dispatchEvent(new CustomEvent('agent:send-message', { detail: {
+    message: draft.message, chatId: draft.chatId, submissionRequestId: draft.requestId,
+  } }));
+  await flush();
+  expect(mockStartQuery).not.toHaveBeenCalled();
+  expect(h.stateRef.current.failedSubmissions).toMatchObject([draft]);
+});
+
+it('keeps an unconfirmed steer pending across Chat changes without resending', async () => {
+  mockSteer.mockRejectedValue(new ApiError('No acknowledgement', { status: 503, code: 'unavailable' }));
+  const h = mount();
+  await h.submit();
+  const { steerId } = mockSteer.mock.calls[0][0];
+  h.setState({ chatId: 'chat-b', currentAgent: null, currentChatActiveRun: null, streaming: false });
+  h.dispatch({ type: 'MARK_STEER_RUN_FINISHED', chatId: 'chat-a', runId: 'run-a' });
+  h.render(false);
+  expect(mockStartQuery).not.toHaveBeenCalled();
+  expect(mockSteer).toHaveBeenCalledTimes(1);
+  expect(h.stateRef.current.pendingSteers['chat-a']).toMatchObject([{ steerId, status: 'sending', submissionError: 'No acknowledgement' }]);
+  expect(h.stateRef.current.composerDraft).toBe('');
+  h.ack();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+});
+
+it.each(['timeout', 'rejected'])('does not abort a different Chat on an interrupt %s', async outcome => {
+  jest.useFakeTimers();
+  try {
+    const h = mount();
+    const first = new AbortController();
+    const second = new AbortController();
+    h.setState({ currentAgent: externalAgent, abortController: first });
+    h.render();
+    mockRuns.interrupt.mockImplementationOnce(async () => {
+      if (outcome === 'rejected') throw Error('offline');
+    });
+    const stopping = h.interrupt();
+    h.setState({ chatId: 'chat-b', runId: 'run-b', abortController: second,
+      currentChatActiveRun: { chatId: 'chat-b', runId: 'run-b', agentKey: 'agent-b' } });
+    await stopping;
+    jest.advanceTimersByTime(5100);
+    expect(second.signal.aborted).toBe(false);
+    expect(h.stateRef.current.abortController).toBe(second);
+    expect(h.stateRef.current.streaming).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it.each([{ runId: 'other' }, { chatId: 'other' }, { runId: '' }, { chatId: '' }])(
+  'does not let a stale steer receipt rebind a live external query: %j', async mismatch => {
+    const queries = backgroundQueries();
+    const h = mount({ prepareSend: async () => true, inputValue: 'one' }, true);
+    h.setState({ currentAgent: externalAgent, pendingSteers: {}, currentChatActiveRun: null, streaming: false, runId: '' });
+    window.dispatchEvent(new CustomEvent('agent:send-message', { detail: { message: 'first', chatId: 'chat-a', agentKey: 'agent-a' } }));
+    await flush();
+    const receipt = { type: 'request.steer', runId: 'run-a', chatId: 'chat-a', steerId: 'steer-1', message: 'one', timestamp: Date.now() };
+    queries[0].onEvent({ ...receipt, ...mismatch });
+    expect(h.stateRef.current.timelineNodes.has('steer_steer-1')).toBe(false);
+    expect(h.stateRef.current).toMatchObject({ chatId: 'chat-a', runId: 'run-a' });
+    queries[0].onEvent(receipt);
+    expect(h.stateRef.current.timelineNodes.has('steer_steer-1')).toBe(true);
+  },
+);
+
 it('keeps the text draft and suppresses both steer paths for a running external engine', async () => {
   const prepareSend = jest.fn(async () => true);
   const h = mount({ prepareSend, inputValue: 'wait until idle' });
   h.setState({ currentAgent: { key: 'agent-a', name: 'ACP', mode: '', engine: 'acp' } });
   h.render(true);
   await h.send();
+  h.submitQueued();
   await h.submit();
   expect(prepareSend).not.toHaveBeenCalled();
   expect(mockSteer).not.toHaveBeenCalled();
   expect(h.setInputValue).not.toHaveBeenCalled();
   expect(h.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ENQUEUE_PENDING_STEER' }));
 });
+
+it('treats a number typed after a plain-text question as an ordinary external message', async () => {
+  const spy = jest.spyOn(window, 'dispatchEvent');
+  const h = mount({ prepareSend: async () => true, inputValue: '2', attachmentChatId: 'chat-a' });
+  h.setState({
+    currentAgent: { key: 'agent-a', engine: 'acp', name: 'Agent', mode: '', meta: { engineId: 'engine' } },
+    streaming: false, runId: '', currentChatActiveRun: null, pendingSteers: {},
+  });
+  h.render(false);
+  await h.send();
+  const sent = spy.mock.calls.filter(([event]) => event.type === 'agent:send-message');
+  expect(sent).toHaveLength(1);
+  expect((sent[0][0] as CustomEvent).detail).toMatchObject({ chatId: 'chat-a', message: '2', agentKey: 'agent-a' });
+  expect(mockSteer).not.toHaveBeenCalled();
+});
+
+it.each(['same Chat', 'changed engine', 'changed draft', 'added reference', 'rejected prepare'])(
+  'submits only the verified draft to the reserved external Chat (%s)', async (change) => {
+    const spy = jest.spyOn(window, 'dispatchEvent');
+    const draft = {
+      prepareSend: jest.fn(async () => change !== 'rejected prepare'), inputValue: 'ready',
+      attachmentChatId: 'reserved', sendReferences: [] as unknown[],
+    };
+    const h = mount(draft);
+    const agent = { key: 'agent-a', name: 'Agent', engine: 'acp', mode: '', meta: { engineId: 'first' } };
+    h.setState({
+      chatId: '', currentChatActiveRun: null, pendingSteers: {}, streaming: false,
+      workerSelectionKey: 'agent:agent-a', pendingNewChatAgentKey: 'agent-a', currentAgent: agent,
+    });
+    h.render(false);
+    const sending = h.send();
+    if (change === 'changed engine') h.setState({currentAgent: {...agent, meta: { engineId: 'second' }}});
+    if (change === 'changed draft') draft.attachmentChatId = 'replacement';
+    if (change === 'added reference') draft.sendReferences = [{type: 'skill', id: 'new'}];
+    h.render(false);
+    await sending;
+    expect(draft.prepareSend).toHaveBeenCalledTimes(1);
+    const events = spy.mock.calls.filter(([event]) => event.type === 'agent:send-message');
+    if (change === 'same Chat') {
+      expect(events).toHaveLength(1);
+      expect((events[0][0] as CustomEvent).detail).toMatchObject({message:'ready', chatId:'reserved', agentKey:'agent-a'});
+      expect(h.setInputValue).toHaveBeenCalledWith('');
+    } else {
+      expect(events).toHaveLength(0);
+      expect(h.setInputValue).not.toHaveBeenCalled();
+    }
+  },
+);
