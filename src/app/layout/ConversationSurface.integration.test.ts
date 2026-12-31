@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TextDecoder, TextEncoder } from "node:util";
 Object.assign(globalThis, { TextEncoder, TextDecoder, IS_REACT_ACT_ENVIRONMENT: true });
-const { MemoryRouter, Routes, Route, useNavigate } = require("react-router-dom");
+const { MemoryRouter, Routes, Route, useLocation, useNavigate } = require("react-router-dom");
 const { AppProvider, useAppContext } = require("@/app/state/AppContext");
 const { AgentChatShell } = require("./AgentChatShell");
 const { CHAT_PREPARATION_TIMEOUT_MS } = require("@/features/conversation/lib/chatTransition");
@@ -73,9 +73,12 @@ jest.mock("react-virtuoso", () => {
 
 let context: any;
 let navigate: (target: string) => void;
+let currentLocation = "";
 function Probe() {
   context = useAppContext();
   navigate = useNavigate();
+  const location = useLocation();
+  currentLocation = `${location.pathname}${location.search}`;
   return null;
 }
 function deferred() {
@@ -145,13 +148,21 @@ describe("whole conversation surface navigation", () => {
     await act(async () => jest.advanceTimersByTime(80)); // shared fade
   }
 
-  async function completedRunDeriveButton(withActiveRun = false, engine = "native") {
+  async function completedRunDeriveButton(
+    withActiveRun = false,
+    engine = "native",
+    mode?: string,
+    chatName?: string,
+  ) {
     // The mocked Composer skips owner hydration. Supply the Chat owner and its
     // separate detail just as /api/chat and /api/agent would in the real shell.
     await act(async () => {
       context.dispatch({ type: "SET_CHAT_AGENT_BY_ID", chatId: "A", agentKey: "demo" });
+      if (chatName !== undefined) {
+        context.dispatch({ type: "UPSERT_CHAT", chat: { chatId: "A", agentKey: "demo", chatName } });
+      }
       context.dispatch({ type: "SET_CURRENT_AGENT", agent: {
-        key: "demo", name: "Demo", engine, mode: engine === "acp" ? "" : "CODER",
+        key: "demo", name: "Demo", engine, mode: mode ?? (engine === "acp" ? "" : "CODER"),
       } });
     });
     await act(async () => context.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
@@ -182,11 +193,23 @@ describe("whole conversation surface navigation", () => {
     expect(deriveChat).not.toHaveBeenCalled();
   });
 
-  it("derives from a historical run while a later run is active and navigates to the branch", async () => {
+  it("disables forking inside a BOT chat", async () => {
+    const button = await completedRunDeriveButton(false, "native", "BOT");
+    expect(button.disabled).toBe(true);
+    await act(async () => button.click());
+    expect(deriveChat).not.toHaveBeenCalled();
+  });
+
+  it("derives from a historical run while a later run is active, names it (2), and switches route without bouncing back", async () => {
     const pending = deferred();
     deriveChat.mockReturnValue(pending.promise);
+    const derivedLoad = deferred();
+    const staleSourceLoad = deferred();
+    getChat.mockImplementation((id: string) =>
+      id === "B" ? derivedLoad.promise : staleSourceLoad.promise,
+    );
     const success = jest.spyOn(message, "success").mockImplementation(() => undefined);
-    const button = await completedRunDeriveButton(true);
+    const button = await completedRunDeriveButton(true, "native", "CODER", "方案讨论");
     expect(button.disabled).toBe(false);
     expect(container.querySelectorAll('[data-material-icon="fork_chat"]')).toHaveLength(1);
     const events = jest.spyOn(window, "dispatchEvent");
@@ -194,16 +217,36 @@ describe("whole conversation surface navigation", () => {
     await act(async () => button.click());
     expect(button.disabled).toBe(true);
     expect(button.classList.contains("is-loading")).toBe(true);
-    expect(deriveChat).toHaveBeenCalledWith({ sourceChatId: "A", sourceRunId: "run_1" });
+    expect(deriveChat).toHaveBeenCalledWith({
+      sourceChatId: "A",
+      sourceRunId: "run_1",
+      chatName: "方案讨论(2)",
+    });
     expect(success).not.toHaveBeenCalled();
 
-    await act(async () => pending.resolve({ data: { chatId: "B" } }));
-    expect(events.mock.calls.map(([event]) => event.type).filter(type =>
-      type === "agent:refresh-chats" || type === "agent:load-chat",
-    )).toEqual(["agent:refresh-chats", "agent:load-chat"]);
-    expect(getChat).toHaveBeenCalledWith("B", false);
+    await act(async () => pending.resolve({ data: { chatId: "B", agentKey: "demo" } }));
+    const relevantEvents = events.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.type === "agent:refresh-chats" || event.type === "agent:load-chat");
+    expect(relevantEvents.map((event) => event.type)).toEqual(["agent:refresh-chats", "agent:load-chat"]);
+    expect((relevantEvents[1] as CustomEvent).detail).toEqual({
+      chatId: "B",
+      agentKey: "demo",
+      focusComposerOnComplete: true,
+    });
+    expect(currentLocation).toBe("/agent/demo?chatId=B");
+    expect(getChat).toHaveBeenLastCalledWith("B", false);
     expect(success).toHaveBeenCalledTimes(1);
+    expect(context.state.chatTransition.targetChatId).toBe("B");
     expect(context.state.chatTransition.phase).toBe("loading");
+
+    await act(async () => derivedLoad.resolve(response("B")));
+    await act(async () => staleSourceLoad.resolve(response("A")));
+    await finishTransition();
+    expect(currentLocation).toBe("/agent/demo?chatId=B");
+    expect(context.state.chatId).toBe("B");
+    expect(context.state.chatTransition.targetChatId).toBe("B");
+    expect(context.state.chatTransition.phase).toBe("ready");
   });
 
   it.each(["request error", "missing chatId"])("clears button loading and permits retry after %s", async (failure) => {
