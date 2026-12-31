@@ -1,4 +1,5 @@
 import { t } from "@/shared/i18n";
+import { draftReferences, queryReferences } from "@/shared/contracts/references";
 import { normalizeTimelineAttachments } from "@/features/events/lib/timelineAttachments";
 import { selectedTextFragmentFromAttachment, SELECTED_TEXT_MAX_CHARACTERS } from "./selectedTextReference";
 import { sharedConversationReference } from "./sharedConversationReference";
@@ -12,6 +13,8 @@ it("keeps turn order, title and line breaks on restored and replayed selections"
   const result = reference("A 每月 180 元", "B 每月 120 元");
   if (typeof result === "string") throw Error(result);
   expect(result.text).toBe("来自分享《月费》\n\n用户：A 每月 180 元\n助手：收到\n\n用户：B 每月 120 元\n助手：收到");
+  const submitted = queryReferences(draftReferences([result]));
+  expect(submitted).toMatchObject([{ type: "selection", text: result.text }]);
   for (const item of [result, { ...result, meta: undefined }]) {
     expect(selectedTextFragmentFromAttachment(normalizeTimelineAttachments([item])[0])?.reference.meta.sharedTitle)
       .toBe("来自分享《月费》");

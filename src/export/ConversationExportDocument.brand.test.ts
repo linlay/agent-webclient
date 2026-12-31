@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { ConversationSnapshotV1 } from "./conversationSnapshotV1";
 import { ConversationExportDocument } from "./ConversationExportDocument";
+import { readPublicShareBrand } from "./publicShareBrand";
 
 Object.assign(globalThis, { TextEncoder: require("util").TextEncoder });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -72,14 +73,23 @@ it("uses each run's assistant identity and falls back for an older turn", () => 
   expect(html).not.toContain("复制对话");
 });
 
-it("uses only the public page path, excluding the selected attachment and fragment", () => {
+it.each([
+  ["sample-a", "Sample A"],
+  ["sample-b", "Sample B"],
+])("uses the %s launch scheme and only the public share path", (id, productName) => {
   window.history.replaceState({}, "", "/share/share-1?attachment=abc#detail");
+  const meta = document.createElement("meta");
+  meta.name = "conversation-export-public-brand";
+  meta.content = JSON.stringify({ id, productName, openScheme: id });
+  document.head.append(meta);
+  const publicBrand = readPublicShareBrand();
+  meta.remove();
   const html = renderToStaticMarkup(React.createElement(ConversationExportDocument, {
-    snapshot, canReshare: true, publicBrand: { id: "sample-b", productName: "Sample B", openUrl: "sample-b://open" },
+    snapshot, canReshare: true, publicBrand,
   }));
-  expect(html).toContain(`href="sample-b://chat?share=${encodeURIComponent(window.location.origin + "/share/share-1")}"`);
+  expect(html).toContain(`href="${id}://chat?share=${encodeURIComponent(window.location.origin + "/share/share-1")}"`);
   expect(html).not.toContain("仅带文字");
-  expect(html).toContain("在 Sample B 继续聊");
+  expect(html).toContain(`在 ${productName} 继续聊`);
   expect(html).toContain("关闭应用入口");
   expect(html).toContain("<main data-agent-pointer-disabled");
   expect(html.match(/data-agent-identity="" data-agent-pointer-enabled=""/g)).toHaveLength(2);
