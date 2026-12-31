@@ -86,16 +86,26 @@ export interface TimelineRenderEntryViewProps {
   onToggleTaskGroup: (key: string) => void;
 }
 
-export const TimelineRenderEntryView: React.FC<
-  TimelineRenderEntryViewProps
-> = ({
+// 每次投影会重建 entry 包装，未修改的节点由 reducer 保留引用。
+// 任务头还依赖状态、错误、身份和展开操作，始终重新计算，只复用其叶子行。
+function sameLeafEntry(previous: TimelineRenderEntryViewProps, next: TimelineRenderEntryViewProps): boolean {
+  const a = previous.entry;
+  const b = next.entry;
+  if (a.key !== b.key || previous.skills !== next.skills || previous.agents !== next.agents) return false;
+  if (a.kind === "node" && b.kind === "node") return a.node === b.node;
+  return a.kind === "tool-group" && b.kind === "tool-group" &&
+    a.toolName === b.toolName && a.toolLabel === b.toolLabel && a.count === b.count &&
+    a.nodes.length === b.nodes.length && a.nodes.every((node, index) => node === b.nodes[index]);
+}
+
+export const TimelineRenderEntryView = React.memo(function TimelineRenderEntryViewImpl({
   entry,
   agents,
   skills,
   fallbackAgentKey = "",
   expandedTaskGroups,
   onToggleTaskGroup,
-}) => {
+}: TimelineRenderEntryViewProps): React.ReactElement | null {
   const { t } = useI18n();
   const activeAgentSkills = skills ?? EMPTY_AGENT_SKILLS;
 
@@ -206,4 +216,4 @@ export const TimelineRenderEntryView: React.FC<
       ) : null}
     </section>
   );
-};
+}, sameLeafEntry);

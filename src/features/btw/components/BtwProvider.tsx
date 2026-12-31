@@ -283,7 +283,7 @@ export const BtwProvider: React.FC<{
       if (!isCurrentRuntime(runtime, generation)) return;
       const type = toText(event.type);
       const record = event as Record<string, unknown>;
-      const eventBTWID = toText(record.btwId);
+      const eventBTWID = type === "request.query" ? toText(event.sideId) : "";
       if (eventBTWID) runtime.session.btwId = eventBTWID;
       if (event.runId) runtime.session.runId = toText(event.runId);
       if (event.requestId) runtime.session.requestId = toText(event.requestId);

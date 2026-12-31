@@ -88,7 +88,9 @@ import type { UpdateAgentSkillPinRequest } from "@/shared/data/api/dto/skills";
 import { putAgentSkillPin as putAgentSkillPinHttp } from "@/shared/data/api/requests/skills";
 import type {
 	CompactChatResponse,
-	CompactLevel,
+	CompactChatParams,
+	CompactSettingsRequest,
+	CompactSettingsResponse,
 } from "@/shared/data/api/dto/commands";
 import type {
 	ArchiveChatsRequest,
@@ -627,11 +629,13 @@ export function searchGlobal(
 
 
 
-export function compactChat(params: {
-	requestId: string;
-	chatId: string;
-	level?: CompactLevel | "reset";
-}): Promise<ApiResponse<CompactChatResponse>> {
+export function compactSettings(params: CompactSettingsRequest): Promise<ApiResponse<CompactSettingsResponse>> {
+	return routeEndpoint<CompactSettingsResponse, CompactSettingsRequest>(
+		dataEndpoints.compactSettings, params, () => postJson(dataEndpoints.compactSettings.path, params),
+	);
+}
+
+export function compactChat(params: CompactChatParams): Promise<ApiResponse<CompactChatResponse>> {
 	return routeEndpoint(dataEndpoints.compact, params, () => compactChatHttp(params)).then((response) => {
 		invalidateRouteEndpoints(dataEndpoints.chats);
 		return response;

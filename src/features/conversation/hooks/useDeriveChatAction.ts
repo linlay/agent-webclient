@@ -5,9 +5,11 @@ import { confirmedIdleRunId } from "../lib/conversationPayload";
 import { isChatActiveRun } from "@/features/chats/lib/chatRunState";
 import { useAppContext } from "@/app/state/AppContext";
 import {
+  buildDerivedChatName,
   deriveChatFromRun,
   isDeriveChatActionDisabled,
 } from "@/features/chats/lib/chatDerivation";
+import { supportsPrimaryChat } from "@/features/chats/lib/primaryChatIntent";
 import { ApiError } from "@/shared/data/api/http";
 import { useI18n } from "@/shared/i18n";
 import { useAppMessage } from "@/shared/ui/useAppMessage";
@@ -24,8 +26,9 @@ function deriveFailureKey(error: unknown) {
   return "timeline.run.deriveChatFailed";
 }
 
-export function dispatchDerivedChatNavigation(chatId: string): void {
+export function dispatchDerivedChatNavigation(chatId: string, agentKey?: string): void {
   const normalizedChatId = String(chatId || "").trim();
+  const normalizedAgentKey = String(agentKey || "").trim();
   if (
     !normalizedChatId ||
     typeof window === "undefined" ||
@@ -39,6 +42,7 @@ export function dispatchDerivedChatNavigation(chatId: string): void {
     new CustomEvent("agent:load-chat", {
       detail: {
         chatId: normalizedChatId,
+        ...(normalizedAgentKey ? { agentKey: normalizedAgentKey } : {}),
         focusComposerOnComplete: true,
       },
     }),
@@ -52,8 +56,9 @@ export function useDeriveChatAction() {
   // The directory advertises a ceiling. Only a prepared Chat can confirm its fork points.
   const chat = state.chats.find(item => item.chatId === chatId);
   const ownerKey = chat?.agentKey || chat?.firstAgentKey || state.chatAgentById.get(chatId);
+  const sourceChatName = chat?.chatName;
   const { currentAgent, engineFork } = state;
-  const matchingOwner = ownerKey && currentAgent?.key === ownerKey;
+  const canDerive = ownerKey && currentAgent?.key === ownerKey && !supportsPrimaryChat(currentAgent.mode);
   const fork = currentAgent?.engine === "acp" && engineFork?.chatId === chatId && engineFork.agentKey === ownerKey &&
     engineFork.engineId === currentAgent.meta?.engineId && !isChatActiveRun(chat) && !chat?.hasPendingAwaiting
     ? engineFork : null;
@@ -70,13 +75,13 @@ export function useDeriveChatAction() {
 
   const isDisabled = useCallback(
     (runId: string) => {
-      if (!matchingOwner || sourceChanged() || isDeriveChatActionDisabled({ chatId, runId })) return true;
+      if (!canDerive || sourceChanged() || isDeriveChatActionDisabled({ chatId, runId })) return true;
       if (currentAgent?.engine !== "acp") return false;
       const latest = stateRef.current;
       return forkingChat.current === chatId || !fork?.runIds.has(runId) || latest.engineFork !== fork || (fork.latestOnly && runId !== lastRunId) ||
         !!latest.activeAwaiting || resolveMainChatRuntime(latest, activeQuerySessionRequestIdRef, querySessionsRef).running;
     },
-    [chatId, matchingOwner, currentAgent, fork, lastRunId, sourceChanged, stateRef, activeQuerySessionRequestIdRef, querySessionsRef],
+    [chatId, canDerive, currentAgent, fork, lastRunId, sourceChanged, stateRef, activeQuerySessionRequestIdRef, querySessionsRef],
   );
 
   const execute = useCallback(
@@ -84,9 +89,12 @@ export function useDeriveChatAction() {
       if (isDisabled(runId)) return;
       if (fork) forkingChat.current = chatId;
       try {
-        const derived = await deriveChatFromRun(chatId, runId, !!fork);
+        const derived = await deriveChatFromRun(chatId, runId, {
+          chatName: buildDerivedChatName(sourceChatName),
+          verifySource: !!fork,
+        });
         if (sourceChanged()) return;
-        dispatchDerivedChatNavigation(derived.chatId);
+        dispatchDerivedChatNavigation(derived.chatId, derived.agentKey || ownerKey);
         if (derived.unavailableResources.length > 0) {
           message.warning(t("timeline.run.deriveChatResourcesUnavailable", {
             count: derived.unavailableResources.length,
@@ -106,7 +114,7 @@ export function useDeriveChatAction() {
         if (forkingChat.current === chatId) forkingChat.current = "";
       }
     },
-    [dispatch, isDisabled, message, chatId, sourceChanged, fork, t],
+    [chatId, dispatch, isDisabled, message, ownerKey, sourceChatName, sourceChanged, fork, t],
   );
 
   return useMemo(() => ({ isDisabled, execute }), [isDisabled, execute]);

@@ -33,6 +33,11 @@ export const conversationExportMessages = {
       download: "前往下载",
     },
     toolLabels: {
+      "desktop_control": "桌面控制",
+      "webapp_control": "网页应用控制",
+      "webapp_develop": "网页应用开发",
+      "cloud_market": "云端市场",
+      "cloud_space": "云端空间",
       "desktop_shell": "桌面导航",
       "desktop_settings": "桌面设置",
       "desktop_site": "网站管理",
@@ -103,6 +108,11 @@ export const conversationExportMessages = {
       download: "Go to download",
     },
     toolLabels: {
+      "desktop_control": "Desktop Control",
+      "webapp_control": "WebApp Control",
+      "webapp_develop": "WebApp Development",
+      "cloud_market": "Cloud Market",
+      "cloud_space": "Cloud Space",
       "desktop_shell": "Desktop navigation",
       "desktop_settings": "Desktop settings",
       "desktop_site": "Websites",

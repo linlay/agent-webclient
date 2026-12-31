@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { App as AntdApp, ConfigProvider } from "antd";
 import { I18nProvider } from "@/shared/i18n";
 import { createInitialState } from "@/app/state/state";
-import { useCompactChooser } from "@/features/composer/hooks/useCompactChooser";
+import { compactSettings } from "@/shared/data";
 import { AIContextEventTypeEnum as CompactType } from "@/shared/contracts/agentEvents";
 import { UsageContextControl } from "./UsageContextControl";
 
@@ -25,12 +25,19 @@ jest.mock("@/features/composer/hooks/useBackgroundCommandActions", () => ({
   }),
 }));
 
-function CommandEntry() {
-  const open = useCompactChooser(mockSubmitCompact);
-  return React.createElement("button", { onClick: open }, "/compact");
-}
+jest.mock("@/shared/data", () => ({
+  ...jest.requireActual("@/shared/data"),
+  compactSettings: jest.fn(),
+}));
+const settings = {
+  modelKey: "chat-large", modelWindow: 524288, contextWindow: 524288,
+  threshold: "90%", defaultThreshold: "90%", overridden: false,
+  triggerTokens: 471860, summaryTargetTokens: 314572, keepRecentRounds: 7,
+};
+const mockSettings = jest.mocked(compactSettings);
+const result = (data = settings) => ({ status: 200, code: 0, msg: "", data });
 
-describe("shared compaction chooser", () => {
+describe("usage compaction chooser", () => {
   let root: Root;
   let container: HTMLDivElement;
 
@@ -45,6 +52,7 @@ describe("shared compaction chooser", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    mockSettings.mockResolvedValue(result());
     const getComputedStyle = window.getComputedStyle;
     jest.spyOn(window, "getComputedStyle").mockImplementation((element) => getComputedStyle(element));
     mockState = {
@@ -68,13 +76,11 @@ describe("shared compaction chooser", () => {
     jest.restoreAllMocks();
   });
 
-  const render = async (source: "usage" | "command", presentation: "popover" | "drawer" | "mobile" = "popover") => {
+  const render = async (presentation: "popover" | "drawer" | "mobile" = "popover") => {
     if (presentation === "mobile") container.classList.add("layout-mobile");
     await act(async () => root.render(React.createElement(I18nProvider, { locale: "en-US", persistLocale: false },
       React.createElement(ConfigProvider, { theme: { token: { motion: false } } },
-        React.createElement(AntdApp, null, source === "usage"
-          ? React.createElement(UsageContextControl, { presentation })
-          : React.createElement(CommandEntry)),
+        React.createElement(AntdApp, null, React.createElement(UsageContextControl, { presentation })),
       ),
     )));
   };
@@ -83,9 +89,16 @@ describe("shared compaction chooser", () => {
     expect(button).not.toBeNull();
     await act(async () => button!.click());
   };
-  const open = async (source: "usage" | "command") => {
-    await render(source);
-    await click(source === "usage" ? '[aria-label="Compact"]' : "button");
+  const open = async () => {
+    await render();
+    await click('[aria-label="Compact"]');
+  };
+  const change = async (selector: string, value: string) => {
+    const input = document.querySelector<HTMLInputElement>(selector)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
   };
 
   const historyButton = () => [...document.querySelectorAll("button")].find(el => el.textContent?.includes("Compaction history"))!;
@@ -99,7 +112,7 @@ describe("shared compaction chooser", () => {
       { type: CompactType.CompactFailed, chatId: "chat-1", compactId: "b", cycleId: "one", level: "summary", error: { message: "Summary timeout" } },
       { type: CompactType.CompactComplete, chatId: "other", compactId: "foreign", currentTokens: 999 },
     ];
-    await render("usage");
+    await render();
     const button = historyButton();
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.hasAttribute("aria-expanded")).toBe(false);
@@ -129,13 +142,13 @@ describe("shared compaction chooser", () => {
       level: "summary",
       compactionUsage: { totalTokens: 1000 + index },
     }));
-    await render("usage", presentation);
+    await render(presentation);
     expect(document.querySelectorAll(".usage-popover-section")).toHaveLength(3);
     expect(document.body.textContent).not.toContain("Summary generation used");
     expect(historyButton().textContent).toContain("60");
     await act(async () => historyButton().click());
     mockState.usagePopoverOpen = false;
-    await render("usage", presentation);
+    await render(presentation);
     await act(async () => jest.runOnlyPendingTimersAsync());
     const rows = document.querySelectorAll(".ant-modal ol li");
     expect(rows).toHaveLength(60);
@@ -143,37 +156,74 @@ describe("shared compaction chooser", () => {
     expect(rows[59].textContent).toContain("Summary generation used 1,000 tokens");
     mockState.chatId = "chat-2";
     mockState.events = [{ type: CompactType.CompactStart, chatId: "chat-2" }];
-    await render("usage", presentation);
+    await render(presentation);
     expect(document.querySelector(".ant-modal")).toBeNull();
     expect(mockSubmitCompact).not.toHaveBeenCalled();
   });
 
-  it.each(["usage", "command"] as const)("opens the same two choices from %s without submitting", async (source) => {
-    await open(source);
-    expect(document.querySelector(".ant-modal")?.textContent).toContain("Choose compaction level");
-    expect(document.querySelector('[aria-label="Compact tool context (L1)"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label="Generate history summary (L2)"]')).not.toBeNull();
+  it("loads the current model setting and closes when navigating to another chat", async () => {
+    await open();
+    expect(mockSettings).toHaveBeenCalledWith({ chatId: "chat-1", action: "get" });
+    expect(document.querySelector(".ant-modal")?.textContent).toContain("chat-large");
+    expect(document.querySelector(".ant-modal")?.textContent).toContain("latest 7 rounds");
+    expect(document.querySelector(".ant-modal")?.textContent).toContain("more than 60%");
+    expect(mockDispatch).toHaveBeenCalledWith({ type: "SET_USAGE_POPOVER_OPEN", open: false });
+    mockState.chatId = "chat-2";
+    await render();
+    await act(async () => jest.runOnlyPendingTimersAsync());
+    expect(document.querySelector(".ant-modal")).toBeNull();
     expect(mockSubmitCompact).not.toHaveBeenCalled();
-    if (source === "usage") {
-      expect(mockDispatch).toHaveBeenCalledWith({ type: "SET_USAGE_POPOVER_OPEN", open: false });
+  });
+
+  it.each(["50%", "400k"])("saves %s and resets without triggering a manual command", async threshold => {
+    await open();
+    const input = ".ant-modal form input";
+    const save = '.ant-modal form button[type="submit"]';
+    for (const invalid of ["", "0%", "100%", "524288", "800k", "1.2k"]) {
+      await change(input, invalid);
+      expect(document.querySelector<HTMLButtonElement>(save)?.disabled).toBe(true);
     }
+    await change(input, threshold);
+    mockSettings.mockResolvedValueOnce(result({
+      ...settings, threshold, overridden: true, triggerTokens: threshold === "50%" ? 262144 : 400000,
+      summaryTargetTokens: threshold === "50%" ? 173015 : 266667,
+    }));
+    await click(save);
+    expect(mockSettings).toHaveBeenLastCalledWith({ chatId: "chat-1", action: "set", modelKey: "chat-large", threshold });
+    expect(document.querySelector(".ant-modal")?.textContent).toContain("Saved");
+    expect(document.querySelector(".ant-modal")?.textContent).toContain(
+      threshold === "50%" ? "more than 33%" : "more than " + (266667).toLocaleString() + " tokens",
+    );
+    await click('.ant-modal form button[type="button"]');
+    expect(mockSettings).toHaveBeenLastCalledWith({ chatId: "chat-1", action: "reset", modelKey: "chat-large" });
+    expect(document.querySelector<HTMLInputElement>(input)?.value).toBe("90%");
+    expect(mockSubmitCompact).not.toHaveBeenCalled();
+  });
+
+  it("still offers manual compaction if settings are unavailable", async () => {
+    mockSettings.mockRejectedValueOnce(new Error("offline"));
+    await open();
+    expect(document.querySelector(".ant-modal")?.textContent).toContain("Settings unavailable");
+    await click('[aria-label="Generate history summary (L2)"]');
+    expect(mockSubmitCompact).toHaveBeenCalledWith("summary");
   });
 
   it.each([
     ["Compact tool context (L1)", "l1_tools"],
     ["Generate history summary (L2)", "summary"],
   ])("submits %s once and closes the chooser", async (label, level) => {
-    await open("usage");
+    await open();
+    await change(".ant-modal input", "  order API  ");
     const button = document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
     await act(async () => { button.click(); button.click(); });
     expect(mockSubmitCompact).toHaveBeenCalledTimes(1);
-    expect(mockSubmitCompact).toHaveBeenCalledWith(level);
+    expect(mockSubmitCompact).toHaveBeenCalledWith(level, "order API");
     await act(async () => jest.runOnlyPendingTimersAsync());
     expect(document.querySelector(".ant-modal")).toBeNull();
   });
 
   it("closes with the top-right close control without compacting", async () => {
-    await open("usage");
+    await open();
     await click(".ant-modal-close");
     await act(async () => jest.runOnlyPendingTimersAsync());
     expect(document.querySelector(".ant-modal")).toBeNull();
@@ -182,7 +232,7 @@ describe("shared compaction chooser", () => {
 
   it("keeps compact disabled without an active chat", async () => {
     mockState.chatId = "";
-    await render("usage");
+    await render();
     await click('[aria-label="Compact"]');
     expect(document.querySelector(".ant-modal")).toBeNull();
     expect(mockSubmitCompact).not.toHaveBeenCalled();

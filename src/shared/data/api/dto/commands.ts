@@ -57,6 +57,24 @@ export type CompactLevel = "l1_tools" | "summary";
 
 export interface CompactChatParams extends BackgroundCommandParams {
   level?: CompactLevel | "reset";
+  focus?: string;
+}
+
+export type CompactSettingsRequest =
+  | { chatId: string; action: "get" }
+  | { chatId: string; action: "set"; modelKey: string; threshold: string }
+  | { chatId: string; action: "reset"; modelKey: string };
+
+export interface CompactSettingsResponse {
+  modelKey: string;
+  modelWindow: number;
+  contextWindow: number;
+  threshold: string;
+  defaultThreshold: string;
+  overridden: boolean;
+  triggerTokens: number;
+  summaryTargetTokens: number;
+  keepRecentRounds: number;
 }
 
 export interface CompactChatResponse {

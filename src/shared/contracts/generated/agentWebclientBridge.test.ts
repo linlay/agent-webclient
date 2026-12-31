@@ -72,14 +72,18 @@ describe("generated Agent WebClient bridge contract", () => {
     }
   });
 
-  it("retains pinned skin visuals alongside the selection explanation role", () => {
+  it("retains pinned skin visuals", () => {
     const snapshot = {
       schemaVersion: "1.1", revision: 1,
       resourceSet: "12345678-1234-1234-1234-123456789012",
       visuals: { images: { "heading.pinned.zh-CN": "heading.pinned.zh-CN", "heading.pinned.en-US": "heading.pinned.en-US" }, styles: {} },
     };
     expect(parseAgentWebclientVisualSnapshot(snapshot)).toEqual(snapshot);
-    expect(isAgentWebclientSurfaceKind("agent-selection-explain")).toBe(true);
+  });
+
+  it("accepts the BTW surface and rejects unknown roles", () => {
+    expect(isAgentWebclientSurfaceKind("agent-unknown")).toBe(false);
+    expect(isAgentWebclientSurfaceKind("agent-btw")).toBe(true);
   });
 
   it("accepts CRLF mirrors but rejects matching copies with the source hash removed", () => {

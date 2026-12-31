@@ -136,24 +136,18 @@ describe("App routing", () => {
     expect(mobile.children?.map(route => route.path)).toEqual(expect.arrayContaining([
       "agents", "agents/:agentKey", "skills", "connectors/:connectorId", "registries", "mailbox", "archives", "kbases", "project/:agentKey", "terminal/:agentKey", "history",
     ]));
-    expect(mobile.children?.map(route => route.path)).not.toEqual(expect.arrayContaining(["agent/:agentKey", "explain/:chatId"]));
+    const paths = mobile.children?.map(route => route.path);
+    expect(paths).not.toContain("agent/:agentKey");
   });
 
-  it.each([false, true])("restricts the group and current explanation routes to Desktop (%s)", async (desktopMode) => {
+  it.each([false, true])("keeps group chat desktop-only and supports the BTW viewer (%s)", async (desktopMode) => {
     mockDesktopMode = desktopMode;
     await import("./App");
     const routes = createBrowserRouterMock.mock.calls[0][0] as Array<{ children?: Array<{ path: string; element: React.ReactElement }> }>;
     const children = routes.flatMap((route) => route.children || []);
-    expect(children.some((route) => route.path === "/selection-explain/:chatId")).toBe(false);
     const room = children.find(route => route.path === "/group-chat")!;
     if (desktopMode) expect(room.element.props.titleKey).toBe("groupChats.title");
     else expect(room.element.type).toBe(jest.requireMock("react-router-dom").Navigate);
-    const explanation = children.find((route) => route.path === "/explain/:chatId")!;
-    if (desktopMode) expect(explanation.element.props.titleKey).toBe("selection.explain.title");
-    else {
-      expect(explanation.element.type).toBe(jest.requireMock("react-router-dom").Navigate);
-      expect(explanation.element.props).toMatchObject({ to: "/", replace: true });
-    }
     expect(children.map((route) => route.path)).toContain("/btw/:chatId");
   });
 

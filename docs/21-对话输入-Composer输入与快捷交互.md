@@ -18,9 +18,9 @@ Side question Tab 默认不显示。`/btw` 会先为当前 chat 创建一个空 
 
 Desktop 主对话的 `/btw` 打开或激活当前 Chat 的“侧边对话”工作面板，与划词入口共用同一标签。`/btw 问题` 打开独立标签，等子页面读到 Chat owner 后，由子页面发起旁聊请求。问题、引用和运行参数通过同源内存通道一次性交付，路由只携带交付目标标识。面板打开或交付失败时保留主输入框内容并提示重试。
 
-Desktop 划词“在顺便问中提问”只打开并聚焦宿主 WorkPanel 中当前 Chat 的单例“侧边对话”子 Surface，`AgentChatShell` 不再嵌入第二层 RightSidebar。来源页与 `/btw/:chatId` 使用同源 `BroadcastChannel` 完成有界、一次性的内存态交付：Desktop descriptor 只包含固定 target 与 Chat ID，不包含选区正文。子 Surface 保留已有文字草稿与分支，追加片段并聚合显示 `N 个已选文本片段`，但不自动发送。用户在没有文字问题时显式点击发送，WebClient 会使用不包含选区正文的本地化最小问题，以满足 BTW 的非空 `message` 契约；选区仍只通过标准 `references` 传递。BTW identity 接受后才清理片段。划词“解读”仅在 Desktop 提供，macOS 与 Windows 行为一致。它不改写可见 BTW 草稿，从主 Chat 首次发送就声明解释 transport purpose，以默认访问级别在独立解释 lane 发起一次隐藏 BTW Run，只把 canonical `chatId/runId` 交给 Desktop 小窗；小窗 attach、继续同一 `btwId` 分支、Stop 和 detach 均使用解释 transport，保持主 Chat 与 WorkPanel BTW 独立。
+Desktop 划词“在顺便问中提问”只打开并聚焦宿主 WorkPanel 中当前 Chat 的单例“侧边对话”子 Surface，`AgentChatShell` 不再嵌入第二层 RightSidebar。来源页与 `/btw/:chatId` 使用同源 `BroadcastChannel` 完成有界、一次性的内存态交付：Desktop descriptor 只包含固定 target 与 Chat ID，不包含选区正文。子 Surface 保留已有文字草稿与分支，追加片段并聚合显示 `N 个已选文本片段`，但不自动发送。用户在没有文字问题时显式点击发送，WebClient 会使用不包含选区正文的本地化最小问题，以满足 BTW 的非空 `message` 契约；选区仍只通过标准 `references` 传递。BTW identity 接受后才清理片段。
 
-Standalone 划词只提供“添加到对话”和“在顺便问中提问”，与 Desktop 共用引用、动作校验、BtwProvider 和 BtwTab。顺便问的划词只是待发送的引用：不在来源页或主对话上绘制编号标记层，引用列表也不提供定位回原文，标记与批注只属于主对话的“添加到对话”。根网站复用已有 RightSidebar；Agent/Copilot 页面使用同一旁聊状态的页内侧栏，不额外打开浏览器标签。浏览器没有详细解释按钮或弹窗，动作处理和 RunTransport 都拒绝解释请求，旧解释 URL 正常返回首页；解释 Surface 在非 Desktop 环境也不会读取 Chat 或订阅 Run。浏览器不注册 Desktop 动作监听，Desktop 不安装网页工具条。
+Standalone 划词只提供“引用”和“侧边提问”，与 Desktop 共用引用、动作校验、BtwProvider 和 BtwTab。顺便问的划词只是待发送的引用：不在来源页或主对话上绘制编号标记层，引用列表也不提供定位回原文，标记与批注只属于主对话的“引用”。根网站复用已有 RightSidebar；Agent/Copilot 页面使用同一旁聊状态的页内侧栏，不额外打开浏览器标签。浏览器不注册 Desktop 动作监听，Desktop 不安装网页工具条。
 
 Side question 在回答中也允许关闭。桌面右侧 Tab 的关闭按钮和 Copilot BTW 面板的关闭按钮都执行永久前端丢弃：清除当前 chat 的内容、续接身份和持久化记录，界面回到 Overview，旧分支不能从前端恢复；再次执行 `/btw` 会创建空白新分支。右侧栏最外层的关闭按钮仍只收起侧栏，不丢弃 BTW。丢弃不会中断后端 run 或终止其 SSE，后台请求会自然结束，迟到事件也不能让 Tab 复活。
 
@@ -65,6 +65,16 @@ BTW Composer 在 idle 时于发送位显示 Send；running 时始终在同一位
 Composer 的“+”菜单提供“连接器”，按当前 Agent 加载已安装目录和挂载配置，支持搜索；每行显示图标、名称、可用状态和开关。账号授权、CLI 准备和 Token 凭据由独立连接器中心提供。开关初始值来自 Agent 源配置，切换后立即保存并触发平台重载；不随聊天草稿保存，也不进入 Query 请求。窄窗口在原弹层内展示列表和返回入口。具体接口和授权边界见 [连接器](53-Worker管理-连接器.md)。
 
 连接器菜单每次打开时优先展示当前 Agent 已挂载的连接器，两组内保留目录原顺序。排序依据在本次打开期间保持稳定，切换开关、保存、搜索和清空搜索均不会因挂载状态变化移动行；开关和互斥校验继续使用最新挂载状态，重新打开后按最新配置排序。挂载选择不代表账号已授权、客户端在线或运行中实际调用，不使用授权或调用状态排序。
+
+## 手动压缩与模型阈值
+
+输入 `/compact` 后发送，直接请求一次摘要，无需选择层级。也可输入 `/compact 保留接口变更和回滚步骤`。命令后全部文字都是本次的 `focus`，包括 `tools` 和 `summary`。从不完整的 slash 命令选择压缩时，先补齐命令和空格，再确认发送。运行中的压缩走原生安全点，不走 query 或 steer。
+
+顶部用量的压缩弹窗允许先写保留重点，再点 L1 或 L2。L1 按字面保留匹配工具名、参数或结果的整轮记录，不调用模型。L2 通过模型按自然语言重点整理摘要。留空沿用普通压缩。
+
+自动压缩设置独立保存，覆盖当前 Platform 上相同模型的所有对话。通过 `/api/compact/settings` 的 get、set、reset 读取、设置和恢复默认，写入带服务端刚确认的 `modelKey`。模型默认值、当前有效窗口、实际触发量和保护轮数来自 Platform。百分比按有效窗口计算，`400k` 表示 400,000 tokens。固定数量须低于模型上限，达到或超过 Agent 较小窗口时该对话回退到 90%。保存设置不会触发手动压缩。
+
+自动压缩只有一个可编辑的启动阈值。Platform 按 90∶60 的比例换算，按输入单位四舍五入，返回 `summaryTargetTokens`。设为 `50%` 时，L1 后仍超过窗口的 `33%` 才继续 L2。设为 `400k` 时，判断线为 266,667 tokens。弹窗展示服务端当前生效值，手动选择层级不受此限制。
 
 ## 边界与非目标
 - Composer 负责收集用户意图，不直接处理流式事件。

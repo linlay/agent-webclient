@@ -10,7 +10,6 @@ import { PlatformPushTransport } from "@/features/transport/lib/platformPushTran
 import { PlatformRunTransport } from "@/features/transport/lib/platformRunTransport";
 import { TerminalSocketTransport } from "@/features/transport/lib/terminalSocketTransport";
 import { DesktopFramePortDriver } from "@/features/transport/lib/desktopFramePortDriver";
-import { createDesktopSelectionExplainClient } from "@/features/transport/lib/desktopSelectionExplainClient";
 import { registerDesktopPlatformFrameClient } from "@/features/transport/lib/desktopPlatformFrameClientRegistry";
 import {
   DESKTOP_LIVE_SURFACE_ACTIVE_EVENT,
@@ -44,11 +43,7 @@ export class DesktopRealtimeTransport implements RealtimeTransport {
     this.client = new DesktopFramePortDriver(() => platformFramePort.createSession());
     this.unregisterPlatformFrameClient = registerDesktopPlatformFrameClient(this.client);
     const ensureClient = async () => this.client;
-    const selectionExplainClient = createDesktopSelectionExplainClient(this.client);
-    this.runs = new PlatformRunTransport(ensureClient, {
-      supportsBtw: true,
-      ensureSelectionExplainClient: async () => selectionExplainClient,
-    });
+    this.runs = new PlatformRunTransport(ensureClient);
     this.push = new PlatformPushTransport(
       ensureClient,
       (listener) => this.client.subscribePush(listener),

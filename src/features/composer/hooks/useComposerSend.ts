@@ -38,7 +38,6 @@ import {
 } from "@/features/composer/lib/steerSubmission";
 import { findPendingSteer } from "@/features/composer/lib/pendingSteers";
 import { useBackgroundCommandActions } from "@/features/composer/hooks/useBackgroundCommandActions";
-import { useCompactChooser } from "@/features/composer/hooks/useCompactChooser";
 import { reloadChatDetails } from "@/features/composer/lib/chatDetails";
 import { useI18n } from "@/shared/i18n";
 import { parseLeadingAgentMention } from "@/features/composer/lib/mentionParser";
@@ -217,7 +216,6 @@ export function useComposerSend(input: UseComposerSendInput) {
     },
   });
 
-  const openCompactChooser = useCompactChooser(submitCompactCommand);
   const showChatDetails = useCallback(() => {
     const current = stateRef.current;
     const chatId = String(current.chatId || "").trim();
@@ -419,7 +417,8 @@ export function useComposerSend(input: UseComposerSendInput) {
     resetForNewConversation,
     dispatch,
     toggleVoiceMode: executeSlashCommandInput.toggleVoiceMode,
-    submitCompactCommand: openCompactChooser,
+    submitCompactCommand,
+    inputValue,
     setInputValue,
     setSlashDismissed,
     openBTW: openBtwCommand,
@@ -557,8 +556,8 @@ export function useComposerSend(input: UseComposerSendInput) {
           resolveCurrentWorkerSummary(latest)?.sourceId !== agentKey ||
           resolveMainChatRuntime(latest, activeQuerySessionRequestIdRef, querySessionsRef).running) return;
     }
-    const compactAction = literalDraft ? null : parseCompactSlashInput(message);
-    if (compactAction !== null) {
+    const compactFocus = literalDraft ? null : parseCompactSlashInput(message);
+    if (compactFocus !== null) {
       if (!activeChatId) {
         void messageApi.warning(t("contextCompact.noChat"));
         return;
@@ -567,11 +566,7 @@ export function useComposerSend(input: UseComposerSendInput) {
       setInputValue("");
       setSlashDismissed(false);
       closeMention();
-      if (compactAction === "chooser") {
-        void openCompactChooser();
-      } else {
-        void submitCompactCommand(compactAction);
-      }
+      void submitCompactCommand("summary", compactFocus);
       return;
     }
     const detailAction = literalDraft ? null : parseDetailSlashInput(message);
@@ -733,7 +728,6 @@ export function useComposerSend(input: UseComposerSendInput) {
     modelOverride,
     skillReferenceAgentKey,
     messageApi,
-    openCompactChooser,
     showChatDetails,
     openBtwCommand,
     activeQuerySessionRequestIdRef,

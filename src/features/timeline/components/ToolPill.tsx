@@ -230,6 +230,16 @@ export function formatToolPillTitle(
   return resolveToolLabel(source);
 }
 
+function hasToolOutput(output: TimelineNode["toolOutput"]): boolean {
+  return Boolean(output?.segments?.some(segment => segment.text));
+}
+
+function hasToolDetails(node: TimelineNode): boolean {
+  return Boolean(node.errorDetail || node.argsText?.trim() || node.result || hasToolOutput(node.toolOutput));
+}
+
+type OutputRecord = Pick<ToolPillRecord, "key" | "toolOutput">;
+
 export function buildToolPillRecords(
   source: TimelineNode | ToolGroupRenderEntry,
   translate: TranslateFn = runtimeT,
@@ -243,11 +253,7 @@ export function buildToolPillRecords(
     const result = node.result || null;
     const toolOutput = node.toolOutput;
     const kbaseIndexSummary = resolveKbaseIndexSummary(node);
-    const hasDetails =
-      Boolean(node.errorDetail) ||
-      Boolean(argsText.trim()) ||
-      Boolean(result) ||
-      Boolean(toolOutputText(toolOutput));
+    const hasDetails = hasToolDetails(node);
     return {
       key: node.id,
       ...(node.runId ? { runId: node.runId } : {}),
@@ -284,7 +290,7 @@ export function getExpandableToolPillRecords(
 export function shouldRenderToolOutputTerminal(
   record: ToolPillRecord,
 ): boolean {
-  return Boolean(!record.result && toolOutputText(record.toolOutput));
+  return !record.result && hasToolOutput(record.toolOutput);
 }
 
 export function buildToolPillCopyText(
@@ -298,12 +304,12 @@ export function buildToolPillCopyText(
 }
 
 export function claimToolOutputAutoExpand(
-  records: ToolPillRecord[],
+  records: OutputRecord[],
   claimedKeys: Set<string>,
 ): boolean {
   let claimed = false;
   for (const record of records) {
-    if (!toolOutputText(record.toolOutput) || claimedKeys.has(record.key)) {
+    if (!hasToolOutput(record.toolOutput) || claimedKeys.has(record.key)) {
       continue;
     }
     claimedKeys.add(record.key);
@@ -313,7 +319,7 @@ export function claimToolOutputAutoExpand(
 }
 
 export function shouldCollapseCompletedToolOutput(
-  records: ToolPillRecord[],
+  records: OutputRecord[],
   claimedKeys: Set<string>,
 ): boolean {
   return claimedKeys.size > 0 && records.length === 0;
@@ -326,7 +332,7 @@ export function shouldCollapseCompletedToolOutput(
  * 返回 `null` 表示本次不改变状态（也用于避免无谓的 setState）。
  */
 export function resolveToolPillAutoExpandedState(
-  records: ToolPillRecord[],
+  records: OutputRecord[],
   claimedKeys: Set<string>,
   userOverride: boolean,
 ): boolean | null {
@@ -339,7 +345,7 @@ export function resolveToolPillAutoExpandedState(
 export function canExpandToolPill(
   source: TimelineNode | ToolGroupRenderEntry,
 ): boolean {
-  return getExpandableToolPillRecords(buildToolPillRecords(source)).length > 0;
+  return source.kind === "tool-group" ? source.nodes.some(hasToolDetails) : hasToolDetails(source);
 }
 
 export function getToolPillDurationText(
@@ -371,16 +377,11 @@ export function getToolPillDurationText(
 
 export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => {
   const [expanded, setExpanded] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<Record<string, CopyState>>({});
-  const [wrapMap, setWrapMap] = useState<Record<string, boolean>>({});
-  const copyGeneration = useRef(0);
-  const copyTimerRef = useRef<Map<string, number>>(new Map());
   const autoExpandedOutputKeysRef = useRef<Set<string>>(new Set());
   // 用户手动展开或收起过这个 pill 之后，自动行为就停止接管展开态。
   const userToggledRef = useRef(false);
   const source = toolGroup || node;
   const { t } = useI18n();
-  const copyText = useTimelineCopy();
   const interaction = useTimelineInteraction();
   const mainChatStreaming = Boolean(interaction?.conversationActive);
 
@@ -434,20 +435,11 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
     return Math.floor(Math.max(0, liveNow - startTimeMs) / 1000) * 1000;
   }, [isLive, startTimeMs, liveNow]);
 
-  useEffect(() => {
-    return () => {
-      copyGeneration.current += 1;
-      copyTimerRef.current.forEach((timer) => window.clearTimeout(timer));
-      copyTimerRef.current.clear();
-    };
-  }, []);
-
   const outputRecords = useMemo(() => {
-    if (!source) return [];
-    return buildToolPillRecords(source, t).filter((record) =>
-      Boolean(toolOutputText(record.toolOutput)),
-    );
-  }, [source, t]);
+    const nodes = toolGroup?.nodes || (node ? [node] : []);
+    return nodes.filter(n => hasToolOutput(n.toolOutput))
+      .map(n => ({ key: n.id, toolOutput: n.toolOutput }));
+  }, [node, toolGroup]);
 
   useEffect(() => {
     const nextExpanded = resolveToolPillAutoExpandedState(
@@ -461,12 +453,77 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
   if (!source) return null;
 
   const toolLabel = formatToolPillTitle(source, t);
-  const records = buildToolPillRecords(source, t);
-  const expandableRecords = getExpandableToolPillRecords(records);
-  const canExpand = expandableRecords.length > 0;
+  const canExpand = canExpandToolPill(source);
   const isGrouped = Boolean(toolGroup && toolGroup.count > 1);
-  const latestRecord = records[records.length - 1];
-  const status = latestRecord?.status || "pending";
+  const status = (toolGroup ? toolGroup.nodes.at(-1) : node)?.status || "pending";
+
+  return (
+    <TimelineCollapse
+      expanded={canExpand && expanded}
+      onExpand={(nextExpanded) => {
+        if (!canExpand) return;
+        userToggledRef.current = true;
+        setExpanded(nextExpanded);
+      }}
+      label={
+        <Flex gap={6} align={icon ? "center" : undefined}>
+          {icon}
+          <Flex
+            align="center"
+            gap={6}
+            className="tool-pill-status-row tw:text-[13px] tw:overflow-hidden"
+          >
+            <span className="tool-pill-label" title={toolLabel}>
+              {toolLabel}
+            </span>
+            {isGrouped && toolGroup ? (
+              toolGroup.nodes.filter(hasToolDetails).map((item) => (
+                <span
+                  key={item.id}
+                  className="tool-status-dot"
+                  data-tool-status={item.status || "pending"}
+                />
+              ))
+            ) : (
+              <span className="tool-status-dot" data-tool-status={status} />
+            )}
+          </Flex>
+          {displayDurationMs > 0 && (
+            <span className="tool-pill-duration">
+              {formatToolDuration(displayDurationMs, t)}
+            </span>
+          )}
+        </Flex>
+      }
+    >
+      <ToolPillDetails source={source} isGrouped={isGrouped} />
+    </TimelineCollapse>
+  );
+};
+
+// 由 Collapse 控制首次挂载和后续隐藏。已打开过的详情继续接收终态替换，
+// 保留换行、复制反馈、VIEW 和终端原有的生命周期。
+function ToolPillDetails({ source, isGrouped }: {
+  source: TimelineNode | ToolGroupRenderEntry;
+  isGrouped: boolean;
+}) {
+  const { t } = useI18n();
+  const copyText = useTimelineCopy();
+  const interaction = useTimelineInteraction();
+  const expandableRecords = useMemo(() =>
+    getExpandableToolPillRecords(buildToolPillRecords(source, t)), [source, t]);
+  const [copyStatus, setCopyStatus] = useState<Record<string, CopyState>>({});
+  const [wrapMap, setWrapMap] = useState<Record<string, boolean>>({});
+  const copyGeneration = useRef(0);
+  const copyTimerRef = useRef<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      copyGeneration.current += 1;
+      copyTimerRef.current.forEach((timer) => window.clearTimeout(timer));
+      copyTimerRef.current.clear();
+    };
+  }, []);
 
   const flashCopyStatus = (key: string, state: CopyState) => {
     const existing = copyTimerRef.current.get(key);
@@ -496,50 +553,10 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
   };
 
   return (
-    <TimelineCollapse
-      expanded={canExpand && expanded}
-      onExpand={(nextExpanded) => {
-        if (!canExpand) return;
-        userToggledRef.current = true;
-        setExpanded(nextExpanded);
-      }}
-      label={
-        <Flex gap={6} align={icon ? "center" : undefined}>
-          {icon}
-          <Flex
-            align="center"
-            gap={6}
-            className="tool-pill-status-row tw:text-[13px] tw:overflow-hidden"
-          >
-            <span className="tool-pill-label" title={toolLabel}>
-              {toolLabel}
-            </span>
-            {isGrouped ? (
-              expandableRecords.map((record) => (
-                <span
-                  key={record.key}
-                  className="tool-status-dot"
-                  data-tool-status={record.status}
-                />
-              ))
-            ) : (
-              <span className="tool-status-dot" data-tool-status={status} />
-            )}
-          </Flex>
-          {displayDurationMs > 0 && (
-            <span className="tool-pill-duration">
-              {formatToolDuration(displayDurationMs, t)}
-            </span>
-          )}
-        </Flex>
-      }
-    >
       <Flex vertical gap={16}>
         {expandableRecords.map((record) => {
           const resultText = formatToolResultText(record.result, t);
-          const liveOutputText = toolOutputText(record.toolOutput);
           const hasLiveOutput = shouldRenderToolOutputTerminal(record);
-          const displayedOutput = record.result ? resultText : liveOutputText;
           const resultCopyKey = `${record.key}:result`;
           const resultCopyState = copyStatus[resultCopyKey] || "idle";
           const resultCopyLabel =
@@ -646,7 +663,7 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
                       onClick={() => {
                         void handleCopyResult(
                           resultCopyKey,
-                          buildToolPillCopyText(record, displayedOutput),
+                          buildToolPillCopyText(record, resultText),
                         );
                       }}
                     >
@@ -663,7 +680,7 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
                 {hasLiveOutput && record.toolOutput ? (
                   <div className="tool-call-live-output">
                     {interaction?.renderToolOutput?.(record.toolOutput)
-                      ?? <code className={TOOL_CALL_RESULT_CLASS_NAME}>{liveOutputText}</code>}
+                      ?? <code className={TOOL_CALL_RESULT_CLASS_NAME}>{toolOutputText(record.toolOutput)}</code>}
                   </div>
                 ) : (
                   <code
@@ -682,9 +699,8 @@ export const ToolPill: React.FC<ToolPillProps> = ({ node, toolGroup, icon }) => 
           );
         })}
       </Flex>
-    </TimelineCollapse>
   );
-};
+}
 
 export const JsonToTable: React.FC<{
   text: any;

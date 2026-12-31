@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { serialize, deserialize } from 'node:v8';
 import { createRoot, type Root } from 'react-dom/client';
 import type { AgentEvent } from '@/shared/contracts/agentEvents';
-import { getChat } from '@/shared/data';
+import { compactChat, getChat } from '@/shared/data';
 import { ApiError } from '@/shared/data/api/http';
 import { createInitialState } from '@/app/state/state';
 import { appReducer } from '@/app/state/reducer';
@@ -108,6 +108,34 @@ function mount(sendOverrides: Record<string, unknown> = {}, connectQuery = false
   const setState = (updates: Partial<typeof state>) => { stateRef.current = { ...stateRef.current, ...updates }; };
   return { stateRef, dispatch, setState, setInputValue, interrupt: () => send.interruptCurrentRun(), send: () => send.handleSend(), submitQueued: () => send.handleSubmitQueuedSteer(), submit: () => send.handleSteer('steer-a'), cancel: () => send.handleCancelSteer('steer-a'), ack, render, event: (event: AgentEvent) => events.handleEvent(event) };
 }
+
+it.each([
+  ['/compact', undefined], ['/compact   重点保留 API 约定', '重点保留 API 约定'], ['/compact tools', 'tools'],
+])('sends %s directly as one summary instead of steering the active Run', async (inputValue, focus) => {
+  jest.mocked(compactChat).mockResolvedValueOnce({ code: 0, status: 200, msg: '', data: {
+    accepted: false, status: 'skipped', chatId: 'chat-a', detail: 'no_compactable_history',
+  } });
+  const h = mount({ inputValue });
+  await act(async () => h.send());
+  expect(compactChat).toHaveBeenCalledTimes(1);
+  expect(compactChat).toHaveBeenCalledWith({ chatId: 'chat-a', requestId: 'request', level: 'summary', ...(focus ? { focus } : {}) });
+  expect(h.setInputValue).toHaveBeenCalledWith('');
+  expect(mockSteer).not.toHaveBeenCalled();
+  expect(mockStartQuery).not.toHaveBeenCalled();
+});
+
+it.each([['/comp', false], ['/compact', true]])('handles palette selection for %s', async (inputValue, submit) => {
+  jest.mocked(compactChat).mockResolvedValue({ code: 0, status: 200, msg: '', data: {
+    accepted: false, status: 'skipped', chatId: 'chat-a', detail: 'no_compactable_history',
+  } });
+  const h = mount({
+    inputValue, showSlashPalette: true, selectSlashItem: () => ({ kind: 'command', id: 'compact' }),
+    executeSlashCommandInput: { slashAvailability: { hasActiveChat: true, streaming: true } },
+  });
+  await act(async () => h.send());
+  expect(h.setInputValue).toHaveBeenCalledWith(submit ? '' : '/compact ');
+  expect(compactChat).toHaveBeenCalledTimes(submit ? 1 : 0);
+});
 
 it('accepted control response retains sending until request.steer projects the timeline node', async () => {
   mockSteer.mockResolvedValue({ status: 200, code: 0, data: { accepted: true } });

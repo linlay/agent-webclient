@@ -10,6 +10,7 @@ import type {
   AttachStreamParams,
   AccessLevelUpdateParams,
   CompactChatParams,
+  CompactSettingsRequest,
   QueryLikeParams,
   SteerParams,
   QueryStreamParams,
@@ -145,7 +146,7 @@ export function buildBTWPayload(options: BTWStreamParams): Record<string, unknow
   };
 
   if (options.runId) body.runId = options.runId;
-  if (options.btwId) body.btwId = options.btwId;
+  if (options.btwId) body.sideId = options.btwId;
   if (options.accessLevel) body.accessLevel = options.accessLevel;
   const model = compactQueryModelOverride(options.model);
   if (model) body.model = model;
@@ -890,12 +891,20 @@ export const dataEndpoints = createEndpointRegistry({
     method: "POST",
     transport: "auto",
     wsBackends: PLATFORM_WS_BACKENDS,
-    payload: ({ requestId, chatId, level }) => ({
+    payload: ({ requestId, chatId, level, focus }) => ({
       requestId,
       chatId,
       trigger: "manual",
       level: level || "summary",
+      ...(focus?.trim() ? { focus: focus.trim() } : {}),
     }),
+  }),
+  compactSettings: defineEndpoint<CompactSettingsRequest>({
+    key: "chat.compactSettings",
+    path: "/api/compact/settings",
+    method: "POST",
+    transport: "auto",
+    wsBackends: PLATFORM_WS_BACKENDS,
   }),
   detach: defineEndpoint({
     key: "runs.detach",

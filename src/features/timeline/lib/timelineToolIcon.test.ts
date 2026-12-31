@@ -10,6 +10,7 @@ describe('resolveTimelineToolIcon', () => {
 
   it('retains an icon for homogeneous groups and falls back for mixed actions', () => {
     expect(resolveTimelineToolIcon(['bash', 'bash_sandbox', '_sandbox_bash_'])).toBe('bash');
+    expect(resolveTimelineToolIcon(['desktop_control', 'webapp_control', 'webapp_develop', 'cloud_market', 'cloud_space', 'desktop_webapp'])).toBe('desktop');
     expect(resolveTimelineToolIcon(['file_read', 'file_read'])).toBe('read');
     expect(resolveTimelineToolIcon(['file_read', 'file_write'])).toBe('fallback');
     expect(resolveTimelineToolIcon(['image_generate', undefined])).toBe('fallback');

@@ -146,7 +146,7 @@ describe("derive chat conversation action", () => {
     expect(mockDeriveChat).not.toHaveBeenCalled();
   });
 
-  it("requires matching owner detail and a prepared external session", async () => {
+  it("blocks mismatched owners, unprepared external sessions and BOT chats", async () => {
     mockState.chatAgentById.set("chat_1", "external");
     mockState.agents = [{ key: "external", name: "Stale", engine: "native" }];
     await readAction().execute("run_1");
@@ -156,6 +156,11 @@ describe("derive chat conversation action", () => {
     const action = readAction();
     expect(action.isDisabled("run_1")).toBe(true);
     await action.execute("run_1");
+    mockState.chatAgentById.set("chat_1", "bot_agent");
+    mockState.currentAgent = { key: "bot_agent", name: "Bot", mode: "BOT", engine: "native" };
+    const botAction = readAction();
+    expect(botAction.isDisabled("run_1")).toBe(true);
+    await botAction.execute("run_1");
     expect(mockDeriveChat).not.toHaveBeenCalled();
     mockState.chatAgentById.set("chat_1", "other");
     expect(readAction().isDisabled("run_1")).toBe(true);
@@ -163,18 +168,41 @@ describe("derive chat conversation action", () => {
     expect(readAction().isDisabled("run_1")).toBe(false);
   });
 
-  it("refreshes the directory then opens the created chat with composer focus", async () => {
+  it("refreshes the directory then opens the created chat with owner fallback agentKey and composer focus", async () => {
     await readAction().execute("run_1");
 
     expect(mockDeriveChat).toHaveBeenCalledWith({ sourceChatId: "chat_1", sourceRunId: "run_1" });
     expect(dispatchEvent).toHaveBeenCalledTimes(2);
     expect(dispatchEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({ type: "agent:refresh-chats" }));
     expect(dispatchEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      type: "agent:load-chat", detail: { chatId: "chat_new", focusComposerOnComplete: true },
+      type: "agent:load-chat",
+      detail: { chatId: "chat_new", agentKey: "native", focusComposerOnComplete: true },
     }));
     expect(message.success).toHaveBeenCalledWith("timeline.run.deriveChatSuccess");
     expect(message.error).not.toHaveBeenCalled();
     expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  it("sends derived chatName from state.chats and prefers response agentKey for navigation", async () => {
+    mockState.chats = [{ chatId: "chat_1", agentKey: "native", chatName: "方案讨论" }];
+    mockDeriveChat.mockResolvedValue({
+      status: 200,
+      code: 0,
+      msg: "ok",
+      data: { chatId: "chat_new", agentKey: "derived_agent", chatName: "方案讨论(2)" },
+    });
+
+    await readAction().execute("run_1");
+
+    expect(mockDeriveChat).toHaveBeenCalledWith({
+      sourceChatId: "chat_1",
+      sourceRunId: "run_1",
+      chatName: "方案讨论(2)",
+    });
+    expect(dispatchEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      type: "agent:load-chat",
+      detail: { chatId: "chat_new", agentKey: "derived_agent", focusComposerOnComplete: true },
+    }));
   });
 
   it.each(["missing chat", "missing run"])(
@@ -226,8 +254,14 @@ describe("derive chat conversation action", () => {
     },
   );
 
-  it("ignores blank navigation targets", () => {
+  it("ignores blank navigation targets and omits blank agentKey", () => {
     dispatchDerivedChatNavigation(" ");
     expect(dispatchEvent).not.toHaveBeenCalled();
+
+    dispatchDerivedChatNavigation(" chat_2 ", "   ");
+    expect(dispatchEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      type: "agent:load-chat",
+      detail: { chatId: "chat_2", focusComposerOnComplete: true },
+    }));
   });
 });

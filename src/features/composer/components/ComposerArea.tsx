@@ -415,6 +415,8 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   // Until the Agent detail arrives nothing is known, so choices are kept.
   const interactionPending = isInteractionPending(interactionConfig);
   const currentWorkerMode = String(currentWorker?.raw?.mode || "").trim().toUpperCase();
+  const canPauseMemory = !isDesktopAppMode() && currentWorker?.type === "agent" &&
+    !isExternalEngine && currentWorkerMode !== "PROXY";
 
   useEffect(() => {
     if (shouldClearPlanningMode({ pending: interactionPending, available: planningModeAvailable, planningMode: state.planningMode })) {
@@ -1378,7 +1380,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           planningMode={state.planningMode}
           canUsePlanningMode={planningModeAvailable}
           memoryOff={memoryOff}
-          onMemoryChange={currentWorker?.type === "agent" && !isExternalEngine && currentWorkerMode !== "PROXY" ? setMemoryOff : undefined}
+          onMemoryChange={canPauseMemory ? setMemoryOff : undefined}
           editingMode={editingMode}
           canUseEditingMode={editingModeAvailable}
           currentChatId={state.chatId}

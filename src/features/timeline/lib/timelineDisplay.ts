@@ -95,13 +95,6 @@ export function nodesForDetailLevel(nodes: TimelineNode[], level: EventDetailLev
   return nodes.filter((node) => level === "detailed" || node.id !== MODEL_RETRY_NODE_ID);
 }
 
-export function buildRunRenderEntries(
-  nodes: TimelineNode[],
-  taskItemsById: Map<string, TaskItemMeta> = new Map(),
-): TimelineRenderEntry[] {
-  return buildRenderEntries(nodes, taskItemsById, true);
-}
-
 function buildToolRenderEntries(nodes: TimelineNode[]): TimelineRenderEntry[] {
   const entries: TimelineRenderEntry[] = [];
   let pendingToolNodes: TimelineNode[] = [];
@@ -172,15 +165,10 @@ function buildToolRenderEntries(nodes: TimelineNode[]): TimelineRenderEntry[] {
   return entries;
 }
 
-function buildRenderEntries(
+export function buildRunRenderEntries(
   nodes: TimelineNode[],
-  taskItemsById: Map<string, TaskItemMeta>,
-  groupTasks: boolean,
+  taskItemsById: Map<string, TaskItemMeta> = new Map(),
 ): TimelineRenderEntry[] {
-  if (!groupTasks) {
-    return buildToolRenderEntries(nodes);
-  }
-
   const entries: TimelineRenderEntry[] = [];
   const taskGroupsById = new Map<
     string,
@@ -199,11 +187,6 @@ function buildRenderEntries(
     const existingGroup = taskGroupsById.get(taskId);
     if (existingGroup) {
       existingGroup.nodes.push(node);
-      existingGroup.renderEntries = buildRenderEntries(
-        existingGroup.nodes,
-        taskItemsById,
-        false,
-      );
       return;
     }
 
@@ -219,11 +202,7 @@ function buildRenderEntries(
       durationMs: task?.durationMs,
       error: task?.error || "",
       nodes: [node],
-      renderEntries: buildRenderEntries(
-        [node],
-        taskItemsById,
-        false,
-      ),
+      renderEntries: [],
     };
     taskGroupsById.set(taskId, group);
     entries.push(group);
@@ -240,7 +219,10 @@ function buildRenderEntries(
   }
 
   flushPendingPlain();
-
+  // 任务节点可以交错出现。收齐后只对每个任务分组一次，保留首次出现的位置。
+  for (const group of taskGroupsById.values()) {
+    group.renderEntries = buildToolRenderEntries(group.nodes);
+  }
   return entries;
 }
 
@@ -335,11 +317,7 @@ export function buildTimelineDisplayItemsFromTerminals(
 
   const flushStandalone = (): void => {
     if (pendingStandaloneNodes.length === 0) return;
-    for (const renderEntry of buildRenderEntries(
-      pendingStandaloneNodes,
-      taskItemsById,
-      true,
-    )) {
+    for (const renderEntry of buildRunRenderEntries(pendingStandaloneNodes, taskItemsById)) {
       items.push({
         kind: "standalone",
         key: `standalone_${renderEntry.key}`,
@@ -457,11 +435,7 @@ export function buildTimelineDisplayItemsFromTerminals(
       key: `run_${runKeySource}`,
       queryNode,
       nodes: pendingRunNodes,
-      renderEntries: buildRenderEntries(
-        pendingRunNodes,
-        taskItemsById,
-        true,
-      ),
+      renderEntries: buildRunRenderEntries(pendingRunNodes, taskItemsById),
       runId: terminal?.runId || resolvedRunId || undefined,
       terminalType,
       completedAt,

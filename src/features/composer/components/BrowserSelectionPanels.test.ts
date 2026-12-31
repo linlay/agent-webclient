@@ -58,7 +58,7 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-it("Desktop owns the WorkPanel and never mounts a browser drawer or explanation", async () => {
+it("Desktop owns the WorkPanel and never mounts a browser drawer or modal", async () => {
   mockDesktopMode = true;
   mockState.rightSidebarOpen = true;
   await render();
@@ -66,7 +66,7 @@ it("Desktop owns the WorkPanel and never mounts a browser drawer or explanation"
   expect(mockBtwTab).not.toHaveBeenCalled();
 });
 
-it("keeps the existing browser BTW drawer as a single panel and never mounts an explanation modal", async () => {
+it("keeps the existing browser BTW drawer as a single panel and never mounts a modal", async () => {
   await render();
   expect(all(".ant-drawer-open, .ant-modal")).toHaveLength(0);
   mockState.rightSidebarOpen = true;

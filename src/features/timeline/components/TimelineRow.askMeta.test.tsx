@@ -1,6 +1,6 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TimelineRow } from "./TimelineRow";
+import { formatTimelineTime, TimelineRow } from "./TimelineRow";
 import {
   TimelineInteractionProvider,
   type TimelineInteractionValue,
@@ -97,4 +97,33 @@ it("keeps the timestamp on a non-ask row when there is no meta row", () => {
     true,
   );
   expect(html).toContain("timeline-row-time");
+});
+
+it("skips Intl for invisible time, including custom meta and ask rows", () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 6, 10, 12));
+  const node = { id: "u", kind: "message" as const, role: "user" as const, text: "hi", ts: Date.now() };
+  const format = jest.spyOn(Intl, "DateTimeFormat");
+  try {
+    renderRow(node);
+    renderRow(node, metaRow, true);
+    renderRow({ ...node, mail: ASK_MAIL }, undefined, true);
+    expect(format).not.toHaveBeenCalled();
+    expect(renderRow(node, undefined, true)).toContain("今天");
+    expect(format).toHaveBeenCalled();
+  } finally { format.mockRestore(); jest.useRealTimers(); }
+});
+
+it.each(["zh-CN", "en-US"] as const)("uses local dates across midnight and the 24-hour cutoff in %s", locale => {
+  const ts = new Date(2026, 6, 10, 23, 45).getTime();
+  jest.useFakeTimers().setSystemTime(ts);
+  try {
+    const read = () => formatTimelineTime(ts, locale, { today: "now", yesterday: "prior" });
+    const shortTime = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }).format(ts);
+    const full = read().full;
+    expect(read().short).toBe("now " + shortTime);
+    jest.setSystemTime(new Date(2026, 6, 11, 0, 5));
+    expect(read()).toEqual({ short: "prior " + shortTime, full });
+    jest.setSystemTime(ts + 86_400_001);
+    expect(read()).toEqual({ short: full, full });
+  } finally { jest.useRealTimers(); }
 });

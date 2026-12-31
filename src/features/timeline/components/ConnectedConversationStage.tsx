@@ -51,8 +51,11 @@ import {
   type SelectedTextTargetRevealDetail,
 } from "@/shared/data/desktop/selectedTextLocate";
 import {
-  buildTimelineDisplayItems,
+  buildTimelineDisplayItemsFromTerminals,
+  collectRunTerminals,
   nodesForDetailLevel,
+  type RunTerminalInfo,
+  type RunTerminalType,
   type TimelineDisplayItem,
 } from "@/features/timeline/lib/timelineDisplay";
 import {
@@ -128,6 +131,26 @@ const presentationClasses = bindCssModuleClasses({ ...timelinePresentation });
 
 
 const EMPTY_AGENT_SKILLS: readonly AgentSkill[] = [];
+
+// 图片卡片按 Run 读取首个终态。普通 delta 会替换 events 数组，
+// 只有终态真的变化（包括回放替换、事件裁剪）才需要通知所有交互消费者。
+function useRunTerminalTypes(terminals: readonly RunTerminalInfo[]) {
+  const committed = useRef(new Map<string, RunTerminalType>());
+  const types = useMemo(() => {
+    const next = new Map<string, RunTerminalType>();
+    for (const { runId, type } of terminals) {
+      if (runId && !next.has(runId)) next.set(runId, type);
+    }
+    const previous = committed.current;
+    if (previous.size !== next.size) return next;
+    for (const [runId, type] of next) {
+      if (previous.get(runId) !== type) return next;
+    }
+    return previous;
+  }, [terminals]);
+  useIsomorphicLayoutEffect(() => { committed.current = types; }, [types]);
+  return types;
+}
 
 type VirtualListItem =
   | {
@@ -695,10 +718,12 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
   });
   const activeAgentSkills =
     skillCatalogQuery.data?.skills ?? EMPTY_AGENT_SKILLS;
+  const terminals = useMemo(() => collectRunTerminals(state.events), [state.events]);
+  const terminalTypes = useRunTerminalTypes(terminals);
   const displayItems = useMemo(() => {
-    return buildTimelineDisplayItems(
+    return buildTimelineDisplayItemsFromTerminals(
       timelineEntries,
-      state.events,
+      terminals,
       state.taskItemsById,
       // attach 续接观察的 run 没有 query 头，events 里也暂无终结事件；
       // 传入活跃 run 标记，避免流式期间的节点全部退化为 standalone
@@ -706,7 +731,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     );
   }, [
     timelineEntries,
-    state.events,
+    terminals,
     state.taskItemsById,
     state.currentChatActiveRun,
   ]);
@@ -884,15 +909,23 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     () => virtualItems.map((item) => item.key),
     [virtualItems],
   );
-  const dataSignature = useMemo(
-    () =>
-      buildVirtualItemsDataSignature(
-        virtualItems,
-        expandedTaskGroups,
-        expandedRunCollapses,
-      ),
-    [expandedRunCollapses, expandedTaskGroups, virtualItems],
-  );
+  // 流式更新大多没有可复用的书签。仅在保存或校验候选快照时序列化这版数据，
+  // 各调用点共享同一结果，书签中只保存签名和数字，不持有历史节点。
+  const getDataSignature = useMemo(() => {
+    let signature: string | undefined;
+    return () => signature ??= buildVirtualItemsDataSignature(
+      virtualItems, expandedTaskGroups, expandedRunCollapses,
+    );
+  }, [expandedRunCollapses, expandedTaskGroups, virtualItems]);
+  const textLength = useMemo(() => {
+    let length = 0;
+    for (const node of timelineEntries) {
+      if (node.inbound?.child) continue;
+      length += (node.text?.length ?? 0) + (node.argsText?.length ?? 0) + (node.result?.text?.length ?? 0);
+      for (const segment of node.toolOutput?.segments ?? []) length += segment.text.length;
+    }
+    return length;
+  }, [timelineEntries]);
   const layoutSignature = useMemo(
     () =>
       createConversationLayoutSignature({
@@ -908,7 +941,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
       state.chatId
         ? getConversationScrollBookmark({ surfaceMode, chatId: state.chatId })
         : null,
-    [dataSignature, layoutSignature, state.chatId, surfaceMode],
+    [getDataSignature, layoutSignature, state.chatId, surfaceMode],
   );
   // 组件重新挂载（例如切换 Surface）时 transition 可能早已 ready，恢复流程不会再跑。
   // 等容器量出真实宽度后再按已保存书签决定是否跟随，避免图片等晚到布局
@@ -920,8 +953,8 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     initialFollowResolvedRef.current = true;
     if (!currentBookmark) return;
     const bookmarkMatchesTimeline =
-      currentBookmark.dataSignature === dataSignature &&
-      currentBookmark.layoutSignature === layoutSignature;
+      currentBookmark.layoutSignature === layoutSignature &&
+      currentBookmark.dataSignature === getDataSignature();
     followActiveRef.current = bookmarkMatchesTimeline
       ? currentBookmark.atBottom
       : true;
@@ -963,8 +996,9 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
   restorationReadyRef.current = restorationReady;
   const matchingSnapshot = Boolean(
     currentBookmark?.snapshot &&
-    currentBookmark.dataSignature === dataSignature &&
-    currentBookmark.layoutSignature === layoutSignature,
+    currentBookmark.layoutSignature === layoutSignature &&
+    (currentBookmark.textLength === undefined || currentBookmark.textLength === textLength) &&
+    currentBookmark.dataSignature === getDataSignature(),
   )
     ? currentBookmark?.snapshot
     : undefined;
@@ -1087,7 +1121,8 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
       nextItemKey: virtualItemKeys[anchorIndex + 1] || null,
       anchorOffset: visibleAnchor?.offset || 0,
       atBottom: isAtBottomRef.current,
-      dataSignature,
+      dataSignature: getDataSignature(),
+      textLength,
       layoutSignature,
       savedAt: Date.now(),
     };
@@ -1103,7 +1138,8 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
       commit();
     }
   }, [
-    dataSignature,
+    getDataSignature,
+    textLength,
     layoutSignature,
     state.chatId,
     surfaceMode,
@@ -1729,8 +1765,8 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     const bookmark = currentBookmark;
     const bookmarkMatchesCurrentTimeline = Boolean(
       bookmark &&
-      bookmark.dataSignature === dataSignature &&
-      bookmark.layoutSignature === layoutSignature,
+      bookmark.layoutSignature === layoutSignature &&
+      bookmark.dataSignature === getDataSignature(),
     );
     const restorableBookmark = bookmarkMatchesCurrentTimeline ? bookmark : null;
     const resolvedBookmarkIndex =
@@ -1958,7 +1994,7 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
   }, [
     appContext?.stateRef,
     currentBookmark,
-    dataSignature,
+    getDataSignature,
     dispatch,
     layoutSignature,
     matchingSnapshot,
@@ -2292,14 +2328,22 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
 
   const waitTransport = useRunTransport();
   const timelineAgentKey = resolvePreferredAgentKey(state);
+  const { agents, chatId: surfaceChatId, themeMode } = state;
+  const conversationActive = isMainChatRunning || state.streaming;
+  const runtimeRunId = mainChatRuntime?.runId;
+  const recovering = Boolean(mainChatRuntime?.hasActiveRun && !mainChatRuntime.streaming);
+  // 只有点击操作读取最新提交的状态。渲染所需数据仍显式参与 context 更新。
+  const actionState = useRef(state);
+  useIsomorphicLayoutEffect(() => { actionState.current = state; }, [state]);
   const interaction = useMemo<TimelineInteractionValue>(() => ({
-    agents: state.agents,
+    agents,
     detailLevel,
-    activityAppearance: resolveRunActivityAppearance(state.agents.find(agent => agent.key === timelineAgentKey)),
+    activityAppearance: resolveRunActivityAppearance(agents.find(agent => agent.key === timelineAgentKey)),
     // "Continue now" is a blank steer, which Platform treats as "continue"; a
     // request.steer without content renders no user message.
     continueWait: async (runId) => {
-      if (readOnly) return false;
+      const state = actionState.current;
+      if (readOnly || state.chatId !== surfaceChatId) return false;
       const chatId = String(state.chatId || "").trim();
       const owner = resolveRunOwner({ chatId, chats: state.chats, fallbackOwner: resolvePreferredRunOwner(state) });
       if (!chatId || !owner || isAgentExecutionBlocked(state)) return false;
@@ -2319,34 +2363,34 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     onCopyResult: (success, text) => success
       ? message.success(text ?? t("timeline.toolPill.copy.copied"))
       : message.error(text ?? t("timeline.toolPill.copy.failed")),
-    conversationActive: isMainChatRunning || state.streaming,
+    conversationActive,
     getRunStatus: (node) => {
-      const terminal = state.events.find((event) => node.runId && event.runId === node.runId &&
-        ["run.complete", "run.error", "run.cancel"].includes(event.type))?.type;
-      const active = Boolean((!node.runId || mainChatRuntime?.runId === node.runId) && mainChatRuntime?.running);
-      return { active, recovering: Boolean(active && mainChatRuntime?.hasActiveRun && !mainChatRuntime.streaming),
-        terminal: terminal === "run.complete" || terminal === "run.error" || terminal === "run.cancel" ? terminal : undefined };
+      const active = (!node.runId || runtimeRunId === node.runId) && isMainChatRunning;
+      return { active, recovering: active && recovering,
+        terminal: node.runId ? terminalTypes.get(node.runId) : undefined };
     },
     readOnly,
     openChat: readOnly ? undefined : ({ chatId, agentKey }) => {
       window.dispatchEvent(new CustomEvent("agent:load-chat", { detail: { chatId, agentKey } }));
     },
     registerContextMenuTarget: readOnly ? undefined : registerDesktopContextMenuTarget,
-    surfaceContext: { chatId: state.chatId, agentKey: timelineAgentKey },
+    surfaceContext: { chatId: surfaceChatId, agentKey: timelineAgentKey },
     openTarget,
     renderToolView: (view, chatId, error, payloadRaw, node) =>
       <ViewEmbed allowSidebar={surfaceMode === "main"} chatId={chatId} view={view} viewError={error} payloadRaw={payloadRaw} runId={node?.runId} sourceId={node?.id} viewIndex="tool" />,
     renderToolOutput: (output) =>
-      <ToolOutputTerminal output={output} themeMode={state.themeMode} />,
+      <ToolOutputTerminal output={output} themeMode={themeMode} />,
     renderContentView: (segment, chatId, binding, runId, sourceId) =>
       <ViewEmbed allowSidebar={surfaceMode === "main"} chatId={chatId} view={binding.view} viewError={binding.viewError} payloadRaw={segment.payloadRaw || "{}"} rawData={segment.payloadRaw} runId={runId} sourceId={sourceId} viewIndex={String(segment.index)} />,
     renderMarkdown: (props) => <MarkdownContent {...props} htmlPreview externalProtocolLinks />,
     renderMailAsk: (mailId, metadata) => <MailAskCard mailId={mailId} metadata={metadata} />,
     renderAttachment: (attachment, options) => <TimelineAttachmentView
       attachment={attachment}
-      surfaceContext={{ chatId: state.chatId, agentKey: timelineAgentKey }}
+      surfaceContext={{ chatId: surfaceChatId, agentKey: timelineAgentKey }}
       options={options} openTarget={openTarget} />,
     setExpanded: (nodeId, expanded) => {
+      const state = actionState.current;
+      if (state.chatId !== surfaceChatId) return;
       const node = state.timelineNodes.get(nodeId);
       if (!node) return;
       beginLocalLayoutChange();
@@ -2366,10 +2410,14 @@ const ChatTimeline: React.FC<ConversationStageProps & { containerRef: React.RefO
     openSource: (source, node) => {
       const publishId = String(node?.sourcePublishId || "").trim();
       if (!publishId) return;
-      openTarget({ version: 1, kind: "source", chatId: state.chatId,
+      openTarget({ version: 1, kind: "source", chatId: surfaceChatId,
         publishId, sourceId: source.id, source, title: source.title || source.name });
     },
-  }), [beginLocalLayoutChange, detailLevel, dispatch, isMainChatRunning, mainChatRuntime, message, t, openTarget, state, surfaceMode, timelineAgentKey, waitTransport, readOnly]);
+  }), [
+    agents, beginLocalLayoutChange, conversationActive, detailLevel, dispatch, isMainChatRunning,
+    message, openTarget, readOnly, recovering, runtimeRunId, surfaceChatId, surfaceMode,
+    t, terminalTypes, themeMode, timelineAgentKey, waitTransport,
+  ]);
 
   return (
     <TimelineInteractionProvider value={interaction}>
