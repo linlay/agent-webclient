@@ -23,6 +23,7 @@ import {
 type AgentIntent = { agentKey?: string };
 
 export type OpenTargetIntent =
+  | { version: 1; kind: "space-document"; referenceId: string; title?: string }
   | ({ version: 1; kind: "view"; chatId: string; runId: string; sourceId: string; viewIndex: string; title?: string } & AgentIntent)
   | ({ version: 1; kind: "overview" | "debug"; chatId: string; toggle?: boolean } & AgentIntent)
   | ({
@@ -137,7 +138,7 @@ export function normalizeWorkspaceFileRequestPath(value: unknown): string {
 }
 
 export function usesAgentIdentity(intent: OpenTargetIntent): intent is OpenTargetIntent & AgentIntent {
-  return intent.kind !== "web" && intent.kind !== "history" && intent.kind !== "skill";
+  return intent.kind !== "web" && intent.kind !== "history" && intent.kind !== "skill" && intent.kind !== "space-document";
 }
 
 function resourceRouteIntent(input: {
@@ -169,6 +170,7 @@ function resourceRouteIntent(input: {
 }
 
 export function toSurfaceRouteIntent(intent: OpenTargetIntent): SurfaceRouteIntent | null {
+  if (intent.kind === "space-document") return null;
   if (intent.kind === "web") return { kind: "web", url: intent.url, title: intent.title };
   if (intent.kind === "history") return { kind: "history" };
   if (intent.kind === "skill") return { kind: "skill", id: clean(intent.id) };
@@ -321,7 +323,7 @@ export function buildDesktopWorkPanelDescriptor(
   currentSearch = "",
   workspaceDir = "",
 ): WorkPanelItemDescriptor | null {
-  if (intent.version !== 1 || intent.kind === "history") return null;
+  if (intent.version !== 1 || intent.kind === "history" || intent.kind === "space-document") return null;
   if (intent.kind === "web") {
     try {
       const url = new URL(intent.url);

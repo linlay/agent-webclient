@@ -109,6 +109,46 @@ it('allows pasting during a run, retains failed uploads, and isolates restored i
   } finally { act(() => root.unmount()); }
  });
 
+it('restores a failed Space batch without duplicating newer selections or reviving their older grants', () => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  upload.mockReset();
+  const state = createInitialState();
+  state.pendingNewChatAgentKey = "example-agent";
+  state.workerSelectionKey = "agent:example-agent";
+  const doc = (project:number, revision:number) => ({
+    type:"space_document" as const,
+    id:`docx:proj:${project}:node:1:rev:${revision}:pick:${(String(project)+revision).repeat(16)}`,
+    name:"周报.lake",meta:{agentKey:"example-agent",chatId:"",location:"空间"+project,editable:false},
+  });
+  let actions!: ReturnType<typeof useComposerAttachments>;
+  let dispatch!: React.Dispatch<any>;
+  function Harness() {
+    const [current, send] = React.useReducer(appReducer, state);
+    dispatch = send;
+    actions = useComposerAttachments({ dispatch, state:current, mainChatRunning:false,isFrontendActive:false,isVoiceMode:false });
+    React.useEffect(()=>{ send({ type:"SET_COMPOSER_REFERENCES",references:actions.sendReferences }); }, [actions.sendReferences]);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  try {
+    act(()=>root.render(React.createElement(Harness)));
+    act(()=>dispatch({type:"BEGIN_COMPOSER_SUBMISSION",draft:{
+      requestId:"req",chatId:"",agentKey:"example-agent",schemaVersion:2,message:"对比",references:[doc(1,1),doc(2,1)],
+    }}));
+    act(()=>actions.setContextReferences("space_document",[doc(1,2),doc(3,1)]));
+    act(()=>dispatch({type:"SETTLE_COMPOSER_SUBMISSION",requestId:"req",accepted:false}));
+    act(()=>dispatch({type:"RESTORE_FAILED_SUBMISSION",requestId:"req"}));
+    // The old #2 was project 2; it cannot silently become project 3.
+    expect(actions.sendReferences).toEqual([doc(1,2),doc(3,1)]);
+    act(()=>actions.handleRemoveAttachment(actions.attachments[1].id));
+    act(()=>dispatch({type:"RESTORE_FAILED_SUBMISSION",requestId:"req"}));
+    expect(actions.sendReferences).toEqual([doc(1,2),doc(2,1)]);
+    act(()=>actions.handleRemoveAttachment(actions.attachments[0].id));
+    expect(actions.sendReferences).toEqual([doc(2,1)]);
+    expect(upload).not.toHaveBeenCalled();
+  } finally { act(()=>root.unmount()); }
+});
+
 it('restores the New Chat upload identity with references after history uploads, clearing and remounting', async () => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   upload.mockReset();

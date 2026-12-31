@@ -58,6 +58,8 @@ import {
 import { useSpeechInput } from "@/features/composer/hooks/useSpeechInput";
 import { useActiveRunIdentity } from "@/features/composer/hooks/useActiveRunIdentity";
 import { useComposerAttachments } from "@/features/composer/hooks/useComposerAttachments";
+import { useSpaceDocumentPicker } from "@/features/composer/hooks/useSpaceDocumentPicker";
+import { spaceDocumentIssue } from "@/features/composer/lib/spaceDocument";
 import { useDesktopNativeShare } from "@/features/composer/hooks/useDesktopNativeShare";
 import { useDesktopAwaitingDigit } from "@/features/composer/hooks/useDesktopAwaitingDigit";
 import { useComposerAwaiting } from "@/features/composer/hooks/useComposerAwaiting";
@@ -886,6 +888,19 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     Boolean(state.currentChatActiveRun?.runId) &&
     state.currentChatActiveRun?.chatId === state.chatId;
 
+  const spaceBlocked = state.planningMode || isMainChatRunning || isCurrentChatActiveRun ||
+    isAwaitingActive || touchComposer || !interactionConfig.connectors;
+  const spaceDocument = useSpaceDocumentPicker({
+    agent: state.currentAgent, agentKey: currentAgentKey, chatId: state.chatId,
+    scope: JSON.stringify([accessScope, currentAgentKey, state.chatId, state.chatTransition?.seq, attachmentResetVersion]),
+    enabled: !spaceBlocked && !inputDisabled && !isVoiceMode && !isFrontendActive,
+    references: sendReferences,
+    select: files => setContextReferences("space_document", files),
+    warn: msg => void message.warning(msg),
+  });
+  const spaceIssue = spaceDocumentIssue(sendReferences, state.currentAgent, currentAgentKey, state.chatId,
+    spaceBlocked || kbaseTargetAgentKey !== currentAgentKey || !inputValue.trim());
+
   const { change: handleAccessLevelChange, pending: accessPending } = useRuntimeAccessLevel({
     scope: accessScope,
     chatId: state.chatId,
@@ -921,6 +936,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   );
   const handleSend = useCallback((directSteer = false) => {
     if (accessPending || chatTransitionBlocking || nativeShare.busy || nativeShare.blocked || externalSendBlocked) return;
+    if (spaceIssue) { void message.warning(t(spaceIssue)); return; }
     if (hasInvalidSelectedSkills) { void message.error(t("packageComposer.invalidSelection")); return; }
     if (!hasStagedAttachments && !nativeShare.pending) {
       submitDraft(directSteer);
@@ -939,7 +955,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
       else deferredSendRequestedRef.current = false;
     })();
   }, [accessPending, chatTransitionBlocking, submitDraft, hasStagedAttachments, uploadStagedAttachments, hasInvalidSelectedSkills,
-      message, t, nativeShare, externalSendBlocked]);
+      message, t, nativeShare, externalSendBlocked, spaceIssue]);
 
   useEffect(() => {
     if (
@@ -990,6 +1006,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const hasSteerableContent = hasSendableContent(inputValue, combinedSendReferences, true);
   const sendDisabled =
     accessPending ||
+    !!spaceIssue ||
     externalSendBlocked ||
     nativeShare.busy || nativeShare.blocked ||
     hasInvalidSelectedSkills ||
@@ -1256,7 +1273,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           <ComposerDecoration draftLength={inputValue.length} />
         )}
         {!fileDropSurfaceHost && fileDropHint}
-        <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []}
+        <FailedSubmissions agentKey={currentAgentKey} chatId={state.chatId} drafts={state.failedSubmissions || []} references={sendReferences}
           restore={requestId => dispatch({ type: "RESTORE_FAILED_SUBMISSION", requestId })}
           discard={requestId => dispatch({ type: "DISCARD_FAILED_SUBMISSION", requestId })} />
         {nativeShare.busy ? <div role="status" aria-live="polite" className="tw:px-2 tw:text-xs tw:text-ink-muted">
@@ -1281,6 +1298,9 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           }}>{t("packageComposer.removeUnavailable")}</UiButton>
         </div>}
 
+        {spaceIssue && (inputValue.trim() || spaceIssue !== "composer.spaceDocument.unsupported") && (
+          <div role="alert" className="tw:px-2 tw:text-xs tw:text-text-sub">{t(spaceIssue)}</div>
+        )}
         <ComposerInput
           isVoiceMode={isVoiceMode}
           isFrontendActive={isFrontendActive}
@@ -1397,6 +1417,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           onTogglePlanningMode={togglePlanningMode}
           onEditingModeChange={handleEditingModeChange}
           onAddReference={addContextReference}
+          spaceDocument={spaceDocument}
           onOpenCamera={canTakePhoto ? () => setOpenCameraScope(cameraScope) : undefined}
           currentAgentKey={currentAgentKey}
           isMainChatRunning={isMainChatRunning}

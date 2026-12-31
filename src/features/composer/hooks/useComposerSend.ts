@@ -3,6 +3,7 @@ import type { PendingSteer } from "@/features/composer/lib/composerState";
 import { isAgentExecutionBlocked } from "@/features/agents/lib/agentAvailability";
 import { useCallback, useEffect, useRef } from "react";
 import { hasUrlReference, referenceIds } from "@/shared/contracts/references";
+import { spaceDocumentIssue } from "../lib/spaceDocument";
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { App as AntdApp } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
@@ -580,6 +581,15 @@ export function useComposerSend(input: UseComposerSendInput) {
       return;
     }
     const btwMessage = literalDraft ? null : parseBTWSlashInput(message);
+    const mainRuntime = resolveMainChatRuntime(
+      currentState,
+      activeQuerySessionRequestIdRef,
+      querySessionsRef,
+    );
+    const spaceIssue = spaceDocumentIssue(sendReferences, currentState.currentAgent,
+      currentState.currentAgent?.key || "", activeChatId,
+      !message || btwMessage !== null || currentState.planningMode || mainRuntime.running);
+    if (spaceIssue) { void messageApi.warning(t(spaceIssue)); return; }
     if (btwMessage !== null) {
       if (btwMessage && referenceIds(sendReferences, "kbase").length > 0) { void messageApi.warning(t("kbase.btwUnsupported")); return; }
       if (btwMessage && referenceIds(sendReferences, "skill").length > 0) {
@@ -589,11 +599,6 @@ export function useComposerSend(input: UseComposerSendInput) {
       void openBtwCommand(btwMessage);
       return;
     }
-    const mainRuntime = resolveMainChatRuntime(
-      currentState,
-      activeQuerySessionRequestIdRef,
-      querySessionsRef,
-    );
     if (mainRuntime.running && includesUrl) {
       void messageApi.warning(t("composer.reference.url.newChatOnly"));
       return;

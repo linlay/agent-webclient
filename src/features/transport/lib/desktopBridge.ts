@@ -6,6 +6,8 @@ import type {
 import {
   AGENT_WEBCLIENT_PLATFORM_FRAME_PORT_TRANSPORT_VERSION,
 } from "@/shared/contracts/generated/agentWebclientBridge";
+import { isDesktopAppMode } from "@/shared/utils/routing";
+import { isPlatformBackendMode } from "@/shared/config/backendMode";
 
 declare global {
   interface Window {
@@ -42,6 +44,13 @@ export function supportsDesktopNativeResource(
   value: AgentWebclientWorkPanelBridge | null | undefined,
 ): value is AgentWebclientWorkPanelBridge {
   return Boolean(value) && typeof (value as { openResource?: unknown }).openResource === "function";
+}
+
+export function readSpaceDocumentPreviewBridge() {
+  if (typeof window === "undefined" || !window.location.pathname.startsWith("/agent/") ||
+      !isDesktopAppMode() || !isPlatformBackendMode()) return null;
+  const bridge = readDesktopBridges().workPanel;
+  return typeof bridge?.openSpaceDocument === "function" ? bridge : null;
 }
 
 export function supportsDesktopNativeDocument(

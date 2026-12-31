@@ -3,6 +3,8 @@ import { useAppDispatch, useAppState } from "@/app/state/AppContext";
 import { selectCurrentAgent } from "@/features/agents/lib/agentState";
 import { resolveCurrentWorkerSummary } from "@/features/workers/lib/currentWorker";
 import { useOptionalWorkPanelTransport } from "@/features/transport/components/RealtimeTransportProvider";
+import { readSpaceDocumentPreviewBridge } from "@/features/transport/lib/desktopBridge";
+import { isSpaceDocumentPreviewId } from "@/shared/contracts/references";
 import { isPlatformBackendMode } from "@/shared/config/backendMode";
 import { HOST_FILE_LINK_GLOBAL, type HostFileLinkBridge } from "@/shared/contracts/generated/agentWebclientBridge";
 import { parseRemoteIdentity } from "@/shared/data/api/linkIdentity";
@@ -36,6 +38,22 @@ export function useOpenTarget(): (intent: OpenTargetIntent) => boolean {
   const openTarget = useCallback((intent: OpenTargetIntent): boolean => {
     const state = stateRef.current;
     if (intent.version !== 1) return false;
+    if (intent.kind === "space-document") {
+      const bridge = readSpaceDocumentPreviewBridge();
+      if (!bridge?.openSpaceDocument || !isSpaceDocumentPreviewId(intent.referenceId)) return false;
+      const failed = () => {
+        const { message, t } = feedbackRef.current;
+        void message.error(t("composer.spaceDocument.openFailed"));
+      };
+      // Only the host may resolve a locator. Never navigate to it as a URL.
+      try {
+        void bridge.openSpaceDocument({ referenceId: intent.referenceId, title: intent.title })
+          .then(result => { if (!result.ok) failed(); }, failed);
+      } catch {
+        failed();
+      }
+      return true;
+    }
     const pathname = typeof window === "undefined" ? "/" : window.location.pathname;
     const desktopMode = isDesktopAppMode();
     const currentWorker = resolveCurrentWorkerSummary(state);

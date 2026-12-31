@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:39f324106ceae8a98f23edfdce8c8f23cdb86bead298506377df1b405e172040
+// sha256:95bdd46549be2c929a6ce85084c30103063abfcc12b9dfa3f57b6824a701ba4e
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -738,6 +738,15 @@ export type WorkPanelDocumentPreviewOfficeResult =
   | { ok: true; url: string }
   | AgentWebclientBridgeFailure;
 
+/** Limit per user turn, shared by the picker and composer. */
+export const MAX_SPACE_REFERENCES = 8;
+
+/** Selected by the Desktop host, never a grant. No path, content or credentials. */
+export type WorkPanelSpaceDocument = { id: string; name: string; location: string; editable: boolean };
+export type WorkPanelSpaceDocumentResult =
+  | { ok: true; document?: WorkPanelSpaceDocument; documents?: WorkPanelSpaceDocument[] }
+  | AgentWebclientBridgeFailure;
+
 export type WorkPanelDocumentOpenCopyInput = WorkPanelDocumentOpenOptionsInput & {
   applicationId: string;
 };
@@ -756,6 +765,7 @@ export type WorkPanelBridgeResult =
   | AgentWebclientBridgeFailure;
 
 export type WorkPanelCapability =
+  | "workpanel.space.pick-document"
   | "workpanel.view"
   | "workpanel.open"
   | "workpanel.document.open-draft-html"
@@ -771,6 +781,11 @@ export type WorkPanelCapabilityResult =
 
 export type AgentWebclientWorkPanelBridge = {
   getCapabilities(): Promise<WorkPanelCapabilityResult>;
+  pickSpaceDocument?(): Promise<WorkPanelSpaceDocumentResult>;
+  /** No guest-supplied targets. On cancellation neither result field is returned. */
+  pickSpaceDocuments?(): Promise<WorkPanelSpaceDocumentResult>;
+  /** Open the referenced node in the host's read-only viewer. Never returns document contents. */
+  openSpaceDocument?(input: { referenceId: string; title?: string }): Promise<WorkPanelBridgeResult>;
   getDocumentOpenOptions?(input: WorkPanelDocumentOpenOptionsInput): Promise<WorkPanelDocumentOpenOptionsResult>;
   /** Opaque local viewer URL for the registered Office document. No path or document bytes cross this bridge. */
   previewDocumentOffice?(input: WorkPanelDocumentOpenOptionsInput): Promise<WorkPanelDocumentPreviewOfficeResult>;

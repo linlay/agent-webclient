@@ -6,6 +6,10 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { MarkdownContent } from "./MarkdownContent";
+import { ContentBlock } from "@/features/timeline/components/ContentBlock";
+import { TimelineInteractionProvider } from "@/features/timeline/components/TimelineInteractionContext";
+import { openDesktopWorkPanelTarget } from "@/features/surfaces/lib/openTarget";
+import { DesktopWorkPanelTransport } from "@/features/transport/lib/desktopWorkPanelTransport";
 import {
   hasDesktopHostBridge,
   isDesktopHostMessageEvent,
@@ -71,6 +75,41 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+it.each([
+  "https://docs.example.test/pc.html#/?project=101&path=node%3A2003",
+  "https://docs.example.test/pc.html#/?project=101&path=node%3A2003%2Frevision%3A9003",
+  "https://example.test/pc.html#/?project=101&path=node%3A2003",
+])("keeps an assistant link intact through Markdown and Desktop routing: %s", async href => {
+  const openItem = jest.fn().mockResolvedValue({ok:true,workspaceId:"workpanel:chat1"});
+  const workPanel = new DesktopWorkPanelTransport({
+    getCapabilities: jest.fn().mockResolvedValue({ok:true,capabilities:["workpanel.open"]}),
+    openDocument: jest.fn(), openResource: jest.fn(), openItem, activateItem: jest.fn(), closeItem: jest.fn(),
+  });
+  const title = "20260101 - 示例项目&年度计划";
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    flushSync(() => root.render(<TimelineInteractionProvider value={{
+      surfaceContext: { chatId:"chat1", agentKey:"agent" },
+      openTarget: intent => openDesktopWorkPanelTarget({ intent, workPanel }),
+      renderMarkdown: props => <MarkdownContent {...props} />,
+    }}>
+      <ContentBlock node={{ id:"answer", kind:"content", role:"assistant", text:`- 文档  [${title}](${href})`, ts:1 }} />
+    </TimelineInteractionProvider>));
+    const anchor = container.querySelector("a")!;
+    expect(anchor.getAttribute("href")).toBe(href);
+    const event = new MouseEvent("click", { button:0, bubbles:true, cancelable:true });
+    anchor.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await Promise.resolve();
+    expect(openItem).toHaveBeenCalledTimes(1);
+    expect(openItem).toHaveBeenCalledWith(expect.objectContaining({descriptor:{kind:"web",url:href,title}}));
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+  }
 });
 
 it.each([url, "example://open", otherProtocolUrl])(

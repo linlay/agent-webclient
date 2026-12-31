@@ -102,8 +102,14 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     [restoredReferences],
   );
   const attachments = useMemo(
-    () => [...(sameAttachmentScope ? localAttachments : []), ...restoredAttachments],
-    [localAttachments, restoredAttachments, sameAttachmentScope],
+    // Other new-Chat drafts are shared across agents. A cloud file, however,
+    // was chosen for exactly one agent and must never follow a route switch.
+    () => [...(sameAttachmentScope ? localAttachments : []), ...restoredAttachments].filter(item => {
+      if (item.type !== "space_document") return true;
+      const meta = (item.references[0] as ComposerContextReferenceInput)?.meta;
+      return !meta || (meta.agentKey === agentKey && meta.chatId === state.chatId);
+    }),
+    [localAttachments, restoredAttachments, sameAttachmentScope, agentKey, state.chatId],
   );
   const hasFailedAttachments = attachments.some(attachment => attachment.status === "error");
   const attachmentChatId = state.chatId || resetOwner ? "" : state.composerUploadChatId || "";
@@ -234,7 +240,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
     [localFilesAllowed, chatRecordsAllowed, isFrontendActive, isVoiceMode, mainChatRunning],
   );
 
-  const setContextReferences = useCallback((type: "skill" | "kbase", references: ComposerContextReferenceInput[] | ((current: ComposerContextReferenceInput[]) => ComposerContextReferenceInput[])) => {
+  const setContextReferences = useCallback((type: "skill" | "kbase" | "space_document", references: ComposerContextReferenceInput[] | ((current: ComposerContextReferenceInput[]) => ComposerContextReferenceInput[])) => {
     dispatch({type: "TOUCH_COMPOSER"});
     dispatch({type:"SET_RESTORED_STEER_REFERENCES",chatId:state.chatId,references:(restoredReferences || []).filter(ref => (ref as {type?:string}).type !== type)});
     setAttachments(current => {
@@ -313,7 +319,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
 
       setAttachments((current) => {
         const retainedAttachments = current.filter((attachment) => {
-          const shouldReplace = replacementNames.has(
+          const shouldReplace = attachment.type !== "space_document" && replacementNames.has(
             getComposerAttachmentNameKey(attachment),
           );
           if (shouldReplace) {
@@ -390,7 +396,7 @@ export function useComposerAttachments(input: UseComposerAttachmentsInput) {
       stagedFilesByAttachmentIdRef.current.set(staged.id, file);
       setAttachments((current) => {
         const retained = current.filter((attachment) => {
-          if (getComposerAttachmentNameKey(attachment) !== nameKey) return true;
+          if (attachment.type === "space_document" || getComposerAttachmentNameKey(attachment) !== nameKey) return true;
           revokeAttachmentPreviewUrl(attachment.previewUrl);
           stagedFilesByAttachmentIdRef.current.delete(attachment.id);
           return false;

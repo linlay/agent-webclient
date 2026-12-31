@@ -4,6 +4,7 @@ import { sendUserMessage } from "@/shared/data/api/routedClient";
 import { acceptUserOutbox, isUndeliveredMailStatus, putUserOutbox, updateUserOutbox } from "@/features/mailbox/lib/userOutbox";
 import type { SendUserMessageRequest } from "@/shared/data/api/dto/mailbox";
 import { hasUrlReference, referenceIds, queryReferences } from "@/shared/contracts/references";
+import { spaceDocumentIssue } from "../lib/spaceDocument";
 import { loadKBaseOptions, unavailableKbaseIds } from "@/features/kbases/lib/kbaseOptions";
 import { MAX_KBASE_REFERENCES } from "@/features/kbases/lib/kbaseSelection";
 import { t } from "@/shared/i18n";
@@ -456,6 +457,16 @@ export function useMessageActions(options: { onAgentEvent: AgentEventSink }) {
         })) return;
       }
       const cleanMessage = (mention.cleanMessage || rawMessage);
+      const spaceIssue = spaceDocumentIssue(normalizedReferences, stateRef.current.currentAgent, selectedAgentKey,
+        chatId, planningMode || !cleanMessage.trim() || background);
+      if (spaceIssue) {
+        const id = createRequestId("space_error");
+        dispatch({type:"SET_TIMELINE_NODE", id, node:{
+          id, kind:"message", role:"system", systemMessageLevel:"error", ts:Date.now(), text:t(spaceIssue),
+        }});
+        dispatch({type:"APPEND_TIMELINE_ORDER", id});
+        return;
+      }
 
       let selectedAgent = stateRef.current.currentAgent?.key === selectedAgentKey
         ? stateRef.current.currentAgent : null;

@@ -61,6 +61,7 @@ describe("standalone document panel", () => {
     jest.mocked(useAuthenticatedResourceUrl).mockReturnValue({ url: "", loading: false, error: null });
     jest.mocked(getStandaloneFileCapabilities).mockResolvedValue(capabilities);
     jest.mocked(readViewerResourceMetadata).mockResolvedValue({ documentKind: "document-office", mimeType: "application/test", sizeBytes: 36800 } as never);
+    jest.mocked(getDocumentPreviewCapabilities).mockResolvedValue({ data: { enabled: false } } as never);
     jest.mocked(openStandaloneViewerTarget).mockResolvedValue(undefined);
     jest.mocked(downloadViewerTarget).mockResolvedValue(undefined);
     container = document.createElement("div");
@@ -173,26 +174,25 @@ describe("standalone document panel", () => {
     )));
     const card = container.querySelector("section")!;
     const buttons = Array.from(card.querySelectorAll("button"));
-    expect(buttons).toHaveLength(4);
-    expect(container.querySelectorAll("button")).toHaveLength(4);
+    expect(buttons).toHaveLength(3);
+    expect(container.querySelectorAll("button")).toHaveLength(3);
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "在线预览", "用 Word 打开", "下载", platform === "MacIntel" ? "在访达中显示" : "在文件资源管理器中显示",
+      "用 Word 打开", "下载", platform === "MacIntel" ? "在访达中显示" : "在文件资源管理器中显示",
     ]);
-    expect(buttons.filter((button) => button.textContent === "在线预览")).toHaveLength(1);
-    expect(buttons[1].compareDocumentPosition(buttons[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(buttons[2].parentElement?.textContent).not.toContain("在线预览");
-    expect(buttons[2].parentElement?.contains(buttons[3])).toBe(true);
-    expect(card.querySelector("details")).not.toBeNull();
-    expect(buttons[2].compareDocumentPosition(card.querySelector("details")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(buttons[0].compareDocumentPosition(buttons[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(buttons[1].parentElement?.contains(buttons[2])).toBe(true);
+    expect(card.textContent).not.toContain("在线预览");
+    expect(card.querySelector("details")).toBeNull();
+    expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
     expect(card.textContent).not.toContain("另存");
     expect(card.textContent).not.toContain("副本");
     expect(checkDesktopCurrentResourceActionsAvailable).toHaveBeenCalled();
     expect(getStandaloneFileCapabilities).not.toHaveBeenCalled();
-    await act(async () => buttons[3].click());
+    await act(async () => buttons[2].click());
     expect(requestDesktopCurrentResourceAction).toHaveBeenLastCalledWith("reveal", {
       chatId: "chat-1", profile: "artifact", relativePath: "artifacts/report.doc",
     });
-    await act(async () => buttons[1].click());
+    await act(async () => buttons[0].click());
     expect(openDesktopDocumentInLocalApp).toHaveBeenCalledWith(target.source, "app-word");
     expect(requestDesktopCurrentResourceAction).not.toHaveBeenCalledWith("open-default", expect.anything());
     expect(openStandaloneViewerTarget).not.toHaveBeenCalled();
@@ -210,9 +210,9 @@ describe("standalone document panel", () => {
     )));
     const buttons = Array.from(container.querySelectorAll("button"));
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "在线预览", "用默认应用打开", "下载", "在访达中显示",
+      "用默认应用打开", "下载", "在访达中显示",
     ]);
-    await act(async () => buttons[1].click());
+    await act(async () => buttons[0].click());
     expect(requestDesktopCurrentResourceAction).toHaveBeenCalledWith("open-default", {
       chatId: "chat-1", profile: "artifact", relativePath: "artifacts/report.doc",
     });
@@ -226,8 +226,8 @@ describe("standalone document panel", () => {
     jest.mocked(getDesktopDocumentOpenOptions).mockResolvedValue({ available: false });
     await render();
     expect(Array.from(container.querySelectorAll("button")).map((button) => button.textContent))
-      .toEqual(["在线预览", "下载"]);
-    expect(container.querySelector("details")).not.toBeNull();
+      .toEqual(["下载"]);
+    expect(container.querySelector("details")).toBeNull();
   });
 
   it("opens a workspace Office file directly without a Resource Viewer identity", async () => {
@@ -244,6 +244,8 @@ describe("standalone document panel", () => {
     expect(button).toBeDefined();
     await act(async () => button!.click());
     expect(openDesktopDocumentInLocalApp).toHaveBeenCalledWith({ kind: "workspace-file", agentKey: "coder", path: "预算.xlsx" }, "app-excel");
+    expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("在线预览");
     expect(checkDesktopCurrentResourceActionsAvailable).not.toHaveBeenCalled();
     expect(requestDesktopCurrentResourceAction).not.toHaveBeenCalled();
     expect(getStandaloneFileCapabilities).not.toHaveBeenCalled();
@@ -288,6 +290,203 @@ describe("standalone document panel", () => {
     expect(openDesktopDocumentInLocalApp).not.toHaveBeenCalled();
   });
 
+  describe("Desktop offline Office preview", () => {
+    const office = (extension: string, kind: "artifact" | "reference" = "reference"): Extract<ViewerTarget, { type: "resource" }> => {
+      const name = `报告.${extension}`;
+      const path = kind === "artifact" ? `artifacts/${name}` : name;
+      return {
+        type: "resource", name, url: path, downloadUrl: path, contentKind: "office",
+        source: { kind, agentKey: "coder", chatId: "chat-1", resourceId: "id-1", relativePath: path },
+      };
+    };
+    const frameUrl = "cutej-local-file://e9f4b3ec-3baf-4c72-b4ee-dc2e1382c991/viewer";
+    const otherFrameUrl = "zenmind-local-file://6ca1b92e-fce3-42ee-a25b-f68ebefac9b3/viewer";
+    const preview = (url = frameUrl) => ({ ok: true, url });
+    const workspaceOffice = ({ path, name }: Extract<ViewerTarget, { type: "file" }>) => ({ data: {
+      agentKey: "coder", requestedPath: path, path, name, documentKind: "document-office", contentKind: "binary",
+    } } as never);
+    const previewDocumentOffice = jest.fn();
+    async function startPendingPreview(file: ViewerTarget, refreshRequest = 0) {
+      let finish!: (value: ReturnType<typeof preview>) => void;
+      previewDocumentOffice.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await render(refreshRequest, file);
+      return () => act(async () => finish(preview()));
+    }
+    async function click(label: string) {
+      const button = Array.from(container.querySelectorAll("button")).find(item => item.textContent === label);
+      expect(button).toBeDefined();
+      await act(async () => button!.click());
+    }
+    const getCapabilities = jest.fn();
+    beforeEach(() => {
+      jest.mocked(isAppMode).mockReturnValue(true);
+      jest.mocked(isDesktopAppMode).mockReturnValue(true);
+      getCapabilities.mockResolvedValue({ ok: true, capabilities: ["workpanel.document.preview-office"] });
+      previewDocumentOffice.mockResolvedValue(preview());
+      window.__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__ = {
+        getCapabilities, previewDocumentOffice, openItem: jest.fn(), activateItem: jest.fn(), closeItem: jest.fn(),
+      } as never;
+    });
+    afterEach(async () => {
+      await act(async () => root.render(null));
+      delete window.__AGENT_WEBCLIENT_WORKPANEL_BRIDGE__;
+      jest.useRealTimers();
+      expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+      expect(prepareDocumentPreview).not.toHaveBeenCalled();
+      expect(readViewerResourceDocument).not.toHaveBeenCalled();
+      expect(openDesktopDocumentInLocalApp).not.toHaveBeenCalled();
+      expect(DocumentTextEditor).not.toHaveBeenCalled();
+    });
+    it.each(["doc", "DOCX", "xls", "XLSX", "PPT", "pptx"])("shows the %s preview without an online request or file card flash", async (extension) => {
+      const file = office(extension);
+      const finish = await startPendingPreview(file);
+      expect(container.querySelector("section")).toBeNull();
+      expect(container.querySelector('[role="status"]')?.textContent).toContain("正在准备预览");
+      expect(previewDocumentOffice).toHaveBeenCalledWith({ version: 6, source: file.source });
+      await finish();
+      expect(container.querySelector("iframe")?.src).toBe(frameUrl);
+      const frame = container.querySelector("iframe")!;
+      expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin");
+      expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+      expect(frame.hasAttribute("allow")).toBe(false);
+      expect(frame.title).toBe(file.name);
+      expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+      expect(getDesktopDocumentOpenOptions).not.toHaveBeenCalled();
+      expect(downloadViewerTarget).not.toHaveBeenCalled();
+      await render(0, { ...file });
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+      await act(async () => root.render(null));
+      expect(frame.isConnected).toBe(false);
+    });
+    it("preserves original actions on demand and returns to the same artifact preview", async () => {
+      const file = office("docx", "artifact");
+      await render(0, file);
+      const frame = container.querySelector("iframe");
+      await click("文件操作");
+      expect(frame?.isConnected).toBe(true);
+      expect(frame?.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(container.textContent).not.toContain("在线预览");
+      expect(getDesktopDocumentOpenOptions).toHaveBeenCalledWith(file.source);
+      await click("下载");
+      expect(downloadViewerTarget).toHaveBeenCalledWith(file, { chatId: "chat-1", teamChat: false });
+      await click("返回预览");
+      expect(container.querySelector("iframe")).toBe(frame);
+      expect(frame?.closest('[aria-hidden="true"]')).toBeNull();
+      expect(container.querySelector("iframe")?.src).toBe(frameUrl);
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+    });
+    it("keeps file actions available while preparing the viewer and does not interrupt them on completion", async () => {
+      const finish = await startPendingPreview(office("xlsx"));
+      expect(container.textContent).toContain("文件操作");
+      await act(async () => container.querySelector("button")!.click());
+      expect(container.textContent).toContain("下载");
+      await finish();
+      expect(container.textContent).toContain("下载");
+      expect(container.querySelector("iframe")?.closest('[aria-hidden="true"]')).not.toBeNull();
+      await act(async () => container.querySelector("button")!.click());
+      expect(container.querySelector("section")).toBeNull();
+      expect(container.querySelector("iframe")?.src).toBe(frameUrl);
+    });
+    it("waits for a workspace lookup and retries a pending surface registration", async () => {
+      jest.useFakeTimers();
+      const file = buildFileViewerTarget({ agentKey: "coder", path: "deck/幻灯片.pptx" })!;
+      jest.mocked(getAgentFile).mockResolvedValueOnce(workspaceOffice(file));
+      getCapabilities.mockResolvedValueOnce({ ok: false, error: { code: "surface_unavailable" } });
+      await render(0, file);
+      expect(previewDocumentOffice).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTimeAsync(150));
+      expect(previewDocumentOffice).toHaveBeenCalledWith({
+        version: 6, source: { kind: "workspace-file", agentKey: "coder", path: file.path },
+      });
+      expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+    });
+    it("retains the preview and its zoom when the project rebuilds an unchanged target", async () => {
+      const file = buildFileViewerTarget({ agentKey: "coder", path: "报告.doc" })!;
+      jest.mocked(getAgentFile).mockResolvedValue(workspaceOffice(file));
+      await render(0, file);
+      const frame = container.querySelector("iframe");
+      expect(frame).not.toBeNull();
+      await render(0, { ...file });
+      expect(container.querySelector("iframe")).toBe(frame);
+      expect(getAgentFile).toHaveBeenCalledTimes(1);
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+    });
+    it("releases the old preview on refresh and never displays stale frames across sources", async () => {
+      const file = office("xlsx");
+      await render(0, file);
+      const frame = container.querySelector("iframe")!;
+      const finishStalePreview = await startPendingPreview(file, 1);
+      expect(frame.isConnected).toBe(false);
+      expect(container.querySelector("iframe")).toBeNull();
+      previewDocumentOffice.mockResolvedValueOnce(preview(otherFrameUrl));
+      await render(1, { ...file, source: { ...file.source!, resourceId: "id-2" } });
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(3);
+      await finishStalePreview();
+      expect(container.querySelector("iframe")?.src).toBe(otherFrameUrl);
+    });
+    it.each([
+      { ok: false }, { ok: true, url: null }, { ok: true, bytes: new ArrayBuffer(0) },
+      preview("https://example.com/file.docx"), preview("blob:local-pdf"), preview("file:///app/report.docx"),
+      preview(frameUrl.replace("cutej-", "other-")), preview("cutej-local-file://demo/report.docx"),
+      preview(frameUrl.replace("://", "://account@")), preview(frameUrl.replace("/viewer", ":8080/viewer")),
+      preview(frameUrl.replace("/viewer", "/report.docx")), preview(frameUrl.replace("/viewer", "/viewer.js")),
+      preview(frameUrl + "?content"), preview(frameUrl + "#preview"),
+    ])(
+      "falls back to original actions on invalid or unavailable output %#", async (result) => {
+        previewDocumentOffice.mockResolvedValueOnce(result);
+        await render(0, office("xlsx"));
+        expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+        expect(container.querySelector("iframe")).toBeNull();
+        expect(container.textContent).toContain("本地预览失败");
+        expect(container.textContent).not.toContain("在线预览");
+        expect(container.textContent).toContain("下载");
+        await click("重试本地预览");
+        expect(previewDocumentOffice).toHaveBeenCalledTimes(2);
+        expect(container.querySelector("iframe")?.src).toBe(frameUrl);
+      },
+    );
+    it("waits for current metadata when two resources share the same URL", async () => {
+      const file = office("xls");
+      await render(0, file);
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+      let finish!: (value: Awaited<ReturnType<typeof readViewerResourceMetadata>>) => void;
+      jest.mocked(readViewerResourceMetadata).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await render(0, { ...file, source: { ...file.source!, resourceId: "different" } });
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+      expect(container.querySelector("iframe")).toBeNull();
+      await act(async () => finish({ documentKind: "document-binary" } as never));
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+      expect(container.querySelector("section")).not.toBeNull();
+    });
+    it("respects authority, document identity, host capability and Desktop mode", async () => {
+      const file = office("docx");
+      getCapabilities.mockResolvedValueOnce({ ok: true, capabilities: ["workpanel.open"] });
+      await render(0, file);
+      expect(container.querySelector("section")).not.toBeNull();
+      await render(0, { ...file, source: undefined });
+      await render(0, office("docm"));
+      jest.mocked(readViewerResourceMetadata).mockResolvedValueOnce({ documentKind: "document-binary" } as never);
+      await render(0, office("pptx"));
+      jest.mocked(readViewerResourceMetadata).mockRejectedValueOnce(new Error("not authorized"));
+      await render(0, office("xlsx"));
+      jest.mocked(readViewerResourceMetadata).mockResolvedValueOnce({} as never);
+      await render(0, office("doc"));
+      expect(getCapabilities).toHaveBeenCalledTimes(1);
+      expect(previewDocumentOffice).not.toHaveBeenCalled();
+      expect(container.textContent).not.toContain("在线预览");
+      await render(0, file);
+      expect(getCapabilities).toHaveBeenCalledTimes(2);
+      expect(previewDocumentOffice).toHaveBeenCalledTimes(1);
+    });
+    it("never uses a Desktop bridge injected into Standalone", async () => {
+      jest.mocked(isDesktopAppMode).mockReturnValue(false);
+      jest.mocked(isAppMode).mockReturnValue(false);
+      await render(0, office("doc"));
+      expect(getCapabilities).not.toHaveBeenCalled();
+      expect(previewDocumentOffice).not.toHaveBeenCalled();
+    });
+  });
+
   describe.each([false, true])("Office preview in Desktop mode %s", (desktop) => {
     const reference = (extension: string): Extract<ViewerTarget, { type: "resource" }> => ({
       type: "resource", name: `申请表.${extension}`, url: `申请表.${extension}`, downloadUrl: `申请表.${extension}`, contentKind: "office",
@@ -296,15 +495,22 @@ describe("standalone document panel", () => {
 
     it.each(["docx", "pptx", "xlsx"])("keeps %s as metadata without a configured service", async (extension) => {
       jest.mocked(isAppMode).mockReturnValue(desktop);
+      jest.mocked(isDesktopAppMode).mockReturnValue(desktop);
       const file = reference(extension);
       await render(0, file);
-      expect(container.textContent).toContain("未配置在线预览服务");
       expect(container.textContent).toContain(file.name);
       expect(container.textContent).toContain(extension.toUpperCase());
-      expect(container.querySelector("details")).not.toBeNull();
       expect(container.textContent).toContain("36.8 kB");
       const buttons = Array.from(container.querySelectorAll("button"));
-      expect(buttons.find((button) => button.textContent === "在线预览")?.disabled).toBe(true);
+      if (desktop) {
+        expect(container.textContent).not.toContain("在线预览");
+        expect(container.querySelector("details")).toBeNull();
+        expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+      } else {
+        expect(container.textContent).toContain("未配置在线预览服务");
+        expect(container.querySelector("details")).not.toBeNull();
+        expect(buttons.find((button) => button.textContent === "在线预览")?.disabled).toBe(true);
+      }
       expect(container.querySelector("iframe")).toBeNull();
       expect(readViewerResourceDocument).not.toHaveBeenCalled();
       expect(jest.mocked(useAuthenticatedResourceUrl).mock.calls.every(([url]) => url === "")).toBe(true);
@@ -314,12 +520,22 @@ describe("standalone document panel", () => {
       expect(downloadViewerTarget).toHaveBeenCalledWith(file, { chatId: "upload-chat", teamChat: false });
     });
 
-    it.each(["docx", "pptx", "xlsx"])("opens %s through the configured online service", async (extension) => {
+    it.each(["docx", "pptx", "xlsx"])("only offers a configured service for %s in Standalone", async (extension) => {
       jest.mocked(isAppMode).mockReturnValue(desktop);
+      jest.mocked(isDesktopAppMode).mockReturnValue(desktop);
       const file = reference(extension);
-      jest.mocked(getDocumentPreviewCapabilities).mockResolvedValueOnce({ data: {
+      jest.mocked(getDocumentPreviewCapabilities).mockResolvedValue({ data: {
         enabled: true, supportedExtensions: ["docx", "pptx", "xlsx"], maxFileBytes: 52428800, openMode: "iframe",
       } } as never);
+      if (desktop) {
+        await render(0, file);
+        expect(container.textContent).not.toContain("在线预览");
+        expect(container.textContent).toContain("下载");
+        expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+        expect(prepareDocumentPreview).not.toHaveBeenCalled();
+        expect(container.querySelector("iframe")).toBeNull();
+        return;
+      }
       jest.mocked(prepareDocumentPreview).mockResolvedValueOnce({ data: {
         previewId: "p1", sourceRevision: "r1", openMode: "iframe", url: "https://docs.test/s/p1", expiresAt: Date.now() + 86400000,
       } } as never);

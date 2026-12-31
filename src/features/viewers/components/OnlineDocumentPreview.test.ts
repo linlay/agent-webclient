@@ -1,11 +1,11 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
-import { useOptionalWorkPanelTransport } from "@/features/transport/components/RealtimeTransportProvider";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nProvider } from "@/shared/i18n";
 import { getDocumentPreviewCapabilities, prepareDocumentPreview } from "@/shared/data/api/requests/documentPreview";
 import type { DocumentPreviewResponse } from "@/shared/data/api/dto/resources";
+import type { DocumentPreviewTabState } from "../lib/documentPreview";
 import type { ViewerTarget } from "../lib/viewerTarget";
 import { useOnlineDocumentPreview } from "../hooks/useOnlineDocumentPreview";
 import { OnlineDocumentPreview, OnlinePreviewAction } from "./OnlineDocumentPreview";
@@ -13,7 +13,6 @@ import { OnlineDocumentPreviewTab, type OnlineDocumentPreviewTabActions } from "
 
 jest.mock("@/shared/data/api/requests/documentPreview", () => ({ getDocumentPreviewCapabilities: jest.fn(), prepareDocumentPreview: jest.fn() }));
 
-jest.mock("@/features/transport/components/RealtimeTransportProvider", () => ({ useOptionalWorkPanelTransport: jest.fn(() => null) }));
 jest.mock("@/shared/utils/routing", () => ({ isDesktopAppMode: jest.fn(() => false) }));
 
 const target: ViewerTarget = { type: "file", agentKey: "coder", path: "report.xlsx", name: "report.xlsx", contentKind: "office" };
@@ -35,7 +34,6 @@ describe("online document preview", () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     jest.clearAllMocks();
     jest.mocked(isDesktopAppMode).mockReturnValue(false);
-    jest.mocked(useOptionalWorkPanelTransport).mockReturnValue(null);
     jest.mocked(getDocumentPreviewCapabilities).mockResolvedValue({ code: 0, data: { enabled: true, supportedExtensions: ["docx", "pptx", "xlsx"], maxFileBytes: 1000, openMode: "iframe" } } as never);
     jest.mocked(prepareDocumentPreview).mockResolvedValue({ code: 0, data: response() } as never);
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
@@ -43,6 +41,14 @@ describe("online document preview", () => {
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); jest.useRealTimers(); jest.restoreAllMocks(); });
   async function render(props: React.ComponentProps<typeof Harness> = {}) {
     await act(async () => root.render(React.createElement(I18nProvider, { locale: "zh-CN", persistLocale: false }, React.createElement(Harness, props))));
+  }
+  async function renderTab(props: Omit<DocumentPreviewTabState, "target" | "chatId">) {
+    const tab = { target, chatId: "owner-chat", ...props };
+    const ref = React.createRef<OnlineDocumentPreviewTabActions>();
+    const open = jest.spyOn(window, "open").mockReturnValue(null);
+    const children = React.createElement(OnlineDocumentPreviewTab, { tab, ref });
+    await act(async () => root.render(React.createElement(I18nProvider, { locale: "zh-CN", persistLocale: false, children })));
+    return { ref, open };
   }
   async function click(text: string) {
     const button = Array.from(container.querySelectorAll("button")).find((item) => item.textContent?.replace(/\s/g, "") === text);
@@ -59,35 +65,28 @@ describe("online document preview", () => {
     await click("返回文件"); expect(container.querySelector("iframe")).toBeNull();
   });
 
-  it.each(["docx", "pptx", "xlsx"])("opens Desktop %s preview in a top-level WorkPanel web guest", async (extension) => {
+  it.each(["doc", "docx", "ppt", "pptx", "xls", "xlsx"])("disables every share request for Desktop %s", async (extension) => {
     jest.mocked(isDesktopAppMode).mockReturnValue(true);
-    const openDescriptor = jest.fn().mockResolvedValue({ ok: true });
-    jest.mocked(useOptionalWorkPanelTransport).mockReturnValue({ openDescriptor } as never);
     const onReady = jest.fn();
     await render({ file: { ...target, name: `report.${extension}`, path: `report.${extension}` }, onReady });
-    await click("在线预览");
-    expect(openDescriptor).toHaveBeenCalledWith({ kind: "web", url: response().url, title: `report.${extension} · 在线预览` });
+    expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+    expect(prepareDocumentPreview).not.toHaveBeenCalled();
+    expect(container.querySelector("button")?.disabled).toBe(true);
     expect(onReady).not.toHaveBeenCalled();
     expect(container.querySelector("iframe")).toBeNull();
   });
 
-  it("keeps a failed Desktop handoff retryable without embedding the share", async () => {
+  it.each(["iframe", "external"] as const)("cannot reopen or renew an old %s preview in Desktop", async (mode) => {
     jest.mocked(isDesktopAppMode).mockReturnValue(true);
-    const openDescriptor = jest.fn().mockRejectedValue(new Error("WorkPanel unavailable"));
-    jest.mocked(useOptionalWorkPanelTransport).mockReturnValue({ openDescriptor } as never);
-    await render(); await click("在线预览");
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe("WorkPanel unavailable");
-    expect(container.querySelector("iframe")).toBeNull();
-    openDescriptor.mockResolvedValue({ ok: true });
-    await click("在线预览");
-    expect(openDescriptor).toHaveBeenCalledTimes(2);
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-  });
-
-  it("does not embed when the Desktop WorkPanel bridge is missing", async () => {
-    jest.mocked(isDesktopAppMode).mockReturnValue(true);
-    await render(); await click("在线预览");
-    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    const { ref, open } = await renderTab({ key: "old-source", result: response(mode) });
+    expect(ref.current?.canReload).toBe(false);
+    expect(ref.current?.canOpenInBrowser).toBe(false);
+    await act(async () => ref.current!.reload());
+    ref.current!.openInBrowser();
+    expect(open).not.toHaveBeenCalled();
+    expect(getDocumentPreviewCapabilities).not.toHaveBeenCalled();
+    expect(prepareDocumentPreview).not.toHaveBeenCalled();
+    expect(container.querySelector("a")).toBeNull();
     expect(container.querySelector("iframe")).toBeNull();
   });
 
@@ -120,12 +119,7 @@ describe("online document preview", () => {
   });
 
   it("a separate tab fills the content area and its tab actions use the latest preview after reload", async () => {
-    const ref = React.createRef<OnlineDocumentPreviewTabActions>();
-    const open = jest.spyOn(window, "open").mockReturnValue(null);
-    await act(async () => root.render(React.createElement(I18nProvider, { locale: "zh-CN", persistLocale: false },
-      React.createElement(OnlineDocumentPreviewTab, {
-        tab: { key: "source-key", target, chatId: "owner-chat", teamChat: true, result: response() }, ref,
-      }))));
+    const { ref, open } = await renderTab({ key: "source-key", teamChat: true, result: response() });
     expect(container.querySelector("iframe")?.getAttribute("src")).toBe(response().url);
     expect(prepareDocumentPreview).not.toHaveBeenCalled();
     expect(container.querySelector("button")).toBeNull();
@@ -148,12 +142,7 @@ describe("online document preview", () => {
 
   it.each(["iframe", "external"] as const)("a toolbar-free %s tab can renew an expired link", async (mode) => {
     jest.useFakeTimers();
-    const ref = React.createRef<OnlineDocumentPreviewTabActions>();
-    const open = jest.spyOn(window, "open").mockReturnValue(null);
-    await act(async () => root.render(React.createElement(I18nProvider, { locale: "zh-CN", persistLocale: false },
-      React.createElement(OnlineDocumentPreviewTab, {
-        tab: { key: "source-key", target, chatId: "owner-chat", result: { ...response(mode), expiresAt: Date.now() + 1000 } }, ref,
-      }))));
+    const { ref, open } = await renderTab({ key: "source-key", result: { ...response(mode), expiresAt: Date.now() + 1000 } });
     if (mode === "external") {
       expect(container.querySelector("iframe")).toBeNull();
       expect(container.querySelector("a")?.textContent).toBe("打开在线预览");

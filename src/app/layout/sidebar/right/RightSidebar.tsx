@@ -1,4 +1,5 @@
 import { getClientStorage } from "@/shared/utils/clientStorage";
+import { isDesktopAppMode } from "@/shared/utils/routing";
 import {
   RIGHT_SIDEBAR_MIN_WIDTH, RIGHT_SIDEBAR_COLLAPSED_MAIN_GAP,
   clampRightSidebarLayoutWidth, rightSidebarWidthFromDrag,
@@ -173,7 +174,8 @@ export const RightSidebar: React.FC<{ mobile?: boolean }> = ({ mobile = false })
   const { discardBTW, getSession, newBranch } = useBTW();
   const viewPreviews = state.viewPreviews;
   const viewerTabs = state.viewerTabs;
-  const documentPreviewTabs = state.documentPreviewTabs;
+  const desktop = isDesktopAppMode();
+  const documentPreviewTabs = useMemo(() => desktop ? [] : state.documentPreviewTabs, [desktop, state.documentPreviewTabs]);
   const sourceDetail = state.activeSourceDetail;
   const planningPreviews = state.planningPreviews;
   const webPreviews = state.webPreviews;
@@ -712,7 +714,7 @@ export const RightSidebar: React.FC<{ mobile?: boolean }> = ({ mobile = false })
         children: (
           <ContentViewerPanel
             target={target}
-            onOpenOnlinePreview={(preview) => dispatch({ type: "OPEN_DOCUMENT_PREVIEW", preview })}
+            onOpenOnlinePreview={desktop ? undefined : (preview) => dispatch({ type: "OPEN_DOCUMENT_PREVIEW", preview })}
             onOpenTarget={openTarget}
             enableDesktopLocalResourceActions
             textEditMode={textEditable ? tabTextEditModes[viewerKey] ?? false : undefined}
@@ -811,6 +813,7 @@ export const RightSidebar: React.FC<{ mobile?: boolean }> = ({ mobile = false })
     viewPreviews,
     viewerTabs,
     documentPreviewTabs,
+    desktop,
     getDocumentPreviewRef,
     dispatch,
     sourceDetail,

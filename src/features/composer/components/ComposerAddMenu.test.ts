@@ -35,7 +35,7 @@ jest.mock("@/features/composer/hooks/useComposerSkillMenuQuery", () => ({
 }));
 
 jest.mock("@/features/connectors/components/AgentConnectorPicker", () => ({
-  AgentConnectorPicker: () => null,
+  AgentConnectorPicker: ({search}: {search: string}) => React.createElement("div", { "data-connector-search": search }),
 }));
 
 // 面板内联渲染展开的 Popover 内容，便于直接断言一级/二级菜单
@@ -131,6 +131,40 @@ describe("AddMenuTrigger", () => {
     .find((button) => button.textContent?.includes("composer.addMenu.screenshot"));
   const filesItem = () => [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
     .find((button) => button.textContent?.includes("composer.addMenu.section.files"));
+
+  const spaceItem = () => [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    .find((button) => button.textContent?.includes("composer.spaceDocument.title"));
+
+  it("opens the host picker directly instead of the file upload", () => {
+    const pick = jest.fn();
+    props = {...props, spaceDocument: {connected: true, selectedCount: 3, pick, explain: jest.fn()}};
+    render();
+    openMenu();
+    expect(filesItem()!.nextElementSibling).toBe(spaceItem());
+    expect(spaceItem()!.textContent).toContain("3/8");
+    act(() => spaceItem()!.click());
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(props.onOpenFilePicker).not.toHaveBeenCalled();
+    expect(spaceItem()).toBeUndefined();
+  });
+
+  it("guides a disconnected agent to the connectors panel without picking or enabling anything", () => {
+    const pick = jest.fn(), explain = jest.fn();
+    props = {...props, spaceDocument: {connected: false, pick, explain}};
+    render();
+    openMenu();
+    act(() => spaceItem()!.click());
+    expect(pick).not.toHaveBeenCalled();
+    expect(explain).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-section="connectors"]')).toBeTruthy();
+    expect(container.querySelector('[data-connector-search="builtin.space-control"]')).toBeTruthy();
+  });
+
+  it("hides space files when the host has no picker", () => {
+    render();
+    openMenu();
+    expect(spaceItem()).toBeUndefined();
+  });
 
   it("renders a plus button", () => {
     render();

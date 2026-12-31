@@ -35,6 +35,37 @@ function setup(mode = "BOT") {
   return {stateRef, dispatch, actions: actions!, scope: resolveStorageIdentity(state.accessToken)};
 }
 beforeEach(() => { jest.clearAllMocks(); localStorage.clear(); });
+it.each([1,2])("sends %i exact space document versions in a native query, without sending picker metadata", async count => {
+  const previous = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+  const path = window.location.pathname;
+  try {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = {DESKTOP_APP:true, BACKEND_MODE:"platform"};
+    window.history.replaceState({}, "", "/agent/agent-a");
+    mockQuery.mockReturnValue({
+      identity: Promise.resolve({chatId:"chat-a",runId:"query",owner:{kind:"agent",agentKey:"agent-a"}}),
+      completion: Promise.resolve({reason:"done",lastSeq:1}), detach:jest.fn(),
+    });
+    const h = setup("GENERAL");
+    const ref = {type:"space_document",id:"docx:proj:81:node:42:rev:52:pick:0123456789abcdef0123456789abcdef",name:"周报.lake"};
+    const selected = [ref, {...ref,id:"docx:proj:82:node:42:rev:19:pick:"+"a".repeat(32)}].slice(0,count);
+    const send = () => h.actions.sendMessage("更新第二段", selected.map(item=>({...item,meta:{location:"团队 / 研发"},url:"/bad"})),
+      [], {}, undefined, undefined, "chat-a", "agent-a");
+    h.stateRef.current = {...h.stateRef.current, streaming:false, currentChatActiveRun:null};
+    await send();
+    expect(mockQuery).not.toHaveBeenCalled();
+    h.stateRef.current.currentAgent!.connectors = ["builtin.space-control"];
+    h.stateRef.current.planningMode = true;
+    await send();
+    expect(mockQuery).not.toHaveBeenCalled();
+    h.stateRef.current.planningMode = false;
+    await send();
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledWith(expect.objectContaining({message:"更新第二段",references:selected}));
+  } finally {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = previous;
+    window.history.replaceState({}, "", path);
+  }
+});
 it("sends text to an active BOT Chat without starting a Query stream and omits model for existing native Chat", async () => {
   mockSend.mockResolvedValue({data: {mailId: "m-one", chatId: "chat-a", delivery: "inserted", runId: "run-a", ignoredOptions: ["editingMode"]}});
   const h = setup();

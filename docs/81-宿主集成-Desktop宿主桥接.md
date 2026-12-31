@@ -35,11 +35,14 @@ WebClient 通过 v6 桥接协议的只读全局对象 `__AGENT_WEBCLIENT_PLATFOR
 - 缺少 canonical Platform Frame Port 时阻断所有 guest 业务 Surface，避免 guest 直连 Platform。
 - 将 Run 与 Push 交给共享 Platform transport；WebClient 不维护 WorkPanel workspace/tab state。
 - 将 Desktop 截图结果转换为 Composer 可上传文件。
+- 在宿主提供 `workpanel.space.pick-document` 能力时，优先使用无入参的 `pickSpaceDocuments()` 批量选择空间文件。只有旧宿主缺少此方法时才使用 `pickSpaceDocument()` 单选替换。取消或失败不会再次打开选择器。查看文件使用 `openSpaceDocument`，由 Desktop 校验节点和预览权限。详见[附件上传与引用](24-对话输入-附件上传与引用.md)。
 
 ## 核心流程
 Provider 仅在 Desktop Frame Port 结构和 transport version 有效时渲染页面。surface/capability denial 作为相同 request id 的标准 Platform error 留在具体操作中。`DesktopFramePortDriver` 把 Session 的结构化 frame/state/close 交给共享 `PlatformFrameClient`，不依赖 `WsClient`、socket factory 或字符串消息；WorkPanel 保持独立 `getCapabilities()` 宿主查询和逐请求授权。Workspace File、Artifact 和 Reference 统一使用语义化 `openDocument`，成功结果只包含 WorkPanel item 身份与 `native-html | native-image` renderer，不接收 handle、绝对路径、revision 或内部 descriptor。
 
 `openDocument` 使用 `workspace-file | artifact | reference` 来源联合。WebClient 对 descriptor 做结构和编码检查，宿主以真实 sender 的 owner Chat 与权威存储重新校验。只有稳定错误 `unsupported_native_type` 允许 WebClient 打开自己的 Document Surface；`capability_denied`、`target_unavailable`、`invalid_request` 等都停留在原错误。旧 bridge 方法只用于历史 bundle 兼容，Standalone 不进入 Desktop 分支。
+
+DOC/DOCX、XLS/XLSX、PPT/PPTX 的本地预览通过可选 `workPanel.previewDocumentOffice` 和 `workpanel.document.preview-office` 能力交付。WebClient 仅提交桥版本与当前文档的语义来源。Desktop 核对 File、Artifact、Reference 或项目当前选中的 Workspace 文件与真实主 frame 的登记，返回绑定该文档的临时本机查看器地址。WebClient 仅接受宿主本地文件协议下独立 UUID 来源的 `/viewer` 地址，将页面挂入 `sandbox="allow-scripts allow-same-origin"`、`referrerPolicy="no-referrer"` 的跨源 iframe，不授予弹窗、表单或下载权限。切换、刷新或卸载时移除旧页面并忽略迟到结果。地址无效或缺少能力时使用文件卡片，禁止回退到在线分享。桥不传递文档字节、临时路径或宿主令牌。
 
 Resource Viewer 内的 Office/未知文档本地操作走独立的 Service WebView 消息：请求包含 `requestId`、`reveal | open-default`、`chatId`、profile 和受限相对路径，不携带本地绝对路径。Desktop Main Chat Surface 以当前 owner Chat 校验请求，WorkPanel Surface 还要求请求与当前可信 Artifact/Reference descriptor 完全一致，再通过类型化 preload/IPC 调用 Main；响应只返回 `ok`、稳定错误码和安全提示。该能力不修改 Agent WebClient Bridge 版本，也不新增 Agent Platform HTTP 接口。
 

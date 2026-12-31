@@ -30,7 +30,7 @@ export interface ComposerAttachment {
 }
 
 export interface ComposerContextReferenceInput {
-	type: "chat" | "skill" | "kbase";
+	type: "chat" | "skill" | "kbase" | "space_document";
 	id: string;
 	name: string;
 	url?: string;
