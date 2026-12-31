@@ -33,7 +33,6 @@ import { useOptionalWorkPanelTransport } from "@/features/transport/components/R
 import { DESKTOP_SELECTION_BTW_TARGET } from "@/features/selection/lib/selectionTransfer";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import {
-  matchesLiveEngineRun,
   normalizeSteerSubmissionResponse,
   resolveActiveRunId,
 } from "@/features/composer/lib/steerSubmission";
@@ -70,7 +69,6 @@ type ComposerSendAttachmentMeta = {
 
 interface UseComposerSendInput {
   prepareSend?: () => Promise<boolean>;
-  externalSteer?: { chatId: string; agentKey: string; engineId: string; runId: string };
   attachmentChatId: string;
   accessLevel?: QueryAccessLevel;
   clearComposerAttachments: () => void;
@@ -146,8 +144,8 @@ interface UseComposerSendInput {
 }
 
 export function useComposerSend(input: UseComposerSendInput) {
-  const { prepareSend, externalSteer } = input;
   const {
+    prepareSend,
     attachmentChatId,
     accessLevel,
     clearComposerAttachments,
@@ -439,7 +437,7 @@ export function useComposerSend(input: UseComposerSendInput) {
     }
   }, [state.pendingSteers]);
   const handleSteer = useCallback(async (steerId: string, prepared?: PendingSteer) => {
-    if (resolveCurrentWorkerSummary(stateRef.current)?.raw?.engine === "acp" && (!externalSteer || !prepared)) return;
+    if (resolveCurrentWorkerSummary(stateRef.current)?.raw?.engine === "acp") return;
     if (isAgentExecutionBlocked(stateRef.current)) return;
     const currentState = stateRef.current;
     const chatId = String(currentState.chatId || "").trim();
@@ -504,24 +502,16 @@ export function useComposerSend(input: UseComposerSendInput) {
       }
       retainForConfirmation(error instanceof Error ? error.message : String(error));
     }
-  }, [dispatch, externalSteer, resolveCurrentOwner, runs, messageApi, stateRef, t]);
+  }, [dispatch, resolveCurrentOwner, runs, messageApi, stateRef, t]);
 
   const handleSend = useCallback(async (directSteer = false) => {
     if (prepareSend) {
       if (!inputValue.trim() || sendReferences.length || sendAttachmentMeta.length) return;
-      const latest = stateRef.current;
-      const runtime = resolveMainChatRuntime(latest, activeQuerySessionRequestIdRef, querySessionsRef);
-      if (mainChatRunning || runtime.running || directSteer) {
-        // An external message targets this live Run only. Never fall back to a new Query.
-        if (!externalSteer || !matchesLiveEngineRun(runtime, externalSteer.agentKey) ||
-            runtime.runId !== externalSteer.runId || runtime.chatId !== externalSteer.chatId ||
-            latest.currentAgent?.engine !== "acp" || latest.currentAgent.key !== externalSteer.agentKey ||
-            latest.currentAgent.meta?.engineId !== externalSteer.engineId ||
-            resolveCurrentOwner()?.agentKey !== externalSteer.agentKey || latest.activeAwaiting) return;
-        directSteer = true;
-      }
+      if (mainChatRunning || directSteer ||
+          resolveMainChatRuntime(stateRef.current, activeQuerySessionRequestIdRef, querySessionsRef).running) return;
+    } else {
+      directSteer = directSteer || Array.from(stateRef.current.timelineNodes.values()).some(node => node.runId === stateRef.current.runId && node.toolWait && node.status === "running" && !node.result);
     }
-    directSteer = directSteer || Array.from(stateRef.current.timelineNodes.values()).some(node => node.runId === stateRef.current.runId && node.toolWait && node.status === "running" && !node.result);
     if (isAgentExecutionBlocked(stateRef.current)) return;
     // A BOT Chat queues messages, so only it may send while a question waits.
     if (isVoiceMode || (isAwaitingActive && !currentChatUsesMailboxSend(stateRef.current))) return;
@@ -553,7 +543,7 @@ export function useComposerSend(input: UseComposerSendInput) {
       if (activeChatId) void messageApi.warning(t("composer.reference.url.newChatOnly"));
       return;
     }
-    if (prepareSend && !directSteer) {
+    if (prepareSend) {
       const agentKey = resolveCurrentWorkerSummary(currentState)?.sourceId;
       const engineId = currentState.currentAgent?.meta?.engineId;
       const transition = currentState.chatTransition?.seq;
@@ -726,8 +716,6 @@ export function useComposerSend(input: UseComposerSendInput) {
     );
   }, [
     prepareSend,
-    externalSteer,
-    resolveCurrentOwner,
     mainChatRunning,
     attachmentChatId,
     accessLevel,

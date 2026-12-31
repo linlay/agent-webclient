@@ -574,17 +574,10 @@ describe("ComposerArea", () => {
     }
   });
 
-  it.each([
-    [true, "chat", "project", false, true],
-    [false, "chat", "project", false, false],
-    [undefined, "chat", "project", false, false],
-    [true, "other", "project", false, false],
-    [true, "chat", "other", false, false],
-    [true, "chat", "project", true, false],
-  ] as const)("targets only matching steer-capable sessions (%s, %s, %s, preview=%s)", (steer, chatId, agentKey, preview, enabled) => {
+  it("hides running ACP steer even with stale capabilities and pending entries", () => {
     const state = {
       ...createInitialState(), chatId: "chat",
-      currentChatActiveRun: { chatId: "chat", runId: "run", agentKey },
+      currentChatActiveRun: { chatId: "chat", runId: "run", agentKey: "project" },
       pendingSteers: { chat: [{ status: "sending", steerId: "pending", runId: "run" }] },
     };
     useAppState.mockReturnValue(state);
@@ -594,13 +587,12 @@ describe("ComposerArea", () => {
       raw: { engine: "acp", meta: { engineId: "example" } },
     });
     const session = jest.spyOn(engineSessions, "useEngineSession").mockReturnValue({
-      preview, prepared: { engineId: "example", chatId, capabilities: { steer } },
+      preview: false, canSend: true, prepared: { engineId: "example", chatId: "chat", capabilities: { steer: true } },
     } as ReturnType<typeof engineSessions.useEngineSession>);
     try {
       const html = renderToStaticMarkup(React.createElement(ComposerArea));
-      expect(mockComposerSendInputs[0].externalSteer).toEqual(enabled
-        ? { chatId: "chat", agentKey: "project", runId: "run", engineId: "example" } : undefined);
-      if (enabled) expect(html).toContain(">steer<");
+      expect(html).not.toContain(">steer<");
+      expect(mockComposerActionsProps[0].sendDisabled).toBe(true);
     } finally {
       session.mockRestore();
     }

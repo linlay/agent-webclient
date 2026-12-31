@@ -994,59 +994,6 @@ it('sends Enter input in a running BOT Chat through the mailbox without staging 
 });
 
 const externalAgent = { key: 'agent-a', name: 'Agent', mode: '', engine: 'acp', meta: { engineId: 'engine' } };
-const externalSteer = { chatId: 'chat-a', agentKey: 'agent-a', runId: 'run-a', engineId: 'engine' };
-
-it('sends external text to the active Run once and waits for a matching stream receipt', async () => {
-  mockSteer.mockResolvedValue({ data: { accepted: true } });
-  const prepareSend = jest.fn(async () => true);
-  const h = mount({ prepareSend, externalSteer, inputValue: '/detail' }, true);
-  h.setState({ currentAgent: externalAgent, pendingSteers: {} });
-  h.render();
-  await h.send();
-  await h.send();
-  expect(prepareSend).not.toHaveBeenCalled();
-  expect(mockStartQuery).not.toHaveBeenCalled();
-  expect(mockSteer).toHaveBeenCalledTimes(1);
-  const { steerId } = mockSteer.mock.calls[0][0];
-  expect(mockSteer).toHaveBeenCalledWith(expect.objectContaining({
-    chatId: 'chat-a', runId: 'run-a', owner: { kind: 'agent', agentKey: 'agent-a' }, message: '/detail',
-  }));
-  expect(h.stateRef.current.pendingSteers['chat-a']).toMatchObject([{ steerId, status: 'sending' }]);
-  expect(h.stateRef.current.timelineNodes.size).toBe(0);
-  h.ack({ steerId, message: '/detail' });
-  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
-  expect(h.stateRef.current.timelineNodes.get('steer_' + steerId)).toMatchObject({ text: '/detail' });
-});
-
-it.each(['ended', 'switched Run', 'switched Chat', 'wrong owner', 'other engine', 'awaiting', 'attachment', 'unbound Run', 'different session owner'])(
-  'does not reroute a stale external steer into another Run or Query (%s)', async change => {
-    const h = mount({ prepareSend: async () => true, externalSteer, inputValue: 'keep',
-      ...(change === 'attachment' && { sendReferences: [{ type: 'skill', id: 'a' }] }),
-    }, true);
-    h.setState({ currentAgent: externalAgent, pendingSteers: {} });
-    h.render();
-    const run = h.stateRef.current.currentChatActiveRun!;
-    if (change === 'ended') h.setState({ streaming: false, currentChatActiveRun: null });
-    if (change === 'switched Run') h.setState({ currentChatActiveRun: { ...run, runId: 'another' } });
-    if (change === 'switched Chat') h.setState({ chatId: 'chat-b', currentChatActiveRun: { ...run, chatId: 'chat-b' } });
-    if (change === 'wrong owner') h.setState({ currentChatActiveRun: { ...run, agentKey: 'not-mine' } });
-    if (change === 'other engine') h.setState({ currentAgent: { ...externalAgent, meta: { engineId: 'other' } } });
-    if (change === 'unbound Run' || change === 'different session owner') {
-      mockContext.activeQuerySessionRequestIdRef.current = 'new';
-      mockContext.querySessionsRef.current.set('new', {
-        requestId: 'new', chatId: 'chat-a', agentKey: 'agent-a', streaming: true,
-        runId: change === 'unbound Run' ? '' : 'run-a',
-        owner: { kind: 'agent', agentKey: change === 'unbound Run' ? 'agent-a' : 'agent-b' },
-      } as never);
-    }
-    if (change === 'awaiting') h.setState({ activeAwaiting: { mode: 'approval', runId: 'run-a' } as never });
-    await h.send();
-    expect(mockSteer).not.toHaveBeenCalled();
-    expect(mockStartQuery).not.toHaveBeenCalled();
-    expect(h.setInputValue).not.toHaveBeenCalled();
-    expect(h.stateRef.current.pendingSteers).toEqual({});
-  },
-);
 
 it('rejects a delayed steer continuation when its owner resolves to an external engine', async () => {
   const h = mount({}, true);
@@ -1063,20 +1010,19 @@ it('rejects a delayed steer continuation when its owner resolves to an external 
   expect(h.stateRef.current.failedSubmissions).toMatchObject([draft]);
 });
 
-it('never turns external delivery_unknown into a draft or a follow-up Query after switching Chats', async () => {
-  mockSteer.mockResolvedValue({ data: { accepted: false, status: 'delivery_unknown' } });
-  const h = mount({ prepareSend: async () => true, externalSteer, inputValue: 'once' }, true);
-  h.setState({ currentAgent: externalAgent, pendingSteers: {} });
-  h.render();
-  await h.send();
+it('keeps an unconfirmed steer pending across Chat changes without resending', async () => {
+  mockSteer.mockRejectedValue(new ApiError('No acknowledgement', { status: 503, code: 'unavailable' }));
+  const h = mount();
+  await h.submit();
   const { steerId } = mockSteer.mock.calls[0][0];
   h.setState({ chatId: 'chat-b', currentAgent: null, currentChatActiveRun: null, streaming: false });
   h.dispatch({ type: 'MARK_STEER_RUN_FINISHED', chatId: 'chat-a', runId: 'run-a' });
   h.render(false);
   expect(mockStartQuery).not.toHaveBeenCalled();
-  expect(h.stateRef.current.pendingSteers['chat-a']).toMatchObject([{ steerId, status: 'sending', submissionError: 'delivery_unknown' }]);
+  expect(mockSteer).toHaveBeenCalledTimes(1);
+  expect(h.stateRef.current.pendingSteers['chat-a']).toMatchObject([{ steerId, status: 'sending', submissionError: 'No acknowledgement' }]);
   expect(h.stateRef.current.composerDraft).toBe('');
-  h.ack({ steerId, message: 'once' });
+  h.ack();
   expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
 });
 
@@ -1107,7 +1053,7 @@ it.each(['timeout', 'rejected'])('does not abort a different Chat on an interrup
 it.each([{ runId: 'other' }, { chatId: 'other' }, { runId: '' }, { chatId: '' }])(
   'does not let a stale steer receipt rebind a live external query: %j', async mismatch => {
     const queries = backgroundQueries();
-    const h = mount({ prepareSend: async () => true, externalSteer, inputValue: 'one' }, true);
+    const h = mount({ prepareSend: async () => true, inputValue: 'one' }, true);
     h.setState({ currentAgent: externalAgent, pendingSteers: {}, currentChatActiveRun: null, streaming: false, runId: '' });
     window.dispatchEvent(new CustomEvent('agent:send-message', { detail: { message: 'first', chatId: 'chat-a', agentKey: 'agent-a' } }));
     await flush();
@@ -1126,6 +1072,7 @@ it('keeps the text draft and suppresses both steer paths for a running external 
   h.setState({ currentAgent: { key: 'agent-a', name: 'ACP', mode: '', engine: 'acp' } });
   h.render(true);
   await h.send();
+  h.submitQueued();
   await h.submit();
   expect(prepareSend).not.toHaveBeenCalled();
   expect(mockSteer).not.toHaveBeenCalled();

@@ -1,4 +1,12 @@
+import type { MainChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import type { ConfigPreview, ExternalConfigOption } from "@/shared/data/api/dto/agentEngine";
+
+// The timeline can still refer to the previous Run while a new stream connects.
+export function matchesLiveEngineRun(runtime: MainChatRuntime, agentKey: string): boolean {
+  const live = runtime.streaming ? runtime.session : runtime.activeRun;
+  return Boolean(live?.runId && live.runId === runtime.runId && runtime.agentKey === agentKey &&
+    (!live.owner || live.owner.agentKey === agentKey));
+}
 
 export type SessionSelect = Extract<ExternalConfigOption, { type: "select" }>;
 

@@ -78,7 +78,7 @@ import type {
   QueryModelOverride,
 } from "@/shared/data";
 import { useI18n } from "@/shared/i18n";
-import { matchesLiveEngineRun } from "@/features/composer/lib/steerSubmission";
+import { matchesLiveEngineRun } from "@/features/composer/lib/engineSession";
 import { resolveMainChatRuntime } from "@/features/runs/lib/runRuntimeState";
 import { isChatCompactEvent } from "@/features/runs/lib/contextCompact";
 import { areConversationInteractionsBlocked } from "@/features/conversation/lib/chatTransition";
@@ -227,9 +227,6 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     session.chatId === state.chatId && session.engineId === engineId &&
     matchesLiveEngineRun(mainChatRuntime, currentAgentKey)
     ? session.capabilities : undefined;
-  const externalSteer = liveCapabilities?.steer === true && !awaiting && !isFrontendActive
-    ? { chatId: state.chatId, runId: mainChatRuntime.runId, agentKey: currentAgentKey, engineId }
-    : undefined;
   const awaitingAllowed = !isExternalEngine || Boolean(
     awaiting?.runId && awaiting.runId === mainChatRuntime.runId &&
     awaiting.agentKey === currentAgentKey && (!awaiting.owner || awaiting.owner.agentKey === currentAgentKey) &&
@@ -824,7 +821,6 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     handleSubmitQueuedSteer,
     interruptCurrentRun,
   } = useComposerSend({
-    externalSteer,
     memoryOff,
     prepareSend: isExternalEngine ? engineSession.verifyBeforeSend : undefined,
     attachmentChatId: isExternalEngine ? engineSession.pendingChatId : attachmentChatId,
@@ -918,7 +914,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   }, [activeQuerySessionRequestIdRef, handleSendImmediately, handleSubmitQueuedSteer, querySessionsRef, stateRef]);
 
   const externalSendBlocked = isExternalEngine && (
-    (isMainChatRunning ? !externalSteer : !engineSession.canSend) || !engineId || !inputValue.trim() ||
+    isMainChatRunning || !engineSession.canSend || !engineId || !inputValue.trim() ||
     hasStagedAttachments || nativeShare.pending || combinedSendReferences.length > 0 || displayedForcedSkills.length > 0
   );
   const handleSend = useCallback((directSteer = false) => {
@@ -982,7 +978,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const hasPendingSteers =
     (state.pendingSteers[String(state.chatId || "")] || []).length > 0;
   const shouldShowSteerBar =
-    !isFrontendActive && !isAwaitingActive && hasPendingSteers;
+    !isExternalEngine && !isFrontendActive && !isAwaitingActive && hasPendingSteers;
   const showSpeechHint =
     dictationEnabled &&
     !isVoiceMode &&
