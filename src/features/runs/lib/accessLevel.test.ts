@@ -33,7 +33,7 @@ it("prefers a current active Run snapshot over its older query", () => {
 it("ignores other Chats, child tasks and side conversations", () => {
   const ignored = [
     { chatId: "another" }, { taskId: "task" }, { subAgentKey: "child" },
-    { btwId: "btw" }, { lane: "btw" }, { kind: "explain" },
+    { btwId: "btw" }, { lane: "btw" }, { sideId: "branch" }, { kind: "unknown" }, { lane: "unknown" },
   ].map(fields => ({ ...query("child", "full_access"), ...fields }));
   expect(resolveRunAccessLevel({ chatId: "chat", events: [query("run", "auto_approve"), ...ignored] }))
     .toEqual({ runId: "run", accessLevel: "auto_approve", version: 1 });

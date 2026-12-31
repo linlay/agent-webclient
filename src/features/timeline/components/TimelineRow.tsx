@@ -336,21 +336,19 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
     node?.taskId || toolGroup?.nodes.find((item) => item.taskId)?.taskId;
   const anchorNodeId = node?.id || toolGroup?.nodes[0]?.id || undefined;
 
-  const time = formatTimelineTime(timeTarget.ts, locale, {
-    today: t("timeline.time.today"),
-    yesterday: t("timeline.time.yesterday"),
-  });
   // 交互请示行自己带可操作的邮件卡片，复制/重发等 meta 行在那里没有意义，
   // 时间也一并省略，避免请示卡片旁边挂一排无主操作。
   const hideMetaRow = node?.mail?.kind === "ask";
-  const timeNode = hideMetaRow
-    ? null
-    : metaNode ||
-      (showTime && time.short ? (
-        <div className={TIMELINE_ROW_TIME_CLASS_NAME} title={time.full}>
-          {time.short}
-        </div>
-      ) : null);
+  let timeNode = hideMetaRow ? null : metaNode || null;
+  if (!hideMetaRow && !timeNode && showTime) {
+    const time = formatTimelineTime(timeTarget.ts, locale, {
+      today: t("timeline.time.today"),
+      yesterday: t("timeline.time.yesterday"),
+    });
+    if (time.short) {
+      timeNode = <div className={TIMELINE_ROW_TIME_CLASS_NAME} title={time.full}>{time.short}</div>;
+    }
+  }
 
   // 交互请示只渲染一张卡片：卡片 header 已经带了来源与跳转，行内不再重复徽标。
   const mailAskNode =

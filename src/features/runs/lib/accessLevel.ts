@@ -1,3 +1,4 @@
+import { isMainRunEvent } from "@/features/runs/lib/runAgentIdentity";
 import type { QueryAccessLevel } from "@/shared/data";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import type { ChatActiveRunSummary } from "@/features/chats/lib/chatState";
@@ -18,13 +19,6 @@ function readAccessLevel(value: unknown): QueryAccessLevel | undefined {
 function readVersion(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0
     ? value : undefined;
-}
-
-function isMainRunEvent(event: AgentEvent, chatId = ""): boolean {
-  return (!chatId || !event.chatId || toText(event.chatId) === chatId) &&
-    !event.taskId && !event.subAgentKey && !event.btwId &&
-    !["btw", "explain"].includes(toText(event.lane)) &&
-    !["btw", "explain"].includes(toText(event.kind));
 }
 
 export function readRunAccessLevelEvent(event: AgentEvent): RunAccessLevelSnapshot | undefined {

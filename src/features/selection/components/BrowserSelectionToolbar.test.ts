@@ -106,8 +106,9 @@ describe("BrowserSelectionToolbar DOM interaction", () => {
     [0, "add-to-chat"], [1, "ask-in-side-chat"],
   ])("keeps the DOM selection on click and dispatches only action %s / %s", async (index, action) => {
     render(); select(); await flushFrames();
-    expect(buttons()).toHaveLength(2);
-    expect(document.querySelector('[aria-label="selection.toolbar.moreDetails"]')).toBeNull();
+    expect(Array.from(buttons(), button => button.getAttribute("aria-label"))).toEqual([
+      "selection.toolbar.addToChat", "selection.toolbar.askInSideChat",
+    ]);
     expect(toolbar()?.textContent).not.toContain("selected text");
     const button = buttons()[Number(index)];
     const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });

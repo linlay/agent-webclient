@@ -20,8 +20,8 @@ function event(type: string, seq: number, fields: Record<string, unknown> = {}) 
   return { type, seq, timestamp: timestamp + seq, ...fields };
 }
 
-function startEvent(runId = "run-1", btwId = "btw-1") {
-  return event("run.start", 1, { chatId: "chat-1", runId, btwId, agentKey: "agent-1" });
+function startEvent(runId = "run-1") {
+  return event("run.start", 1, { chatId: "chat-1", runId, agentKey: "agent-1" });
 }
 
 function frame(value: unknown, separator = "\n") {
@@ -100,7 +100,7 @@ describe("Standalone BTW HTTP/SSE transport", () => {
   it("starts exactly one authenticated POST and decodes split UTF-8, CRLF, multi-line data, comments and DONE", async () => {
     const boot = {
       type: "run.start", seq: 1, timestamp,
-      payload: { chatId: "chat-1", runId: "run-1", btwId: "btw-1", agentKey: "agent-1" },
+      payload: { chatId: "chat-1", runId: "run-1", agentKey: "agent-1" },
     };
     const json = JSON.stringify(boot);
     const split = json.indexOf(',"timestamp"');
@@ -135,8 +135,8 @@ describe("Standalone BTW HTTP/SSE transport", () => {
     const one = start(value, { requestId: "request-a", btwId: "branch-a", onEvent: (item) => firstEvents.push(item) });
     const two = start(value, { requestId: "request-b", btwId: "branch-b", onEvent: (item) => secondEvents.push(item) });
     await flush();
-    first.push(frame(startEvent("run-a", "branch-a")));
-    second.push(frame(startEvent("run-b", "branch-b")));
+    first.push(frame(startEvent("run-a")));
+    second.push(frame(startEvent("run-b")));
     const a = encoder.encode(frame(event("content.delta", 2, { runId: "run-a", contentId: "a", delta: "一🌷" })));
     const b = encoder.encode(frame(event("content.delta", 2, { runId: "run-b", contentId: "b", delta: "二🌊" })));
     const cutA = a.findIndex((byte) => byte >= 0xe0) + 1;
@@ -161,7 +161,7 @@ describe("Standalone BTW HTTP/SSE transport", () => {
     await expect(two.completion).resolves.toMatchObject({ reason: "done", lastSeq: 4 });
     expect(secondEvents.map((item) => item.delta).filter(Boolean)).toEqual(["二🌊", "继续"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls.map(([, options]) => JSON.parse(options.body).btwId)).toEqual(["branch-a", "branch-b"]);
+    expect(fetchMock.mock.calls.map(([, options]) => JSON.parse(options.body).sideId)).toEqual(["branch-a", "branch-b"]);
     expect(ws.stream).not.toHaveBeenCalled();
     expect(ws.request.mock.calls.every(([options]) => options.type !== "/api/interrupt")).toBe(true);
   });
@@ -289,16 +289,5 @@ describe("Standalone BTW HTTP/SSE transport", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mockEnsureWs).not.toHaveBeenCalled();
     client.dispose();
-  });
-
-  it("rejects a forged browser explanation purpose without HTTP or WebSocket requests", async () => {
-    const value = transport();
-    const execution = start(value, { transportPurpose: "selection-explain" });
-    await expect(execution.identity).rejects.toMatchObject({ code: "unsupported_in_current_view" });
-    const subscription = value.runs.subscribe({ chatId: "chat-1", runId: "run-1", owner, transportPurpose: "selection-explain", onEvent: jest.fn() });
-    await expect(subscription.identity).rejects.toMatchObject({ code: "unsupported_in_current_view" });
-    await expect(value.runs.interrupt({ runId: "run-1", owner, transportPurpose: "selection-explain" })).rejects.toMatchObject({ code: "unsupported_in_current_view" });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(mockEnsureWs).not.toHaveBeenCalled();
   });
 });

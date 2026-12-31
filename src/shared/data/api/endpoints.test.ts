@@ -103,7 +103,7 @@ describe("endpoint payload builders", () => {
       requestId: "req_btw_1",
       runId: "run_btw_1",
       chatId: "chat_1",
-      btwId: "btw_1",
+      sideId: "btw_1",
       message: "side question",
       references: [{ name: "spec.md" }],
       accessLevel: "ask_for_approval",

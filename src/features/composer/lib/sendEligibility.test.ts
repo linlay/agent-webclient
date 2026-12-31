@@ -27,7 +27,7 @@ it('requires confirmed main-chat history, not an allocated chat or optimistic ru
     { type: 'run.start', chatId: 'a' },
     { type: 'request.query', chatId: 'b' },
     { type: 'request.query', chatId: 'a', lane: 'btw' },
-    { type: 'request.query', chatId: 'a', lane: 'explain' },
+    { type: 'request.query', chatId: 'a', lane: 'unknown' },
     { type: 'request.query', chatId: 'a', hidden: true },
   ]) {
     expect(hasQueryHistory({ ...state, events: [event] })).toBe(false);

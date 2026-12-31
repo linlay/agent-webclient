@@ -17,6 +17,8 @@ import {
 } from "@/shared/contracts/agentEvents";
 import { SELECTED_TEXT_TARGET_REVEAL_EVENT } from "@/shared/data/desktop/selectedTextLocate";
 import { ConnectedConversationStage } from "@/features/timeline/components/ConnectedConversationStage";
+import { useTimelineInteraction, type TimelineInteractionValue } from "./TimelineInteractionContext";
+import * as bookmarks from "../lib/conversationScrollBookmark";
 import { LOCAL_LAYOUT_TOGGLE_EVENT } from "@/shared/utils/localLayoutToggle";
 import {
   TimelineTextSearchProvider,
@@ -41,8 +43,10 @@ let mockStateRef: { current: AppState };
 let mockAppContext: any;
 let mockVirtuosoProps: any;
 let mockMainChatRuntime: any;
+let mockInteraction: TimelineInteractionValue;
+const mockTransport = { steer: jest.fn() };
 jest.mock("@/features/transport/hooks/useRealtimeTransport", () => ({
-  useRunTransport: () => ({ steer: jest.fn() }),
+  useRunTransport: () => mockTransport,
 }));
 
 const mockDispatch = jest.fn();
@@ -112,9 +116,10 @@ jest.mock("@/shared/components/logo-loading", () => ({
   LogoLoading: () => React.createElement("span"),
 }));
 
-jest.mock("@/shared/i18n", () => ({
-  useI18n: () => ({ t: (key: string) => key }),
-}));
+jest.mock("@/shared/i18n", () => {
+  const t = (key: string) => key;
+  return { useI18n: () => ({ t }) };
+});
 
 jest.mock("antd", () => {
   const React = require("react");
@@ -180,6 +185,7 @@ jest.mock("react-virtuoso", () => {
   const React = require("react");
   const Virtuoso = React.forwardRef((props: any, ref: any) => {
     mockVirtuosoProps = props;
+    mockInteraction = useTimelineInteraction()!;
     const scrollerRef = React.useRef(null);
     React.useImperativeHandle(ref, () => ({
       getState: (callback: (snapshot: unknown) => void) =>
@@ -484,6 +490,119 @@ describe("ConversationStage scroll restoration", () => {
     mockScrollToIndex.mockReset();
     mockScrollBy.mockReset();
   }
+
+  it("keeps actions current across deltas and refuses stale actions from a different chat", async () => {
+    const node: TimelineNode = { id: "thought", kind: "thinking", ts: 1, runId: "run", text: "first" };
+    mockState = { ...mockState, timelineNodes: new Map([[node.id, node]]), timelineOrder: [node.id],
+      chatAgentById: new Map([[mockState.chatId, "owner"]]) };
+    mockMainChatRuntime = { running: true, hasActiveRun: true, streaming: true, runId: "run" };
+    renderStage();
+    const interaction = mockInteraction;
+    const latest = { ...node, text: "updated" };
+    const timer = window.setTimeout(jest.fn(), 1000);
+    mockState = { ...mockState, planningMode: true,
+      timelineNodes: new Map([[node.id, latest]]),
+      events: [{ type: AIRunEventTypeEnum.Start, runId: "run", timestamp: 1 }],
+      reasoningNodeById: new Map([["reason", node.id]]),
+      reasoningCollapseTimers: new Map([["reason", timer]]) };
+    mockMainChatRuntime = { ...mockMainChatRuntime };
+    renderStage();
+    expect(mockInteraction).toBe(interaction);
+    act(() => interaction.setExpanded!(node.id, true));
+    expect(mockDispatch).toHaveBeenCalledWith({ type: "CLEAR_REASONING_COLLAPSE_TIMER", reasoningId: "reason" });
+    expect(mockDispatch).toHaveBeenCalledWith({ type: "SET_TIMELINE_NODE", id: node.id, node: { ...latest, expanded: true } });
+    mockTransport.steer.mockResolvedValueOnce({ data: { accepted: true } });
+    await expect(interaction.continueWait!("run")).resolves.toBe(true);
+    expect(mockTransport.steer).toHaveBeenCalledWith(expect.objectContaining({
+      chatId: "chat-target", owner: { kind: "agent", agentKey: "owner" },
+      runId: "run", planningMode: true, message: "", references: [],
+    }));
+    mockState = { ...mockState, chatId: "another" };
+    renderStage("another");
+    expect(mockInteraction.surfaceContext?.chatId).toBe("another");
+    mockDispatch.mockClear();
+    act(() => interaction.setExpanded!(node.id, false));
+    expect(mockDispatch).not.toHaveBeenCalled();
+    await expect(interaction.continueWait!("run")).resolves.toBe(false);
+    expect(mockTransport.steer).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates image runtime on recovery, first terminal, replay replacement and removal", () => {
+    const node: TimelineNode = { id: "image", kind: "tool", ts: 1, runId: "r" };
+    mockMainChatRuntime = { running: true, runId: "r", hasActiveRun: true, streaming: false };
+    renderStage();
+    const status = () => mockInteraction.getRunStatus!(node);
+    expect(status()).toMatchObject({ active: true, recovering: true });
+    mockMainChatRuntime = { ...mockMainChatRuntime, streaming: true };
+    renderStage();
+    expect(status()).toMatchObject({ active: true, recovering: false });
+    mockMainChatRuntime = { ...mockMainChatRuntime, runId: "other" };
+    mockState = { ...mockState, events: [
+      { type: AIRunEventTypeEnum.Cancel, runId: "r", timestamp: 2 },
+      { type: AIRunEventTypeEnum.Complete, runId: "r", timestamp: 3 },
+    ] };
+    renderStage();
+    expect(status()).toMatchObject({ active: false, terminal: "run.cancel" });
+    mockState = { ...mockState, events: [{ type: AIRunEventTypeEnum.Error, runId: "r", timestamp: 2 }] };
+    renderStage();
+    expect(status().terminal).toBe("run.error");
+    mockState = { ...mockState, events: [] };
+    renderStage();
+    expect(status().terminal).toBeUndefined();
+    const interaction = mockInteraction;
+    mockState = { ...mockState, themeMode: mockState.themeMode === "light" ? "dark" : "light" };
+    renderStage();
+    expect(mockInteraction).not.toBe(interaction);
+  });
+
+  it("defers full signatures but checks equal-length edits, layout and chat before restoring a snapshot", () => {
+    const signature = jest.spyOn(bookmarks, "createConversationDataSignature");
+    try {
+      const update = (text: string) => {
+        const node = { ...mockState.timelineNodes.get("query-1")!, text };
+        mockState = { ...mockState, timelineNodes: new Map([[node.id, node]]) };
+        renderStage();
+      };
+      update("first");
+      update("second");
+      expect(signature).not.toHaveBeenCalled();
+      mockAppContext.conversationViewportRef.current.captureCurrent();
+      expect(signature).toHaveBeenCalledTimes(1);
+      update("longer text");
+      expect(mockVirtuosoProps.restoreStateFrom).toBeUndefined();
+      expect(signature).toHaveBeenCalledTimes(1);
+      update("edited");
+      expect(mockVirtuosoProps.restoreStateFrom).toBeUndefined();
+      expect(signature).toHaveBeenCalledTimes(2);
+      update("second");
+      expect(mockVirtuosoProps.restoreStateFrom).toEqual({ ranges: [], scrollTop: 0 });
+      mockAppContext.conversationViewportRef.current.captureCurrent();
+      expect(signature).toHaveBeenCalledTimes(3);
+      const themeMode = mockState.themeMode;
+      mockState = { ...mockState, themeMode: themeMode === "light" ? "dark" : "light" };
+      renderStage();
+      expect(mockVirtuosoProps.restoreStateFrom).toBeUndefined();
+      mockState = { ...mockState, themeMode, chatId: "another" };
+      renderStage("another");
+      expect(mockVirtuosoProps.restoreStateFrom).toBeUndefined();
+    } finally { signature.mockRestore(); }
+  });
+
+  it("invalidates a saved snapshot on process expansion even when all text stays unchanged", () => {
+    mockState = createCompletedRunState();
+    renderStage();
+    mockAppContext.conversationViewportRef.current.captureCurrent();
+    mockState = createCompletedRunState();
+    renderStage();
+    expect(mockVirtuosoProps.restoreStateFrom).toEqual({ ranges: [], scrollTop: 0 });
+    const header = container.querySelector<HTMLButtonElement>('[data-collapse-header="run-entries"]')!;
+    act(() => header.click());
+    expect(container.textContent).toContain("answer");
+    expect(mockVirtuosoProps.restoreStateFrom).toBeUndefined();
+    mockAppContext.conversationViewportRef.current.captureCurrent();
+    act(() => header.click());
+    expect(mockVirtuosoProps.restoreStateFrom).toBeUndefined();
+  });
 
   it("marks the focusable Main Chat message scroller for workspace arrow keys", () => {
     renderStage();

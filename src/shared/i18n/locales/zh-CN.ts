@@ -1568,10 +1568,6 @@ export const zhCNMessages = {
   "selection.fragment.removeAnnotations": "移除全部批注",
   "selection.action.chatRequired": "请先进入一个已建立的对话。",
   "selection.action.failed": "处理所选文本失败，请重新选择后再试。",
-  "selection.explain.prompt":
-    "请详细解释所选内容，并结合当前对话补充必要背景。",
-  "selection.explain.desktopOnly": "解读仅在桌面端提供。",
-  "selection.explain.title": "解读",
   "composer.awaiting.alreadyResolved": "已被其他终端提交",
   "composer.awaiting.expired": "该操作已超时，无法提交，请重新发起",
   "composer.awaiting.interrupted": "服务已重启，请重新发起该操作",

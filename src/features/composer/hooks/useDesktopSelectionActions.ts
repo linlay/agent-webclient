@@ -2,16 +2,12 @@ import { useCallback } from "react";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useAppState } from "@/app/state/AppContext";
 import { useOpenTarget } from "@/features/surfaces/hooks/useOpenTarget";
-import { useRunTransport } from "@/features/transport/hooks/useRealtimeTransport";
+import type { AgentWebclientSelectionActionId } from "@/shared/contracts/generated/agentWebclientBridge";
 import type { QueryModelOverride } from "@/shared/data";
-import { createRequestId } from "@/shared/data";
-import { resolveRunOwner } from "@/features/runs/lib/runOwner";
-import { toRunOwner } from "@/shared/data/runOwner";
 import { useI18n } from "@/shared/i18n";
 import { useDesktopSelectionActionHandler } from "@/shared/data/desktop/desktopContextMenu";
 import { selectedTextAnchorRects } from "@/shared/data/desktop/selectedTextAnchors";
 import { isDesktopAppMode } from "@/shared/utils/routing";
-import { formatPlatformErrorForDisplay } from "@/shared/data/errors/platformError";
 import { useOptionalBTW } from "@/features/btw/components/BtwProvider";
 import type { SelectedTextFragment } from "@/features/selection/lib/selectedTextReference";
 import {
@@ -29,7 +25,6 @@ export function useDesktopSelectionActions(input: {
   const { enabled, addMainFragment, model, messageApi } = input;
   const state = useAppState();
   const { t } = useI18n();
-  const runs = useRunTransport();
   const openTarget = useOpenTarget();
   const desktopMode = isDesktopAppMode();
   const btw = useOptionalBTW();
@@ -38,10 +33,10 @@ export function useDesktopSelectionActions(input: {
     action,
     fragment,
   }: {
-    action: "add-to-chat" | "more-details" | "ask-in-side-chat";
+    action: AgentWebclientSelectionActionId;
     fragment: SelectedTextFragment;
   }) => {
-    if (!enabled || (action === "more-details" && !desktopMode)) {
+    if (!enabled) {
       return { ok: false, code: "surface_not_ready" as const };
     }
     if (action === "add-to-chat") {
@@ -54,87 +49,48 @@ export function useDesktopSelectionActions(input: {
       return { ok: true } as const;
     }
 
+    if (action !== "ask-in-side-chat") {
+      return { ok: false, code: "stale_selection" as const };
+    }
     const chatId = String(state.chatId || "").trim();
     if (!chatId) {
       void messageApi.warning(t("selection.action.chatRequired"));
       return { ok: false, code: "chat_required" as const };
     }
 
-    if (action === "ask-in-side-chat") {
-      if (!desktopMode) {
-        if (!btw?.openBTW({ parentChatId: chatId, model, accessLevel: "ask_for_approval" })) {
-          void messageApi.error(t("selection.action.failed"));
-          return { ok: false, code: "surface_not_ready" as const };
-        }
-        return btw.addDraftSelection(chatId, fragment)
-          ? { ok: true } as const
-          : { ok: false, code: "surface_not_ready" as const };
-      }
-      const transfer = stageSelectedTextTransfer({
-        targetId: DESKTOP_SELECTION_BTW_TARGET,
-        chatId,
-        fragment,
-      });
-      if (!transfer) {
+    if (!desktopMode) {
+      if (!btw?.openBTW({ parentChatId: chatId, model, accessLevel: "ask_for_approval" })) {
+        void messageApi.error(t("selection.action.failed"));
         return { ok: false, code: "surface_not_ready" as const };
       }
-      const opened = openTarget({
-        version: 1,
-        kind: "btw",
-        chatId,
-        instanceId: DESKTOP_SELECTION_BTW_TARGET,
-        selectionTransferTarget: DESKTOP_SELECTION_BTW_TARGET,
-        title: t("selection.sideChat.title"),
-      });
-      if (!opened) {
-        cancelSelectedTextTransfer(transfer.transferId);
-        return { ok: false, code: "surface_not_ready" as const };
-      }
-      if (!await transfer.delivered) {
-        return { ok: false, code: "surface_not_ready" as const };
-      }
-      return { ok: true } as const;
+      return btw.addDraftSelection(chatId, fragment)
+        ? { ok: true } as const
+        : { ok: false, code: "surface_not_ready" as const };
     }
-
-    const owner = resolveRunOwner({
+    const transfer = stageSelectedTextTransfer({
+      targetId: DESKTOP_SELECTION_BTW_TARGET,
       chatId,
-      chats: state.chats,
-      fallbackOwner: toRunOwner({
-        agentKey: state.chatAgentById.get(chatId) || state.currentRunAgentKey,
-      }),
+      fragment,
     });
-    if (!owner) {
-      void messageApi.error(t("selection.action.failed"));
+    if (!transfer) {
       return { ok: false, code: "surface_not_ready" as const };
     }
-
-    const requestId = createRequestId("selection_explain");
-    try {
-      const execution = runs.startBtw({
-        requestId,
-        chatId,
-        message: t("selection.explain.prompt"),
-        accessLevel: "ask_for_approval",
-        model,
-        references: [{ ...fragment.reference, annotationIndex: 1 }],
-        stream: true,
-        owner,
-        transportPurpose: "selection-explain",
-        onEvent: () => undefined,
-      });
-      const identity = await execution.identity;
-      return {
-        ok: true,
-        handoff: {
-          chatId: identity.chatId || chatId,
-          runId: identity.runId,
-        },
-      } as const;
-    } catch (cause) {
-      const display = formatPlatformErrorForDisplay(cause);
-      void messageApi.error(display.message);
-      return { ok: false, code: "run_start_failed" as const };
+    const opened = openTarget({
+      version: 1,
+      kind: "btw",
+      chatId,
+      instanceId: DESKTOP_SELECTION_BTW_TARGET,
+      selectionTransferTarget: DESKTOP_SELECTION_BTW_TARGET,
+      title: t("selection.sideChat.title"),
+    });
+    if (!opened) {
+      cancelSelectedTextTransfer(transfer.transferId);
+      return { ok: false, code: "surface_not_ready" as const };
     }
+    if (!await transfer.delivered) {
+      return { ok: false, code: "surface_not_ready" as const };
+    }
+    return { ok: true } as const;
   }, [
     addMainFragment,
     btw,
@@ -143,11 +99,7 @@ export function useDesktopSelectionActions(input: {
     messageApi,
     model,
     openTarget,
-    runs,
-    state.chatAgentById,
     state.chatId,
-    state.chats,
-    state.currentRunAgentKey,
     t,
   ]);
 
