@@ -132,6 +132,16 @@ it('keeps an unknown transport outcome pending until a stream acknowledgement ar
   expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
 });
 
+it('keeps a Native steer pending when delivery is unknown even if accepted is false', async () => {
+  mockSteer.mockResolvedValue({ data: { accepted: false, status: 'delivery_unknown' } });
+  const h = mount();
+  await h.submit();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toMatchObject([{ status: 'sending', submissionError: 'delivery_unknown' }]);
+  expect(h.stateRef.current.composerDraft).toBe('');
+  h.ack();
+  expect(h.stateRef.current.pendingSteers['chat-a']).toBeUndefined();
+});
+
 it('retains malformed control responses as unconfirmed', async () => {
   mockSteer.mockResolvedValue({ data: {} });
   const h = mount();

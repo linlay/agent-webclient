@@ -497,13 +497,11 @@ export function useComposerSend(input: UseComposerSendInput) {
         line: `[steer] submitted for chatId=${chatId}, runId=${steer.runId}, requestId=${steer.requestId}`,
       });
     } catch (error) {
-      // A 4xx means Platform refused the steer before consuming it; only a lost
-      // response or an unparsable body may still be acknowledged by the stream.
+      // A 4xx is a rejection. A 5xx or lost response may still be acknowledged by the stream.
       if (error instanceof ApiError && error.status !== null && error.status >= 400 && error.status < 500) {
         rejectSteer(`http_${error.status}`, error.message);
         return;
       }
-      // A lost response does not establish whether the server accepted the steer.
       retainForConfirmation(error instanceof Error ? error.message : String(error));
     }
   }, [dispatch, externalSteer, resolveCurrentOwner, runs, messageApi, stateRef, t]);
