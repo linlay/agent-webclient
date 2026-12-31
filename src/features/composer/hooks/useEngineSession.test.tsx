@@ -1404,47 +1404,6 @@ describe("effective session capabilities", () => {
     expect(current.canSend).toBe(true);
   });
 
-  function unavailableModel() {
-    const data = prepared("draft", "retired");
-    Object.assign(data.configOptions[0], { unavailableModel: { value: "retired" } });
-    return data;
-  }
-
-  it("requires an explicit model when the local default is unavailable and confirms that choice before sending", async () => {
-    const data = unavailableModel();
-    (api.previewEngineConfig as jest.Mock).mockResolvedValue({ data });
-    (api.prepareEngineSession as jest.Mock).mockResolvedValue({ data });
-    (api.configureEngineSession as jest.Mock).mockResolvedValueOnce({ data: prepared("draft", "A", 2) });
-    await render();
-    expect(current.canSend).toBe(false);
-    expect(await current.verifyBeforeSend()).toBe(false);
-    expect(api.prepareEngineSession).not.toHaveBeenCalled();
-    await act(async () => current.configure("model", "A"));
-    expect(current.canSend).toBe(true);
-    await act(async () => { expect(await current.verifyBeforeSend()).toBe(true); });
-    expect(api.configureEngineSession).toHaveBeenCalledWith(expect.objectContaining({
-      selections: [{ configId: "model", value: "A" }],
-    }), expect.any(AbortSignal));
-  });
-
-  it("keeps the model menu usable when only preparation discovers the unavailable default", async () => {
-    const ready = prepared("draft", "B", 2);
-    (api.previewEngineConfig as jest.Mock).mockReturnValue(new Promise(() => {}));
-    (api.prepareEngineSession as jest.Mock)
-      .mockResolvedValueOnce({ data: unavailableModel() })
-      .mockResolvedValueOnce({ data: ready });
-    (api.configureEngineSession as jest.Mock).mockResolvedValueOnce({ data: ready });
-    await render();
-    await act(async () => { expect(await current.verifyBeforeSend()).toBe(false); });
-    expect(current.error).toBe("");
-    expect(current.canSend).toBe(false);
-    expect(current.auth).toBeNull();
-    await act(async () => current.configure("model", "B"));
-    expect(current.canSend).toBe(true);
-    await act(async () => { expect(await current.verifyBeforeSend()).toBe(true); });
-    expect(current.pendingChatId).toBe("draft");
-  });
-
   function modeSettings(value = "A", revision = 1, sensitive = true) {
     const data = prepared("draft", value, revision);
     const mode = { ...data.configOptions[0], id: "mode", category: "mode",
@@ -1452,17 +1411,17 @@ describe("effective session capabilities", () => {
     return { ...data, configOptions: [mode] };
   }
 
-  it("keeps a confirmed mode but blocks dispatch when its receipt reveals an unavailable model", async () => {
+  it("keeps a confirmed mode when its receipt includes an unlisted model", async () => {
     const initial = modeSettings("A", 1, false);
     const updated = modeSettings("B", 2, false);
-    updated.configOptions.push(unavailableModel().configOptions[0]);
+    updated.configOptions.push(prepared("draft", "retired").configOptions[0]);
     (api.previewEngineConfig as jest.Mock).mockResolvedValue({ data: initial });
     (api.prepareEngineSession as jest.Mock).mockResolvedValue({ data: initial });
     (api.configureEngineSession as jest.Mock).mockResolvedValueOnce({ data: updated });
     await render();
     await act(async () => current.configure("mode", "B"));
-    await act(async () => { expect(await current.verifyBeforeSend()).toBe(false); });
-    expect(current.canSend).toBe(false);
+    await act(async () => { expect(await current.verifyBeforeSend()).toBe(true); });
+    expect(current.canSend).toBe(true);
     expect(current.error).toBe("");
     expect(current.prepared).toEqual(updated);
   });

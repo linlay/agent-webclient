@@ -7,7 +7,7 @@ import { useI18n } from "@/shared/i18n";
 import { ComposerSettingsMenu } from "./ComposerSettingsMenu";
 import { EngineLoginDialog } from "./EngineLoginDialog";
 import { MaterialIcon } from "@/shared/ui/MaterialIcon";
-import { needsModelChoice, sessionOptions, type SessionSelect } from "../lib/engineSession";
+import { sessionOptions, type SessionSelect } from "../lib/engineSession";
 
 import styles from "./EngineSessionControls.module.css";
 
@@ -43,7 +43,6 @@ export function EngineSessionNotice({ session, engineId, running, themeMode, dis
   const { t } = useI18n();
   const errors: Record<string, string> = {
     auth_required: t("acp.authRequired"),
-    account_read_timeout: t("acp.accountReadTimeoutHint"),
     interaction_required: t("acp.interactionRequired"),
     desktop_required: t("acp.desktopRequired"),
     invalid_config_selection: t("acp.configInvalid"),
@@ -80,9 +79,7 @@ export function EngineSessionNotice({ session, engineId, running, themeMode, dis
         ? t("acp.signInRequired")
         : loadingConfig
           ? t("acp.loadingConfig")
-          : session.error === "account_read_timeout"
-            ? t("acp.accountReadTimeout")
-            : t("acp.connectionFailed");
+          : t("acp.connectionFailed");
 
   return (
     <section aria-label={t("acp.session")} className={styles.notice}>
@@ -173,7 +170,6 @@ function EngineSettings({
   const options = sessionOptions(session.prepared);
   const modes = options.filter((option) => option.category === "mode");
   const models = options.filter((option) => option.category === "model" || option.category === "thought_level");
-  const chooseModel = models.some(needsModelChoice);
   function select(id: string, choice: ConfigChoice) {
     if (locked || confirmation.current) return;
     if (!choice.requiresConfirmation) {
@@ -242,8 +238,8 @@ function EngineSettings({
           icon="brain"
           compact={compact}
           disabled={locked}
-          label={<span>{chooseModel ? t("acp.chooseModel") : models.map(selectedLabel).join(" · ")}</span>}
-          title={chooseModel ? t("acp.chooseModel") : models.map((option) => `${option.name}: ${selectedLabel(option)}`).join(" · ")}
+          label={<span>{models.map(selectedLabel).join(" · ")}</span>}
+          title={models.map((option) => `${option.name}: ${selectedLabel(option)}`).join(" · ")}
           menu={withRefresh(models)}
         />
       )}

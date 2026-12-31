@@ -6,7 +6,7 @@ import type {
 } from "@/shared/data/api/dto/agentEngine";
 import { ApiError } from "@/shared/data/api/http";
 import * as api from "@/shared/data/api/requests/agentEngine";
-import { needsModelChoice, sessionOptions, type SessionSelect } from "../lib/engineSession";
+import { sessionOptions, type SessionSelect } from "../lib/engineSession";
 import type { ComposerInteractionAction } from "../lib/composerState";
 
 type Input = {
@@ -72,8 +72,6 @@ async function confirmSelection(
 function errorCode(error: unknown): string {
   if (error instanceof ApiError) {
     const data = error.data as Partial<EngineErrorData> | undefined;
-    if (error.status === 503 && data?.errorCode === "engine_unavailable" && data.reason === "account_read_timeout")
-      return data.reason;
     if (typeof data?.errorCode === "string" && data.errorCode) return data.errorCode;
     return error.platformError?.code || "engine_unavailable";
   }
@@ -533,15 +531,12 @@ export function useEngineSession(input: Input) {
     const preview = stateRef.current.preview;
     const target = current.current;
     if (!enabled) return true;
-    if (stateRef.current.error || current.current.busy || stateRef.current.auth?.state === "authenticating" ||
-        previous?.configOptions.some(needsModelChoice))
-      return false;
+    if (stateRef.current.error || current.current.busy || stateRef.current.auth?.state === "authenticating") return false;
     let data = await prepare();
     if (!data || runningRef.current || current.current !== target) return false;
     // Refresh can return no preview (or the user may send before it arrives).
     // Never let that silently discard an explicit draft choice.
     const selections = draftSelections.current.get(target.scope) || [];
-    if (!selections.length && data.configOptions.some(needsModelChoice)) return false;
     if ((!previous && selections.length) || (preview && previous && changedPermissions(previous, data, selections))) {
       update(target, { error: "session_configuration_stale" });
       return false;
@@ -583,7 +578,7 @@ export function useEngineSession(input: Input) {
         }
         update(target, { prepared: data, preview: false });
         draftSelections.current.delete(target.scope);
-        return !confirmed.some(needsModelChoice) && !target.controller.signal.aborted && current.current === target && !runningRef.current;
+        return !target.controller.signal.aborted && current.current === target && !runningRef.current;
       } catch (error) {
         const code = errorCode(error);
         if (code === "auth_required") await showLogin(target);
@@ -610,9 +605,7 @@ export function useEngineSession(input: Input) {
     startAuth,
     cancelAuth,
     verifyBeforeSend,
-    canSend:
-      !enabled || (!visible.busy && !visible.error && !running && visible.auth?.state !== "authenticating" &&
-        !visible.prepared?.configOptions.some(needsModelChoice)),
+    canSend: !enabled || (!visible.busy && !visible.error && !running && visible.auth?.state !== "authenticating"),
     pendingChatId: current.current.scope === scope ? current.current.chatId : effectiveChatId,
   };
 }

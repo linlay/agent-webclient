@@ -23,7 +23,6 @@ export type ExternalConfigOption =
       type: "select";
       currentValue: string;
       choices: ConfigChoice[];
-      unavailableModel?: { value: string; cliVersion?: string; minVersion?: string };
     }
   | {
       id: string;

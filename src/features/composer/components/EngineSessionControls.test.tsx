@@ -326,8 +326,8 @@ function DraftControls() {
 it.each([
   { status: 503, errorCode: "engine_unavailable", reason: undefined },
   { status: 503, errorCode: "engine_unavailable", reason: "unknown" },
-  { status: 503, errorCode: "dependency_missing", reason: "account_read_timeout" },
-  { status: 500, errorCode: "engine_unavailable", reason: "account_read_timeout" },
+  { status: 503, errorCode: "dependency_missing", reason: "provider_timeout" },
+  { status: 500, errorCode: "engine_unavailable", reason: "provider_timeout" },
 ])("keeps the regular retry for other preview failures (%j)", async ({ status, errorCode, reason }) => {
   const api = jest.requireMock("@/shared/data/api/requests/agentEngine");
   api.previewEngineConfig.mockRejectedValue(new ApiError("unavailable", { status, data: { errorCode, reason } }));
@@ -337,10 +337,10 @@ it.each([
   expect(container.textContent).toContain("acp.retry");
 });
 
-it("explains account read timeouts during preview and prepare, then retries without asking for login", async () => {
+it("retries preview and preparation failures without asking for login", async () => {
   const api = jest.requireMock("@/shared/data/api/requests/agentEngine");
   const timeout = new ApiError("unavailable", {
-    status: 503, data: { errorCode: "engine_unavailable", reason: "account_read_timeout" },
+    status: 503, data: { errorCode: "engine_unavailable", reason: "provider_timeout" },
   });
   api.previewEngineConfig.mockRejectedValue(timeout);
   api.prepareEngineSession.mockRejectedValueOnce(timeout)
@@ -348,8 +348,8 @@ it("explains account read timeouts during preview and prepare, then retries with
   await act(async () => root.render(<DraftControls />));
   for (let i = 0; i < 2; i++) {
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toBe("acp.accountReadTimeout");
-    expect(alert?.getAttribute("aria-label")).toBe("acp.accountReadTimeoutHint");
+    expect(alert?.textContent).toBe("acp.connectionFailed");
+    expect(alert?.getAttribute("aria-label")).toBe("acp.unavailable");
     expect(container.textContent).not.toContain("acp.login");
     await clickText("button", "acp.retry");
   }
@@ -367,30 +367,13 @@ it("does not offer controls when the session omits configuration capability", as
   expect(session.refreshAuth).toHaveBeenCalledTimes(1);
 });
 
-it("allows replacing an unavailable default without showing the model or CLI versions", async () => {
+it("ignores unlisted model values and keeps the standard refresh action accessible", async () => {
   const model = session.prepared!.configOptions[1];
-  const unavailableModel = { value: "local-only", cliVersion: "1.7.4", minVersion: "2.3.0" };
-  Object.assign(model, { currentValue: unavailableModel.value, unavailableModel });
-  session.prepared!.configOptions = [model];
-  session.canSend = false;
-  await render();
-  await clickText("button", "acp.chooseModel");
-  for (const value of Object.values(unavailableModel)) {
-    expect(document.body.textContent).not.toContain(value);
-  }
-  await clickText("menuitem", "Other model");
-  expect(session.configure).toHaveBeenCalledWith("vendor-model", "custom-model");
-});
-
-it.each([true, false])("keeps refresh accessible without an unlisted model notice (empty list=%s)", async empty => {
-  const model = session.prepared!.configOptions[1];
-  const unavailableModel = { value: "not-listed", cliVersion: "4.5.0" };
-  Object.assign(model, { unavailableModel }, empty && { currentValue: unavailableModel.value, choices: [] });
+  model.currentValue = "local-only";
   session.prepared!.configOptions = [model];
   await render();
-  await clickText("button", empty ? "acp.chooseModel" : "6.1 Sol");
-  expect(document.querySelector('[role="menuitem"][aria-disabled="true"]')).toBeNull();
-  expect(document.body.textContent).not.toContain(unavailableModel.value);
+  expect(container.textContent).not.toContain("local-only");
+  await clickText("button", "acp.moreSettings");
   await clickText("menuitem", "acp.refreshLocalConfig");
   expect(session.refreshAuth).toHaveBeenCalledTimes(1);
 });
