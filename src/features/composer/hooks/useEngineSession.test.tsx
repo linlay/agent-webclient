@@ -1391,6 +1391,7 @@ describe("effective session capabilities", () => {
     expect(current.canSend).toBe(true);
     expect(current.prepared?.engineId).toBe("engine");
 
+    await act(async () => current.configure("model", "B"));
     await act(async () => rejectRefresh(new ApiError("disabled", { status: 503, data: { errorCode } })));
     expect(current.canSend).toBe(false);
     expect(current.error).toBe(errorCode);
@@ -1399,6 +1400,11 @@ describe("effective session capabilities", () => {
 
     (api.prepareEngineSession as jest.Mock).mockResolvedValueOnce({ data: prepared("draft") });
     await act(async () => { await current.prepare(); });
+    expect(current.prepared?.configOptions[0].currentValue).toBe("B");
+    expect(api.configureEngineSession).not.toHaveBeenCalled();
+    (api.configureEngineSession as jest.Mock).mockResolvedValueOnce({ data: prepared("draft", "B", 2) });
+    await act(async () => { expect(await current.verifyBeforeSend()).toBe(true); });
+    expect(current.prepared?.configOptions[0].currentValue).toBe("B");
     expect(api.prepareEngineSession).toHaveBeenCalledTimes(1);
     expect(api.prepareEngineSession).toHaveBeenCalledWith({ agentKey: "project", chatId: "draft" }, expect.any(AbortSignal));
     expect(current.canSend).toBe(true);

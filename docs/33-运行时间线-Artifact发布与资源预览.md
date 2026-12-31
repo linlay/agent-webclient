@@ -3,7 +3,7 @@
 ## 当前状态
 Artifact 是运行中后端通过 `artifact.publish` 事件发布的资源文件。前端把事件中的 artifacts 归一为 `PublishedArtifact`，显示在底部浮动 Artifact 面板和右侧 Overview 中，并复用 `AttachmentCard` 与统一的 Content Viewer。
 
-外部引擎沿用同一事件。工作区写入和发布到聊天分别确认。工具完成、文本中的路径和审批答复本身都不生成产物卡片。只消费 Platform 成功发布的 `artifact.publish`，不依赖具体工具名或插件名。用户拒绝发布时保留工作区文件。
+外部引擎沿用同一事件。要发布工作区文件，在消息开头输入 `/artifact ` 和具体任务，例如 `/artifact 生成 report.md`。工作区写入和发布到聊天分别确认。工具完成、文本中的路径和审批答复本身都不生成产物卡片。只消费 Platform 成功发布的 `artifact.publish`，不依赖具体工具名或插件名。用户拒绝发布时保留工作区文件。
 
 实时事件按 `artifactId` 合并。重开聊天时，以 `/api/chat` 的 `artifact.items` 为准，同一 ID 只显示一份。历史产物在右侧「概览」查看，重连收到相同副本不会再次弹出底部卡片。预览和下载都使用原 Chat 的 `@chat/artifacts/...` 副本。
 

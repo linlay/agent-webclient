@@ -424,7 +424,7 @@ export function useEngineSession(input: Input) {
   );
   // Both a verified login and an explicit refresh retire the old connection.
   // Drafts only need discovery. Keep their ID and choices until first send.
-  const reloadAfterAuth = useCallback(async (target: typeof current.current) => {
+  const reloadSession = useCallback(async (target: typeof current.current) => {
     if (current.current !== target || target.controller.signal.aborted || runningRef.current) return;
     update(target, { auth: null, error: "", refreshFailed: false, prepared: null, preview: false, terminal: false });
     if (chatId) await prepare();
@@ -449,8 +449,8 @@ export function useEngineSession(input: Input) {
       target.busy = false;
       update(target, { busy: false });
     }
-    await reloadAfterAuth(target);
-  }, [enabled, engineId, scope, reloadAfterAuth, update]);
+    await reloadSession(target);
+  }, [enabled, engineId, scope, reloadSession, update]);
   const startAuth = useCallback(
     async (methodId: string) => {
       const target = current.current;
@@ -510,7 +510,7 @@ export function useEngineSession(input: Input) {
         update(target, { auth: data });
         if (data.state !== "authenticating") {
           target.operation = "";
-          if (data.state === "authenticated") await reloadAfterAuth(target);
+          if (data.state === "authenticated") await reloadSession(target);
           else update(target, { terminal: false, error: "auth_required" });
           return;
         }
@@ -525,7 +525,7 @@ export function useEngineSession(input: Input) {
       disposed = true;
       clearTimeout(timer);
     };
-  }, [visible.auth?.state, engineId, reloadAfterAuth, update]);
+  }, [visible.auth?.state, engineId, reloadSession, update]);
   const verifyBeforeSend = useCallback(async () => {
     const previous = stateRef.current.prepared;
     const preview = stateRef.current.preview;
@@ -599,7 +599,15 @@ export function useEngineSession(input: Input) {
   }, [enabled, prepare, update, showLogin]);
   return {
     ...visible,
-    prepare,
+    // Retry discovery for an edited draft. Only first send may commit its choices.
+    prepare: () => {
+      if (!chatId && draftSelections.current.has(scope)) {
+        if (visible.error !== "session_configuration_stale") return reloadSession(current.current);
+        // A stale configuration requires the user to choose again.
+        draftSelections.current.delete(scope);
+      }
+      return prepare();
+    },
     configure,
     refreshAuth,
     startAuth,
