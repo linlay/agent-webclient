@@ -106,7 +106,7 @@ interface UseComposerSendInput {
   showSlashPalette: boolean;
   sendAttachmentMeta: ComposerSendAttachmentMeta[];
   sendReferences: unknown[];
-  setInputValue: Dispatch<SetStateAction<string>>;
+  setInputValue: (value: string) => void;
   setSlashDismissed: Dispatch<SetStateAction<boolean>>;
   speechListening: boolean;
   state: Pick<
@@ -627,7 +627,6 @@ export function useComposerSend(input: UseComposerSendInput) {
         notifySelectedTextReferencesAccepted(sendReferences);
         onRecordMessage?.(message);
         setInputValue("");
-        dispatch({ type: "SET_COMPOSER_DRAFT", draft: "" });
         clearComposerAttachments();
         setSlashDismissed(false);
         closeMention();
@@ -676,7 +675,6 @@ export function useComposerSend(input: UseComposerSendInput) {
     const submissionRequestId = createRequestId("req");
     onRecordMessage?.(message);
     setInputValue("");
-    dispatch({ type: "SET_COMPOSER_DRAFT", draft: "" });
     clearComposerAttachments();
     setSlashDismissed(false);
     closeMention();

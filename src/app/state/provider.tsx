@@ -1,4 +1,5 @@
 import { persistRemoteComposerModels } from "@/features/composer/lib/composerModelSelection";
+import { PastedTextSnapshotsContext, usePastedTextSnapshots } from "@/features/composer/hooks/useComposerPastedText";
 import { persistComposerAccessLevels } from "@/features/composer/lib/composerAccessLevel";
 import React, {
 	createContext,
@@ -57,6 +58,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 		undefined,
 		createInitialState,
 	);
+	const pastedTextSnapshots = usePastedTextSnapshots(state);
 	useEffect(() => {
 		persistComposerAccessLevels(state);
 	}, [state.accessLevelByChatId, state.newChatAccessLevelByAgentKey]);
@@ -197,7 +199,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 		};
 	}, []);
 
-	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+	return (
+		<AppContext.Provider value={value}>
+			<PastedTextSnapshotsContext.Provider value={pastedTextSnapshots}>
+				{children}
+			</PastedTextSnapshotsContext.Provider>
+		</AppContext.Provider>
+	);
 };
 
 export function useAppContext(): AppContextValue {

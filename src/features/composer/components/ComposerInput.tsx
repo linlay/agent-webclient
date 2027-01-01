@@ -91,7 +91,7 @@ export const ComposerInput: React.FC<ComposerInputProps> = ({
   onHoldSpeakEnd,
 }) => {
   const { t } = useI18n();
-  const pastedText = useComposerPastedText({ value: inputValue, scopeKey: draftScopeKey, onChange: onInputChange, onFilePaste: onPaste, textareaRef });
+  const pastedText = useComposerPastedText({ value: inputValue, scopeKey: draftScopeKey, plainTextPaste, onChange: onInputChange, onFilePaste: onPaste, textareaRef });
   const voiceUserPreview = partialUserText.trim();
   const voiceAssistantPreview = partialAssistantText.trim();
   const voiceStatusText = t(`composer.voice.status.${voiceStatus === "idle" ? "ready" : voiceStatus}`);

@@ -617,7 +617,7 @@ describe('useComposerSend active run gate', () => {
         operationOrder.push('clear-draft');
       }
     });
-    const setInputValue = jest.fn();
+    const setInputValue = jest.fn((draft: string) => dispatch({ type: 'SET_COMPOSER_DRAFT', draft }));
     const setSlashDismissed = jest.fn();
     const closeMention = jest.fn();
     let actions: ReturnType<typeof useComposerSend> | null = null;
@@ -732,6 +732,7 @@ describe('useComposerSend active run gate', () => {
     }
 
     expect(setInputValue).toHaveBeenCalledWith('');
+    expect(setInputValue).toHaveBeenCalledTimes(1);
     expect(dispatch).toHaveBeenCalledWith({
       type: 'SET_COMPOSER_DRAFT',
       draft: '',
