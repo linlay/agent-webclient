@@ -834,7 +834,7 @@ export const zhCNMessages = {
     "connector.json 可位于 ZIP 根目录，或与连接器 ID 同名的顶层目录中；包内可包含 CLI、MCP、bin 和技能。",
   "connectors.import.uploading": "正在上传并校验安装包…",
   "connectors.field.requestModelProof": "请求模型证明",
-  "connectors.hint.requestModelProof": "开启后会为此组件请求证明。缺少证明时，平台只拦截强制取证的工具。",
+  "connectors.hint.requestModelProof": "向模型请求证明，并随工具调用转交。模型未提供证明时，MCP 服务仍会收到调用，并决定是否接受。",
   "connectors.preparation.start": "准备 CLI",
   "connectors.preparation.retry": "重新准备 CLI",
   "connectors.preparation.requestError": "未能确认准备请求。请查看当前状态后重试。",

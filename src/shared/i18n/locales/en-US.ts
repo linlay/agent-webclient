@@ -801,7 +801,7 @@ export const enUSMessages = {
   "connectors.import.layout": "Place connector.json at the ZIP root or inside one top-level directory matching the connector ID. Packages may include CLI, MCP, bin, and skills.",
   "connectors.import.uploading": "Uploading and validating the package…",
   "connectors.field.requestModelProof": "Request model proof",
-  "connectors.hint.requestModelProof": "Request proof by default. Calls can proceed without proof unless a tool requires it.",
+  "connectors.hint.requestModelProof": "Request proof from the model and forward it with the tool call. If the model provides no proof, the MCP server decides whether to accept the call.",
   "connectors.preparation.start": "Prepare CLI",
   "connectors.preparation.retry": "Retry CLI preparation",
   "connectors.preparation.requestError": "Could not confirm the preparation request. Check the current status before retrying.",

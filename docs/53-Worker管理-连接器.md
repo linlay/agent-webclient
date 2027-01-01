@@ -110,7 +110,7 @@ ZIP 和 MCP 地址导入只安装连接器。弹窗不查询智能体列表，�
 }
 ```
 
-表单切换开关保留工具覆盖、其他组件及原有的 `platform.tools`。单个工具如有 `requires_model_proof: true` 强制要求，缺证时平台始终拒绝出站。
+切换组件开关只更新该组件的 `requestModelProof`，保留工具级覆盖、其他组件和 `platform.tools` 中的工具展示配置。
 
 ## 删除连接器
 

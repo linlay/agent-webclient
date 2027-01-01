@@ -272,11 +272,11 @@ it("uses overview as the single manifest editor and removes the redundant detail
   expect(getConnectorAuthStatus).toHaveBeenCalledTimes(1);
 });
 
-it("updates only the selected MCP component default and preserves both types of tool overrides", async () => {
+it("updates only the selected MCP component proof setting and preserves tool overrides", async () => {
   const main = {
     type: "streamableHttp", url: "https://mcp.test", requestModelProof: true,
     tools: [{ name: "lookup", requestModelProof: false }],
-    platform: { tools: [{ name: "submit", requires_model_proof: true }] },
+    platform: { tools: [{ name: "submit", label: "Submit" }] },
   };
   const other = { type: "stdio", command: "demo" };
   const content = JSON.stringify({ mcpServers: { main, other } });
