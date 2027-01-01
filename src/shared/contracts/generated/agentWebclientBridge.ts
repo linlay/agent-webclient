@@ -1,6 +1,6 @@
 // Generated from src/shared/contracts/agent-webclient-bridge.ts.
 // Do not edit this mirror directly.
-// sha256:ee5cc9578d0c6494ab1c175fa4ca2df7587eed2e1556e04c4c3d21f575fb88a1
+// sha256:39f324106ceae8a98f23edfdce8c8f23cdb86bead298506377df1b405e172040
 
 /**
  * Canonical Desktop <-> Agent WebClient bridge contract.
@@ -630,7 +630,9 @@ export type WorkPanelItemDescriptor =
       kind: "local-file";
       handleId: string;
       fileName: string;
-      previewKind: "html" | "pdf" | "image" | "text" | "audio" | "video" | "unsupported";
+      previewKind: "html" | "pdf" | "office" | "image" | "text" | "audio" | "video" | "unsupported";
+      chatRelativePath?: string;
+      uploadChatId?: string;
       reviewKind?: "html" | "image";
       workspaceRelativePath?: string;
       reviewRevision?: string;
@@ -711,7 +713,7 @@ export type WorkPanelOpenDocumentResult =
       ok: true;
       workspaceId: string;
       itemId: string;
-      renderer: "native-html" | "native-image";
+      renderer: "native-html" | "native-image" | "native-office";
     }
   | AgentWebclientBridgeFailure;
 
@@ -730,6 +732,10 @@ export type WorkPanelDocumentOpenOptionsInput = {
 
 export type WorkPanelDocumentOpenOptionsResult =
   | { ok: true; applications: WorkPanelLocalApplication[] }
+  | AgentWebclientBridgeFailure;
+
+export type WorkPanelDocumentPreviewOfficeResult =
+  | { ok: true; url: string }
   | AgentWebclientBridgeFailure;
 
 export type WorkPanelDocumentOpenCopyInput = WorkPanelDocumentOpenOptionsInput & {
@@ -755,6 +761,7 @@ export type WorkPanelCapability =
   | "workpanel.document.open-draft-html"
   | "workpanel.document.open-local"
   | "workpanel.document.open-local-direct"
+  | "workpanel.document.preview-office"
   | "workpanel.activate"
   | "workpanel.close";
 
@@ -765,6 +772,8 @@ export type WorkPanelCapabilityResult =
 export type AgentWebclientWorkPanelBridge = {
   getCapabilities(): Promise<WorkPanelCapabilityResult>;
   getDocumentOpenOptions?(input: WorkPanelDocumentOpenOptionsInput): Promise<WorkPanelDocumentOpenOptionsResult>;
+  /** Opaque local viewer URL for the registered Office document. No path or document bytes cross this bridge. */
+  previewDocumentOffice?(input: WorkPanelDocumentOpenOptionsInput): Promise<WorkPanelDocumentPreviewOfficeResult>;
   openDocumentCopy?(input: WorkPanelDocumentOpenCopyInput): Promise<WorkPanelDocumentOpenCopyResult>;
   /** Opens a local original directly; remote resources use a host-owned cache without a save dialog. */
   openDocumentInLocalApp?(input: WorkPanelDocumentOpenCopyInput): Promise<WorkPanelDocumentOpenCopyResult>;
