@@ -1,4 +1,4 @@
-// Platform API data only; runtime and authorization belong to Platform.
+// "acp" is the persisted project type. Platform selects the wire protocol from the installed manifest.
 export type ACPProject = {
   engine: "acp";
   runtimeConfig: { engineId: string; workspaceRoot: string };

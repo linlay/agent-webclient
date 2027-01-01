@@ -44,18 +44,18 @@ ZIP 页签支持拖放、文件选择和更换，前端先校验 `.zip`、非空
 
 ## 外部引擎项目
 
-「创建项目 → 外部 ACP」统一展示 Platform 提供的外部引擎。下拉框显示完整引擎 ID 和状态。当前只支持标准 ACP，Platform 按插件声明启动对应的适配器或本机 CLI。以下是开发版 0.1.1 的对照，所有包要求 WebClient 引擎 API 1。
+「创建项目 → 外部引擎」统一展示 Platform 提供的外部引擎。下拉框显示完整引擎 ID 和状态。项目类型值沿用 `acp`。Platform 按可信安装清单选择入口，API 4 插件用 AGW stdio 与 Platform 通信。以下是 macOS arm64 开发版 0.2.1 的对照，所有包要求 WebClient 引擎 API 1。
 
 | 插件 | 项目引擎 ID | Platform 引擎 API | 协议 | 宿主依赖 |
 | --- | --- | --- | --- | --- |
-| Codex | `zenmind-agent-codex/codex` | 2 | `acp` | codex、受管 Node 24.19.0 |
-| Claude | `zenmind-agent-claude/claude` | 2 | `acp` | claude、受管 Node 24.19.0 |
-| Kimi | `zenmind-agent-kimi/kimi` | 2 | `acp` | kimi、受管 Node 24.19.0 |
-| Antigravity | `zenmind-agent-antigravity/antigravity` | 3 | `acp` | agy |
+| Codex | `zenmind-agent-codex/codex` | 4 | `agw` | codex、受管 Node 24.19.0 |
+| Claude | `zenmind-agent-claude/claude` | 4 | `agw` | claude、受管 Node 24.19.0 |
+| Kimi | `zenmind-agent-kimi/kimi` | 4 | `agw` | kimi |
+| Antigravity | `zenmind-agent-antigravity/antigravity` | 4 | `agw` | agy |
 
 项目绑定完整引擎 ID，切换模型不会切换引擎。运行中不能追加文本。对话派生取决于协商能力，可能仅开放末轮或不可用。以[当前会话的权限与可选项](23-对话输入-运行参数模型与访问级别.md#acp-引擎会话)为准。表中 ID 供选包核对，客户端不维护固定的产品列表。
 
-新建项目从创建选项中读取 `acp` 类型的 `engineDirectory`。收到 `agent_engines.changed` 或实时连接恢复时，重新读取 Platform 的创建默认值，只刷新外部引擎选项。创建页不订阅插件页使用的 `agent_engines.runtime_changed`，因此普通会话启动和结束不会触发创建选项重载。提交前再次请求 `/api/agent-engines`，按统一的 `{code,msg,data}` 响应校验所选引擎。
+新建项目从创建选项中读取 `acp` 类型的 `engineDirectory`。收到 `agent_engines.changed` 或实时连接恢复时，重新读取 Platform 的创建默认值，只刷新外部引擎选项。创建页不订阅插件页使用的 `agent_engines.runtime_changed`，因此普通会话启动和结束不会触发创建选项重载。提交前再次请求 `/api/external-engines`，按统一的 `{code,msg,data}` 响应校验所选引擎。
 
 预选、手选与提交使用同一规则。外部类型可用且目录已就绪时，才允许选择已启用、同步完成、依赖状态为 `ready` 或 `unknown` 的引擎。目录就绪和启用标志必须为布尔值 `true`。已选引擎失效时保留选择和草稿，阻止创建，等待恢复或由用户改选。
 

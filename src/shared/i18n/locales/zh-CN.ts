@@ -2338,7 +2338,7 @@ export const zhCNMessages = {
   "leftSidebar.createProject.type.coder": "编程型",
   "leftSidebar.createProject.type.kbase": "知识库型",
   "leftSidebar.createProject.type.team": "团队",
-  "leftSidebar.createProject.type.acp": "外部 ACP",
+  "leftSidebar.createProject.type.acp": "外部引擎",
   "leftSidebar.createProject.noExternalEngine": "暂无可用的外部引擎",
   "leftSidebar.createProject.cancel": "取消",
   "leftSidebar.createProject.create": "创建",
