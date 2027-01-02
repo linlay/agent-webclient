@@ -450,6 +450,23 @@ describe('replayEvent tool migration', () => {
     );
   });
 
+  it('keeps newer Chat preferences when an earlier detail response arrives late', async () => {
+    const { actions, dispatch, stateRef } = createConversationIntentHarness();
+    const chatId = 'bridge';
+    const target = { scope: resolveComposerAccessScope(stateRef.current.accessToken), chatId, agentKey: 'agent' };
+    const latest = { key: 'model-b', reasoningEffort: 'HIGH' };
+    let resolve!: (value: unknown) => void;
+    getChat.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    const loading = actions.loadChat(chatId);
+    dispatch({ type: 'SYNC_COMPOSER_MODEL', chatId, value: latest });
+    dispatch({ type: 'SET_COMPOSER_ACCESS_LEVEL', target, value: 'full_access' });
+    resolve({ data: { chatId, agentKey: 'agent', events: [], runs: [], accessLevel: 'ask_for_approval', model: { key: 'model-a', reasoningEffort: 'LOW' } } });
+    await loading;
+    expect(stateRef.current.chatId).toBe(chatId);
+    expect(readComposerModel(stateRef.current, target)).toEqual(latest);
+    expect(readComposerAccessLevel(stateRef.current, target)).toBe('full_access');
+  });
+
   it('only applies the newest target during an A to B to C race', async () => {
     const state = createInitialState();
     state.chatId = 'chat_a';
@@ -770,8 +787,9 @@ describe('replayEvent tool migration', () => {
     });
 
     await actions?.loadChat('chat-usage');
-    expect(dispatch).toHaveBeenCalledWith({ type: 'SYNC_COMPOSER_MODEL', chatId: 'chat-usage',
-      value: undefined });
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'SYNC_COMPOSER_MODEL', chatId: 'chat-usage', value: undefined,
+    }));
 
 
     expect(dispatch).toHaveBeenCalledWith({
@@ -1680,7 +1698,26 @@ describe('replayEvent tool migration', () => {
     expect(readComposerAccessLevel(stateRef.current, { scope, chatId: '', agentKey: 'example-agent' })).toBe('full_access');
   });
 
-  it('clears stale session permissions when Platform has no preference after a restart', async () => {
+  it.each([
+    ['ask_for_approval', 'full_access'],
+    ['full_access', 'ask_for_approval'],
+  ] as const)('replaces cached %s with restored %s on reopening a Chat', async (stale, restored) => {
+    const state = createInitialState();
+    const target = { scope: resolveComposerAccessScope(state.accessToken), chatId: 'reopened-chat', agentKey: '' };
+    Object.assign(state, updateComposerAccessLevel(state, target, stale));
+    const { actions, stateRef } = createConversationIntentHarness(state);
+    getChat.mockResolvedValue({ data: {
+      firstAgentKey: 'example-agent', accessLevel: restored,
+      model: { key: 'platform-model', reasoningEffort: 'HIGH' },
+      events: [{ type: 'request.query', chatId: target.chatId, runId: 'previous', accessLevel: stale, timestamp: EPOCH_MS }],
+    } });
+    await actions.loadChat(target.chatId);
+    expect(readComposerAccessLevel(stateRef.current, target)).toBe(restored);
+    expect(readComposerModel(stateRef.current, target)).toEqual({ key: 'platform-model', reasoningEffort: 'HIGH' });
+    expect(readComposerQueryAccessLevel(stateRef.current, target)).toBeUndefined();
+  });
+
+  it('clears stale session permissions when Platform has no restorable preference', async () => {
     const state = createInitialState();
     const target = { scope: resolveComposerAccessScope(state.accessToken), chatId: 'completed-chat', agentKey: '' };
     Object.assign(state, updateComposerAccessLevel(state, target, 'full_access'));

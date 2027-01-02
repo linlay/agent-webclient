@@ -745,6 +745,9 @@ export function useConversationActions() {
         }
 
         try {
+          const preferenceScope = resolveStorageIdentity(stateRef.current.accessToken);
+          const modelsAtRequest = stateRef.current.modelByChatId;
+          const accessAtRequest = stateRef.current.accessLevelByChatId;
           let response: Awaited<ReturnType<typeof getChat>> | null = null;
           let lastLoadError: unknown = null;
           for (
@@ -901,12 +904,14 @@ export function useConversationActions() {
                 type: "SYNC_COMPOSER_MODEL",
                 chatId,
                 value: chatData.model,
+                ifUnchanged: { scope: preferenceScope, models: modelsAtRequest },
               });
             }
             dispatch({
               type: "SET_COMPOSER_ACCESS_LEVEL",
-              target: { scope: resolveStorageIdentity(stateRef.current.accessToken), chatId, agentKey: "" },
+              target: { scope: preferenceScope, chatId, agentKey: "" },
               value: chatData.accessLevel,
+              ifUnchanged: accessAtRequest,
             });
             if (runAccessLevel) {
               dispatch({

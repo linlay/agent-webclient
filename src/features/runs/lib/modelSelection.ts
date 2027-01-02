@@ -11,7 +11,7 @@ export function isRemoteModelMode(mode: unknown): boolean {
   return ["PROXY", "CHANNEL"].includes(String(mode || "").toUpperCase());
 }
 
-export function normalizeRunModel(value: unknown): QueryModelOverride {
+export function normalizeModelOptions(value: unknown): QueryModelOverride {
   const raw = record(value);
   const key = text(raw.key);
   const reasoningEffort = normalizeQueryReasoningEffort(raw.reasoningEffort);
@@ -41,11 +41,11 @@ export function resolveChatModel(events: AgentEvent[], chatId: string): QueryMod
   for (const event of roots) {
     if (runId && event.runId !== runId) continue;
     if (event.type === "request.query") {
-      requested = normalizeRunModel(event.model);
+      requested = normalizeModelOptions(event.model);
     } else if (event.type === "usage.snapshot") {
       const model = record(event.model);
       const context = record(event.contextWindow);
-      actual = normalizeRunModel({ key: model.key || context.modelKey || event.modelKey,
+      actual = normalizeModelOptions({ key: model.key || context.modelKey || event.modelKey,
         reasoningEffort: context.reasoningEffort || model.reasoningEffort || event.reasoningEffort,
         serviceTier: model.serviceTier || context.serviceTier });
     }

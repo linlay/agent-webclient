@@ -41,7 +41,7 @@ Standalone 支持浅色/深色/跟随系统、内置薄雾、PNG/JPEG 背景与 
 
 ### 智能体对话工作台
 
-主界面围绕“选 Agent、发消息、看执行、接管运行”组织。顶部按钮提供新对话、用量统计、debug 面板和运行状态入口；左侧用于 Agent 与对话导航；中间展示时间轴；底部 Composer 提供发送、附件、运行参数、模型覆盖、访问级别、steer 和 interrupt 等操作。
+主界面围绕“选 Agent、发消息、看执行、接管运行”组织。顶部按钮提供新对话、用量统计、debug 面板和运行状态入口；左侧用于 Agent 与对话导航；中间展示时间轴；底部 Composer 提供发送、附件、运行参数、[会话模型选择](docs/23-对话输入-运行参数模型与访问级别.md#模型与思考强度的会话隔离)、访问级别、steer 和 interrupt 等操作。
 
 BOT 是独立的 Native mode。Agent 管理支持创建与编辑 BOT；工作、对话、项目三区并存，机器人显示偏好仅存 localStorage（agent:show-bots）。BOT 本身可作为工作项置顶，其聊天不进入普通对话、项目或 Chat 置顶列表。点击机器人只使用 Platform 的 primaryChat 指针；首次消息不传 chatId，由 /api/send 原子创建主聊天，文件上传可保留暂存 ChatID。客户端不为 BOT 设置 primary:true，也不把已有分身提升为主聊天。
 

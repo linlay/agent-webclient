@@ -10,10 +10,17 @@ export interface RunAccessLevelSnapshot {
   version: number;
 }
 
+export type ConcreteAccessLevel = Exclude<QueryAccessLevel, "default">;
+
+export function toConcreteAccessLevel(value: unknown): ConcreteAccessLevel | undefined {
+  return value === "ask_for_approval" || value === "auto_approve" || value === "full_access"
+    ? value
+    : undefined;
+}
+
 function readAccessLevel(value: unknown): QueryAccessLevel | undefined {
   if (value === "default") return "ask_for_approval"; // Legacy frozen event, never an Agent default lookup.
-  return value === "ask_for_approval" || value === "auto_approve" || value === "full_access"
-    ? value : undefined;
+  return toConcreteAccessLevel(value);
 }
 
 function readVersion(value: unknown): number | undefined {

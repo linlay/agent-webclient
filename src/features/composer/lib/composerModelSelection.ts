@@ -2,7 +2,7 @@ import { getClientStorage } from "@/shared/utils/clientStorage";
 import type { Agent } from "@/features/agents/lib/agentState";
 import type { ChatModel, QueryModelOverride } from "@/shared/data";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
-import { isRemoteModelMode, normalizeRunModel, resolveChatModel, resolveChatModelRunId } from "@/features/runs/lib/modelSelection";
+import { isRemoteModelMode, normalizeModelOptions, resolveChatModel, resolveChatModelRunId } from "@/features/runs/lib/modelSelection";
 import { composerAccessKey, type ComposerAccessTarget } from "./composerAccessLevel";
 
 interface ModelOverride {
@@ -53,7 +53,7 @@ export function readComposerModel(state: ComposerModelState & { currentAgent?: A
   }
   const pending = state.pendingAgentModel;
   const model = pending && pending.scope === target.scope && pending.agentKey === target.agentKey ? { ...pending.model }
-    : normalizeRunModel({ key: agent.modelKey, reasoningEffort: agent.reasoningEffort, serviceTier: agent.serviceTier });
+    : normalizeModelOptions({ key: agent.modelKey, reasoningEffort: agent.reasoningEffort, serviceTier: agent.serviceTier });
   if (model.serviceTier === "STANDARD") delete model.serviceTier;
   return model;
 }
@@ -71,7 +71,7 @@ export function readComposerModelKeyLocked(
 
 /** A null value settles the save: the choice is then read from the server-confirmed currentAgent again. */
 export function setPendingAgentModel<S extends ComposerModelState>(state: S, target: ComposerAccessTarget, value: QueryModelOverride | null): S {
-  if (value) return { ...state, pendingAgentModel: { scope: target.scope, agentKey: target.agentKey, model: normalizeRunModel(value) } };
+  if (value) return { ...state, pendingAgentModel: { scope: target.scope, agentKey: target.agentKey, model: normalizeModelOptions(value) } };
   const pending = state.pendingAgentModel;
   return pending && pending.scope === target.scope && pending.agentKey === target.agentKey ? { ...state, pendingAgentModel: null } : state;
 }
@@ -81,7 +81,7 @@ export function updateComposerModel<S extends ComposerModelState & { currentAgen
   const remote = Boolean(target.agentKey && state.currentAgent?.key === target.agentKey && isRemoteModelMode(state.currentAgent.mode));
   if (!target.chatId && !remote) return state;
   const key = target.chatId ? composerAccessKey(target) : JSON.stringify([target.scope, "new-chat", target.agentKey]);
-  const model = normalizeRunModel(value);
+  const model = normalizeModelOptions(value);
   if (initializeOnly) {
     if (!model.key || state.modelByChatId[key]?.key) return state;
     return { ...state, modelByChatId: { ...state.modelByChatId, [key]: model } };
@@ -122,7 +122,7 @@ export function syncChatModel<S extends ComposerModelState>(
   value: ComposerChatModelInput | undefined,
 ): S {
   const key = composerAccessKey(target);
-  const normalized = value ? normalizeRunModel(value) : {};
+  const normalized = value ? normalizeModelOptions(value) : {};
   const nextModels = { ...state.modelByChatId };
   if (normalized.key) nextModels[key] = normalized;
   else delete nextModels[key];
@@ -150,7 +150,7 @@ export function createInitialComposerModelState(): ComposerModelState {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return empty;
     const overrides = Object.fromEntries(Object.entries(raw).map(([key, item]) => {
       const entry = item as ModelOverride | null;
-      return [key, { model: normalizeRunModel(entry?.model), updatedAt: entry?.updatedAt,
+      return [key, { model: normalizeModelOptions(entry?.model), updatedAt: entry?.updatedAt,
         runId: typeof entry?.runId === "string" ? entry.runId : "" }];
     }));
     return { ...empty, modelOverridesByChatId: pruneOverrides(overrides as Record<string, ModelOverride>) };

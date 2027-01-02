@@ -96,10 +96,10 @@ export type ComposerAction =
   | { type: "DISCARD_FAILED_SUBMISSION"; requestId: string }
   | { type: "RESTORE_FAILED_SUBMISSION"; requestId: string }
   | { type: "SET_SKILL_REJECTION"; rejection: ComposerState["skillRejection"] }
-  | { type: "SYNC_COMPOSER_MODEL"; chatId: string; value: ComposerChatModelInput | undefined }
+  | { type: "SYNC_COMPOSER_MODEL"; chatId: string; value: ComposerChatModelInput | undefined; ifUnchanged?: { scope: string; models: ComposerModelState["modelByChatId"] } }
   | { type: "SET_COMPOSER_MODEL"; target: ComposerAccessTarget; value: ComposerChatModelInput | undefined; initializeOnly?: boolean }
   | { type: "SET_PENDING_AGENT_MODEL"; target: ComposerAccessTarget; value: QueryModelOverride | null }
-  | { type: "SET_COMPOSER_ACCESS_LEVEL"; target: ComposerAccessTarget; value: QueryAccessLevel | undefined }
+  | { type: "SET_COMPOSER_ACCESS_LEVEL"; target: ComposerAccessTarget; value: QueryAccessLevel | undefined; ifUnchanged?: ComposerAccessState["accessLevelByChatId"] }
   | { type: "SYNC_COMPOSER_ACCESS_LEVEL"; chatId: string; scope?: string; snapshot: RunAccessLevelSnapshot; chatAccessUpdated?: boolean }
   | { type: "SET_COMPOSER_DRAFT"; draft: string; literal?: boolean }
   | ComposerSteerAction

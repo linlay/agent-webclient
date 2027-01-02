@@ -1,6 +1,6 @@
 import { isRemoteModelMode } from "@/features/runs/lib/modelSelection";
 import { initializeRemoteChatModel, setPendingAgentModel, updateComposerModel, syncChatModel } from "@/features/composer/lib/composerModelSelection";
-import { resolveComposerAccessScope, syncRunAccessLevel, updateComposerAccessLevel } from "@/features/composer/lib/composerAccessLevel";
+import { composerAccessKey, resolveComposerAccessScope, syncRunAccessLevel, updateComposerAccessLevel } from "@/features/composer/lib/composerAccessLevel";
 import { switchRightSidebarChat } from "@/features/viewers/lib/viewerState";
 import type { AppAction } from "@/app/state/actions";
 import type { AppState } from "@/app/state/types";
@@ -271,16 +271,28 @@ export function reduceConversationState(
 		}
 		case "CLEAR_DEBUG":
 			return { ...state, debugLines: [] };
-		case "SYNC_COMPOSER_MODEL":
-			return syncChatModel(state, {
-				scope: resolveComposerAccessScope(state.accessToken), chatId: action.chatId, agentKey: "",
-			}, action.value);
+		case "SYNC_COMPOSER_MODEL": {
+			const target = { scope: resolveComposerAccessScope(state.accessToken), chatId: action.chatId, agentKey: "" };
+			// A push or a confirmed edit may have replaced this Chat's model while detail was loading.
+			const expected = action.ifUnchanged;
+			if (expected) {
+				const key = composerAccessKey(target);
+				if (expected.scope !== target.scope || expected.models[key] !== state.modelByChatId[key]) return state;
+			}
+			return syncChatModel(state, target, action.value);
+		}
 		case "SET_COMPOSER_MODEL":
 			return updateComposerModel(state, action.target, action.value, action.initializeOnly);
 		case "SET_PENDING_AGENT_MODEL":
 			return setPendingAgentModel(state, action.target, action.value);
-		case "SET_COMPOSER_ACCESS_LEVEL":
+		case "SET_COMPOSER_ACCESS_LEVEL": {
+			if (action.ifUnchanged) {
+				const key = composerAccessKey(action.target);
+				if (action.target.scope !== resolveComposerAccessScope(state.accessToken)
+					|| action.ifUnchanged[key] !== state.accessLevelByChatId[key]) return state;
+			}
 			return { ...state, ...updateComposerAccessLevel(state, action.target, action.value) };
+		}
 		case "SYNC_COMPOSER_ACCESS_LEVEL": {
 			const scope = resolveComposerAccessScope(state.accessToken);
 			if (action.scope !== undefined && action.scope !== scope) return state;

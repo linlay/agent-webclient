@@ -5,7 +5,7 @@ import type { AppState } from "@/app/state/AppContext";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
-import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
+import { readComposerAccessLevel, readComposerQueryAccessLevel, resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
 import { readComposerModel, readComposerModelKeyLocked } from "@/features/composer/lib/composerModelSelection";
 import { createLiveQuerySession } from "@/features/conversation/lib/conversationSession";
 import { registerMainChatRunActivationListener } from "@/features/runs/hooks/useMainChatRunActivation";
@@ -2022,6 +2022,60 @@ describe("createConversationPushHandler continued", () => {
 		]);
 
 		cleanupActivation();
+	});
+
+	it.each(["active", "background"])("keeps the %s Chat permission after completion and merges partial preferences", chatId => {
+		const initial = { ...createInitialState(), chatId: "active", streaming: true };
+		const stateRef = { current: initial };
+		const apply = (action: AppAction) => { stateRef.current = appReducer(stateRef.current, action); };
+		const onPush = createConversationPushHandler({ dispatch: apply, stateRef, handleEvent });
+		const target = { scope: resolveComposerAccessScope(initial.accessToken), chatId, agentKey: "agent" };
+		const push = (fields: Record<string, unknown>) => onPush({
+			frame: "push", type: "chat.updated", data: { chatId, updatedAt: EPOCH_MS, ...fields },
+		});
+		push({ accessLevel: "full_access", model: { key: "first", reasoningEffort: "HIGH" } });
+		expect(readComposerAccessLevel(stateRef.current, target)).toBe("full_access");
+		expect(readComposerModel(stateRef.current, target)?.key).toBe("first");
+		push({ accessLevel: "auto_approve" });
+		expect(readComposerModel(stateRef.current, target)?.key).toBe("first");
+		push({ model: { key: "next", reasoningEffort: "NONE" } });
+		for (const accessLevel of ["default", "invalid", null]) push({ accessLevel });
+		expect(readComposerAccessLevel(stateRef.current, target)).toBe("auto_approve");
+		expect(readComposerQueryAccessLevel(stateRef.current, target)).toBeUndefined();
+		expect(readComposerAccessLevel(stateRef.current, { ...target, chatId: "other" })).toBe("ask_for_approval");
+		expect(readComposerAccessLevel(stateRef.current, { ...target, scope: "other" })).toBe("ask_for_approval");
+		expect(stateRef.current.runtimeAccessLevelByRun).toBe(initial.runtimeAccessLevelByRun);
+		expect(stateRef.current.chats).toBe(initial.chats);
+		expect(stateRef.current.timelineNodes).toBe(initial.timelineNodes);
+		expect(stateRef.current.chatId).toBe("active");
+		push({ lastRunId: "r1", lastRunContent: "done" });
+		expect(readComposerAccessLevel(stateRef.current, target)).toBe("auto_approve");
+		expect(readComposerModel(stateRef.current, target)?.key).toBe("next");
+		expect(stateRef.current.chats.find(chat => chat.chatId === chatId)?.lastRunContent).toBe("done");
+	});
+
+	it.each(["active", "background"])("syncs an unlocked selection for the %s Chat without moving it", chatId => {
+		const initial = { ...createInitialState(), chatId: "active", streaming: true };
+		const stateRef = { current: initial };
+		const apply = (action: AppAction) => { stateRef.current = appReducer(stateRef.current, action); };
+		const onPush = createConversationPushHandler({ dispatch: apply, stateRef, handleEvent });
+		const target = { scope: resolveComposerAccessScope(initial.accessToken), chatId, agentKey: "agent" };
+		const push = (model: Record<string, unknown>) => onPush({
+			frame: "push", type: "chat.updated", data: { chatId, updatedAt: EPOCH_MS, model },
+		});
+		push({ key: "first", reasoningEffort: "HIGH" });
+		expect(readComposerModel(stateRef.current, target)).toEqual({ key: "first", reasoningEffort: "HIGH" });
+		push({ key: "second", reasoningEffort: "NONE" });
+		push({ key: "incomplete" });
+		push({ key: "invalid", reasoningEffort: "unknown" });
+		expect(readComposerModel(stateRef.current, target)).toEqual({ key: "second", reasoningEffort: "NONE" });
+		expect(readComposerModelKeyLocked(stateRef.current, target)).toBe(false);
+		expect(readComposerModel(stateRef.current, { ...target, chatId: "other" })).toEqual({});
+		expect(stateRef.current.chats).toBe(initial.chats);
+		expect(stateRef.current.timelineNodes).toBe(initial.timelineNodes);
+		expect(stateRef.current.chatId).toBe("active");
+		expect(stateRef.current.streaming).toBe(true);
+		expect(handleEvent).not.toHaveBeenCalled();
 	});
 
 	it.each(["active", "background"])("syncs a model lock for the %s Chat without replaying or changing navigation", chatId => {

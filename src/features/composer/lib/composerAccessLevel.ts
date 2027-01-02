@@ -1,8 +1,8 @@
 import { getClientStorage } from "@/shared/utils/clientStorage";
 import type { QueryAccessLevel } from "@/shared/data";
-import { mergeRunAccessLevel, type RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
+import { mergeRunAccessLevel, toConcreteAccessLevel, type ConcreteAccessLevel, type RunAccessLevelSnapshot } from "@/features/runs/lib/accessLevel";
 
-export type ConcreteAccessLevel = Exclude<QueryAccessLevel, "default">;
+export { toConcreteAccessLevel, type ConcreteAccessLevel } from "@/features/runs/lib/accessLevel";
 
 export interface ComposerAccessState {
   accessLevelByChatId: Record<string, QueryAccessLevel>;
@@ -19,12 +19,6 @@ export interface ComposerAccessTarget {
 const STORAGE_KEY = "agent-webclient.composer-access.v3";
 
 export { resolveStorageIdentity as resolveComposerAccessScope } from "@/shared/data/auth/storageIdentity";
-
-export function toConcreteAccessLevel(value: unknown): ConcreteAccessLevel | undefined {
-  return value === "ask_for_approval" || value === "auto_approve" || value === "full_access"
-    ? value
-    : undefined;
-}
 
 export function composerAccessKey(target: ComposerAccessTarget): string {
   return JSON.stringify([target.scope, target.chatId || target.agentKey]);
