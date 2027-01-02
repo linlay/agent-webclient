@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
-import { persistRemoteComposerModels, readComposerModel, updateComposerModel, syncChatModel } from "./composerModelSelection";
+import { persistRemoteComposerModels, readComposerModel, readComposerModelKeyLocked, updateComposerModel, syncChatModel } from "./composerModelSelection";
 import { resolveComposerAccessScope } from "./composerAccessLevel";
 
 const old = { key: "old-model", reasoningEffort: "LOW" as const };
@@ -113,4 +113,34 @@ it("keeps native settings out of session storage and ignores legacy overrides", 
   expect(readComposerModel(state, target("native"))).toEqual({});
   persistRemoteComposerModels(updateComposerModel(state, target("native"), fresh));
   expect(sessionStorage.getItem("agent-webclient.remote-composer-model.v1")).toBeNull();
+});
+
+it("tracks authoritative Platform model lock in memory, preserves it across effort updates, and clears on unlock or delete", () => {
+  let state = createInitialState();
+  state = { ...state, currentAgent: { key: "agent", name: "Agent", mode: "GENERAL", modelKey: fresh.key, reasoningEffort: fresh.reasoningEffort } };
+
+  // Authoritative /api/chat sync sets lock in memory without polluting readComposerModel or sessionStorage.
+  state = appReducer(state, { type: "SYNC_COMPOSER_MODEL", chatId: "locked-chat", value: { ...old, keyLocked: true } });
+  expect(readComposerModel(state, target("locked-chat"))).toEqual(old);
+  expect(readComposerModelKeyLocked(state, target("locked-chat"))).toBe(true);
+  expect(readComposerModelKeyLocked(state, target("other-chat"))).toBe(false);
+  expect(readComposerModelKeyLocked(state, target(""))).toBe(false);
+  expect(sessionStorage.length).toBe(0);
+
+  // Adjusting reasoning effort via SET_COMPOSER_MODEL (omitting keyLocked) preserves the lock.
+  state = appReducer(state, { type: "SET_COMPOSER_MODEL", target: target("locked-chat"), value: { ...old, reasoningEffort: "HIGH" } });
+  expect(readComposerModel(state, target("locked-chat"))).toEqual({ ...old, reasoningEffort: "HIGH" });
+  expect(readComposerModelKeyLocked(state, target("locked-chat"))).toBe(true);
+
+  // Remote modes never report local Native chat lock.
+  expect(readComposerModelKeyLocked({ ...state, currentAgent: { key: "agent", name: "Remote", mode: "PROXY" } }, target("locked-chat"))).toBe(false);
+  expect(readComposerModelKeyLocked({ ...state, currentAgent: { key: "agent", name: "Remote", mode: "CHANNEL" } }, target("locked-chat"))).toBe(false);
+
+  // Authoritative /api/chat without keyLocked (e.g. after server restart) clears the memory lock.
+  const unlocked = appReducer(state, { type: "SYNC_COMPOSER_MODEL", chatId: "locked-chat", value: old });
+  expect(readComposerModelKeyLocked(unlocked, target("locked-chat"))).toBe(false);
+
+  // Deleting the chat clears its lock entry.
+  const deleted = appReducer(state, { type: "CHAT_DELETED", chatId: "locked-chat" });
+  expect(readComposerModelKeyLocked(deleted, target("locked-chat"))).toBe(false);
 });

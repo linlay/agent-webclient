@@ -11,7 +11,7 @@ import { appReducer } from "@/app/state/reducer";
 import type { AppState } from "@/app/state/types";
 import type { AppAction } from "@/app/state/actions";
 import type { QueryModelOverride } from "@/shared/data";
-import { readComposerModel } from "../lib/composerModelSelection";
+import { readComposerModel, readComposerModelKeyLocked } from "../lib/composerModelSelection";
 import { resolveComposerAccessScope } from "../lib/composerAccessLevel";
 import { interactionDefaults } from "@/shared/contracts/interaction";
 import { updateAgentModelConfig, updateChatModel } from "@/shared/data";
@@ -69,6 +69,7 @@ jest.mock("antd", () => {
           "button",
           {
             "data-test": "model",
+            "data-disabled": modelItem?.disabled ? "true" : "false",
             "aria-busy": modelItem?.["aria-busy"],
             className: modelItem?.className,
             onClick: (domEvent: React.MouseEvent) => {
@@ -125,7 +126,7 @@ async function advance(ms: number) { await act(async () => { jest.advanceTimersB
 const modelButton = () => container.querySelector<HTMLButtonElement>(".query-model-btn")!;
 const modelDropdown = () => modelButton().closest<HTMLElement>("[data-dropdown-open]")!;
 const modelLabelSlot = () => modelButton().querySelector<HTMLElement>(".query-model-label")!;
-async function loadOld(model: { key: string; reasoningEffort: "LOW" | "HIGH" } = { key: "old-model", reasoningEffort: "LOW" }) {
+async function loadOld(model: { key: string; reasoningEffort: "LOW" | "HIGH"; keyLocked?: boolean } = { key: "old-model", reasoningEffort: "LOW" }) {
   await act(async () => {
     mockContext.dispatch({ type: "APPLY_CONVERSATION_REPLAY", snapshot: {
       ...createInitialState(), chatId: "old-chat", events: [],
@@ -369,5 +370,60 @@ describe("New Chat in-menu loading and saved-to-model vertical roll", () => {
     await loadOld();
     expect(modelLabelSlot().dataset.modelRollPhase).toBe("idle");
     expect(modelLabelSlot().textContent).toBe("Old Model");
+  });
+});
+
+describe("locked chat model (model attestation)", () => {
+  it("applies the key lock returned by a confirmed Chat model save", async () => {
+    await act(async () => root.render(<Harness />));
+    await loadOld();
+    (updateChatModel as jest.Mock).mockResolvedValueOnce({
+      code: 0, data: { chatId: "old-chat", model: { key: "old-model", reasoningEffort: "HIGH", keyLocked: true } },
+    });
+    await click("open-model-menu");
+    await click("reasoning");
+    expect(modelButton().querySelector('[data-material-icon="lock"]')).not.toBeNull();
+    expect(container.textContent).toContain("composer.query.reasoning.HIGH");
+  });
+
+  it("shows lock icon, blocks model switches, and keeps reasoning effort editable without losing the lock", async () => {
+    await act(async () => root.render(<Harness />));
+    await loadOld({ key: "old-model", reasoningEffort: "LOW", keyLocked: true });
+
+    expect(modelButton().disabled).toBe(false);
+    expect(modelButton().querySelector('[data-material-icon="lock"]')).not.toBeNull();
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.keyLockedTooltip");
+
+    await click("open-model-menu");
+    const modelOpt = container.querySelector<HTMLButtonElement>('[data-test="model"]')!;
+    expect(modelOpt.dataset.disabled).toBe("true");
+
+    // Clicking a model item while locked is ignored even if triggered programmatically.
+    await click("model");
+    expect(updateChatModel).not.toHaveBeenCalled();
+
+    // Adjusting reasoning effort still calls /api/chat/model with the locked model key and preserves lock.
+    await click("open-model-menu");
+    await click("reasoning");
+    expect(updateChatModel).toHaveBeenCalledWith({
+      chatId: "old-chat",
+      model: { key: "old-model", reasoningEffort: "HIGH" },
+    });
+    expect(container.textContent).toContain("composer.query.reasoning.HIGH");
+    expect(modelButton().querySelector('[data-material-icon="lock"]')).not.toBeNull();
+    expect(
+      readComposerModelKeyLocked(mockContext.state, {
+        scope: resolveComposerAccessScope(mockContext.state.accessToken),
+        chatId: "old-chat",
+        agentKey: "agent",
+      }),
+    ).toBe(true);
+  });
+
+  it("includes locked tooltip label in compact mode", async () => {
+    await act(async () => root.render(<Harness compact />));
+    await loadOld({ key: "old-model", reasoningEffort: "LOW", keyLocked: true });
+    expect(modelButton().querySelector('[data-material-icon="brain"]')).not.toBeNull();
+    expect(modelButton().getAttribute("aria-label")).toContain("composer.query.model.keyLockedTooltip");
   });
 });

@@ -1,6 +1,6 @@
 import { getClientStorage } from "@/shared/utils/clientStorage";
 import type { Agent } from "@/features/agents/lib/agentState";
-import type { QueryModelOverride } from "@/shared/data";
+import type { ChatModel, QueryModelOverride } from "@/shared/data";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { isRemoteModelMode, normalizeRunModel, resolveChatModel, resolveChatModelRunId } from "@/features/runs/lib/modelSelection";
 import { composerAccessKey, type ComposerAccessTarget } from "./composerAccessLevel";
@@ -10,9 +10,14 @@ interface ModelOverride {
   updatedAt: number;
   runId: string;
 }
+
+export type ComposerChatModelInput = QueryModelOverride & Pick<ChatModel, "keyLocked">;
+
 export interface ComposerModelState {
   /** History and accepted request projections are memory-only. */
   modelByChatId: Record<string, QueryModelOverride>;
+  /** Authoritative per-Chat model lock returned by Platform (e.g. model attestation). Memory-only. */
+  modelKeyLockedByChatId: Record<string, boolean>;
   /** Only PROXY and CHANNEL use replay or browser overrides. */
   modelRunIdByChatId: Record<string, string>;
   modelOverridesByChatId: Record<string, ModelOverride>;
@@ -53,6 +58,17 @@ export function readComposerModel(state: ComposerModelState & { currentAgent?: A
   return model;
 }
 
+export function readComposerModelKeyLocked(
+  state: Pick<ComposerModelState, "modelKeyLockedByChatId"> & { currentAgent?: Agent | null },
+  target: ComposerAccessTarget,
+): boolean {
+  if (!target.chatId) return false;
+  if (isRemoteModelMode(state.currentAgent?.mode) && (!target.agentKey || state.currentAgent?.key === target.agentKey)) {
+    return false;
+  }
+  return state.modelKeyLockedByChatId?.[composerAccessKey(target)] === true;
+}
+
 /** A null value settles the save: the choice is then read from the server-confirmed currentAgent again. */
 export function setPendingAgentModel<S extends ComposerModelState>(state: S, target: ComposerAccessTarget, value: QueryModelOverride | null): S {
   if (value) return { ...state, pendingAgentModel: { scope: target.scope, agentKey: target.agentKey, model: normalizeRunModel(value) } };
@@ -61,7 +77,7 @@ export function setPendingAgentModel<S extends ComposerModelState>(state: S, tar
 }
 
 export function updateComposerModel<S extends ComposerModelState & { currentAgent?: Agent | null }>(state: S, target: ComposerAccessTarget,
-  value: QueryModelOverride | undefined, initializeOnly = false): S {
+  value: ComposerChatModelInput | undefined, initializeOnly = false): S {
   const remote = Boolean(target.agentKey && state.currentAgent?.key === target.agentKey && isRemoteModelMode(state.currentAgent.mode));
   if (!target.chatId && !remote) return state;
   const key = target.chatId ? composerAccessKey(target) : JSON.stringify([target.scope, "new-chat", target.agentKey]);
@@ -70,7 +86,12 @@ export function updateComposerModel<S extends ComposerModelState & { currentAgen
     if (!model.key || state.modelByChatId[key]?.key) return state;
     return { ...state, modelByChatId: { ...state.modelByChatId, [key]: model } };
   }
-  if (!remote) return syncChatModel(state, target, value);
+  if (!remote) {
+    const resolvedValue = value && typeof value.keyLocked !== "boolean" && state.modelKeyLockedByChatId?.[key] === true
+      ? { ...value, keyLocked: true }
+      : value;
+    return syncChatModel(state, target, resolvedValue);
+  }
   const overrides = { ...state.modelOverridesByChatId };
   if (model.key) overrides[key] = { model, updatedAt: Date.now(), runId: state.modelRunIdByChatId[key] || "" };
   else delete overrides[key];
@@ -94,31 +115,35 @@ export function initializeRemoteChatModel<S extends ComposerModelState>(state: S
     modelRunIdByChatId: runId ? { ...state.modelRunIdByChatId, [key]: runId } : state.modelRunIdByChatId };
 }
 
-/** Applies the authoritative Chat model returned by Platform's /api/chat. */
+/** Applies the Chat model from Platform's /api/chat or chat.updated. */
 export function syncChatModel<S extends ComposerModelState>(
   state: S,
   target: ComposerAccessTarget,
-  value: QueryModelOverride | undefined,
+  value: ComposerChatModelInput | undefined,
 ): S {
   const key = composerAccessKey(target);
   const normalized = value ? normalizeRunModel(value) : {};
   const nextModels = { ...state.modelByChatId };
   if (normalized.key) nextModels[key] = normalized;
   else delete nextModels[key];
-  return { ...state, modelByChatId: nextModels };
+  const nextLocked = { ...state.modelKeyLockedByChatId };
+  if (value?.keyLocked === true) nextLocked[key] = true;
+  else delete nextLocked[key];
+  return { ...state, modelByChatId: nextModels, modelKeyLockedByChatId: nextLocked };
 }
 
 export function removeChatModel<S extends ComposerModelState>(state: S, scope: string, chatId: string): S {
   const key = composerAccessKey({ scope, chatId, agentKey: "" });
   const models = { ...state.modelByChatId };
+  const locked = { ...state.modelKeyLockedByChatId };
   const runs = { ...state.modelRunIdByChatId };
   const overrides = { ...pruneOverrides(state.modelOverridesByChatId) };
-  delete models[key]; delete runs[key]; delete overrides[key];
-  return { ...state, modelByChatId: models, modelRunIdByChatId: runs, modelOverridesByChatId: overrides };
+  delete models[key]; delete locked[key]; delete runs[key]; delete overrides[key];
+  return { ...state, modelByChatId: models, modelKeyLockedByChatId: locked, modelRunIdByChatId: runs, modelOverridesByChatId: overrides };
 }
 
 export function createInitialComposerModelState(): ComposerModelState {
-  const empty = { modelByChatId: {}, modelRunIdByChatId: {}, modelOverridesByChatId: {}, pendingAgentModel: null };
+  const empty = { modelByChatId: {}, modelKeyLockedByChatId: {}, modelRunIdByChatId: {}, modelOverridesByChatId: {}, pendingAgentModel: null };
   try {
     const value = JSON.parse(getClientStorage("session").getItem(STORAGE_KEY) || "{}");
     const raw = value?.modelOverridesByChatId;

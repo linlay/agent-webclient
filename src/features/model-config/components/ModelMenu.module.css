@@ -85,6 +85,17 @@ html[data-theme="dark"] .query-settings-menu:global(.ant-dropdown-menu) :global(
     color: color-mix(in srgb, var(--accent) 72%, var(--text-muted));
 }
 
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-disabled).query-model-option:global(.is-locked):not(:global(.is-current)) {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+
+.query-settings-menu:global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item-disabled).query-model-option:global(.is-locked):global(.is-current) {
+    color: var(--text-main);
+    opacity: 1;
+    cursor: default;
+}
+
 .query-settings-menu:global(.ant-dropdown-menu) :global(.query-settings-access-menu-option) :global(.material-icon) {
     width: 16px;
     height: 16px;
@@ -307,6 +318,26 @@ html[data-theme="dark"] .query-model-menu-vision {
 .query-model-menu-refresh:global(.ui-btn):global(.ui-btn-ghost) {
     flex: 0 0 auto;
     color: var(--text-muted);
+}
+
+.query-model-menu-lock-badge {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--control-hover-bg) 140%, transparent);
+    color: var(--text-sub);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.query-model-menu-lock-badge :global(.material-icon) {
+    font-size: 12px;
+    line-height: 1;
 }
 
 .query-model-menu-refresh-icon {

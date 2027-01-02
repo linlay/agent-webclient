@@ -11,6 +11,8 @@ html[data-theme="dark"] .menu > :global(.query-model-list-group) :global(.query-
 .option:hover, .option:focus-visible { background: var(--bg-hover); }
 .option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .option:disabled { color: var(--text-muted); cursor: default; }
+.menu > :global(.query-model-list-group) :global(.query-model-option.is-locked):disabled:not(:global(.is-current)) { opacity: 0.42; }
+.menu > :global(.query-model-list-group) :global(.query-model-option.is-locked.is-current):disabled { color: var(--text-main); opacity: 1; }
 .group { display: block; }
 .groupList { display: block; }
 /* 模型列表在上、速度与智能在下：档位行排在列表滚动区外面，列表滚动时保持不动。

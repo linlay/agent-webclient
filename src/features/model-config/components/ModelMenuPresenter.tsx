@@ -42,6 +42,7 @@ const MODEL_SETTINGS_GROUP_CLASS = presentationClasses("query-model-settings-gro
 const MODEL_REFRESH_BUTTON_CLASS =
   presentationClasses("query-model-menu-refresh ui-icon-hover-20");
 const MODEL_REFRESH_ICON_CLASS = presentationClasses("query-model-menu-refresh-icon");
+const MODEL_LOCK_BADGE_CLASS = presentationClasses("query-model-menu-lock-badge");
 
 function itemLabel(content: React.ReactNode): React.ReactElement {
   return React.createElement("span", { className: MENU_ITEM_CLASS }, content);
@@ -56,17 +57,33 @@ function chipClass(selected: boolean, loading = false): string {
 }
 
 /** 当前模型改为左渐隐背景与细条呼吸标识，省去右侧勾选图标占用空间。 */
-function modelRowClass(selected: boolean, loading = false): string {
+function modelRowClass(selected: boolean, loading = false, locked = false): string {
   const classes = ["query-model-option"];
   if (selected) classes.push("is-current");
   if (loading) classes.push("is-loading");
+  if (locked) classes.push("is-locked");
   return presentationClasses(classes.join(" "));
 }
 
 function modelGroupLabel(
   groupLabel: string,
   modelListAction?: ModelListAction,
+  modelKeyLocked = false,
+  t?: (key: string) => string,
 ): React.ReactNode {
+  if (modelKeyLocked && t) {
+    return (
+      <span className={MODEL_GROUP_TITLE_CLASS}>
+        <span>{groupLabel}</span>
+        <Tooltip title={t("composer.query.model.keyLockedTooltip")}>
+          <span className={MODEL_LOCK_BADGE_CLASS}>
+            <MaterialIcon name="lock" aria-hidden="true" />
+            <span>{t("composer.query.model.keyLocked")}</span>
+          </span>
+        </Tooltip>
+      </span>
+    );
+  }
   if (!modelListAction) {
     return groupLabel;
   }
@@ -112,6 +129,7 @@ export function buildModelMenuItems({
   modelsLoading = false,
   status = "idle",
   savingItemKey = null,
+  modelKeyLocked = false,
   modelListAction,
   t,
 }: {
@@ -125,6 +143,7 @@ export function buildModelMenuItems({
   modelsLoading?: boolean;
   status?: ModelOptionsStatus;
   savingItemKey?: string | null;
+  modelKeyLocked?: boolean;
   modelListAction?: ModelListAction;
   t: (key: string) => string;
 }): MenuProps["items"] {
@@ -158,7 +177,8 @@ export function buildModelMenuItems({
       const visionLabel = model.isVision === true ? t("composer.query.model.vision") : "";
       return {
         key: `model:${encodeURIComponent(key)}`,
-        className: modelRowClass(selected, isSaving),
+        className: modelRowClass(selected, isSaving, modelKeyLocked),
+        ...(modelKeyLocked ? { disabled: true } : {}),
         ...(selected ? { "aria-current": "true" as const } : {}),
         ...(isSaving ? { "aria-busy": "true" as const } : {}),
         label: (
@@ -263,7 +283,7 @@ export function buildModelMenuItems({
       key: "models",
       type: "group" as const,
       className: MODEL_LIST_GROUP_CLASS,
-      label: modelGroupLabel(t("composer.query.model.group"), modelListAction),
+      label: modelGroupLabel(t("composer.query.model.group"), modelListAction, modelKeyLocked, t),
       children: modelMenuChildren,
     },
     { key: "model-settings-divider", type: "divider" as const },

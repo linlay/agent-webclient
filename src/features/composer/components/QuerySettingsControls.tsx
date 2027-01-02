@@ -45,6 +45,7 @@ import {
   serviceTierSupportedByModel,
 } from "@/features/model-config/lib/modelOptions";
 import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
+import { readComposerModelKeyLocked } from "@/features/composer/lib/composerModelSelection";
 const presentationClasses = bindCssModuleClasses({ ...modelPresentation, ...composerPresentation });
 
 
@@ -102,6 +103,7 @@ const QUERY_MODEL_BUTTON_STATE_CLASS = {
   loading: "is-loading tw:pointer-events-auto",
 } as const;
 const QUERY_MODEL_LABEL_CLASS = "query-model-label tw:text-text-main";
+const QUERY_MODEL_LOCK_ICON_CLASS = "query-model-lock-icon tw:flex-none tw:text-text-muted";
 // 已配置模型不在可选列表中时，直接用红色提示顶替模型名，避免按钮旁再挂一条重复文案。
 const QUERY_MODEL_LABEL_UNAVAILABLE_CLASS =
   "query-model-label query-model-label-unavailable tw:text-danger";
@@ -515,6 +517,12 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     ? t("composer.query.model.refreshFailed")
     : "";
   const modelErrorText = modelRefreshFailedText || modelUnavailableText;
+  const modelKeyLocked = readComposerModelKeyLocked(state, {
+    scope: resolveComposerAccessScope(state.accessToken),
+    chatId: state.chatId || "",
+    agentKey,
+  });
+  const modelKeyLockedText = modelKeyLocked ? t("composer.query.model.keyLockedTooltip") : "";
   // 非紧凑模式把不可用提示放在模型名位置；紧凑模式只有图标，仍用外部提示兜底。
   const showDetachedModelError = Boolean(
     shouldShowModelControls &&
@@ -522,16 +530,17 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
   );
   const modelButtonTitle = compact
     ? [
-        t("composer.query.model.title"),
+        modelKeyLockedText || t("composer.query.model.title"),
         selectedModelLabel,
         selectedReasoningLabel,
         modelErrorText,
       ].filter(Boolean).join(" · ")
-    : modelErrorText || t("composer.query.model.title");
+    : modelErrorText || modelKeyLockedText || t("composer.query.model.title");
   const modelButtonDisabled = disabled;
+  const modelTooltipHeading = modelKeyLockedText || t("composer.query.model.tooltip");
   const modelTooltip = !modelMenuOpen && !mobile ? (
     <div className={compact ? "query-model-tooltip" : undefined}>
-      <div>{t("composer.query.model.tooltip")}</div>
+      <div>{modelTooltipHeading}</div>
       {modelErrorText ? <div className="query-model-tooltip-error">{modelErrorText}</div> : null}
       {compact ? (
         <>
@@ -542,7 +551,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     </div>
   ) : !modelMenuOpen && compact ? (
     <div>
-      <div>{t("composer.query.model.tooltip")}</div>
+      <div>{modelTooltipHeading}</div>
       {modelErrorText ? <div>{modelErrorText}</div> : null}
       <div>{t("composer.query.model.tooltipLabel")}: {selectedModelLabel}</div>
       <div>{t("composer.query.reasoning.tooltipLabel")}: {selectedReasoningLabel}</div>
@@ -572,6 +581,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       return;
     }
     if (savingItemKeyRef.current !== null) return;
+    if (state.chatId && modelKeyLocked && modelKey && nextModelKey !== modelKey) return;
     resetSavedRoll();
     const activeSavingKey = savingKey || `model:${nextModelKey}`;
     savingItemKeyRef.current = activeSavingKey;
@@ -595,10 +605,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
             throw new Error(response.msg || t("composer.query.model.saveFailed"));
           }
           if (seq !== modelSaveSeqRef.current) return;
-          onModelOverrideChange({
-            key: confirmed.key,
-            reasoningEffort: confirmed.reasoningEffort,
-          });
+          onModelOverrideChange(confirmed);
           savingItemKeyRef.current = null;
           setSavingItemKey(null);
           setModelMenuOpen(false);
@@ -663,8 +670,9 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
         modelsLoading,
         status: modelOptionsStatus,
         savingItemKey,
+        modelKeyLocked,
         modelListAction:
-          shouldShowModelControls && agentKey
+          shouldShowModelControls && agentKey && !modelKeyLocked
             ? {
                 label: t("composer.query.model.refresh"),
                 busy: modelsLoading,
@@ -678,6 +686,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
       agentKey,
       handleRefreshModels,
       modelButtonDisabled,
+      modelKeyLocked,
       modelOverride,
       modelOptionsStatus,
       models,
@@ -697,6 +706,7 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
     if (modelButtonDisabled || savingItemKeyRef.current !== null) return;
     const textKey = String(key);
     if (textKey.startsWith("model:")) {
+      if (modelKeyLocked) return;
       const encoded = textKey.slice("model:".length);
       if (!encoded) return;
       const nextModelKey = decodeURIComponent(encoded);
@@ -869,6 +879,13 @@ export const QuerySettingsControls: React.FC<QuerySettingsControlsProps> = ({
                 ) : (
                   <>
                     {showFastBadge ? <MaterialIcon name="bolt" /> : null}
+                    {modelKeyLocked ? (
+                      <MaterialIcon
+                        name="lock"
+                        className={QUERY_MODEL_LOCK_ICON_CLASS}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <span
                       ref={modelLabelSlotRef}
                       data-model-roll-phase={savedRollPhase}

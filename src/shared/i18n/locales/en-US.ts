@@ -1541,6 +1541,8 @@ export const enUSMessages = {
   "composer.query.model.tooltipLabel": "Model",
   "composer.query.model.loadFailed": "Failed to load models. Reopen to retry",
   "composer.query.model.loading": "Loading models...",
+  "composer.query.model.keyLocked": "Model attestation active",
+  "composer.query.model.keyLockedTooltip": "This conversation uses model attestation; the model cannot be changed",
   "composer.query.model.refresh": "Refresh model list",
   "composer.query.model.refreshFailed": "Failed to refresh model list",
   "composer.query.model.saveFailed": "Failed to switch model",

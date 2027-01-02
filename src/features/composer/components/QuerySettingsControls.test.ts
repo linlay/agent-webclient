@@ -848,6 +848,48 @@ describe("QuerySettingsControls", () => {
     expect(labelHtml).not.toContain("is-spinning");
   });
 
+  it("disables model options and shows attestation badge instead of refresh button when locked", () => {
+    const items = buildModelMenuItems({
+      models: [
+        { key: "claude-sonnet", name: "Claude Sonnet", provider: "Anthropic" },
+        { key: "gpt-5", name: "GPT-5", provider: "OpenAI" },
+      ],
+      reasoningEfforts: [
+        { key: "LOW", label: "低" },
+        { key: "HIGH", label: "高" },
+      ],
+      modelOverride: { key: "claude-sonnet", reasoningEffort: "LOW" },
+      modelKeyLocked: true,
+      modelListAction: {
+        label: "刷新模型列表",
+        onTrigger: jest.fn(),
+      },
+      t: (key) => ({
+        "composer.query.model.group": "模型",
+        "composer.query.model.keyLocked": "已使用模型证明",
+        "composer.query.model.keyLockedTooltip": "当前对话已使用模型证明，无法切换模型",
+        "composer.query.reasoning.group": "智能",
+        "composer.query.serviceTier.group": "速度",
+      }[key] || key),
+    }) as TestMenuItem[];
+
+    const labelHtml = renderNode(getModelGroupLabel(items));
+    expect(labelHtml).toContain("query-model-menu-lock-badge");
+    expect(labelHtml).toContain("已使用模型证明");
+    expect(labelHtml).toContain('data-material-icon="lock"');
+    expect(labelHtml).not.toContain("query-model-menu-refresh");
+
+    const modelChildren = getModelItems(items);
+    expect(modelChildren).toHaveLength(2);
+    expect(modelChildren.every((item) => item.disabled === true)).toBe(true);
+    expect(modelChildren[0].className).toContain("is-current");
+    expect(modelChildren[0].className).toContain("is-locked");
+    expect(modelChildren[1].className).toContain("is-locked");
+
+    const reasoningGroup = items.find((item) => item.key === "reasoning");
+    expect(reasoningGroup?.children?.every((item) => !item.disabled)).toBe(true);
+  });
+
 });
 
  describe("resolved interaction controls", () => {

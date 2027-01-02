@@ -1619,6 +1619,8 @@ export const zhCNMessages = {
   "composer.query.model.tooltipLabel": "模型",
   "composer.query.model.loadFailed": "模型加载失败，重新打开可重试",
   "composer.query.model.loading": "正在加载模型...",
+  "composer.query.model.keyLocked": "已使用模型证明",
+  "composer.query.model.keyLockedTooltip": "当前对话已使用模型证明，无法切换模型",
   "composer.query.model.refresh": "刷新模型列表",
   "composer.query.model.refreshFailed": "刷新模型列表失败",
   "composer.query.model.saveFailed": "切换模型失败",

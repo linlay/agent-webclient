@@ -57,6 +57,7 @@ import {
 import { dispatchRunStartedPushEvent } from "@/features/runs/lib/mainChatRunActivation";
 import { resolveRunOwner } from "@/features/runs/lib/runOwner";
 import { resolveRunAgentKey } from "@/features/runs/lib/runAgentIdentity";
+import { normalizeRunModel } from "@/features/runs/lib/modelSelection";
 import type { RunSession } from "@/features/runs/lib/runSession";
 import { toText } from "@/shared/utils/eventUtils";
 import {
@@ -1005,6 +1006,19 @@ export function createConversationPushHandler(
 		}
 
 		if (type === "chat.updated") {
+			const model = liveEvent.model;
+			if (eventChatId && isObjectRecord(model) && model.keyLocked === true) {
+				const { key, reasoningEffort } = normalizeRunModel(model);
+				if (key && reasoningEffort) {
+					options.dispatch({
+						type: "SYNC_COMPOSER_MODEL",
+						chatId: eventChatId,
+						value: { key, reasoningEffort, keyLocked: true },
+					});
+				}
+				// A model-only push must not move the Chat in the sidebar.
+				if (!liveEvent.lastRunId && liveEvent.lastRunContent === undefined) return;
+			}
 			upsertPushChatSummary(options.dispatch, liveEvent);
 			syncAgentUnreadCountFromPush(options.dispatch, options.stateRef, liveEvent);
 			return;

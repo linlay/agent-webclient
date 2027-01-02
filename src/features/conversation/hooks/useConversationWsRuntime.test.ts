@@ -5,6 +5,8 @@ import type { AppState } from "@/app/state/AppContext";
 import type { AgentEvent } from "@/shared/contracts/agentEvents";
 import { createInitialState } from "@/app/state/state";
 import { appReducer } from "@/app/state/reducer";
+import { resolveComposerAccessScope } from "@/features/composer/lib/composerAccessLevel";
+import { readComposerModel, readComposerModelKeyLocked } from "@/features/composer/lib/composerModelSelection";
 import { createLiveQuerySession } from "@/features/conversation/lib/conversationSession";
 import { registerMainChatRunActivationListener } from "@/features/runs/hooks/useMainChatRunActivation";
 import { createConversationPushHandler, registerAttachRunListener, registerDetachRunListener } from "@/features/conversation/hooks/useConversationWsRuntime";
@@ -2020,6 +2022,32 @@ describe("createConversationPushHandler continued", () => {
 		]);
 
 		cleanupActivation();
+	});
+
+	it.each(["active", "background"])("syncs a model lock for the %s Chat without replaying or changing navigation", chatId => {
+		const initial = { ...createInitialState(), chatId: "active", streaming: true };
+		const stateRef = { current: initial };
+		const apply = (action: AppAction) => { stateRef.current = appReducer(stateRef.current, action); };
+		const onPush = createConversationPushHandler({ dispatch: apply, stateRef, handleEvent });
+		const target = { scope: resolveComposerAccessScope(initial.accessToken), chatId, agentKey: "agent" };
+		const model = { key: "actual-model", reasoningEffort: "HIGH" };
+		onPush({ frame: "push", type: "chat.updated", data: {
+			chatId, updatedAt: EPOCH_MS, model: { ...model, keyLocked: true },
+		} });
+		expect(readComposerModel(stateRef.current, target)).toEqual(model);
+		expect(readComposerModelKeyLocked(stateRef.current, target)).toBe(true);
+		expect(readComposerModelKeyLocked(stateRef.current, { ...target, chatId: "other" })).toBe(false);
+		expect(stateRef.current.chats).toBe(initial.chats);
+		expect(stateRef.current.timelineNodes).toBe(initial.timelineNodes);
+		expect(stateRef.current.chatId).toBe("active");
+		expect(stateRef.current.streaming).toBe(true);
+		expect(handleEvent).not.toHaveBeenCalled();
+
+		onPush({ frame: "push", type: "chat.updated", data: {
+			chatId, updatedAt: EPOCH_MS + 1, lastRunId: "r1", lastRunContent: "done",
+		} });
+		expect(readComposerModelKeyLocked(stateRef.current, target)).toBe(true);
+		expect(stateRef.current.chats.find(chat => chat.chatId === chatId)?.lastRunContent).toBe("done");
 	});
 
 	it("updates the active chat summary from chat.updated pushes without reloading the chat", async () => {

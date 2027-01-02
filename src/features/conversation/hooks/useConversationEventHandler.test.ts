@@ -1235,3 +1235,16 @@ describe('request.query input source', () => {
   });
 });
 
+it.each(['run.complete', 'run.error', 'run.cancel'] as const)('does not request Chat history on %s', async type => {
+  const getChat = jest.spyOn(await import('@/shared/data/api/routedClient'), 'getChat');
+  try {
+    const stateRef = { current: { ...createInitialState(), chatId: 'chat_1',
+      currentAgent: { key: 'agent-a', name: 'Agent A', mode: 'GENERAL' as const } } };
+    useAppContext.mockReturnValue({ dispatch: jest.fn(), stateRef });
+    let handler!: ReturnType<typeof useConversationEventHandler>;
+    const Harness = () => { handler = useConversationEventHandler(); return null; };
+    renderToStaticMarkup(React.createElement(Harness));
+    handler.handleEvent({ type, chatId: 'chat_1', runId: 'run_1', timestamp: 100 });
+    expect(getChat).not.toHaveBeenCalled();
+  } finally { getChat.mockRestore(); }
+});

@@ -3,11 +3,12 @@ import type { QueryReasoningEffort } from "./models";
 export interface ChatModel {
   key: string;
   reasoningEffort: QueryReasoningEffort;
+  keyLocked?: boolean;
 }
 
 export interface UpdateChatModelRequest {
   chatId: string;
-  model: ChatModel;
+  model: Pick<ChatModel, "key" | "reasoningEffort">;
 }
 
 export interface UpdateChatModelResponse {
