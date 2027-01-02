@@ -72,7 +72,7 @@ function mount(sendOverrides: Record<string, unknown> = {}, connectQuery = false
     activeQuerySessionRequestIdRef: { current: '' },
     chatQuerySessionIndexRef: { current: new Map() },
   };
-  const setInputValue = jest.fn();
+  const setInputValue = jest.fn((draft: string) => dispatch({ type: 'SET_COMPOSER_DRAFT', draft }));
   let send: ReturnType<typeof useComposerSend>;
   let events: ReturnType<typeof useConversationEventHandler>;
   let mainChatRunning = true;

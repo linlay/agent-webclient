@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ClipboardEvent, RefObject } from "react";
 import type { TextAreaRef } from "antd/es/input/TextArea";
+import type { ComposerState } from "../lib/composerState";
 import {
   expandPastedText,
   insertPastedText,
@@ -17,19 +18,48 @@ interface PastedTextSnapshot {
   draft: PastedTextDraft;
 }
 
+type Snapshots = Record<string, PastedTextSnapshot>;
+type DraftOwners = Pick<ComposerState, "composerDraftByChatId" | "submissionDrafts" | "failedSubmissions" | "pendingSteers">;
+
+// Route loading can unmount the input. Keep the last layout per chat while
+// browsing input history, and release it after clearing or successful delivery.
+export function usePastedTextSnapshots({ composerDraftByChatId, submissionDrafts, failedSubmissions, pendingSteers }: DraftOwners) {
+  const store = useState<Snapshots>({});
+  const [snapshots, setSnapshots] = store;
+  useEffect(() => {
+    const stale = Object.entries(snapshots).filter(([chatId, { value }]) =>
+      !composerDraftByChatId[chatId] &&
+      !pendingSteers[chatId]?.some(item => item.message === value) &&
+      !Object.values(submissionDrafts).some(item => item.chatId === chatId && item.message === value) &&
+      !failedSubmissions.some(item => item.chatId === chatId && item.message === value)
+    );
+    if (!stale.length) return;
+    setSnapshots(current => {
+      const next = { ...current };
+      for (const [key, snapshot] of stale) {
+        if (next[key] === snapshot) delete next[key];
+      }
+      return next;
+    });
+  }, [composerDraftByChatId, submissionDrafts, failedSubmissions, pendingSteers, snapshots, setSnapshots]);
+  return store;
+}
+
+export const PastedTextSnapshotsContext = createContext<ReturnType<typeof usePastedTextSnapshots> | null>(null);
+
 interface UseComposerPastedTextInput {
   value: string;
   scopeKey: string;
+  plainTextPaste?: boolean;
   onChange: (value: string) => void;
   onFilePaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
   textareaRef: RefObject<TextAreaRef>;
 }
 
-export function useComposerPastedText({ value, scopeKey, onChange, onFilePaste, textareaRef }: UseComposerPastedTextInput) {
-  // Only presentation metadata lives here. Existing draft persistence, queueing,
-  // and failed submissions keep using the full controlled string.
-  const [snapshots, setSnapshots] = useState<Record<string, PastedTextSnapshot>>({});
-  const snapshot = snapshots[scopeKey];
+export function useComposerPastedText({ value, scopeKey, plainTextPaste, onChange, onFilePaste, textareaRef }: UseComposerPastedTextInput) {
+  const local = useState<Snapshots>({});
+  const [snapshots, setSnapshots] = useContext(PastedTextSnapshotsContext) ?? local;
+  const snapshot = plainTextPaste ? undefined : snapshots[scopeKey];
   const draft = snapshot?.value === value ? snapshot.draft : { input: value, pastes: [] };
   const selectionRef = useRef<{ value: string; start: number; end: number } | null>(null);
 
@@ -40,9 +70,14 @@ export function useComposerPastedText({ value, scopeKey, onChange, onFilePaste, 
 
   const commit = useCallback((next: PastedTextDraft) => {
     const nextValue = serializePastedTextDraft(next);
-    setSnapshots(current => ({ ...current, [scopeKey]: { value: nextValue, draft: next } }));
+    setSnapshots(current => {
+      const updated = { ...current };
+      if (next.pastes.length) updated[scopeKey] = { value: nextValue, draft: next };
+      else delete updated[scopeKey];
+      return updated;
+    });
     onChange(nextValue);
-  }, [onChange, scopeKey]);
+  }, [onChange, scopeKey, setSnapshots]);
 
   const focusInput = useCallback((position?: number) => {
     window.requestAnimationFrame(() => {
@@ -68,9 +103,10 @@ export function useComposerPastedText({ value, scopeKey, onChange, onFilePaste, 
   const handleInputChange = useCallback((input: string, caret?: number) => {
     const selection = selectionRef.current?.value === draft.input ? selectionRef.current : undefined;
     selectionRef.current = null;
-    if (!draft.pastes.length) onChange(input);
-    else commit(updatePastedTextInput(draft, input, selection, caret));
-  }, [commit, draft, onChange]);
+    if (draft.pastes.length) commit(updatePastedTextInput(draft, input, selection, caret));
+    else if (snapshot) commit({ input, pastes: [] });
+    else onChange(input);
+  }, [commit, draft, onChange, snapshot]);
 
   const removePaste = useCallback((id: string) => {
     commit(removePastedText(draft, id));

@@ -147,30 +147,18 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
   const deferredSendRequestedRef = useRef(false);
   const deferredDirectSteerRef = useRef(false);
   const [deferredSendReady, setDeferredSendReady] = useState(false);
-  const [inputValue, setInputValue] = useState("");
+  // Read the chat and its draft in the same render. A delayed local restore
+  // must never be mistaken for an edit after a second chat switch.
+  const inputValue = state.composerDraft;
+  const setInputValue = useCallback<React.Dispatch<React.SetStateAction<string>>>((update) => {
+    const current = stateRef.current;
+    if (current.chatId !== state.chatId) return;
+    const draft = typeof update === "function" ? update(current.composerDraft) : update;
+    if (draft !== current.composerDraft) dispatch({ type: "SET_COMPOSER_DRAFT", draft });
+  }, [dispatch, state.chatId, stateRef]);
   const [controlParams, setControlParams] = useState<Record<string, unknown>>(
     {},
   );
-  const isRestoringDraftRef = useRef(false);
-
-  // Restore: 当 state.composerDraft 被 reducer 更改（SET_CHAT_ID 恢复草稿）时，同步到 inputValue
-  useEffect(() => {
-    if (state.composerDraft !== inputValue) {
-      isRestoringDraftRef.current = true;
-      setInputValue(state.composerDraft);
-    }
-  }, [state.composerDraft]);
-
-  useEffect(() => {
-    if (state.composerDraft === inputValue) {
-      return;
-    }
-    if (isRestoringDraftRef.current) {
-      isRestoringDraftRef.current = false;
-      return; // 这是 restore 触发的，不写回 reducer
-    }
-    dispatch({ type: "SET_COMPOSER_DRAFT", draft: inputValue });
-  }, [dispatch, inputValue, state.composerDraft]);
 
   const isFrontendActive = !!state.activeFrontendTool;
   const dictationEnabled = isDictationEnabled();
@@ -630,7 +618,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
         textareaRef.current?.resizableTextArea?.textArea?.focus();
       });
     },
-    [closeMention, forcedSkills, isMainChatRunning, chatTransitionBlocking, interactionConfig.attachment.skills, setSlashDismissed, filterStartIndex],
+    [closeMention, forcedSkills, isMainChatRunning, chatTransitionBlocking, interactionConfig.attachment.skills, setInputValue, setSlashDismissed, filterStartIndex],
   );
 
   // 「+」添加菜单选择技能时没有斜杠前缀，不能截断输入框内容。
@@ -799,13 +787,13 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
     const next = inputHistory.navigatePrevious(state.chatId, inputValue);
     if (next === null) return;
     setInputValue(next);
-  }, [inputHistory, state.chatId, inputValue]);
+  }, [inputHistory, state.chatId, inputValue, setInputValue]);
 
   const handleHistoryNext = useCallback(() => {
     const next = inputHistory.navigateNext(state.chatId);
     if (next === null) return;
     setInputValue(next);
-  }, [inputHistory, state.chatId]);
+  }, [inputHistory, state.chatId, setInputValue]);
 
   const recordSentMessage = useCallback(
     (message: string) => {
@@ -1078,6 +1066,7 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
       interruptCurrentRun,
       openFilePicker,
       setActiveSlashIndex,
+      setInputValue,
       setSlashDismissed,
       slashDismissed,
       toggleSpeechInput,
@@ -1313,7 +1302,6 @@ const ChatComposer: React.FC<ComposerAreaProps> = ({
           inputMaxRows={inputMaxRows}
           onInputChange={(next) => {
             inputHistory.reset(state.chatId);
-            dispatch({ type: "SET_COMPOSER_DRAFT", draft: next });
             setInputValue(next);
             setSlashDismissed(false);
             if (
