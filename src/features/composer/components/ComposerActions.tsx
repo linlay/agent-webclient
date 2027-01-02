@@ -176,6 +176,7 @@ const ComposerActionsPure: React.FC<
   onEditingModeChange,
   onAddReference,
   onOpenCamera,
+  spaceDocument,
   currentAgentKey,
   isMainChatRunning,
   selectedSkillIds,
@@ -435,6 +436,7 @@ const ComposerActionsPure: React.FC<
                 onSelectSkills={onSelectSkills}
                 onOpenFilePicker={openFilePicker}
                 onOpenCamera={onOpenCamera}
+                spaceDocument={spaceDocument}
                 onCaptureScreenshot={() => void captureDesktopScreenshot()}
                 screenshotDisabledReason={screenshotDisabledReason}
                 onAddReference={onAddReference}

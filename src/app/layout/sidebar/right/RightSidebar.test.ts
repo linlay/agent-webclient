@@ -210,7 +210,7 @@ describe("RightSidebar", () => {
     expect(html).not.toContain("debug tab");
   });
 
-  it("opens a separate online preview tab and routes selection and close independently", () => {
+  function renderDocumentPreviewTab() {
     const target: ViewerTarget = { type: "file", name: "report.xlsx", agentKey: "coder", path: "report.xlsx", contentKind: "office" };
     const preview: DocumentPreviewTabState = {
       key: getDocumentPreviewTabKey(target, "chat"), target, chatId: "chat",
@@ -218,7 +218,19 @@ describe("RightSidebar", () => {
     };
     useAppState.mockReturnValue({ ...createInitialState(), rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview",
       viewerTabs: [target], documentPreviewTabs: [preview], activeDocumentPreviewKey: preview.key });
-    const html = renderRightSidebar();
+    return { html: renderRightSidebar(), target, preview };
+  }
+
+  it("does not mount a legacy online preview tab in Desktop", () => {
+    globalWithFeatureFlags.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true };
+    const { html, target } = renderDocumentPreviewTab();
+    expect(html).not.toContain("在线预览");
+    expect(html).not.toContain("online preview tab");
+    expect(mockTabsState.current.items.map((item: { key: string }) => item.key)).toEqual(["overview", `viewer:${getViewerTargetKey(target)}`]);
+  });
+
+  it("opens a separate online preview tab and routes selection and close independently", () => {
+    const { html, target, preview } = renderDocumentPreviewTab();
     expect(html).toContain("report.xlsx · 在线预览");
     const tabs = mockTabsState.current;
     const fileKey = `viewer:${getViewerTargetKey(target)}`;

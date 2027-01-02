@@ -57,6 +57,7 @@ import { DocumentMetadataPanel, StandaloneDocumentPanel } from "@/features/viewe
 import { DesktopDocumentOpenActions } from "./DesktopDocumentOpenActions";
 import { isDesktopLocalOpenDocument } from "../lib/desktopDocumentOpen";
 import { OnlineDocumentPreview, OnlinePreviewAction, OnlinePreviewStatus } from "./OnlineDocumentPreview";
+import { useDesktopOfficePreview } from "../hooks/useDesktopOfficePreview";
 import { useOnlineDocumentPreview } from "../hooks/useOnlineDocumentPreview";
 import { getDocumentPreviewTabKey, type DocumentPreviewTabState } from "../lib/documentPreview";
 import documentPanelStyles from "./StandaloneDocumentPanel.module.css";
@@ -77,6 +78,21 @@ const PdfDocumentViewer = process.env.NODE_ENV === "test"
 
 const CONTENT_VIEWER_PANEL_CLASS_NAME =
   "content-viewer-panel tw:flex tw:h-full tw:flex-col";
+
+function OfficePreviewProgress() {
+  const [seconds, setSeconds] = React.useState(0);
+  React.useEffect(() => {
+    const start = performance.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className={CONTENT_VIEWER_STATUS_CLASS_NAME} role="status">
+      {t("contentViewer.preview.preparing")}
+      {seconds > 0 && <span aria-hidden="true"> · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>}
+    </div>
+  );
+}
 
 const CONTENT_VIEWER_BODY_CLASS_NAME =
   "content-viewer-body tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:gap-2.5 tw:overflow-auto";
@@ -366,6 +382,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   const [resourceMimeType, setResourceMimeType] = React.useState("");
   const [resourceSizeBytes, setResourceSizeBytes] = React.useState<number | undefined>();
   const [documentReloadRequest, setDocumentReloadRequest] = React.useState(0);
+  const [metadataCheck, setMetadataCheck] = React.useState<{ key: string; office: boolean }>();
   const [documentSaving, setDocumentSaving] = React.useState(false);
   const [documentAnnotationCount, setDocumentAnnotationCount] = React.useState(0);
   const [browserImageState, setBrowserImageState] = React.useState({ dirty: false, busy: false, annotationCount: 0 });
@@ -468,10 +485,11 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
     [fileRequestKey],
   );
   // 加载 effect 只认文档身份和会影响加载分支的字段：调用方每次渲染传入新 target 引用时不再反复重拉。
-  const documentLoadKey = target.type === "file"
-    ? `file:${fileRequestKey}`
-    : `resource:${target.url}:${target.contentKind ?? ""}:${target.documentKind ?? ""}:${target.mimeType ?? ""}:${target.revision ?? ""}`;
+  const documentLoadKey = JSON.stringify([chatId, teamChat, target.type,
+    target.type === "file" ? [target.agentKey, target.path]
+      : [target.url, target.source, target.revision, target.contentKind, target.documentKind, target.mimeType]]);
   const loadedDocumentKeyRef = React.useRef("");
+  const readKey = JSON.stringify([documentLoadKey, documentReloadRequest]);
   const workspaceFileResponse =
     fileRequest &&
     workspaceFile?.agentKey === fileRequest.agentKey &&
@@ -535,6 +553,10 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
     if (!event.currentTarget.error) setMediaError("");
   };
   const viewerName = workspaceFileResponse?.name || target.name;
+  const localPreview = useDesktopOfficePreview(target, chatId, readKey,
+    metadataCheck?.key === readKey ? metadataCheck.office && documentKind === "document-office" : undefined);
+  const hasLocalPreview = localPreview.loading || Boolean(localPreview.url);
+  const showPreview = hasLocalPreview && !localPreview.showFile;
   const onlinePreview = useOnlineDocumentPreview({
     target, chatId, name: viewerName,
     sizeBytes: workspaceFileResponse?.sizeBytes ?? resourceSizeBytes ?? (target.type === "resource" ? target.sizeBytes : undefined),
@@ -602,6 +624,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
     // 否则编辑器会被卸载再挂载，内容看起来一直在闪。
     const isReload = loadedDocumentKeyRef.current === documentLoadKey;
     loadedDocumentKeyRef.current = documentLoadKey;
+    setMetadataCheck(undefined);
     setTextError("");
     if (!isReload) {
       setWorkspaceFile(null);
@@ -628,6 +651,8 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
         .then((response) => {
           if (disposed) return;
           const file = response.data;
+          setMetadataCheck({ key: readKey, office: file.documentKind === "document-office" &&
+            file.agentKey === fileRequest.agentKey && file.requestedPath === fileRequest.path });
           setWorkspaceFile(file);
           const content = file.contentKind === "text" ? file.content || "" : "";
           setTextContent(content);
@@ -637,6 +662,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
         })
         .catch((error: unknown) => {
           if (disposed) return;
+          setMetadataCheck({ key: readKey, office: false });
           setTextError(resolveContentViewerErrorMessage(
             error,
             t("contentViewer.error.loadText"),
@@ -709,7 +735,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
 
     return () => controller.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId, documentLoadKey, documentReloadRequest, teamChat]);
+  }, [readKey]);
 
   React.useEffect(() => {
     if (target.type !== "resource") return;
@@ -718,6 +744,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
     void readViewerResourceMetadata(target.url, chatId, controller.signal, teamChat)
       .then(async (metadata) => {
         if (controller.signal.aborted) return;
+        setMetadataCheck({ key: readKey, office: metadata.documentKind === "document-office" });
         setDocumentRevision(metadata.revision || target.revision || "");
         setResourceDocumentKind(metadata.documentKind);
         setResourceMimeType(metadata.mimeType || target.mimeType || "");
@@ -739,6 +766,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        setMetadataCheck({ key: readKey, office: false });
         if (readingText) {
           setTextError(resolveContentViewerErrorMessage(error, t("contentViewer.error.loadText")));
         } else if (!isViewerContentSupported(target.contentKind) && error instanceof ApiError &&
@@ -751,7 +779,7 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
       });
     return () => controller.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId, documentLoadKey, documentReloadRequest, teamChat]);
+  }, [readKey]);
 
   React.useEffect(() => {
     if (
@@ -913,6 +941,8 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
   );
   const metadataOnly = documentKind === "document-office" ||
     documentKind === "document-archive" || documentKind === "document-binary";
+  const officeCard = documentKind === "document-office" || target.contentKind === "office" ||
+    detectDocumentContentKind({ name: viewerName }) === "document-office";
   const unsupportedTextEncoding = documentKind === "document-binary" &&
     isKnownTextDocumentName(viewerName);
   const viewable = isViewerContentSupported(contentKind) || metadataOnly;
@@ -970,10 +1000,21 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
 
   return (
     <div ref={setPanelElement} className={CONTENT_VIEWER_PANEL_CLASS_NAME}>
+      {localPreview.failed ? (
+        <Button className="tw:m-1 tw:self-end" size="small" type="text" onClick={handleDocumentReload}>
+          {t("contentViewer.preview.retryLocal")}
+        </Button>
+      ) : hasLocalPreview ? (
+        <Button className="tw:m-1 tw:self-end" size="small" type="text" onClick={localPreview.toggleFile}
+          icon={<MaterialIcon name={showPreview ? "more_horiz" : "chevron_left"} />}>
+          {t(showPreview ? "contentViewer.preview.fileActions" : "contentViewer.preview.backToPreview")}
+        </Button>
+      ) : null}
       {!metadataOnly && localActionsCandidate && desktopLocalActionsAvailable && desktopLocalResourceIdentity
         ? <DesktopLocalResourceActions resource={desktopLocalResourceIdentity} />
         : null}
-      {viewable ? <div key={documentReloadRequest} className={CONTENT_VIEWER_BODY_CLASS_NAME}>
+      {viewable ? <div key={documentReloadRequest} className={CONTENT_VIEWER_BODY_CLASS_NAME}
+        style={localPreview.url ? { position: "relative" } : undefined}>
         {contentKind === "image" && mediaUrl && browserImageEditable && imageCommitSource ? (
           <BrowserImageEditor
             url={mediaUrl}
@@ -1002,7 +1043,22 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
           </React.Suspense>
         ) : null}
 
-        {metadataOnly ? (
+        {localPreview.loading && showPreview ? <OfficePreviewProgress key={readKey} /> : null}
+        {/* Keep the selected worksheet, slide and zoom while viewing file actions. */}
+        {localPreview.url ? (
+          <iframe
+            key={localPreview.url}
+            className="tw:absolute tw:inset-0 tw:h-full tw:w-full tw:border-0"
+            aria-hidden={!showPreview}
+            style={{ visibility: showPreview ? "visible" : "hidden" }}
+            src={localPreview.url}
+            title={viewerName}
+            sandbox="allow-scripts allow-same-origin"
+            referrerPolicy="no-referrer"
+          />
+        ) : null}
+
+        {metadataOnly && !showPreview ? (
           !isAppMode() ? <StandaloneDocumentPanel
             target={target}
             chatId={chatId}
@@ -1022,9 +1078,10 @@ export const ContentViewerPanel: React.FC<ContentViewerPanelProps> = ({
             name={viewerName}
             mimeType={workspaceFileResponse?.mimeType || resourceMimeType || (target.type === "resource" ? target.mimeType : "") || "application/octet-stream"}
             sizeBytes={workspaceFileResponse?.sizeBytes ?? resourceSizeBytes ?? (target.type === "resource" ? target.sizeBytes : undefined)}
-            note={unsupportedTextEncoding ? t("contentViewer.metadata.unsupportedTextEncodingDetail") : undefined}
-            previewAction={<OnlinePreviewAction preview={onlinePreview} prominent={isDesktopLocalOpenDocument(viewerName)} />}
-            previewStatus={isDesktopLocalOpenDocument(viewerName) ? <OnlinePreviewStatus preview={onlinePreview} /> : undefined}
+            note={localPreview.failed ? t("contentViewer.preview.localFailed")
+              : unsupportedTextEncoding ? t("contentViewer.metadata.unsupportedTextEncodingDetail") : undefined}
+            previewAction={officeCard ? null : <OnlinePreviewAction preview={onlinePreview} prominent={isDesktopLocalOpenDocument(viewerName)} />}
+            previewStatus={!officeCard && isDesktopLocalOpenDocument(viewerName) ? <OnlinePreviewStatus preview={onlinePreview} /> : undefined}
             onDownload={handleDownload}
             primaryAction={isDesktopLocalOpenDocument(viewerName) ? <DesktopDocumentOpenActions
               target={viewerName === target.name ? target : { ...target, name: viewerName }} refreshKey={documentReloadRequest}

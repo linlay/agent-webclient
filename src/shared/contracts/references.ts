@@ -17,6 +17,32 @@ export function hasUrlReference(references: readonly unknown[]): boolean {
     "type" in reference && reference.type === "url"));
 }
 
+export function isSpaceDocumentReference(ref: unknown): ref is {type: "space_document"; id?: unknown; name?: unknown} {
+  return Boolean(ref && typeof ref === "object" && "type" in ref && ref.type === "space_document");
+}
+
+// Historical cards can still navigate by node. Sending a new query always
+// requires the current Desktop pick binding.
+export function isSpaceDocumentPreviewId(id: unknown): id is string {
+  if (typeof id !== "string") return false;
+  const parts = /^docx:proj:([1-9]\d{0,15}):node:([1-9]\d{0,15}):rev:([1-9]\d{0,15})(?::pick:[0-9a-f]{32})?$/u.exec(id);
+  return Boolean(parts && parts.slice(1).every(part => Number.isSafeInteger(Number(part))));
+}
+
+export function isSpaceDocumentId(id: unknown): id is string {
+  return isSpaceDocumentPreviewId(id) && id.includes(":pick:");
+}
+
+/** Identity for replacing a draft selection only. All operations use the full locator. */
+export function spaceDocumentNodeKey(id: unknown): string | undefined {
+  return isSpaceDocumentId(id) ? id.slice(0, id.indexOf(":rev:")) : undefined;
+}
+
+export function isSpaceDocumentName(name: unknown): name is string {
+  return typeof name === "string" && !!name.trim() && !/[\\/\p{Cc}]/u.test(name) &&
+    new Blob([name]).size <= 1024;
+}
+
 export type ResourceReferenceType = "skill" | "kbase" | "chat";
 export function referenceIds(references: unknown, type: ResourceReferenceType): string[] {
  if (!Array.isArray(references)) return [];
@@ -41,6 +67,9 @@ function normalizeReferences(references: unknown, preserveChatName: boolean): un
  const seen = new Set<string>();
  return references.flatMap(ref => {
   if (!ref || typeof ref !== "object" || ref.type === "site") return [];
+  // Display metadata stays in the draft. Only the versioned locator and file
+  // name go on the wire, never a path, a download URL or a permission grant.
+  if (isSpaceDocumentReference(ref)) return [{ type: ref.type, id: ref.id, name: ref.name }];
   if (ref.type === "url") {
    const url = readReferenceUrl(ref.url);
    if (!url || seen.has(`url:${url}`)) return [];

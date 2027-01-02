@@ -61,6 +61,16 @@ function recordAttachment(options: AttachmentOptions[]) {
 const attachmentIndex = (html: string) =>
   html.indexOf('data-attachment="image.png"');
 
+it("numbers only space references in mixed user messages and replays", () => {
+  const options: AttachmentOptions[] = [];
+  const space = { type: "space_document", name: "周报.md" };
+  const node = steerNode({messageVariant:undefined,text:"比较两份周报",attachments:[
+    {...space,id:"docx:proj:1:node:8:rev:9"}, DOC, {...space,id:"docx:proj:2:node:8:rev:9"},
+  ]});
+  render(node,{ renderAttachment:recordAttachment(options) });
+  expect(options.map(item=>item.spaceOrdinal)).toEqual([1, undefined, 2]);
+});
+
 describe("TimelineRow steer attachments", () => {
   it("renders no bubble when a steer has no text", () => {
     const html = render(steerNode({ text: "", attachments: [IMAGE] }), {

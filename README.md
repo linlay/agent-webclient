@@ -81,7 +81,7 @@ Platform 与 Desktop 的 BOT 主 lane 输入走 `/api/send`，由 Platform 排�
 
 ### 业务视图容器
 
-VIEW 连接器使用 Chat 快照和隔离 iframe 展示 HTML，QLC 提供 JSON 兜底。HITL 表单由宿主收集和提交。Frontend Tool 保留独立容器。Artifact 面板提供常见文件预览，支持的 Office 格式可通过在线服务预览。接入细节见 [VIEW 连接器](docs/46-交互容器-VIEW连接器.md)。
+VIEW 连接器使用 Chat 快照和隔离 iframe 展示 HTML，QLC 提供 JSON 兜底。HITL 表单由宿主收集和提交。Frontend Tool 保留独立容器。Artifact 面板提供常见文件预览，Desktop 使用[本地只读 Office 预览](docs/33-运行时间线-Artifact发布与资源预览.md#office-本地预览)，Standalone 可按配置使用在线预览。接入细节见 [VIEW 连接器](docs/46-交互容器-VIEW连接器.md)。
 
 Markdown 内的 Chat 资源使用 `@chat/...`，Workspace 文件使用 `@workspace/...` 或由 Platform 校验的主机绝对路径。资源读取、预览和下载规则见 [Artifact 与资源预览](docs/33-运行时间线-Artifact发布与资源预览.md)。
 

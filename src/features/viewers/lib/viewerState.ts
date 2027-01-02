@@ -1,4 +1,5 @@
 import { getClientStorage } from "@/shared/utils/clientStorage";
+import { isDesktopAppMode } from "@/shared/utils/routing";
 import type { ViewReference } from "@/shared/contracts/view";
 import { getViewerTargetKey } from "@/features/viewers/lib/viewerTarget";
 import type { ViewerTarget } from "@/features/viewers/lib/viewerTarget";
@@ -104,6 +105,21 @@ export type ViewersAction =
   | { type: "CLOSE_OTHER_RIGHT_SIDEBAR_TABS"; keepTabKey: string; protectedTabKeys?: string[] }
   | { type: "SET_RIGHT_SIDEBAR_OVERVIEW_HIDDEN"; hidden: boolean };
 
+// Older Desktop sessions can still contain pinned document-hub links. Keep
+// their original files and ordinary web tabs, but remove the share state.
+function currentWorkspace(snapshot: RightSidebarWorkspaceSnapshot): RightSidebarWorkspaceSnapshot {
+  if (!isDesktopAppMode()) return snapshot;
+  return {
+    ...snapshot,
+    documentPreviewTabs: [],
+    activeDocumentPreviewKey: "",
+    rightSidebarOpenTab: snapshot.rightSidebarOpenTab === "documentPreview"
+      ? snapshot.viewerTabs.length ? "viewer" : "overview"
+      : snapshot.rightSidebarOpenTab,
+    pinnedRightSidebarTabKeys: (snapshot.pinnedRightSidebarTabKeys || []).filter(key => !key.startsWith("documentPreview:")),
+  };
+}
+
 function readPersistedRightSidebarWorkspaces(): Record<string, RightSidebarWorkspaceSnapshot> {
   if (typeof window === "undefined") return {};
   try {
@@ -116,7 +132,7 @@ function readPersistedRightSidebarWorkspaces(): Record<string, RightSidebarWorks
       const normalizedChatId = String(chatId || "").trim();
       if (!normalizedChatId || !value || typeof value !== "object" || Array.isArray(value)) continue;
       const item = value as Partial<RightSidebarWorkspaceSnapshot>;
-      result[normalizedChatId] = {
+      result[normalizedChatId] = currentWorkspace({
         rightSidebarOpen: Boolean(item.rightSidebarOpen),
         rightSidebarOpenTab: item.rightSidebarOpenTab ?? null,
         activeSourceDetail: item.activeSourceDetail ?? null,
@@ -140,7 +156,7 @@ function readPersistedRightSidebarWorkspaces(): Record<string, RightSidebarWorks
           ? item.pinnedRightSidebarTabKeys.filter((key): key is string => typeof key === "string")
           : [],
         overviewTabHidden: Boolean(item.overviewTabHidden),
-      };
+      });
     }
     return result;
   } catch {
@@ -259,8 +275,9 @@ export function snapshotRightSidebarWorkspace(
 }
 
 export function restoreRightSidebarWorkspace(
-  snapshot: RightSidebarWorkspaceSnapshot,
+  saved: RightSidebarWorkspaceSnapshot,
 ): Omit<ViewersState, "rightSidebarByChatId"> {
+  const snapshot = currentWorkspace(saved);
   return {
     rightSidebarOpen: snapshot.rightSidebarOpen,
     rightSidebarOpenTab: snapshot.rightSidebarOpenTab,
@@ -437,6 +454,7 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
           ? "overview" : state.rightSidebarOpenTab });
     }
     case "OPEN_DOCUMENT_PREVIEW": {
+      if (isDesktopAppMode()) return state;
       const previews = state.documentPreviewTabs;
       const index = previews.findIndex((preview) => preview.key === action.preview.key);
       const documentPreviewTabs = index < 0
@@ -446,7 +464,7 @@ export function reduceViewersState<S extends ViewersState>(state: S, input: { ty
         rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview" });
     }
     case "ACTIVATE_DOCUMENT_PREVIEW":
-      return state.documentPreviewTabs.some((preview) => preview.key === action.key)
+      return !isDesktopAppMode() && state.documentPreviewTabs.some((preview) => preview.key === action.key)
         ? finalizeViewersState(state, { ...state, activeDocumentPreviewKey: action.key, rightSidebarOpen: true, rightSidebarOpenTab: "documentPreview" })
         : state;
     case "CLOSE_DOCUMENT_PREVIEW": {

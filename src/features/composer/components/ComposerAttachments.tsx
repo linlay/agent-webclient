@@ -34,19 +34,25 @@ export const ComposerAttachments: React.FC<ComposerAttachmentsProps> = ({
   const { t } = useI18n();
   const openTarget = useOpenTarget();
   const activeSkills = skills ?? [];
+  const spaces = attachments.filter(item => item.type === "space_document");
 
   return (
     <div className={COMPOSER_ATTACHMENTS_CLASS} aria-live="polite">
-      {attachments.map((attachment) => (
-        ["chat","url","skill","kbase"].includes(attachment.type || "") ? (
+      {attachments.map((attachment) => {
+        // Restored drafts use a positional removal ID. Open the host locator
+        // from the reference itself, never the UI's restored-steer:<index>.
+        const space = attachment.type === "space_document" ? normalizeTimelineAttachments(attachment.references)[0] : undefined;
+        return ["chat","url","skill","kbase","space_document"].includes(attachment.type || "") ? (
           <ReferenceCard
             key={attachment.id}
             reference={{
-              id: attachment.id.split(":").slice(1).join(":"),
+              id: space ? space.id : attachment.id.split(":").slice(1).join(":"),
               name: attachment.name,
               type: attachment.type,
               url: attachment.resourceUrl,
+              meta: space?.meta,
             }}
+            spaceOrdinal={space && spaces.length > 1 ? spaces.indexOf(attachment) + 1 : undefined}
             openTarget={openTarget}
             variant="composer"
             skillIcon={attachment.type === "skill" ? <SkillIcon icon={resolveSkillIconUrl(activeSkills, String((attachment.references[0] as { id?: string } | undefined)?.id || attachment.id.split(":").slice(1).join(":")))} size={20} glyphSize={20} fallback="bolt" /> : undefined}
@@ -81,8 +87,8 @@ export const ComposerAttachments: React.FC<ComposerAttachmentsProps> = ({
               name: attachment.name,
             })}
           />
-        )
-      ))}
+        );
+      })}
       {children}
     </div>
   );

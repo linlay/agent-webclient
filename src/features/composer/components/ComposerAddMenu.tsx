@@ -44,6 +44,8 @@ function isEditableSwipeTarget(target: EventTarget | null): boolean {
 import { KBasePicker } from "@/features/kbases/components/KBasePicker";
 import type { KBaseCatalog } from "@/features/kbases/hooks/useKBaseOptions";
 import type { SelectedKBase } from "@/features/kbases/lib/kbasesState";
+import { SPACE_CONNECTOR } from "../lib/spaceDocument";
+import { MAX_SPACE_REFERENCES } from "@/shared/contracts/generated/agentWebclientBridge";
 
 type Section = "kbases" | "skills" | "connectors" | "chat";
 export interface AddMenuTriggerProps {
@@ -69,6 +71,7 @@ export interface AddMenuTriggerProps {
   onOpenFilePicker: () => void;
   onCaptureScreenshot: () => void;
   onOpenCamera?: () => void;
+  spaceDocument?: { connected: boolean; selectedCount?: number; pick: () => void; explain: () => void };
   /** 仅在截屏不可用时作为悬浮说明；可用时留空，标签本身已说明动作 */
   screenshotDisabledReason?: string;
   onAddReference: (reference: ComposerContextReferenceInput) => void;
@@ -100,9 +103,10 @@ const sectionMeta: Record<
   },
 };
 // 一级面板导航条目："divider" 为分割线，可自由插入任意位置
-type NavEntry = Section | "files" | "screenshot" | "camera" | "planning" | "editing" | "divider";
+type NavEntry = Section | "files" | "spaceDocument" | "screenshot" | "camera" | "planning" | "editing" | "divider";
 const sectionNav: NavEntry[] = [
   "files",
+  "spaceDocument",
   "screenshot",
   "camera",
   "divider",
@@ -500,6 +504,7 @@ const AddMenuPanel: React.FC<
   // 宽屏并排、窄屏逐级共用同一套面板内容。
   const [motion, setMotion] = useState<"forward" | "back">("forward");
   const [search, setSearch] = useState("");
+  const connectorFilter = useRef("");
   const panelRef = useRef<HTMLDivElement>(null);
   const navItemRefs = useRef(new Map<Section, HTMLButtonElement | null>());
   const restoreFocusTo = useRef<Section | null>(null);
@@ -516,7 +521,8 @@ const AddMenuPanel: React.FC<
   const split = !props.forceStacked && availableWidth >= NAV_WIDTH + widestDetailWidth + SPLIT_GAP;
   // 切换面板时重置搜索词，与原先面板销毁重建的行为保持一致
   useEffect(() => {
-    setSearch("");
+    setSearch(section === "connectors" ? connectorFilter.current : "");
+    connectorFilter.current = "";
   }, [section]);
   // BottomSheet 关闭后保留内容以走完下滑动画，下一次打开前回到一级导航和空搜索词。
   useEffect(() => {
@@ -582,6 +588,8 @@ const AddMenuPanel: React.FC<
     )
       return false;
     if (entry === "kbases") return !!props.kbaseCatalog && !!props.onSelectKbases;
+    if (entry === "spaceDocument") return !!props.spaceDocument && !props.forceStacked &&
+      !props.planningMode && !props.isMainChatRunning && !props.referenceSelectionDisabled;
     if (entry === "screenshot")
       return props.canCaptureDesktopScreenshot &&
         props.interactionConfig?.attachment.localFiles !== false;
@@ -764,6 +772,38 @@ const AddMenuPanel: React.FC<
           >
             <MaterialIcon name="attach_file" />
             <span>{t("composer.addMenu.section.files")}</span>
+          </UiButton>
+        ) : entry === "spaceDocument" ? (
+          <UiButton
+            key={entry}
+            variant="ghost"
+            size="sm"
+            role="menuitem"
+            className={presentationClasses("composer-add-menu-nav-item")}
+            disabled={props.disabled}
+            onClick={() => {
+              const picker = props.spaceDocument;
+              if (!picker) return;
+              if (!picker.connected) {
+                picker.explain();
+                if (section === "connectors") setSearch(SPACE_CONNECTOR);
+                else {
+                  connectorFilter.current = SPACE_CONNECTOR;
+                  openSection("connectors");
+                }
+                return;
+              }
+              props.onClose();
+              picker.pick();
+            }}
+          >
+            <MaterialIcon name="folder_open" />
+            <span>{t("composer.spaceDocument.title")}</span>
+            {props.spaceDocument?.selectedCount ? (
+              <span className="tw:ml-auto tw:text-xs tw:text-ink-muted">
+                {props.spaceDocument.selectedCount}/{MAX_SPACE_REFERENCES}
+              </span>
+            ) : null}
           </UiButton>
         ) : entry === "screenshot" ? (
           <UiButton

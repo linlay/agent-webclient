@@ -50,6 +50,7 @@ export interface TimelineInteractionValue {
     displayMode?: "auto" | "file" | "preview";
     subtitle?: string;
     skillIcon?: string;
+    spaceOrdinal?: number;
     /** Preserve the generated artifact identity for the host image tile. */
     generatedImage?: import("../lib/imageGenerationDisplay").GeneratedImage;
   }) => React.ReactNode;

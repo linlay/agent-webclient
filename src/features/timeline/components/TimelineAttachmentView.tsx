@@ -14,9 +14,9 @@ export function TimelineAttachmentView({ attachment, options, surfaceContext, op
   openTarget?: TimelineInteractionValue["openTarget"];
   surfaceContext: NonNullable<TimelineInteractionValue["surfaceContext"]>;
 }) {
-  const { generatedImage, skillIcon, ...display } = options;
-  if (["chat", "url", "skill", "kbase"].includes(attachment.type ?? "")) {
-    return <ReferenceCard reference={attachment} variant="timeline" openTarget={openTarget}
+  const { generatedImage, skillIcon, spaceOrdinal, ...display } = options;
+  if (["chat", "url", "skill", "kbase", "space_document"].includes(attachment.type ?? "")) {
+    return <ReferenceCard reference={attachment} variant="timeline" openTarget={openTarget} spaceOrdinal={spaceOrdinal}
       skillIcon={attachment.type === "skill" ? <SkillIcon icon={skillIcon} size={20} glyphSize={20} fallback="bolt" /> : undefined} />;
   }
   return generatedImage

@@ -21,7 +21,7 @@ Resource metadata 缺少权威 `X-Document-Kind` 时不把“缺字段”解释�
 - Markdown、文本和代码使用 Monaco。具备可视化预览的文档在首次打开或切换文档时默认进入预览。Markdown 只保留预览和源码两种模式：源码使用 Monaco 直接编辑，预览用于阅读和选区批注，不提供分屏，不执行 MDX 或内联 HTML 脚本。
 - 源码文本批注以 revision、line/column range 和 selected-text hash 锚定；Markdown 预览选区在能唯一对应原文时同时保留 line/column，格式化后无法直接对应的选区保留脱敏原文和 hash。本地编辑期间由 Monaco decoration 跟随，外部 revision 变更后显式失效。
 - PDF 使用本地 PDF.js 只读 Viewer，支持页码、缩放与搜索。
-- Office 文档（含 DOCX、PPTX、XLSX）统一显示文件元信息、下载及当前环境可用的系统打开/定位操作。正文仅通过现有在线预览服务展示；未配置服务时显示“未配置在线预览服务”，不读取或渲染客户端 DOCX 正文。已配置时按 Platform 能力、格式和大小启用在线预览，沿用共享请求与展示流程，Desktop 嵌入和 Standalone 行为一致，详见 [Office 在线预览](33-运行时间线-Artifact发布与资源预览.md#office-在线预览)。Reference 原件不被修改。音视频使用媒体播放器；压缩包和未知二进制不读为文本，也不自动下载。
+- Desktop 按来源和宿主能力对 DOC/DOCX、XLS/XLSX、PPT/PPTX 提供[本地只读预览](33-运行时间线-Artifact发布与资源预览.md#office-本地预览)。预览不进入编辑或提交链路。文件操作卡保留原件的下载、系统打开与定位，失败可重试本地预览。Standalone 继续使用现有在线预览服务。音视频使用媒体播放器；压缩包和未知二进制不读为文本，也不自动下载。
 - Standalone HTML 提供源码、sandbox 预览和元素批注；Standalone 图片对 PNG/JPEG/WebP 提供基础 Canvas 编辑和区域批注，其他格式保持只读。
 
 ### HTML 元素批注

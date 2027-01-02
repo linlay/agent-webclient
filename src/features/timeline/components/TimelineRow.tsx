@@ -382,6 +382,9 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
     );
     const hasText = Boolean(String(node.text || "").trim());
     const hasMultipleAttachments = visibleAttachmentItems.length > 1;
+    const spaces = visibleAttachmentItems.filter(item => item.type === "space_document");
+    const spaceOrdinal = (item: typeof visibleAttachmentItems[number]) =>
+      spaces.length > 1 && item.type === "space_document" ? spaces.indexOf(item) + 1 : undefined;
     const isMailAskRow = node.mail?.kind === "ask";
 
     return (
@@ -424,9 +427,10 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
                   {interaction?.renderAttachment?.(attachment, {
                     displayMode: hasMultipleAttachments ? "file" : "auto",
                     subtitle: getTimelineAttachmentSubtitle(attachment, t, hasMultipleAttachments),
+                    spaceOrdinal: spaceOrdinal(attachment),
                     skillIcon: attachment.type === "skill" ? resolveSkillIconUrl(activeAgentSkills, String(attachment.id || attachment.name || "")) : undefined,
-                  }) ?? (["chat", "url", "skill", "kbase"].includes(attachment.type || "")
-                    ? <ReferenceCard reference={attachment} variant="timeline" openTarget={interaction?.openTarget} />
+                  }) ?? (["chat", "url", "skill", "kbase", "space_document"].includes(attachment.type || "")
+                    ? <ReferenceCard reference={attachment} variant="timeline" openTarget={interaction?.openTarget} spaceOrdinal={spaceOrdinal(attachment)} />
                     : <span>{attachment.name}</span>)}
                 </React.Fragment>
               ))}

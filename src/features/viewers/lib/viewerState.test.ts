@@ -3,6 +3,8 @@ import { getViewerTargetKey, type ViewerTarget } from "./viewerTarget";
 import {
   createInitialViewersState,
   reduceViewersState,
+  restoreRightSidebarWorkspace,
+  snapshotRightSidebarWorkspace,
   switchRightSidebarChat,
 } from "./viewerState";
 
@@ -32,6 +34,29 @@ test("different owning chats and paths have distinct preview tabs while display 
   expect(getDocumentPreviewTabKey(resource, "a")).not.toBe(getDocumentPreviewTabKey(resource, "b"));
   expect(getDocumentPreviewTabKey(target, "a")).toBe(getDocumentPreviewTabKey({ ...target, name: "new title" }, "b"));
   expect(getDocumentPreviewTabKey(target, "a")).not.toBe(getDocumentPreviewTabKey({ ...target, path: "other/report.xlsx" }, "a"));
+});
+
+test("Desktop drops restored share links and their pins while preserving the original file", () => {
+  const original = reduceViewersState(createInitialViewersState(), { type: "OPEN_RIGHT_SIDEBAR", tab: "viewer", viewerTarget: target });
+  const opened = reduceViewersState(original, { type: "OPEN_DOCUMENT_PREVIEW", preview });
+  const filePin = `viewer:${getViewerTargetKey(target)}`;
+  const snapshot = snapshotRightSidebarWorkspace({
+    ...opened, pinnedRightSidebarTabKeys: [filePin, `documentPreview:${preview.key}`],
+  });
+  const prior = globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__;
+  try {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = { DESKTOP_APP: true };
+    const restored = restoreRightSidebarWorkspace(snapshot);
+    expect(restored.viewerTabs).toEqual([target]);
+    expect(restored.rightSidebarOpenTab).toBe("viewer");
+    expect(restored.pinnedRightSidebarTabKeys).toEqual([filePin]);
+    expect(restored.documentPreviewTabs).toEqual([]);
+    expect(restored.activeDocumentPreviewKey).toBe("");
+    expect(reduceViewersState(original, { type: "OPEN_DOCUMENT_PREVIEW", preview })).toBe(original);
+    expect(restoreRightSidebarWorkspace({ ...snapshot, viewerTabs: [] }).rightSidebarOpenTab).toBe("overview");
+  } finally {
+    globalThis.__AGENT_WEBCLIENT_RUNTIME_CONFIG__ = prior;
+  }
 });
 
 test("preview selection and closing preserve other tabs and return to overview when the original is closed", () => {

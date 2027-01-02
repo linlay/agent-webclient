@@ -1,5 +1,4 @@
 import React from "react";
-import { useOptionalWorkPanelTransport } from "@/features/transport/components/RealtimeTransportProvider";
 import { isDesktopAppMode } from "@/shared/utils/routing";
 import type { DocumentPreviewCapabilities, DocumentPreviewResponse } from "@/shared/data/api/dto/resources";
 import { getDocumentPreviewCapabilities, prepareDocumentPreview } from "@/shared/data/api/requests/documentPreview";
@@ -22,22 +21,25 @@ export function useOnlineDocumentPreview(input: {
   onReady?: (result: DocumentPreviewResponse) => void;
 }) {
   const { t } = useI18n();
-  const workPanel = useOptionalWorkPanelTransport();
-  const source = resolveDocumentPreviewSource(input.target, input.chatId);
-  const key = JSON.stringify([source, input.target, input.refreshKey, input.initialResult]);
+  // Share links belong to Standalone. A missing or failed Desktop viewer must
+  // never trigger a capability lookup, an upload, or reuse a saved share URL.
+  const desktop = isDesktopAppMode();
+  const source = desktop ? null : resolveDocumentPreviewSource(input.target, input.chatId);
+  const initialResult = desktop ? undefined : input.initialResult;
+  const key = JSON.stringify([source, input.target, input.refreshKey, initialResult]);
   const currentKey = React.useRef(key);
   currentKey.current = key;
   const extension = input.name.split(".").pop()?.toLowerCase() || "";
-  const candidate = ["docx", "pptx", "xlsx"].includes(extension);
+  const candidate = !desktop && ["docx", "pptx", "xlsx"].includes(extension);
   const [capabilities, setCapabilities] = React.useState<DocumentPreviewCapabilities | null>(null);
   const [checking, setChecking] = React.useState(candidate);
-  const [state, setState] = React.useState<PreviewState>({ key, result: input.initialResult });
+  const [state, setState] = React.useState<PreviewState>({ key, result: initialResult });
   const controller = React.useRef<AbortController | null>(null);
   const active = state.key === key ? state : { key };
 
   React.useEffect(() => {
     controller.current?.abort(); controller.current = null;
-    setState({ key, result: input.initialResult }); setCapabilities(null);
+    setState({ key, result: initialResult }); setCapabilities(null);
     if (!candidate || !source) { setChecking(false); return; }
     const capabilityRequest = new AbortController(); setChecking(true);
     void getDocumentPreviewCapabilities(capabilityRequest.signal)
@@ -62,23 +64,14 @@ export function useOnlineDocumentPreview(input: {
     : input.sizeBytes !== undefined && input.sizeBytes > capabilities.maxFileBytes ? t("contentViewer.preview.tooLarge") : "";
 
   const prepare = async () => {
-    if (reason || !source || controller.current) return;
+    if (reason || !source || controller.current || currentKey.current !== key) return;
     const request = new AbortController(); controller.current = request;
     setState({ key, pending: true });
     try {
       const { data } = await prepareDocumentPreview({ source, requestId: createRequestId("preview") }, request.signal);
       if (!isValidDocumentPreview(data, window.location.origin)) throw new Error(t("contentViewer.preview.invalidResponse"));
       if (!request.signal.aborted && currentKey.current === key) {
-        // A cross-site iframe cannot send the preview service's SameSite=Strict
-        // CSRF cookie. Desktop hosts the share as a top-level WorkPanel web guest.
-        if (isDesktopAppMode() && data.openMode === "iframe") {
-          if (!workPanel) throw new Error(t("contentViewer.preview.failed"));
-          await workPanel.openDescriptor({
-            kind: "web", url: data.url,
-            title: t("contentViewer.preview.tabTitle", { name: input.name }),
-          });
-          if (!request.signal.aborted && currentKey.current === key) setState({ key });
-        } else if (input.onReady) {
+        if (input.onReady) {
           setState({ key });
           input.onReady(data);
         } else {
