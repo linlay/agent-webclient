@@ -1049,6 +1049,12 @@ export const dataEndpoints = createEndpointRegistry({
     payload: (agentKey?: string) =>
       compactPayload({ agentKey: String(agentKey || "").trim() }),
   }),
+  btwHistory: defineEndpoint<{ chatId: string; sideId: string }>({
+    key: "runs.btwHistory",
+    path: "/api/btw/history",
+    method: "GET",
+    transport: "ws",
+  }),
   btw: defineEndpoint<BTWStreamParams>({
     key: "runs.btw",
     path: "/api/btw",

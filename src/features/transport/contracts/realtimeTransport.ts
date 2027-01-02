@@ -27,6 +27,7 @@ export interface RunIdentity {
   runId: string;
   owner: RunOwner;
   subscriptionId?: string;
+  sideId?: string;
   lastSeq?: number;
 }
 
@@ -55,6 +56,7 @@ export type StartQueryInput = Omit<QueryStreamParams, "signal"> &
 
 export type StartBtwInput = Omit<BTWStreamParams, "signal"> &
   RunStartCallbacks & {
+    detached?: boolean;
     owner: RunOwner;
     signal?: AbortSignal;
   };

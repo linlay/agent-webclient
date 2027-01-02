@@ -1116,3 +1116,32 @@ describe("DesktopRealtimeTransport", () => {
     }
   });
 });
+
+it.each([true, false])("starts a detached WorkPanel request and only attaches if still visible (%s)", async visible => {
+  const session = new FakeDesktopPlatformSession();
+  const transport = new DesktopRealtimeTransport({ transportVersion: 2, createSession: () => session });
+  session.connected();
+  const owner = { kind: "agent" as const, agentKey: "agent-1" };
+  const execution = transport.runs.startBtw({
+    requestId: "send", chatId: "chat-1", message: "test", detached: true, owner, onEvent: jest.fn(),
+  });
+  await flush();
+  const [query] = session.sent;
+  expect(query).toMatchObject({ type: "/api/btw", payload: { detached: true, message: "test" } });
+  if (!visible) transport.runs.setSurfaceActive(false);
+  session.frame({ frame: "response", type: "/api/btw", id: query.id, code: 0,
+    data: { accepted: true, status: "running", runId: "r1", chatId: "chat-1", sideId: "branch-a", agentKey: "agent-1" } });
+  await expect(execution.identity).resolves.toMatchObject({ runId: "r1", sideId: "branch-a" });
+  await flush();
+  if (visible) {
+    expect(session.sent[1]).toMatchObject({ type: "/api/attach", payload: { runId: "r1", lastSeq: 0, agentKey: "agent-1" } });
+    transport.runs.setSurfaceActive(false);
+    await flush();
+    expect(session.sent[2]).toMatchObject({ type: "/api/detach", payload: { runId: "r1" } });
+    session.frame({ frame: "response", type: "/api/detach", id: session.sent[2].id, code: 0, data: { accepted: true } });
+  } else {
+    expect(session.sent).toHaveLength(1);
+  }
+  await expect(execution.completion).resolves.toMatchObject({ reason: "detached" });
+  transport.dispose();
+});

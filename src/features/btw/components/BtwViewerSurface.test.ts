@@ -19,7 +19,7 @@ jest.mock("@/features/conversation/hooks/useChatSurfaceReplay", () => ({
   useChatSurfaceReplay: () => ({ status: "ready", snapshot: { owner: mockOwner } }),
 }));
 jest.mock("@/features/transport/hooks/useRealtimeTransport", () => ({
-  useRealtimeTransport: () => ({}),
+  useRealtimeTransport: () => ({ runs: mockRuns }),
   useRunTransport: () => mockRuns,
 }));
 jest.mock("@/shared/ui/useAppMessage", () => ({ useAppMessage: () => ({ success: mockSuccess }) }));

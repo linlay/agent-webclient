@@ -37,6 +37,7 @@ type StreamStartOptions = {
   onEvent: (event: AgentEvent) => void;
   signal?: AbortSignal;
   acceptOnStart?: boolean;
+  detachedBtw?: boolean;
   detachRemote?: boolean;
   ensureClient: () => Promise<RunStreamClient>;
   registerLifecycle?: (control: RunSurfaceLifecycleControl) => () => void;
@@ -74,6 +75,7 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
   let resolvedChatId = options.chatId;
   let resolvedRunId = options.runId;
   let resolvedOwner = options.owner;
+  let sideId = "";
   const earlyEvents: AgentEvent[] = [];
   let unregisterLifecycle: () => void = () => undefined;
 
@@ -97,6 +99,7 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
       chatId: resolvedChatId,
       runId: resolvedRunId,
       owner: resolvedOwner,
+      ...(sideId ? { sideId } : {}),
       lastSeq,
     });
     if (!surfaceReleased) {
@@ -294,7 +297,32 @@ function startStreamExecution(options: StreamStartOptions): RunExecution {
   }
 
   unregisterLifecycle = options.registerLifecycle?.({ deactivate }) || unregisterLifecycle;
-  launch(options.endpoint, options.payload, options.acceptOnStart);
+  if (options.detachedBtw) {
+    // Admission survives a tab switch. The receipt identifies the branch
+    // even when this surface never gets to observe run.start.
+    void options.ensureClient().then(async (source) => {
+      if (detached || completionSettled) return;
+      const { data } = await source.request<{
+        accepted: boolean; chatId: string; runId: string; sideId: string; agentKey: string;
+      }>({ type: options.endpoint, payload: options.payload });
+      if (detached || completionSettled) return;
+      const owner = toRunOwner(data);
+      if (!data?.accepted || data.chatId !== options.chatId || !data.runId || !data.sideId || !owner) {
+        throw new RealtimeTransportError("run_identity_missing", "Invalid BTW acceptance");
+      }
+      resolvedRunId = data.runId;
+      resolvedOwner = owner;
+      sideId = data.sideId;
+      settleIdentity();
+      if (surfaceReleased) {
+        settleCompletion({ reason: "detached", lastSeq: 0 });
+        return;
+      }
+      launch(dataEndpoints.attach.path, buildAttachPayload({ chatId: data.chatId, runId: data.runId, owner, lastSeq: 0 }));
+    }).catch(fail);
+  } else {
+    launch(options.endpoint, options.payload, options.acceptOnStart);
+  }
 
   return { identity, completion, detach };
 }
@@ -347,7 +375,8 @@ export class PlatformRunTransport implements RunTransport {
       runId: String(input.runId || "").trim(),
       owner: input.owner,
       endpoint: dataEndpoints.btw.path,
-      payload: buildBTWPayload(input),
+      payload: input.detached ? { ...buildBTWPayload(input), detached: true } : buildBTWPayload(input),
+      detachedBtw: input.detached,
       onEvent: input.onEvent,
       signal: input.signal,
       detachRemote: true,
